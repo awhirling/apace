@@ -55,13 +55,12 @@ reject snapshot "$work/store" "$within"
 reject checkout "$work/store" "$key" "$within/checkout"
 test ! -e "$within/checkout"
 
-# An ordinary file may fill the entire preview buffer. Reject the next byte
-# without changing the previous snapshot or returning a partial checkout.
-dd if=/dev/zero of="$work/project/file" bs=1048576 count=1 2>/dev/null
+# Exercise the large-object path even in the short suite.
+dd if=/dev/zero of="$work/project/file" bs=1048576 count=2 2>/dev/null
 key=$("$app/accord" snapshot "$work/store" "$work/project" --file file)
 "$app/accord" checkout "$work/store" "$key" "$work/complete"
 cmp "$work/project/file" "$work/complete/file"
-printf x >> "$work/project/file"
+printf x | dd of="$work/project/file" bs=1 seek=16777216 conv=notrunc 2>/dev/null
 reject snapshot "$work/store" "$work/project" --file file
 test "$("$app/accord" verify-snapshot "$work/store" "$key")" = "$key"
 echo 'Native Accord publication, history, comparison and recovery checks passed.'
