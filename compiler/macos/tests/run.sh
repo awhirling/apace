@@ -62,6 +62,30 @@ cmp "$seed/expander.elf" "$work/expander.elf"
 compile "$work/b" compiler/b.apace "$work/b2"
 check_product "$b2_hash" b2
 
+# The borrowed inputs in alter and the selected result at the caller take
+# different copy paths. Keep both versions live and observe every byte.
+# Cover every tail after two groups, plus the high half of the loop count.
+echo 'Checking aggregate copies and all sixteen tail lengths'
+: > "$work/no-error"
+for words in 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 1048577; do
+    bytes=$((words * 4 - 1))
+    sed "s/(array u8 1011)/(array u8 $bytes)/g" "$mac/tests/transfers.apace" > "$work/copy.apace"
+    compile "$compiler" "$work/copy.apace" "$work/copy.o"
+    link_mac "$work/copy"
+    awk -v n="$((bytes - 3))" 'BEGIN {
+        text = "abcdefg0123456789"
+        while (length(text) < 1024) text = text text
+        for (; n >= length(text); n -= length(text)) printf "%s", text
+        printf "%s", substr(text, 1, n)
+    }' > "$work/middle"
+    for route in 0 1; do
+        if test "$route" = 0; then prefix='\000B'; expected=ZZ; else prefix=AB; expected=ZB; fi
+        { printf '%b' "$prefix"; cat "$work/middle"; printf Z; } > "$work/input"
+        { printf '%s' "$expected"; cat "$work/middle"; printf '%%'; } > "$work/result"
+        expect_files copy 0 "$work/result" "$work/no-error" "$words words, route $route" < "$work/input"
+    done
+done
+
 echo 'Checking ARM64 target fixtures'
 mkdir "$work/target"
 for name in branches layout registers speed frontend exits updates aliases accumulate \

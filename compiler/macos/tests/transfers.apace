@@ -1,0 +1,3 @@
+(apace 0)
+(fn @2d47580d0163fc8dc9bfaea0dfa0de7d (label example) (export run) (contract (in (data (array u8 1011)) (used u32)) (out (pair u8 (pair (array u8 1011) u32))) (require (eq used (len data))) (ensure true)) (body (use alter @5f6e9cedfa0ccd37ccfad06dcbe8613c) (let end (sub used (u32 1)) (let x (call alter data end 37) (let y (call alter x (u32 1) (at data end)) (let z (if (eq (at data 0) 0) y x) (pair 0 (pair (put z (u32 0) (at y 1)) used))))))))
+(fn @5f6e9cedfa0ccd37ccfad06dcbe8613c (label alter) (export) (contract (in (src (array u8 1011)) (pos u32) (n u8)) (out (array u8 1011)) (require (gt (len src) pos)) (ensure (eq (at result pos) n))) (body (put src pos n)))

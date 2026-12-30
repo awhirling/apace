@@ -28,8 +28,12 @@ cat compiler/process/import.apace >> "$work/prefix"
 prefix=$(apps/author/apace-author bytes 216 < "$work/prefix")
 sed "s/(let prefix (fill u8 216 0)/(let prefix $prefix/" "$target/process.apace" > "$work/target.apace"
 sort "$work/wired.apace" "$work/target.apace" > "$work/compiler.apace"
-check_product b61574e7b31baa3785c601e4c989cc74e2d8ffec8456361c3558b4c063ea29eb compiler.apace
+check_product da493dba3af8e0aa723f813dfeeb5ffc145c88bc1fc1536a9227ecc2b00765d7 compiler.apace
 compile "$compiler" "$work/compiler.apace" "$work/process.o"
-check_product d3a09a74d439ab1f62c3e2744fe526a83b61294354c9bc5b739c9f194077d2d3 process.o
+check_product 6ce6dcc6d5ce08fe243f1f34dc96cdee585dd375dc1af21b53580d087ad285c8 process.o || {
+    echo 'Check the process compiler source and use compiler B from the same Apace revision.' >&2
+    echo 'To rebuild from a trusted older compiler, run compiler/macos/build.sh native PATH_TO_COMPILER_B and use mac2 from the result.' >&2
+    exit 1
+}
 link_mac "$work/process"
 ln "$work/process" "$output"

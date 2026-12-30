@@ -108,3 +108,24 @@ compare "$work/mac.apace" address_words 8589934592 <<'END'
         (u32 2) (add (u32 2) halves)))
     (if (le offset (u32 4095)) (u32 1) (add halves (u32 1)))))
 END
+
+# Count 16-word transfers and separate 4-word, 2-word and 1-word tails.
+# The loop count fits one immediate if either half of the word is zero.
+compare "$work/mac.apace" copy_width 4294967296 <<'END'
+(let groups (div words (u32 16))
+(let tail (rem words (u32 16))
+(let leading
+  (if (le groups (u32 1)) (mul groups (u32 2))
+    (if (or (le groups (u32 65535)) (eq (rem groups (u32 65536)) (u32 0)))
+      (u32 5) (u32 6)))
+  (add leading
+    (add (if (le (u32 4) tail) (u32 2) (u32 0))
+      (add (if (le (u32 2) (rem tail (u32 4))) (u32 2) (u32 0))
+           (mul (rem tail (u32 2)) (u32 2))))))))
+END
+# Two addresses in ascending order are separated by less than a block
+# exactly when (b-1)-a is smaller than 63. No wrapping addition is needed.
+compare "$work/mac.apace" close_copy 79228162514264337593543950336 <<'END'
+(if (or (le b a) (eq (shr words 5) (u32 0))) false
+    (le (sub (sub b (u32 1)) a) (u32 62)))
+END

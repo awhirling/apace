@@ -59,7 +59,7 @@ An older compiler can generate different instructions. This route trusts it to b
 
 Both routes leave the assembled source, fixture objects and three signed compilers in a fresh private directory under `TMPDIR` (default `/tmp`). The build prints the directory on success and removes its own partial output on failure. The tests use a separate temporary directory.
 
-The three compiler objects match in all 166,076 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
+The three compiler objects match in all 166,772 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
 
 ## Compile a program on the Mac
 
@@ -109,6 +109,8 @@ Run [tests/run.sh](tests/run.sh) with a native compiler path. It checks 15 exact
 
 [Widths and registers](tests/speed.apace) compares the size calculation against all 63 row encodings. It also checks the exact encodings of a leaf return, a register addition and a branch on equality. It covers both branch widths, prologues, short copies, literal pools through 64 words, the 64-row lookahead limit and loops with and without calls or nesting. It checks frame selection, the first and last base registers, large immediates and the fallback for unselected regions. [Appends](tests/append.apace) checks nested writes, preserved input and tail words, a full buffer, a different precondition and a failing guarantee.
 
+[Transfers](tests/transfers.apace) changes two different bytes through a borrowed parameter and keeps both results live. The test compares every output byte for 31–48 words and 1,048,577 words, including all 16 possible tail lengths. The [width checks](tests/speed.apace) also exercise nearby addresses and both sides of the loop counter’s 16-bit boundary. The [scalar reference tests](../../verification/scalar/tests/references.sh) compare the width formula and the overlap test against independent definitions on every input.
+
 [Scalar calls and literals](tests/scalars.apace) exercises a nine-parameter call with nested calls, a borrowed array and a pair. The success path also checks a computed record index and arithmetic on both sides of the 4,095 immediate limit. The remaining inputs check private contracts, overflow, underflow and which fault occurs first when both an index and an addition fail.
 
 [Control flow](tests/flow.apace) tries all 16 combinations of four boolean inputs, compares a stored boolean with a branch result and passes eight arguments to a leaf. The other inputs exercise contracts, skipped and taken faults, a changing loop state, a zero-length array and cases where a disjunction or a narrowing conversion still needs a check.
@@ -156,12 +158,21 @@ The generated inspector has the following sizes in bytes.
 | With scalar folding, forwarding and register calls | 6,100 | 5,536 | 16,860,816 |
 | With short-circuit branches, range analysis and leaf functions | 5,080 | 4,516 | 16,860,816 |
 | With native little-endian reads | 4,932 | 4,368 | 16,860,816 |
+| With 64-byte copy loops | 4,956 | 4,392 | 16,860,816 |
 
-Use `wc -c "$work/inspect.o"` and `otool -l "$work/inspect.o"` after the rebuild. Each text section contains 45 inline data words. Subtract them from the word counts to obtain 3,112, 2,234, 2,232, 2,210, 1,797, 1,339, 1,084 and 1,047 instructions. These are static counts. The 16 MiB input limit is unchanged.
+Use `wc -c "$work/inspect.o"` and `otool -l "$work/inspect.o"` after the rebuild. Each text section contains 45 inline data words. Subtract them from the word counts to obtain 3,112, 2,234, 2,232, 2,210, 1,797, 1,339, 1,084, 1,047 and 1,053 instructions. These are static counts. The 16 MiB input limit is unchanged.
 
 All seven leaf functions in the inspector omit their stack frames. The `word` reader checks `p <= len(d) - 4` at entry. After that check, `word` reads four bytes with one `ldr`. The `half` reader uses `ldrh` after its two-byte check. To inspect the emitted code, run `otool -tvV "$work/inspect.o"`.
 
 The inspector skips non-loadable headers without copying its accumulator. Each loadable header stages 103 writes in 824 bytes and commits them in order. Full-output copies remain outside the header loop. The 35-byte error message fits in nine inline words including padding. The error path copies them once and clears the unused suffix.
+
+### Large transfers in generated programs
+
+[Large array copies](../../docs/macos.md#generated-code) now move sixteen words per iteration, then copy the exact tail. On this Mac the change mattered most for replaying long histories in [Accord](https://github.com/awhirling/accord/tree/3856d268ccbc27f433cf4e446b0c657f9663318c9d938fae99f4d7aee8db92ac). Each revision updates a bounded event table.
+
+The test compiled the same 362,702-byte `./build.sh --source` program with the [previous process target](https://github.com/awhirling/apace/tree/12eaac1/compiler/process/macos) and the new target. Both runs of `verify-history --full` returned the same result on a catalog of 2,048 revisions with distinct random event IDs. The revisions alternated between two snapshots of a record definition differing only by a trailing space. Both builds reused repeated snapshots within a single command.
+
+After two warm-ups per build, 11 measurements per build in alternating order gave median wall times of 940 ms and 436 ms. Retired instructions fell from 14.47 billion to 4.11 billion. The measurement includes process startup and local file reads. It describes this history and filesystem. Compiling the compiler itself took about 16.5 ms on either build.
 
 ## Measuring compilation speed
 
