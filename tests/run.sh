@@ -48,7 +48,8 @@ for suite do
                 apps/author/apace-author build "$work/$name.apace" "$verify/$name"
             done
             sh verification/tests/run.sh "$verify"
-            verification/scalar/tests/run.sh ;;
+            verification/scalar/tests/run.sh
+            verification/translation/run.sh ;;
         examples)
             # The release and host proofs rerun their own prerequisites.
             for example in trust release service service-release installer host provider host-evidence; do

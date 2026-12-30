@@ -1,0 +1,37 @@
+(fn @5cc4e3db9ff838fded9a325a85e69b82
+  (label planner_batch)
+  (export run)
+  (contract
+    (in (data (array u8 3)) (used u32))
+    (out (pair u8 (pair (array u8 4194304) u32)))
+    (require (or (eq used (u32 3)) (and (eq used (u32 1)) (le (at data 0) 7))))
+    (ensure (le (second (second result)) (u32 4194304))))
+  (body
+    (use plan_write @027378efb0544b6e8ab934f4ae56f098)
+    (let direct (eq used (u32 3))
+    (let start
+      (if direct
+        (add
+          (mul (convert u32 (at data 0)) (u32 65536))
+          (add (mul (convert u32 (at data 1)) (u32 256)) (convert u32 (at data 2))))
+        (mul (convert u32 (at data 0)) (u32 2097152)))
+    (let width (if direct (u32 1) (u32 2097152))
+    (let bytes
+      (loop
+        (out_bytes (fill u8 4194304 0))
+        (i (range width))
+        (let pos (add start i)
+        (let size (convert u8 (shr pos 16))
+        (let sent (convert u8 (band (shr pos 8) (u32 255)))
+        (let count (convert u8 (band pos (u32 255)))
+        (let answer_now
+          (if (or direct (le sent size))
+            (match
+              (call plan_write size sent count)
+              (none (pair 1 0))
+              ((some value) (pair 2 value)))
+            (pair 0 0))
+        (let j (mul i (u32 2))
+          (next (put (put out_bytes j (first answer_now)) (add j (u32 1)) (second answer_now)))))))))
+        (finish out_bytes))
+      (pair 0 (pair bytes (mul width (u32 2))))))))))

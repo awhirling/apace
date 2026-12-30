@@ -1,0 +1,186 @@
+(fn @398c75685fe936ad11f85678b63593d8
+  (label comparison)
+  (export)
+  (contract
+    (in
+      (data (array u8 4227074))
+      (tree (array @7c1e9f4d18e84288a8b3a61400000003 1024))
+      (root u32)
+      (defs (array @7c1e9f4d18e84288a8b3a61400000002 32)))
+    (out (pair u8 (pair (array u8 256) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use inspect_batch @558e3b81e4b1505e81cdc1a4841ca99b)
+    (use report @7c1e9f4d18e84288a8b3a61400000024)
+    (use execute @7c1e9f4d18e84288a8b3a61400000021)
+    (use observed @f1a0e8c67da12464b22059cb0ee5fc6d)
+    (use reference @b3e15b1498714edb103526588ef72224)
+    (let start (mul (convert u32 (at data 1)) (u32 32))
+    (let c (call inspect_batch data tree root defs start)
+    (let i (field c checked)
+      (if (eq i (u32 2097152))
+        (call report 25 3 i (field c admitted) (field c written) (u32 0) (u32 0) (u32 0))
+        (let x (add start (div i (u32 65536)))
+        (let y (rem (div i (u32 256)) (u32 256))
+        (let z (rem i (u32 256))
+        (let outcome
+          (call execute tree root defs
+            (make @7c1e9f4d18e84288a8b3a61400000005 (x x) (y y) (z z))
+            (u32 0))
+          (pair 1
+            (second
+              (call report 25 6 i x y z (call observed data i) (call reference outcome (u32 0)))))))))))))))
+
+(fn @558e3b81e4b1505e81cdc1a4841ca99b
+  (label inspect_batch)
+  (export)
+  (contract
+    (in
+      (data (array u8 4227074))
+      (tree (array @7c1e9f4d18e84288a8b3a61400000003 1024))
+      (root u32)
+      (defs (array @7c1e9f4d18e84288a8b3a61400000002 32))
+      (start u32))
+    (out @6f9077e23e07eaee77416b19fdb776aa)
+    (require true)
+    (ensure true))
+  (body
+    (use execute @7c1e9f4d18e84288a8b3a61400000021)
+    (use observed @f1a0e8c67da12464b22059cb0ee5fc6d)
+    (use expected @8672d37507c37517937f20eb88814e8c)
+    (use reference @b3e15b1498714edb103526588ef72224)
+    (loop
+      (s
+        (make @6f9077e23e07eaee77416b19fdb776aa
+          (checked (u32 0))
+          (admitted (u32 0))
+          (written (u32 0))))
+      (tick (range (u32 2097152)))
+      (let idx (field s checked)
+        (if (eq idx (u32 2097152))
+          (stop s)
+          (let x (add start (div idx (u32 65536)))
+          (let y (rem (div idx (u32 256)) (u32 256))
+          (let z (rem idx (u32 256))
+          (let outcome
+            (call execute tree root defs
+              (make @7c1e9f4d18e84288a8b3a61400000005 (x x) (y y) (z z))
+              (sub (u32 255) z))
+          (let span (field outcome last)
+            (if (gt (add span z) (u32 255))
+              (stop s)
+              (let width (add (u32 1) span)
+              (let updated
+                (loop
+                  (c s)
+                  (offset (range width))
+                  (let actual (call observed data (field c checked))
+                  (let target (call expected (at data 0) x y (add z offset))
+                    (if (and (eq actual target) (eq actual (call reference outcome offset)))
+                      (next
+                        (make @6f9077e23e07eaee77416b19fdb776aa
+                          (checked (add (field c checked) (u32 1)))
+                          (admitted
+                            (add (field c admitted) (if (gt actual (u32 0)) (u32 1) (u32 0))))
+                          (written
+                            (add (field c written) (if (le (u32 512) actual) (u32 1) (u32 0))))))
+                      (stop c))))
+                  (finish c))
+                (if (eq (field updated checked) (add idx width)) (next updated) (stop updated))))))))))))
+      (finish s))))
+
+(type @6f9077e23e07eaee77416b19fdb776aa
+  (label totals)
+  (shape (record (checked u32) (admitted u32) (written u32))))
+
+(fn @8672d37507c37517937f20eb88814e8c
+  (label expected)
+  (export)
+  (contract
+    (in (variant u8) (size u32) (sent u32) (count u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (let total (add sent count)
+      (if (and (gt sent size) (not (eq variant 2)))
+        (u32 0)
+      (if (if (eq variant 1) (gt size total) (le total size)) (add (u32 512) total) (u32 256))))))
+
+(fn @b3e15b1498714edb103526588ef72224
+  (label reference)
+  (export)
+  (contract
+    (in (outcome @7c1e9f4d18e84288a8b3a61400000006) (offset u32))
+    (out u32)
+    (require (le offset (u32 255)))
+    (ensure true))
+  (body
+    (if (eq (field outcome status) 1)
+      (u32 0)
+    (if (eq (field outcome status) 0)
+      (let value
+        (sub
+          (add (field outcome value) (mul (field outcome rate) offset))
+          (mul (u32 1048576) offset))
+        (if (eq value (u32 256)) (u32 256) (add (u32 512) value)))
+      (add (u32 768) (convert u32 (field outcome status)))))))
+
+(fn @f1a0e8c67da12464b22059cb0ee5fc6d
+  (label observed)
+  (export)
+  (contract
+    (in (data (array u8 4227074)) (idx u32))
+    (out u32)
+    (require (gt (u32 2097152) idx))
+    (ensure true))
+  (body
+    (let pos (add (u32 2) (mul idx (u32 2)))
+      (add
+        (mul (convert u32 (at data pos)) (u32 256))
+        (convert u32 (at data (add pos (u32 1))))))))
+
+(fn @f21e2ac9353cadc81ec216548e3a336b
+  (label check_batch)
+  (export run)
+  (contract
+    (in (data (array u8 4227074)) (used u32))
+    (out (pair u8 (pair (array u8 256) u32)))
+    (require
+      (and
+        (gt used (u32 4194306))
+      (and (le used (len data)) (and (le (at data 0) 2) (le (at data 1) 7)))))
+    (ensure true))
+  (body
+    (use scan @7c1e9f4d18e84288a8b3a61400000010)
+    (use problem @7c1e9f4d18e84288a8b3a61400000025)
+    (use index_program @7c1e9f4d18e84288a8b3a61400000013)
+    (use resolve @7c1e9f4d18e84288a8b3a61400000019)
+    (use empty_moves @7c1e9f4d18e84288a8b3a61400000029)
+    (use comparison @398c75685fe936ad11f85678b63593d8)
+    (let size (sub used (u32 4194306))
+    (let source
+      (loop
+        (bytes (fill u8 32768 0))
+        (i (range size))
+        (next (put bytes i (at data (add (u32 4194306) i))))
+        (finish bytes))
+    (let scanned (call scan source size)
+    (let toks (first scanned)
+    (let total (first (second (second scanned)))
+      (if (gt (first (second scanned)) (u32 0))
+        (call problem (if (gt total (u32 958)) 8 9) (second (second (second scanned))))
+        (let graph (call index_program source toks (u32 1))
+        (let defs (first graph)
+        (let program_info (second (second graph))
+        (let entry (field program_info entry)
+          (if (eq entry (u32 0))
+            (call problem 10 (field (at toks (u32 1)) pos))
+          (if (eq (field program_info limit) total)
+            (let parsed
+              (call resolve source toks defs program_info (call empty_moves) (fill u8 14336 0))
+              (if (gt (second parsed) (u32 0))
+                (call problem 11 (field (at toks (second parsed)) pos))
+                (call comparison data (first parsed) entry defs)))
+            (call problem 10 (field (at toks (field program_info limit)) pos))))))))))))))))

@@ -1,5 +1,7 @@
 # Apace reference evaluator and checker
 
+For compiler B programs, [verify an individual scalar function](scalar/readme.md). For the planner, you can [adopt a reviewed comparison](adoption/readme.md) or [compare every native answer with the evaluator](translation/readme.md).
+
 First native implementation of the [write planner exercise](../docs/bootstrap-stages.md#first-agent-edit). Both programs read Apace source. The [evaluator](evaluate.apace) runs one call. The [checker](check.apace) covers the whole input domain and can compare two public functions under [exact preservation](../docs/changes.md#what-preservation-means) with optional [intentional changes](#intentional-changes).
 
 These are development tools with a small input profile. They share a [reader and expression evaluator](core.apace) written in Apace B. Neither consumes the compiler's internal operations, emitted instructions or a verdict from the other program. A defect in the shared code or bootstrap compiler can affect both. The checker does not authorize an edit, qualify a native image or remove runtime checks.
