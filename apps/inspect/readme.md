@@ -20,6 +20,17 @@ The first line describes the **input file**. The inspector runs on arm64 and rea
 
 All numbers are hexadecimal. Each row gives read, write and execute permissions, file offset, virtual address, bytes in the file and bytes in memory. The second segment starts zero-filled.
 
+## Build with apace-author
+
+With [apace-author](../author/readme.md#build) built on either host, run the following from the repository root.
+
+```sh
+set -eu
+tmp=$(mktemp -d)
+apps/author/apace-author build apps/inspect/inspect.apace "$tmp/apace-inspect"
+"$tmp/apace-inspect" < bootstrap/seed/0/expander.elf
+```
+
 ## Build on Apple silicon
 
 Follow the [native compiler build](../../compiler/macos/readme.md). From the repository root, keep `work` pointing to the directory containing `mac0`. The Apace compiler produces the object file. Apple's linker creates the signed executable.

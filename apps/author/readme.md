@@ -1,6 +1,6 @@
 # apace-author
 
-Write a new program with short names, inspect one function and its dependencies, or propose a change against a saved file. The tool reads one complete program at a time. It prints results to stdout and leaves the input file alone. Redirect drafts to **a different file**.
+Write a program with short names, inspect one function and its dependencies, or propose a change against a saved file. The tool reads one complete program at a time and leaves the input file alone. Redirect drafts to **a different file**.
 
 ## Build
 
@@ -16,11 +16,15 @@ a=apps/author/apace-author
 out=$(mktemp -d)
 "$a" init apps/author/tests/flip.draft > "$out/flip.apace"
 "$a" check "$out/flip.apace"
+"$a" build "$out/flip.apace" "$out/flip"
+printf A | "$out/flip" | od -An -tx1
 "$a" focus "$out/flip.apace" invert > "$out/focus"
 cat "$out/focus"
 ```
 
-The first line contains a snapshot handle. Keep it with the context you read. Replace the helper body with an equivalent expression using exclusive OR. The existing contract and ID carry over.
+The inverter prints one byte, `be` in hex. `build` accepts readable or canonical source and creates an executable for the current host. Choose a new output path in an existing directory. On Apple silicon this step also links and checks the signature. Only run programs you trust.
+
+The first line of the focus contains a snapshot handle. Keep it with the context you read. Replace the helper body with an equivalent expression using exclusive OR. The existing contract and ID carry over.
 
 ```sh
 base=$(awk 'NR == 1 { print $2 }' "$out/focus")
@@ -51,6 +55,7 @@ If the original file has changed, even just its whitespace, the proposal fails. 
 | `format FILE` | Print indented source. |
 | `canon FILE` | Print the single ID-sorted stream that compiler B reads. |
 | `check FILE` | Compile that stream with B, discard the product and report any error against the original source. |
+| `build FILE OUTPUT` | Compile and save a native executable without running it. Fails if the output already exists. |
 
 Use `-` for one file when the command doesn't already read a task or change from stdin. A target can be a unique label or a full `@ID`. When two definitions share a label, use `list` to find the right ID. The name after `use` is local to that body. For example, `(use flip exchange)` binds `(call flip input)` to the definition whose handle is `exchange`.
 

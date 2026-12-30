@@ -4,7 +4,6 @@ umask 077
 export LC_ALL=C
 cd "$(dirname "$0")/../../.."
 tool=apps/author/apace-author
-bin=${APACE_AUTHOR_BUILD:-apps/author/.build}
 work=$(mktemp -d "${TMPDIR:-/tmp}/author-tests.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -73,15 +72,22 @@ EOF
 grep -Fq '(use complement complement)' "$work/focus"
 grep -Fq '(in (x $cell))' "$work/focus"
 if grep -Fq '(fn main' "$work/focus"; then exit 1; fi
-"$bin/compiler" < "$work/source" > "$work/image"
-case $(uname -s) in
-    Darwin)
-        mv "$work/image" "$work/flip.o"
-        xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign "$work/flip.o" -o "$work/image" ;;
-esac
-chmod 700 "$work/image"
-printf A | "$work/image" > "$work/actual"
+"$tool" format "$work/source" > "$work/flip.apace"
+"$tool" build "$work/flip.apace" "$work/byte inverter"
+test -x "$work/byte inverter"
+if [ "$(uname -s)" = Darwin ]; then codesign --verify --strict "$work/byte inverter"; fi
+printf A | "$work/byte inverter" > "$work/actual"
 printf '\276' > "$work/expected"
+cmp "$work/expected" "$work/actual"
+reject 'new output path' build "$work/source" "$work/source"
+cmp "$work/source" "$work/repeated"
+ln -s "$work/missing" "$work/link"
+reject 'new output path' build "$work/source" "$work/link"
+test ! -e "$work/missing"
+reject ':3:3:' build "$work/reordered" "$work/broken"
+test ! -e "$work/broken"
+"$tool" build - "$work/second" < "$work/extended"
+printf A | "$work/second" > "$work/actual"
 cmp "$work/expected" "$work/actual"
 
 # The binding from the old body wins even after a rename and the addition of a namesake.

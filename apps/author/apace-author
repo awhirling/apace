@@ -22,9 +22,11 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   diff     Compare FILE with a draft or a scoped change, without publishing
   verify   Print a draft only if it also passes TASK's behavioral checks
   check    Compile the source without running it
+  build    Create a native executable at a new path
 
 Usage: apace-author diff FILE DRAFT [--json]
        apace-author diff FILE --task TASK [--json] < CHANGE
+       apace-author build FILE OUTPUT
 
 Use - for one input file when stdin is free.
 TARGET is a label or @ID. TASK is the version returned by issue.
@@ -40,6 +42,17 @@ case ${1:-} in
     init) mode=i ;;
     format) mode=p ;;
     canon|check) mode=c ;;
+    build)
+        [ "$#" = 3 ] && [ -n "$3" ] || { usage >&2; exit 2; }
+        mode=c
+        case $3 in
+            /*) destination=$3 ;;
+            *) destination=./$3 ;;
+        esac
+        if [ -e "$destination" ] || [ -L "$destination" ]; then
+            echo 'Choose a new output path.' >&2
+            exit 1
+        fi ;;
     list) mode=l ;;
     focus)
         case $# in
@@ -74,8 +87,8 @@ case ${1:-} in
         version=$3 ;;
     *) usage >&2; exit 2 ;;
 esac
-case $mode in
-    f|g|r|u|d) ;;
+case $command in
+    focus|propose|verify|issue|diff|build) ;;
     *) [ "$#" = 2 ] || { usage >&2; exit 2; } ;;
 esac
 if [ "$2" = - ]; then
@@ -345,11 +358,12 @@ if [ "$mode" = u ]; then
     exit 0
 fi
 if [ "$1" = verify ]; then verify_task "$work/task"; fi
-if [ "$1" != check ]; then
-    cat "$work/output"
-    exit 0
-fi
-"$bin/compiler" < "$work/output" > /dev/null 2> "$work/error" || {
+case $command in
+    check) product=/dev/null ;;
+    build) product=$work/program ;;
+    *) cat "$work/output"; exit 0 ;;
+esac
+"$bin/compiler" < "$work/output" > "$product" 2> "$work/error" || {
     status=$?
     [ "$status" = 1 ] || fail_native "$status"
     source_label=$2
@@ -374,4 +388,26 @@ fi
     report_at "$source_label" "$(( $2 + 256 * $3 + 65536 * $4 - prefix ))" "$msg" "$work/source"
     exit 1
 }
-echo "Compiled successfully."
+if [ "$command" = check ]; then
+    echo "Compiled successfully."
+    exit 0
+fi
+
+case $(uname -s)-$(uname -m) in
+    Darwin-arm64)
+        mv "$product" "$work/program.o"
+        xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign \
+            "$work/program.o" -o "$product"
+        codesign --verify --strict "$product" ;;
+    Linux-x86_64) ;;
+    *) echo 'Use Apple silicon or Linux x86-64.' >&2; exit 1 ;;
+esac
+# Stage on the destination filesystem, even when TMPDIR is elsewhere.
+# Publish only the complete executable and never replace an existing name.
+pending=$(mktemp "${destination%/*}/.apace-build.XXXXXXXX")
+cat "$product" > "$pending"
+chmod 700 "$pending"
+if [ -d "$destination" ] || ! ln "$pending" "$destination"; then
+    echo 'Cannot create the executable. Choose a new output path.' >&2
+    exit 1
+fi
