@@ -1,0 +1,53 @@
+plan 0 3 3 80 0 0
+set 24 3
+eq 4 24 20
+guard 20 67
+set 8 0
+set 20 0
+copy 0 24 1
+set 40 0
+fill32 40 1 28
+set 32 4
+set 36 0
+head 36 32 46
+set 48 0
+at32 28 48 1 44
+set 48 3
+eq 44 48 40
+ifz 40 18
+copy 24 12 1
+jump 47
+set 48 2
+eq 36 48 44
+ifz 44 23
+set 40 0
+jump 25
+set 44 1
+add8 36 44 40
+set 48 1
+add8 20 48 44
+copy 20 48 1
+at8 0 40 3 52
+check 48 3
+set 56 0
+set 60 7
+check 56 1
+set 64 0
+set 76 0
+at32 28 76 1 72
+set 76 1
+add32 72 76 68
+check 64 1
+copy 44 20 1
+write8 52 48 24
+write32 60 56 28
+write32 68 64 28
+jump 44
+inc 36
+jump 10
+copy 0 12 1
+copy 4 16 1
+set 24 0
+eq 8 24 20
+guard 20 69
+r

@@ -1,0 +1,30 @@
+plan 0 1 1 40 0 0
+set 24 1
+le 4 24 20
+guard 20 67
+set 8 0
+set 24 0
+eq 4 24 20
+ifz 20 9
+copy 0 12 1
+jump 22
+set 24 0
+at8 0 24 1 20
+set 24 0
+set 36 255
+eq 20 36 32
+ifz 32 17
+set 28 0
+jump 19
+set 32 1
+add8 20 32 28
+check 24 1
+copy 0 12 1
+write8 28 24 12
+copy 4 16 1
+set 24 0
+eq 8 24 20
+ifz 20 27
+eq 16 4 20
+guard 20 69
+r

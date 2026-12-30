@@ -1,0 +1,23 @@
+plan 0 0 0 28 12 9
+set 0 1
+guard 0 68
+guard 0 69
+r
+set 4 1
+guard 4 68
+call 0
+guard 4 69
+r
+set 24 1
+guard 24 67
+call 0
+call 4
+ifz 24 9
+ifnz 24 16
+jump 14
+head 12 24 18
+jump 18
+set 16 0
+set 20 0
+guard 24 69
+r

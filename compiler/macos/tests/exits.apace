@@ -1,0 +1,3 @@
+(apace 0)
+(fn @17f957151a3c439dbfa16980414009e4 (label exchange) (export run) (contract (in (data (array u8 1)) (used u32)) (out (pair u8 (pair (array u8 1) u32))) (require (not (eq (at data 0) 67))) (ensure (not (eq (at data 0) 69)))) (body (use checked @9503948995e640ec9285342188b67025) (let key (at data 0) (pair (if (eq key 1) 255 0) (pair (fill u8 1 (if (eq key 71) (at data used) (call checked key))) (if (eq key 66) (u32 2) used))))))
+(fn @9503948995e640ec9285342188b67025 (label checked) (export) (contract (in (key u8)) (out u8) (require (not (eq key 68))) (ensure true)) (body (if (eq key 70) (convert u8 (band (mul (u32 65536) (u32 65536)) (u32 255))) key)))

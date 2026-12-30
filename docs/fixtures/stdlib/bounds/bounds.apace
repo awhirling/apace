@@ -1,0 +1,19 @@
+(apace 0)
+
+(spec @9fa9c25550a443b5945a4fd6858fbf33
+  (label in_bounds)
+  (signature (in (size u32) (start u32) (count u32)) (out bool))
+  (formula (le (sum start count) size)))
+
+(fn @e37263fb0fe6400889c85e4bc15a8408
+  (label range_fits)
+  (export range_fits)
+  (contract
+    (in (size u32) (start u32) (count u32))
+    (out bool)
+    (require true)
+    (ensure
+      (eq result
+        (apply @9fa9c25550a443b5945a4fd6858fbf33 size start count))))
+  (body
+    (and (le start size) (le count (sub size start)))))

@@ -1,0 +1,45 @@
+#!/bin/sh
+# Build using a local compiler B. Keep a matching compiler for the check command.
+set -eu
+umask 077
+export LC_ALL=C
+here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+out=${APACE_AUTHOR_BUILD:-"$here/.build"}
+if [ "$#" -ne 1 ] || [ ! -x "$1" ] || [ ! -f "$1" ]; then
+    echo "Usage: $0 PATH_TO_COMPILER_B" >&2
+    exit 2
+fi
+mkdir -p "$out"
+tmp=$(mktemp -d "$out/build.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+cp "$1" "$tmp/compiler"
+chmod 700 "$tmp/compiler"
+
+# Bootstrap once from the tool's own formatted source. Every record starts
+# in column one and continuations have no spaces just inside parentheses.
+awk '
+    /^\(/ && length(record) { print record; record = "" }
+    NF { $1 = $1; record = record (length(record) ? " " : "") $0 }
+    END { print record }
+' "$here/author.apace" > "$tmp/source"
+if ! "$tmp/compiler" < "$tmp/source" > "$tmp/product" 2> "$tmp/error"; then
+    echo "Could not compile the authoring tool. Compiler diagnostic bytes follow." >&2
+    od -An -tu1 "$tmp/error" >&2
+    exit 1
+fi
+case $(uname -s)-$(uname -m) in
+    Darwin-arm64)
+        mv "$tmp/product" "$tmp/author.o"
+        xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign "$tmp/author.o" -o "$tmp/author"
+        codesign --verify --strict "$tmp/author" ;;
+    Linux-x86_64) mv "$tmp/product" "$tmp/author" ;;
+    *) echo "Use native compiler B on Apple silicon or Linux x86-64." >&2; exit 1 ;;
+esac
+chmod 700 "$tmp/author"
+# The new reader must agree with the whitespace-only bootstrap.
+APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$here/author.apace" > "$tmp/rebuilt"
+cmp "$tmp/source" "$tmp/rebuilt"
+mv "$tmp/compiler" "$out/compiler"
+mv "$tmp/author" "$out/author"
+echo "Built $here/apace-author"

@@ -1,0 +1,19 @@
+<p align="center">
+  <img src="docs/assets/apace.svg" width="128" alt="">
+</p>
+
+<h1 align="center">Apace</h1>
+
+Apace is an experimental programming language for coding agents. Each function has a [stable ID](docs/graph.md) and a contract that spells out what it expects and what it guarantees.
+
+The goal is to catch changes you didn’t ask for, even when the code and its contract agree. For example, if you ask for a refactor, [a write that exactly fills a buffer](docs/change-examples.md) should still succeed afterward.
+
+## Getting started
+
+The compiler is written in Apace and can compile itself. It supports a subset of the proposed language.
+
+- Start with the [Linux x86-64 build](compiler/readme.md#rebuild-from-source). For Apple silicon, continue with the [macOS build](compiler/macos/readme.md#rebuild-from-linux-b2).
+- [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
+- [Try `apace-inspect`](apps/inspect/readme.md), an Apace program that reads Linux executables and lists their loadable segments.
+
+[Apache License 2.0 with a runtime library exception](license.md)

@@ -1,0 +1,3 @@
+(apace 0)
+(fn @9985a22e5ab5471da75c477f4fbaec06 (label main) (export run) (contract (in (data (array u8 1)) (used u32)) (out (pair u8 (pair (array u8 1) u32))) (require (eq used (u32 1))) (ensure (eq (at (first (second result)) 0) (if (gt (at data 0) 2) 255 (at data 0))))) (body (use choose @9bac383765184831948652c8aa1bd5c6) (pair 0 (pair (fill u8 1 (loop (sum_bytes 0) (i (range 3)) (match (call choose i (at data 0)) ((some n) (next (add sum_bytes n))) (none (stop sum_bytes))) (finish 255))) (u32 1)))))
+(fn @9bac383765184831948652c8aa1bd5c6 (label choose) (export) (contract (in (cursor u8) (end u8)) (out (option u8)) (require true) (ensure (match result (none (le end cursor)) ((some n) (and (gt end cursor) (eq n 1)))))) (body (if (gt end cursor) (some 1) none)))

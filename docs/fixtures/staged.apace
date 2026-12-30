@@ -1,0 +1,2 @@
+(apace 0)
+(fn @bb82787140804710bade6e9d7d4787cd (label staged_writes) (export run) (contract (in (input (array u8 2)) (used u32)) (out (pair u8 (pair (array u8 2) u32))) (require (and (eq used (u32 2)) (le (at input 0) 1))) (ensure (and (eq (first result) 0) (and (eq (second (second result)) used) (let slot (at input 0) (let bytes (first (second result)) (and (eq (at bytes slot) slot) (eq (at bytes (sub 1 slot)) (at input 1))))))))) (body (pair 0 (pair (loop (bytes input) (i (range 1)) (next (put (put bytes 0 (at bytes 1)) (at bytes 0) (at bytes 0))) (finish bytes)) used))))

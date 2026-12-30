@@ -1,0 +1,10 @@
+(package 0 @d3f0e8c936484e008c508e88b14726ac
+  (label std_bounds)
+  (requires)
+  (modules
+    (module @20fb98e010804cfa997ad582c74a6c6f
+      (label ranges)
+      (members @9fa9c25550a443b5945a4fd6858fbf33
+               @e37263fb0fe6400889c85e4bc15a8408)
+      (share)
+      (expose @9fa9c25550a443b5945a4fd6858fbf33))))

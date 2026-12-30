@@ -1,0 +1,3 @@
+(apace 0)
+(fn @027378efb0544b6e8ab934f4ae56f098 (label plan_write) (export plan_write) (contract (in (size u8) (sent u8) (count u8)) (out (option u8)) (require (le sent size)) (ensure (eq result (if (le (sum sent count) size) (some (add sent count)) none)))) (body (use step @5437a6b4c7da4297a4812cd11e503825) (if (gt count (sub size sent)) none (call step size sent count))))
+(fn @5437a6b4c7da4297a4812cd11e503825 (label advance) (export) (contract (in (size u8) (sent u8) (count u8)) (out (option u8)) (require (le sent size)) (ensure (eq result (if (le (sum sent count) size) (some (add sent count)) none)))) (body (some (add sent count))))

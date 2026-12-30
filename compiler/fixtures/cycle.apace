@@ -1,0 +1,4 @@
+(apace 0)
+(fn @3868217e263c47f4b28221bfa9b15f46 (label main) (export run) (contract (in (data (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true)) (body (pair 0 (pair (fill u8 0 0) (u32 0)))))
+(fn @3e50a096bca24100abb1d70e1c707031 (label left) (export) (contract (in) (out u8) (require true) (ensure true)) (body (use right @688e7ba82aeb44ed97a2c3562bbdcc6d) 1))
+(fn @688e7ba82aeb44ed97a2c3562bbdcc6d (label right) (export) (contract (in) (out u8) (require true) (ensure true)) (body (use left @3e50a096bca24100abb1d70e1c707031) 2))

@@ -1,0 +1,2 @@
+(apace 0)
+(fn @37b16701936b43319f3169ee7bac5c4d (label updates) (export run) (contract (in (data (array u8 1)) (used u32)) (out (pair u8 (pair (array u8 16777216) u32))) (require (eq used (u32 1))) (ensure (eq (at (first (second result)) (u32 16777215)) 0))) (body (let index (at data 0) (pair 0 (pair (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (fill u8 16777216 0) 0 255) 0 99) 1 111) 2 109) 3 112) 4 105) 5 108) 6 101) 7 114) 8 32) 9 99) 10 104) 11 101) 12 99) 13 107) 14 115) 18 255) 18 0) index 33) (u32 20))))))

@@ -1,0 +1,174 @@
+#!/bin/sh
+# Host adapter. Source reading, resolution, editing and rendering live in author.apace.
+set -eu
+umask 077
+export LC_ALL=C
+here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+bin=${APACE_AUTHOR_BUILD:-"$here/.build"}
+usage() {
+    cat <<'EOF'
+Usage: apace-author COMMAND FILE [TARGET]
+
+  init     Give new definitions IDs and bind calls by name
+  format   Print readable source
+  canon    Print compiler input
+  list     Show the snapshot, labels and IDs
+  focus    Show TARGET and the interfaces it uses
+  change   Read a change from stdin and print the proposed source
+  check    Compile the source without running it
+
+Use - for stdin except with change. TARGET is a label or @ID.
+All commands leave the original file untouched.
+EOF
+}
+case ${1:-} in
+    -h|--help|help) usage; exit 0 ;;
+    init) mode=i ;;
+    format) mode=p ;;
+    canon|check) mode=c ;;
+    list) mode=l ;;
+    focus) mode=f ;;
+    change) mode=e ;;
+    *) usage >&2; exit 2 ;;
+esac
+target=_
+if [ "$mode" = f ]; then
+    [ "$#" = 3 ] || { usage >&2; exit 2; }
+    target=$3
+    case $target in
+        ''|*[!a-z0-9_@]*|[0-9]*) echo "Expected a label or @ID." >&2; exit 2 ;;
+    esac
+elif [ "$#" != 2 ] || { [ "$mode" = e ] && [ "$2" = - ]; }; then
+    usage >&2
+    exit 2
+fi
+if [ ! -x "$bin/author" ]; then
+    echo "Build first with $here/build.sh PATH_TO_COMPILER_B" >&2
+    exit 2
+fi
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/apace-author.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+# Hash and parse the very same bytes, even if the file changes during focus.
+if [ "$2" = - ]; then cat > "$work/source"; else cat < "$2" > "$work/source"; fi
+if command -v sha256sum >/dev/null; then
+    digest=$(sha256sum < "$work/source")
+else
+    digest=$(shasum -a 256 < "$work/source")
+fi
+start_request() {
+    printf '(%s s%s %s label use body focus index (' "$1" "${digest%% *}" "$2" > "$work/header"
+}
+start_request "$mode" "$target"
+if [ "$mode" = i ] || [ "$mode" = e ]; then
+    # The stream adapter has no randomness. Supply one fresh ID per possible definition.
+    od -An -v -tx1 -N16384 /dev/urandom > "$work/random"
+    awk 'NF == 16 { gsub(/[[:space:]]/, ""); print "@" $0; n++ } END { exit n != 1024 }' \
+        "$work/random" >> "$work/header"
+fi
+append_source() {
+    printf '))\n' >> "$work/header"
+    cat "$work/header" "$work/source" > "$work/request"
+    printf '\000' >> "$work/request"
+}
+append_source
+if [ "$mode" = e ]; then
+    cat > "$work/change"
+    cat "$work/change" >> "$work/request"
+fi
+
+# Both native tools report zero-based byte offsets. Keep excerpts short even
+# for records that span an entire compiler pass.
+report_at() {
+    printf '%s' "$1" >&2
+    awk -v p="$2" -v msg="$3" '
+        p <= length($0) {
+            start = p > 32 ? p - 31 : 1
+            printf ":%d:%d: %s\n", NR, p + 1, msg
+            print substr($0, start, 88)
+            printf "%*s^\n", p + 1 - start, ""
+            found = 1
+            exit
+        }
+        { p -= length($0) + 1 }
+        END { if (!found) printf ":%d:1: %s\n", NR + 1, msg }
+    ' < "$4" >&2
+}
+fail_native() {
+    if [ "$1" = 64 ]; then
+        echo "Input exceeds the native tool's capacity." >&2
+    else
+        echo "Native tool stopped with status $1." >&2
+    fi
+    exit 1
+}
+diagnose() {
+    status=$1
+    label=$2
+    [ "$status" = 1 ] || fail_native "$status"
+    set -- $(od -An -v -tu1 "$work/error")
+    [ "$#" = 4 ] || fail_native "$status"
+    at=$(( $2 + 256 * $3 + 65536 * $4 ))
+    case $1 in
+        2) msg='Authoring capacity exceeded.' ;;
+        3) msg='Unmatched parenthesis.' ;;
+        4) msg='Invalid token or malformed ID.' ;;
+        5) msg='Expected (apace 0) followed by definitions.' ;;
+        6) msg='Malformed definition. Use init for definitions without IDs.' ;;
+        7) msg='Duplicate definition ID.' ;;
+        8) msg='Stale snapshot. Run focus again before editing.' ;;
+        9) msg='Expected (change SNAPSHOT (set TARGET PART) ...) or an add.' ;;
+        10) msg='Unknown definition.' ;;
+        11) msg='Ambiguous label. Use the ID from list.' ;;
+        12) msg='Duplicate or invalid replacement part.' ;;
+        13) msg='A body needs exactly one expression after its bindings.' ;;
+        14) msg='Invalid call or use binding.' ;;
+        15) msg='Duplicate local call name.' ;;
+        16) msg='Unbound call. Supply a use binding or resolve it with init.' ;;
+        17) msg='Call target must be a function.' ;;
+        18) msg='Expected a record type ID.' ;;
+        *) fail_native "$status" ;;
+    esac
+    prefix=$(wc -c < "$work/header")
+    base=$(wc -c < "$work/source")
+    if [ "$at" -lt "$prefix" ]; then
+        printf '%s %s\n' "$msg" "$target" >&2
+    elif [ "$at" -gt "$((prefix + base))" ] && [ -f "$work/change" ]; then
+        report_at change "$((at - prefix - base - 1))" "$msg" "$work/change"
+    else
+        report_at "$label" "$((at - prefix))" "$msg" "$work/source"
+    fi
+    exit 1
+}
+"$bin/author" < "$work/request" > "$work/output" 2> "$work/error" || diagnose "$?" "$2"
+if [ "$1" != check ]; then
+    cat "$work/output"
+    exit 0
+fi
+"$bin/compiler" < "$work/output" > /dev/null 2> "$work/error" || {
+    status=$?
+    [ "$status" = 1 ] || fail_native "$status"
+    source_label=$2
+    set -- $(od -An -v -tu1 "$work/error")
+    [ "$#" = 9 ] || fail_native "$status"
+    at=$(( $2 + 256 * $3 + 65536 * $4 + 16777216 * $5 ))
+    case $1 in
+        1) msg='Malformed expression, spelling or literal.' ;;
+        2) msg='Check bindings, types, call cycles and the run signature.' ;;
+        3) msg='Unsupported by compiler B.' ;;
+        4) msg="Compiler capacity exceeded (limit $6)." ;;
+        *) fail_native "$status" ;;
+    esac
+    # Replay the canonical layout only on failure. The reader maps sorted
+    # definitions and their tokens back to the original, possibly multiline file.
+    start_request m "$at"
+    append_source
+    "$bin/author" < "$work/request" > "$work/location" 2> "$work/error" || fail_native "$?"
+    set -- $(od -An -v -tu1 "$work/location")
+    [ "$#" = 4 ] && [ "$1" = 0 ] || fail_native 1
+    prefix=$(wc -c < "$work/header")
+    report_at "$source_label" "$(( $2 + 256 * $3 + 65536 * $4 - prefix ))" "$msg" "$work/source"
+    exit 1
+}
+echo "Compiled successfully."

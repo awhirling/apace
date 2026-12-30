@@ -1,0 +1,3 @@
+(apace 0)
+(fn @83d43b7c5940409cb95d8de65fbbc10f (label main) (export run) (contract (in (data (array u8 4)) (used u32)) (out (pair u8 (pair (array u8 4) u32))) (require (eq used (u32 4))) (ensure (let dst (first (second result)) (and (eq (at dst 0) (bnot (at data 0))) (eq (at dst 1) (at data 1)))))) (body (use updated @99c88ed8d9e449aa8bd91ab094dcd0ff) (pair 0 (pair (call updated data (call updated (put data 1 (bnot (at data 1))) (put data 0 (bnot (at data 0))))) used))))
+(fn @99c88ed8d9e449aa8bd91ab094dcd0ff (label updated) (export) (contract (in (a (array u8 4)) (b (array u8 4))) (out (array u8 4)) (require true) (ensure (eq (at result 0) (bnot (at b 0))))) (body (let alias a (put alias 0 (bnot (at b 0))))))

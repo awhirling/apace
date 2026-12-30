@@ -1,0 +1,4 @@
+(apace 0)
+(fn @7a61e58141cc479d9142b2d1324ddfac (label main) (export run) (contract (in (data (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 1) u32))) (require true) (ensure true)) (body (pair 0 (pair (fill u8 1 (field (if true (make @d5f6591f3c2340988a0d85c7ce3c2488 (value 1)) (make @e395c464ad3445f8864cf3e120290e41 (value 2))) value)) (u32 1)))))
+(type @d5f6591f3c2340988a0d85c7ce3c2488 (label input_offset) (shape (record (value u8))))
+(type @e395c464ad3445f8864cf3e120290e41 (label output_offset) (shape (record (value u8))))

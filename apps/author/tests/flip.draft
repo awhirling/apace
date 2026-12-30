@@ -1,0 +1,23 @@
+(apace 0)
+
+(fn main
+  (export run)
+  (contract
+    (in (data (array u8 1)) (used u32))
+    (out (pair u8 (pair (array u8 1) u32)))
+    (require (le used (u32 1)))
+    (ensure (eq (second (second result)) used)))
+  (body
+    (let entry (make $cell (value (at data 0)))
+      (pair 0 (pair (fill u8 1 (call invert entry)) used)))))
+
+(type cell (shape (record (value u8))))
+
+(fn invert
+  (export)
+  (contract
+    (in (entry $cell))
+    (out u8)
+    (require true)
+    (ensure (eq result (bnot (field entry value)))))
+  (body (bnot (field entry value))))

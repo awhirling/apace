@@ -1,0 +1,44 @@
+plan 0 0 0 68 4 4
+set 0 1
+guard 0 68
+guard 0 69
+r
+set 16 1
+guard 16 67
+call 0
+set 20 4294967295
+copy 20 24 1
+copy 16 28 2
+set 20 0
+not 20 24
+eq 16 20 24
+le 16 20 24
+gt 16 20 24
+add8 16 20 24
+sub8 16 20 24
+mul8 16 20 24
+add32 16 20 24
+sub32 16 20 24
+mul32 16 20 24
+fill8 16 0 68
+fill8 16 1 48
+fill8 16 2 48
+fill8 16 3 48
+fill8 16 4 48
+fill8 16 5 48
+fill32 16 3 56
+at8 48 20 5 24
+at32 56 20 3 24
+check 20 5
+write8 16 20 48
+check 20 3
+write32 16 20 56
+inc 20
+head 20 16 36
+ifz 20 37
+ifnz 20 38
+jump 39
+set 8 0
+set 12 0
+guard 16 69
+r

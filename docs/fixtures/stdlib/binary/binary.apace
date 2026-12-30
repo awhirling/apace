@@ -1,0 +1,54 @@
+(apace 0)
+
+(spec @5de9e56662e748348b7f6472413799ef
+  (label u32_le_value)
+  (signature (in (a u8) (b u8) (c u8) (d u8)) (out integer))
+  (formula
+    (sum a
+      (sum (product b (u32 256))
+        (sum (product c (u32 65536)) (product d (u32 16777216)))))))
+
+(fn @a146009d1144448185d3a3f06c93bd7c
+  (label read_u32_le)
+  (export read_u32_le)
+  (contract
+    (in (src (slice u8)) (pos u32))
+    (out (option u32))
+    (require true)
+    (ensure
+      (if (apply @9fa9c25550a443b5945a4fd6858fbf33 (len src) pos (u32 4))
+        (match result
+          (none false)
+          ((some n)
+            (eq n
+              (apply @5de9e56662e748348b7f6472413799ef
+                (at src pos)
+                (at src (add pos 1))
+                (at src (add pos 2))
+                (at src (add pos 3))))))
+        (eq result none))))
+  (body
+    (use fits_word @e37263fb0fe6400889c85e4bc15a8408)
+    (if (call fits_word (len src) pos (u32 4))
+      (loop (word (u32 0)) (i (range (u32 4)))
+        (let octet (convert u32 (at src (add pos i)))
+          (next (bor word (shl octet (mul i 8)))))
+        (finish (some word)))
+      none)))
+
+(fn @a5afc2a160ce49e7bb1e92208ee3b6c7
+  (label encode_u32_le)
+  (export encode_u32_le)
+  (contract
+    (in (word u32))
+    (out (array u8 4))
+    (require true)
+    (ensure
+      (eq word
+        (apply @5de9e56662e748348b7f6472413799ef
+          (at result 0) (at result 1) (at result 2) (at result 3)))))
+  (body
+    (loop (bytes (fill u8 4 0)) (i (range (u32 4)))
+      (next (put bytes i
+        (convert u8 (band (shr word (mul i 8)) (u32 255)))))
+      (finish bytes))))

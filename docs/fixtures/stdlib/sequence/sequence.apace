@@ -1,0 +1,36 @@
+(apace 0)
+
+(spec @5ce17c8c48784730928cc95603c0cd47
+  (label is_first_match)
+  (signature
+    (params t c)
+    (models (test (in (param t) (param c)) (out bool)))
+    (in (xs (slice (param t))) (context (param c)) (answer (option u32)))
+    (out bool))
+  (formula
+    (match answer
+      (none (all (v xs) (not (apply (model test) v context))))
+      ((some i)
+        (and (gt (len xs) i)
+          (and (apply (model test) (at xs i) context)
+            (all (j (range i))
+              (not (apply (model test) (at xs j) context)))))))))
+
+(fn @80abff2db1d84549a91fc0a3d78dbc76
+  (label find_first)
+  (export find_first)
+  (contract
+    (params t c)
+    (behaviors (test (in (param t) (param c)) (out bool)))
+    (in (xs (slice (param t))) (context (param c)))
+    (out (option u32))
+    (require true)
+    (ensure
+      (apply (with (of @5ce17c8c48784730928cc95603c0cd47 (param t) (param c))
+               (model test)) xs context result)))
+  (body
+    (loop (pos (u32 0)) (v xs)
+      (if (call test v context)
+        (stop (some pos))
+        (next (add pos 1)))
+      (finish none))))

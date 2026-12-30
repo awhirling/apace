@@ -1,0 +1,2199 @@
+(apace 0)
+
+(type @a17e0000000000000000000000000001
+  (label token)
+  (shape (record (pos u32) (width u32) (up u32) (after u32) (kind u8))))
+
+(type @a17e0000000000000000000000000002
+  (label error_info)
+  (shape (record (code u8) (offset u32))))
+
+(type @a17e0000000000000000000000000003
+  (label cursor)
+  (shape (record (p u32) (total u32) (parent u32) (depth u32) (err u8))))
+
+(type @a17e0000000000000000000000000004
+  (label definition)
+  (shape
+    (record
+      (root u32)
+      (ident u32)
+      (key u32)
+      (title u32)
+      (public_name u32)
+      (signature u32)
+      (code u32))))
+
+(type @a17e0000000000000000000000000005
+  (label binding)
+  (shape (record (alias u32) (target u32))))
+
+(fn @a17e0000000000000000000000000006
+  (label space)
+  (export)
+  (contract (in (ch u8)) (out bool) (require true) (ensure true))
+  (body (or (eq ch 32) (or (eq ch 9) (or (eq ch 10) (eq ch 13))))))
+
+(fn @a17e0000000000000000000000000007
+  (label digit)
+  (export)
+  (contract (in (ch u8)) (out bool) (require true) (ensure true))
+  (body (and (le 48 ch) (le ch 57))))
+
+(fn @a17e0000000000000000000000000008
+  (label letter)
+  (export)
+  (contract (in (ch u8)) (out bool) (require true) (ensure true))
+  (body (or (eq ch 95) (and (le 97 ch) (le ch 122)))))
+
+(fn @a17e0000000000000000000000000009
+  (label keyword)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (p u32) (n u32))
+    (out u8)
+    (require (le (add p n) (len data)))
+    (ensure true))
+  (body
+    (if
+      (and
+        (eq n (u32 2))
+      (and (eq (at data (add p (u32 0))) 111) (eq (at data (add p (u32 1))) 114)))
+      31
+    (if
+      (and
+        (eq n (u32 3))
+      (and
+        (eq (at data (add p (u32 0))) 97)
+      (and (eq (at data (add p (u32 1))) 110) (eq (at data (add p (u32 2))) 100))))
+      30
+    (if
+      (and
+        (eq n (u32 2))
+      (and (eq (at data (add p (u32 0))) 105) (eq (at data (add p (u32 1))) 102)))
+      29
+    (if
+      (and
+        (eq n (u32 3))
+      (and
+        (eq (at data (add p (u32 0))) 108)
+      (and (eq (at data (add p (u32 1))) 101) (eq (at data (add p (u32 2))) 116))))
+      28
+    (if
+      (and
+        (eq n (u32 6))
+      (and
+        (eq (at data (add p (u32 0))) 114)
+      (and
+        (eq (at data (add p (u32 1))) 101)
+      (and
+        (eq (at data (add p (u32 2))) 99)
+      (and
+        (eq (at data (add p (u32 3))) 111)
+      (and (eq (at data (add p (u32 4))) 114) (eq (at data (add p (u32 5))) 100)))))))
+      27
+    (if
+      (and
+        (eq n (u32 3))
+      (and
+        (eq (at data (add p (u32 0))) 97)
+      (and (eq (at data (add p (u32 1))) 100) (eq (at data (add p (u32 2))) 100))))
+      26
+    (if
+      (and
+        (eq n (u32 3))
+      (and
+        (eq (at data (add p (u32 0))) 115)
+      (and (eq (at data (add p (u32 1))) 101) (eq (at data (add p (u32 2))) 116))))
+      25
+    (if
+      (and
+        (eq n (u32 6))
+      (and
+        (eq (at data (add p (u32 0))) 99)
+      (and
+        (eq (at data (add p (u32 1))) 104)
+      (and
+        (eq (at data (add p (u32 2))) 97)
+      (and
+        (eq (at data (add p (u32 3))) 110)
+      (and (eq (at data (add p (u32 4))) 103) (eq (at data (add p (u32 5))) 101)))))))
+      24
+    (if
+      (and
+        (eq n (u32 4))
+      (and
+        (eq (at data (add p (u32 0))) 99)
+      (and
+        (eq (at data (add p (u32 1))) 97)
+      (and (eq (at data (add p (u32 2))) 108) (eq (at data (add p (u32 3))) 108)))))
+      23
+    (if
+      (and
+        (eq n (u32 3))
+      (and
+        (eq (at data (add p (u32 0))) 117)
+      (and (eq (at data (add p (u32 1))) 115) (eq (at data (add p (u32 2))) 101))))
+      22
+    (if
+      (and
+        (eq n (u32 6))
+      (and
+        (eq (at data (add p (u32 0))) 101)
+      (and
+        (eq (at data (add p (u32 1))) 110)
+      (and
+        (eq (at data (add p (u32 2))) 115)
+      (and
+        (eq (at data (add p (u32 3))) 117)
+      (and (eq (at data (add p (u32 4))) 114) (eq (at data (add p (u32 5))) 101)))))))
+      21
+    (if
+      (and
+        (eq n (u32 7))
+      (and
+        (eq (at data (add p (u32 0))) 114)
+      (and
+        (eq (at data (add p (u32 1))) 101)
+      (and
+        (eq (at data (add p (u32 2))) 113)
+      (and
+        (eq (at data (add p (u32 3))) 117)
+      (and
+        (eq (at data (add p (u32 4))) 105)
+      (and (eq (at data (add p (u32 5))) 114) (eq (at data (add p (u32 6))) 101))))))))
+      20
+    (if
+      (and
+        (eq n (u32 3))
+      (and
+        (eq (at data (add p (u32 0))) 111)
+      (and (eq (at data (add p (u32 1))) 117) (eq (at data (add p (u32 2))) 116))))
+      19
+    (if
+      (and
+        (eq n (u32 2))
+      (and (eq (at data (add p (u32 0))) 105) (eq (at data (add p (u32 1))) 110)))
+      18
+    (if
+      (and
+        (eq n (u32 5))
+      (and
+        (eq (at data (add p (u32 0))) 115)
+      (and
+        (eq (at data (add p (u32 1))) 104)
+      (and
+        (eq (at data (add p (u32 2))) 97)
+      (and (eq (at data (add p (u32 3))) 112) (eq (at data (add p (u32 4))) 101))))))
+      17
+    (if
+      (and
+        (eq n (u32 4))
+      (and
+        (eq (at data (add p (u32 0))) 98)
+      (and
+        (eq (at data (add p (u32 1))) 111)
+      (and (eq (at data (add p (u32 2))) 100) (eq (at data (add p (u32 3))) 121)))))
+      16
+    (if
+      (and
+        (eq n (u32 8))
+      (and
+        (eq (at data (add p (u32 0))) 99)
+      (and
+        (eq (at data (add p (u32 1))) 111)
+      (and
+        (eq (at data (add p (u32 2))) 110)
+      (and
+        (eq (at data (add p (u32 3))) 116)
+      (and
+        (eq (at data (add p (u32 4))) 114)
+      (and
+        (eq (at data (add p (u32 5))) 97)
+      (and (eq (at data (add p (u32 6))) 99) (eq (at data (add p (u32 7))) 116)))))))))
+      15
+    (if
+      (and
+        (eq n (u32 6))
+      (and
+        (eq (at data (add p (u32 0))) 101)
+      (and
+        (eq (at data (add p (u32 1))) 120)
+      (and
+        (eq (at data (add p (u32 2))) 112)
+      (and
+        (eq (at data (add p (u32 3))) 111)
+      (and (eq (at data (add p (u32 4))) 114) (eq (at data (add p (u32 5))) 116)))))))
+      14
+    (if
+      (and
+        (eq n (u32 5))
+      (and
+        (eq (at data (add p (u32 0))) 108)
+      (and
+        (eq (at data (add p (u32 1))) 97)
+      (and
+        (eq (at data (add p (u32 2))) 98)
+      (and (eq (at data (add p (u32 3))) 101) (eq (at data (add p (u32 4))) 108))))))
+      13
+    (if
+      (and
+        (eq n (u32 4))
+      (and
+        (eq (at data (add p (u32 0))) 116)
+      (and
+        (eq (at data (add p (u32 1))) 121)
+      (and (eq (at data (add p (u32 2))) 112) (eq (at data (add p (u32 3))) 101)))))
+      12
+    (if
+      (and
+        (eq n (u32 2))
+      (and (eq (at data (add p (u32 0))) 102) (eq (at data (add p (u32 1))) 110)))
+      11
+    (if
+      (and
+        (eq n (u32 5))
+      (and
+        (eq (at data (add p (u32 0))) 97)
+      (and
+        (eq (at data (add p (u32 1))) 112)
+      (and
+        (eq (at data (add p (u32 2))) 97)
+      (and (eq (at data (add p (u32 3))) 99) (eq (at data (add p (u32 4))) 101))))))
+      10 3))))))))))))))))))))))))
+
+(fn @a17e000000000000000000000000000a
+  (label classify)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (p u32) (n u32))
+    (out u8)
+    (require (and (gt n (u32 0)) (le (add p n) (len data))))
+    (ensure true))
+  (body
+    (use digit @a17e0000000000000000000000000007)
+    (use letter @a17e0000000000000000000000000008)
+    (use keyword @a17e0000000000000000000000000009)
+    (let ch (at data p)
+    (let role
+      (if (eq ch 64) 4 (if (eq ch 36) 7 (if (call digit ch) 5 (if (call letter ch) 3 0))))
+    (let ok
+      (and
+        (not (eq role 0))
+      (and
+        (le n (u32 129))
+      (and
+        (if (eq role 4) (eq n (u32 33)) (if (eq role 7) (gt n (u32 1)) (le n (u32 128))))
+        (loop
+          (valid true)
+          (k (range (sub n (u32 1))))
+          (let x (at data (add p (add k (u32 1))))
+            (if
+              (if (eq role 4)
+                (or (call digit x) (and (le 97 x) (le x 102)))
+              (if (eq role 5)
+                (call digit x)
+                (or (call letter x) (and (or (not (eq role 7)) (gt k (u32 0))) (call digit x)))))
+              (next true)
+              (stop false)))
+          (finish valid)))))
+      (if ok (if (eq role 3) (call keyword data p n) role) 0))))))
+
+(fn @a17e000000000000000000000000000b
+  (label scan)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32))
+    (out
+      (pair (array @a17e0000000000000000000000000001 131072) @a17e0000000000000000000000000003))
+    (require (le used (len data)))
+    (ensure true))
+  (body
+    (use space @a17e0000000000000000000000000006)
+    (use classify @a17e000000000000000000000000000a)
+    (loop
+      (state
+        (pair
+          (fill @a17e0000000000000000000000000001 131072
+            (make @a17e0000000000000000000000000001
+              (pos (u32 0))
+              (width (u32 0))
+              (up (u32 0))
+              (after (u32 0))
+              (kind 0)))
+          (make @a17e0000000000000000000000000003
+            (p (u32 0))
+            (total (u32 1))
+            (parent (u32 0))
+            (depth (u32 0))
+            (err 0))))
+      (tick (range used))
+      (let c (second state)
+      (let p (field c p)
+      (let i (field c total)
+      (let parent (field c parent)
+      (let depth (field c depth)
+        (if (or (eq p used) (not (eq (field c err) 0)))
+          (stop state)
+          (let ch (at data p)
+          (let j (add i (u32 1))
+            (if (call space ch)
+              (next
+                (pair
+                  (first state)
+                  (make @a17e0000000000000000000000000003
+                    (p (add p (u32 1)))
+                    (total i)
+                    (parent parent)
+                    (depth depth)
+                    (err 0))))
+            (if (gt i (u32 131060))
+              (next
+                (pair
+                  (first state)
+                  (make @a17e0000000000000000000000000003
+                    (p p)
+                    (total i)
+                    (parent parent)
+                    (depth depth)
+                    (err 2))))
+            (if (eq ch 40)
+              (next
+                (pair
+                  (put
+                    (first state)
+                    i
+                    (make @a17e0000000000000000000000000001
+                      (pos p)
+                      (width (u32 1))
+                      (up parent)
+                      (after j)
+                      (kind 1)))
+                  (make @a17e0000000000000000000000000003
+                    (p (add p (u32 1)))
+                    (total j)
+                    (parent i)
+                    (depth (add depth (u32 1)))
+                    (err (if (gt depth (u32 255)) 2 0)))))
+            (if (eq ch 41)
+              (if (eq parent (u32 0))
+                (next
+                  (pair
+                    (first state)
+                    (make @a17e0000000000000000000000000003
+                      (p p)
+                      (total i)
+                      (parent parent)
+                      (depth depth)
+                      (err 3))))
+                (let old (at (first state) parent)
+                (let above (field old up)
+                  (next
+                    (pair
+                      (put
+                        (put
+                          (first state)
+                          parent
+                          (make @a17e0000000000000000000000000001
+                            (pos (field old pos))
+                            (width (u32 1))
+                            (up above)
+                            (after j)
+                            (kind 1)))
+                        i
+                        (make @a17e0000000000000000000000000001
+                          (pos p)
+                          (width (u32 1))
+                          (up parent)
+                          (after j)
+                          (kind 2)))
+                      (make @a17e0000000000000000000000000003
+                        (p (add p (u32 1)))
+                        (total j)
+                        (parent above)
+                        (depth (sub depth (u32 1)))
+                        (err 0)))))))
+              (let n
+                (if (eq ch 0)
+                  (u32 1)
+                  (loop
+                    (size (u32 1))
+                    (k (range (sub (sub used p) (u32 1))))
+                    (let x (at data (add p size))
+                      (if (or (call space x) (or (eq x 0) (or (eq x 40) (eq x 41))))
+                        (stop size)
+                        (next (add size (u32 1)))))
+                    (finish size)))
+              (let role (if (eq ch 0) 6 (call classify data p n))
+                (next
+                  (pair
+                    (put
+                      (first state)
+                      i
+                      (make @a17e0000000000000000000000000001
+                        (pos p)
+                        (width n)
+                        (up parent)
+                        (after j)
+                        (kind role)))
+                    (make @a17e0000000000000000000000000003
+                      (p (if (eq role 0) p (add p n)))
+                      (total j)
+                      (parent parent)
+                      (depth depth)
+                      (err (if (eq role 0) 4 0)))))))))))))))))))
+      (finish state))))
+
+(fn @a17e000000000000000000000000000c
+  (label name_token)
+  (export)
+  (contract (in (k u8)) (out bool) (require true) (ensure true))
+  (body (or (eq k 3) (gt k 9))))
+
+(fn @a17e000000000000000000000000000d
+  (label form)
+  (export)
+  (contract
+    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32) (tag u8))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body (and (eq (field (at ts i) kind) 1) (eq (field (at ts (add i (u32 1))) kind) tag))))
+
+(fn @a17e000000000000000000000000000e
+  (label compare)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (i u32)
+      (j u32))
+    (out u8)
+    (require true)
+    (ensure true))
+  (body
+    (let a (if (eq (field (at ts i) kind) 7) (u32 1) (u32 0))
+    (let b (if (eq (field (at ts j) kind) 7) (u32 1) (u32 0))
+    (let n (sub (field (at ts i) width) a)
+    (let m (sub (field (at ts j) width) b)
+      (if (not (eq n m))
+        (if (gt n m) 2 1)
+        (loop
+          (order 0)
+          (k (range n))
+          (let x (at data (add (field (at ts i) pos) (add k a)))
+          (let y (at data (add (field (at ts j) pos) (add k b)))
+            (if (eq x y) (next 0) (stop (if (gt x y) 2 1)))))
+          (finish order)))))))))
+
+(fn @a17e000000000000000000000000000f
+  (label arity_one)
+  (export)
+  (contract
+    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and
+      (eq (field (at ts i) kind) 1)
+    (and
+      (gt (field (at ts i) after) (add i (u32 3)))
+      (eq (add (field (at ts (add i (u32 2))) after) (u32 1)) (field (at ts i) after))))))
+
+(fn @a17e0000000000000000000000000010
+  (label good_contract)
+  (export)
+  (contract
+    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (use form @a17e000000000000000000000000000d)
+    (use arity_one @a17e000000000000000000000000000f)
+    (let a (add i (u32 2))
+    (let b (field (at ts a) after)
+    (let c (field (at ts b) after)
+    (let d (field (at ts c) after)
+      (and
+        (call form ts i 15)
+      (and
+        (call form ts a 18)
+      (and
+        (call form ts b 19)
+      (and
+        (call arity_one ts b)
+      (and
+        (call form ts c 20)
+      (and
+        (call arity_one ts c)
+      (and
+        (call form ts d 21)
+      (and
+        (call arity_one ts d)
+        (eq (add (field (at ts d) after) (u32 1)) (field (at ts i) after))))))))))))))))
+
+(fn @a17e0000000000000000000000000011
+  (label good_export)
+  (export)
+  (contract
+    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (use form @a17e000000000000000000000000000d)
+    (use name_token @a17e000000000000000000000000000c)
+    (and
+      (call form ts i 14)
+      (or
+        (eq (field (at ts i) after) (add i (u32 3)))
+        (and
+          (eq (field (at ts i) after) (add i (u32 4)))
+          (call name_token (field (at ts (add i (u32 2))) kind)))))))
+
+(fn @a17e0000000000000000000000000012
+  (label read_def)
+  (export)
+  (contract
+    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32) (fresh u32))
+    (out (option @a17e0000000000000000000000000004))
+    (require true)
+    (ensure true))
+  (body
+    (use form @a17e000000000000000000000000000d)
+    (use name_token @a17e000000000000000000000000000c)
+    (use good_export @a17e0000000000000000000000000011)
+    (use good_contract @a17e0000000000000000000000000010)
+    (use arity_one @a17e000000000000000000000000000f)
+    (let f (call form ts i 11)
+    (let a (add i (u32 2))
+    (let named (call name_token (field (at ts a) kind))
+    (let tag (add a (u32 1))
+    (let key (if named a (add tag (u32 2)))
+    (let start (if named tag (field (at ts tag) after))
+    (let ident (if named fresh a)
+    (let sig (if f (field (at ts start) after) start)
+    (let code (if f (field (at ts sig) after) (u32 0))
+      (if
+        (and
+          (or f (call form ts i 12))
+        (and
+          (eq (field (at ts ident) kind) 4)
+        (and
+          (or named
+            (and
+              (call form ts tag 13)
+            (and
+              (eq (field (at ts tag) after) (add tag (u32 4)))
+              (call name_token (field (at ts key) kind)))))
+          (if f
+            (and
+              (call good_export ts start)
+            (and
+              (call good_contract ts sig)
+            (and
+              (call form ts code 16)
+              (eq (field (at ts i) after) (add (field (at ts code) after) (u32 1))))))
+            (and
+              (call form ts sig 17)
+            (and
+              (call arity_one ts sig)
+            (and
+              (call form ts (add sig (u32 2)) 27)
+              (eq (field (at ts i) after) (add (field (at ts sig) after) (u32 1))))))))))
+        (some
+          (make @a17e0000000000000000000000000004
+            (root i)
+            (ident ident)
+            (key key)
+            (title key)
+            (public_name (if f start (u32 0)))
+            (signature sig)
+            (code code)))
+        none))))))))))))
+
+(fn @a17e0000000000000000000000000013
+  (label locate)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (defs (array @a17e0000000000000000000000000004 1025))
+      (count u32)
+      (target u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (use compare @a17e000000000000000000000000000e)
+    (let by_id (eq (field (at ts target) kind) 4)
+      (loop
+        (found (u32 0))
+        (k (range count))
+        (let index_def (add k (u32 1))
+        (let d (at defs index_def)
+          (if (eq (call compare data ts target (if by_id (field d ident) (field d key))) 0)
+            (if (eq found (u32 0)) (next index_def) (stop (u32 1025)))
+            (next found))))
+        (finish found)))))
+
+(fn @a17e0000000000000000000000000014
+  (label swap_part)
+  (export)
+  (contract
+    (in
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (d @a17e0000000000000000000000000004)
+      (part_at u32)
+      (base_end u32))
+    (out (option @a17e0000000000000000000000000004))
+    (require true)
+    (ensure true))
+  (body
+    (use form @a17e000000000000000000000000000d)
+    (use name_token @a17e000000000000000000000000000c)
+    (use good_export @a17e0000000000000000000000000011)
+    (use good_contract @a17e0000000000000000000000000010)
+    (use arity_one @a17e000000000000000000000000000f)
+    (let r (field d root)
+    (let ident (field d ident)
+    (let key (field d key)
+    (let title (field d title)
+    (let ex (field d public_name)
+    (let sig (field d signature)
+    (let code (field d code)
+    (let private_fn (gt code (u32 0))
+      (if
+        (and
+          (call form ts part_at 13)
+        (and
+          (gt base_end title)
+        (and
+          (eq (field (at ts part_at) after) (add part_at (u32 4)))
+          (call name_token (field (at ts (add part_at (u32 2))) kind)))))
+        (some
+          (make @a17e0000000000000000000000000004
+            (root r)
+            (ident ident)
+            (key key)
+            (title (add part_at (u32 2)))
+            (public_name ex)
+            (signature sig)
+            (code code)))
+      (if (and private_fn (and (call good_export ts part_at) (gt base_end ex)))
+        (some
+          (make @a17e0000000000000000000000000004
+            (root r)
+            (ident ident)
+            (key key)
+            (title title)
+            (public_name part_at)
+            (signature sig)
+            (code code)))
+      (if
+        (and
+          (gt base_end sig)
+          (if private_fn
+            (call good_contract ts part_at)
+            (and
+              (call form ts part_at 17)
+            (and (call arity_one ts part_at) (call form ts (add part_at (u32 2)) 27)))))
+        (some
+          (make @a17e0000000000000000000000000004
+            (root r)
+            (ident ident)
+            (key key)
+            (title title)
+            (public_name ex)
+            (signature part_at)
+            (code code)))
+      (if (and private_fn (and (call form ts part_at 16) (gt base_end code)))
+        (some
+          (make @a17e0000000000000000000000000004
+            (root r)
+            (ident ident)
+            (key key)
+            (title title)
+            (public_name ex)
+            (signature sig)
+            (code part_at)))
+        none))))))))))))))
+
+(type @a17e0000000000000000000000000015
+  (label catalog)
+  (shape (record (cursor u32) (count u32) (base_count u32) (err u8))))
+
+(fn @a17e0000000000000000000000000016
+  (label catalog_source)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (start u32)
+      (boundary u32)
+      (limit u32)
+      (init bool)
+      (edit bool))
+    (out
+      (pair (array @a17e0000000000000000000000000004 1025) @a17e0000000000000000000000000015))
+    (require true)
+    (ensure true))
+  (body
+    (use form @a17e000000000000000000000000000d)
+    (use arity_one @a17e000000000000000000000000000f)
+    (use locate @a17e0000000000000000000000000013)
+    (use name_token @a17e000000000000000000000000000c)
+    (use swap_part @a17e0000000000000000000000000014)
+    (use read_def @a17e0000000000000000000000000012)
+    (loop
+      (state
+        (pair
+          (fill @a17e0000000000000000000000000004 1025
+            (make @a17e0000000000000000000000000004
+              (root (u32 0))
+              (ident (u32 0))
+              (key (u32 0))
+              (title (u32 0))
+              (public_name (u32 0))
+              (signature (u32 0))
+              (code (u32 0))))
+          (make @a17e0000000000000000000000000015
+            (cursor start)
+            (count (u32 0))
+            (base_count (u32 0))
+            (err 0))))
+      (k (range limit))
+      (let c (second state)
+      (let i (field c cursor)
+      (let count (field c count)
+      (let original (field c base_count)
+      (let proposal (gt i boundary)
+      (let adding (and proposal (and (call form ts i 26) (call arity_one ts i)))
+        (if (not (eq (field c err) 0))
+          (stop state)
+        (if (eq i boundary)
+          (if edit
+            (next
+              (pair
+                (first state)
+                (make @a17e0000000000000000000000000015
+                  (cursor (add boundary (u32 4)))
+                  (count count)
+                  (base_count count)
+                  (err 0))))
+            (stop state))
+        (if (and proposal (eq (add i (u32 1)) limit))
+          (stop state)
+        (if (and proposal (not adding))
+          (let target (add i (u32 2))
+          (let slot (call locate data ts (first state) original target)
+          (let part_at (add target (u32 1))
+            (if
+              (not
+                (and
+                  (call form ts i 25)
+                (and
+                  (or
+                    (eq (field (at ts target) kind) 4)
+                    (call name_token (field (at ts target) kind)))
+                  (eq (add (field (at ts part_at) after) (u32 1)) (field (at ts i) after)))))
+              (next
+                (pair
+                  (first state)
+                  (make @a17e0000000000000000000000000015
+                    (cursor i)
+                    (count count)
+                    (base_count original)
+                    (err 9))))
+            (if (or (eq slot (u32 0)) (gt slot original))
+              (next
+                (pair
+                  (first state)
+                  (make @a17e0000000000000000000000000015
+                    (cursor target)
+                    (count count)
+                    (base_count original)
+                    (err (if (eq slot (u32 0)) 10 11)))))
+              (match
+                (call swap_part ts (at (first state) slot) part_at boundary)
+                (none
+                  (next
+                    (pair
+                      (first state)
+                      (make @a17e0000000000000000000000000015
+                        (cursor part_at)
+                        (count count)
+                        (base_count original)
+                        (err 12)))))
+                ((some d)
+                  (next
+                    (pair
+                      (put (first state) slot d)
+                      (make @a17e0000000000000000000000000015
+                        (cursor (field (at ts i) after))
+                        (count count)
+                        (base_count original)
+                        (err 0)))))))))))
+        (if (eq count (u32 1024))
+          (next
+            (pair
+              (first state)
+              (make @a17e0000000000000000000000000015
+                (cursor i)
+                (count count)
+                (base_count original)
+                (err 2))))
+          (let root (if adding (add i (u32 2)) i)
+          (let fresh (if (or adding init) (add (u32 11) count) (u32 0))
+            (match
+              (call read_def ts root fresh)
+              (none
+                (next
+                  (pair
+                    (first state)
+                    (make @a17e0000000000000000000000000015
+                      (cursor root)
+                      (count count)
+                      (base_count original)
+                      (err 6)))))
+              ((some d)
+                (if
+                  (and
+                    (call name_token (field (at ts (add root (u32 2))) kind))
+                    (not (eq (call locate data ts (first state) count (field d key)) (u32 0))))
+                  (next
+                    (pair
+                      (first state)
+                      (make @a17e0000000000000000000000000015
+                        (cursor (add root (u32 2)))
+                        (count count)
+                        (base_count original)
+                        (err 11))))
+                (if (not (eq (call locate data ts (first state) count (field d ident)) (u32 0)))
+                  (next
+                    (pair
+                      (first state)
+                      (make @a17e0000000000000000000000000015
+                        (cursor (add root (u32 2)))
+                        (count count)
+                        (base_count original)
+                        (err 7))))
+                  (next
+                    (pair
+                      (put (first state) (add count (u32 1)) d)
+                      (make @a17e0000000000000000000000000015
+                        (cursor (field (at ts i) after))
+                        (count (add count (u32 1)))
+                        (base_count original)
+                        (err 0)))))))))))))))))))))
+      (finish state))))
+
+(fn @a17e0000000000000000000000000017
+  (label sorted)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (defs (array @a17e0000000000000000000000000004 1025))
+      (count u32))
+    (out (array u32 1025))
+    (require true)
+    (ensure true))
+  (body
+    (use compare @a17e000000000000000000000000000e)
+    (loop
+      (order (fill u32 1025 (u32 0)))
+      (k (range count))
+      (let i (add k (u32 1))
+      (let ident (field (at defs i) ident)
+      (let rank
+        (loop
+          (n (u32 1))
+          (j (range count))
+          (if (eq (call compare data ts (field (at defs (add j (u32 1))) ident) ident) 1)
+            (next (add n (u32 1)))
+            (next n))
+          (finish n))
+        (next (put order rank i)))))
+      (finish order))))
+
+(type @a17e0000000000000000000000000018
+  (label walk)
+  (shape (record (owner u32) (i u32) (phase u8) (used u32) (err u8))))
+
+(fn @a17e0000000000000000000000000019
+  (label lookup_alias)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (edges (array @a17e0000000000000000000000000005 32768))
+      (start u32)
+      (limit u32)
+      (name u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (use compare @a17e000000000000000000000000000e)
+    (loop
+      (found (u32 0))
+      (k (range (sub limit start)))
+      (let edge (at edges (add start k))
+        (if (eq (call compare data ts (field edge alias) name) 0)
+          (stop (field edge target))
+          (next found)))
+      (finish found))))
+
+(fn @a17e000000000000000000000000001a
+  (label prior_binding)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (root u32)
+      (name u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (use form @a17e000000000000000000000000000d)
+    (use compare @a17e000000000000000000000000000e)
+    (let original
+      (field (at ts (field (at ts (field (at ts (add root (u32 3))) after)) after)) after)
+      (loop
+        (i (add original (u32 2)))
+        (k (range (u32 256)))
+        (if (not (call form ts i 22))
+          (stop (u32 0))
+        (if (eq (call compare data ts (add i (u32 2)) name) 0)
+          (stop (add i (u32 3)))
+          (next (field (at ts i) after))))
+        (finish (u32 0))))))
+
+(fn @a17e000000000000000000000000001b
+  (label link)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (defs (array @a17e0000000000000000000000000004 1025))
+      (count u32)
+      (boundary u32)
+      (init bool))
+    (out
+      (pair
+        (array @a17e0000000000000000000000000005 32768)
+        (pair
+          (array u32 1025)
+          (pair (array u32 1025) (pair (array u32 131072) @a17e0000000000000000000000000018)))))
+    (require true)
+    (ensure true))
+  (body
+    (use form @a17e000000000000000000000000000d)
+    (use lookup_alias @a17e0000000000000000000000000019)
+    (use name_token @a17e000000000000000000000000000c)
+    (use prior_binding @a17e000000000000000000000000001a)
+    (use locate @a17e0000000000000000000000000013)
+    (loop
+      (state
+        (pair
+          (fill @a17e0000000000000000000000000005 32768
+            (make @a17e0000000000000000000000000005 (alias (u32 0)) (target (u32 0))))
+          (pair
+            (fill u32 1025 (u32 0))
+            (pair
+              (fill u32 1025 (u32 0))
+              (pair
+                (fill u32 131072 (u32 0))
+                (make @a17e0000000000000000000000000018
+                  (owner (u32 1))
+                  (i (u32 0))
+                  (phase 0)
+                  (used (u32 0))
+                  (err 0)))))))
+      (tick (range (u32 262144)))
+      (let c (second (second (second (second state))))
+      (let owner (field c owner)
+      (let i (field c i)
+      (let phase (field c phase)
+      (let used (field c used)
+        (if (or (gt owner count) (not (eq (field c err) 0)))
+          (stop state)
+          (let d (at defs owner)
+          (let sig (field d signature)
+          (let code (field d code)
+          (let fresh (or init (gt (if (eq phase 1) sig code) boundary))
+          (let start (at (first (second state)) owner)
+          (let explicit (eq phase 2)
+          (let call_site (and (eq phase 3) (call form ts i 23))
+            (if (eq phase 0)
+              (next
+                (pair
+                  (first state)
+                  (pair
+                    (put (first (second state)) owner used)
+                    (pair
+                      (first (second (second state)))
+                      (pair
+                        (first (second (second (second state))))
+                        (make @a17e0000000000000000000000000018
+                          (owner owner)
+                          (i sig)
+                          (phase 1)
+                          (used used)
+                          (err 0)))))))
+            (if (and (eq phase 1) (eq i (field (at ts sig) after)))
+              (if (eq code (u32 0))
+                (next
+                  (pair
+                    (first state)
+                    (pair
+                      (first (second state))
+                      (pair
+                        (first (second (second state)))
+                        (pair
+                          (first (second (second (second state))))
+                          (make @a17e0000000000000000000000000018
+                            (owner (add owner (u32 1)))
+                            (i (u32 0))
+                            (phase 0)
+                            (used used)
+                            (err 0)))))))
+                (next
+                  (pair
+                    (first state)
+                    (pair
+                      (first (second state))
+                      (pair
+                        (first (second (second state)))
+                        (pair
+                          (first (second (second (second state))))
+                          (make @a17e0000000000000000000000000018
+                            (owner owner)
+                            (i (add code (u32 2)))
+                            (phase 2)
+                            (used used)
+                            (err 0))))))))
+            (if (and (eq phase 3) (eq (add i (u32 1)) (field (at ts code) after)))
+              (next
+                (pair
+                  (first state)
+                  (pair
+                    (first (second state))
+                    (pair
+                      (first (second (second state)))
+                      (pair
+                        (first (second (second (second state))))
+                        (make @a17e0000000000000000000000000018
+                          (owner (add owner (u32 1)))
+                          (i (u32 0))
+                          (phase 0)
+                          (used used)
+                          (err 0)))))))
+            (if (and explicit (not (call form ts i 22)))
+              (if
+                (or
+                  (eq (field (at ts i) kind) 2)
+                  (not (eq (add (field (at ts i) after) (u32 1)) (field (at ts code) after))))
+                (next
+                  (pair
+                    (first state)
+                    (pair
+                      (first (second state))
+                      (pair
+                        (first (second (second state)))
+                        (pair
+                          (first (second (second (second state))))
+                          (make @a17e0000000000000000000000000018
+                            (owner owner)
+                            (i code)
+                            (phase phase)
+                            (used used)
+                            (err 13)))))))
+                (next
+                  (pair
+                    (first state)
+                    (pair
+                      (first (second state))
+                      (pair
+                        (put (first (second (second state))) owner i)
+                        (pair
+                          (first (second (second (second state))))
+                          (make @a17e0000000000000000000000000018
+                            (owner owner)
+                            (i i)
+                            (phase 3)
+                            (used used)
+                            (err 0))))))))
+            (if (or explicit call_site)
+              (let name (add i (u32 2))
+              (let to (if explicit (add name (u32 1)) name)
+              (let old (call lookup_alias data ts (first state) start used name)
+                (if
+                  (not
+                    (and
+                      (call name_token (field (at ts name) kind))
+                      (if explicit
+                        (and
+                          (eq (field (at ts i) after) (add i (u32 5)))
+                          (or
+                            (eq (field (at ts to) kind) 4)
+                            (and fresh (call name_token (field (at ts to) kind)))))
+                        true)))
+                  (next
+                    (pair
+                      (first state)
+                      (pair
+                        (first (second state))
+                        (pair
+                          (first (second (second state)))
+                          (pair
+                            (first (second (second (second state))))
+                            (make @a17e0000000000000000000000000018
+                              (owner owner)
+                              (i i)
+                              (phase phase)
+                              (used used)
+                              (err 14)))))))
+                (if (not (eq old (u32 0)))
+                  (if explicit
+                    (next
+                      (pair
+                        (first state)
+                        (pair
+                          (first (second state))
+                          (pair
+                            (first (second (second state)))
+                            (pair
+                              (first (second (second (second state))))
+                              (make @a17e0000000000000000000000000018
+                                (owner owner)
+                                (i name)
+                                (phase phase)
+                                (used used)
+                                (err 15)))))))
+                    (next
+                      (pair
+                        (first state)
+                        (pair
+                          (first (second state))
+                          (pair
+                            (first (second (second state)))
+                            (pair
+                              (first (second (second (second state))))
+                              (make @a17e0000000000000000000000000018
+                                (owner owner)
+                                (i (add i (u32 1)))
+                                (phase phase)
+                                (used used)
+                                (err 0))))))))
+                (if (and (not fresh) call_site)
+                  (next
+                    (pair
+                      (first state)
+                      (pair
+                        (first (second state))
+                        (pair
+                          (first (second (second state)))
+                          (pair
+                            (first (second (second (second state))))
+                            (make @a17e0000000000000000000000000018
+                              (owner owner)
+                              (i name)
+                              (phase phase)
+                              (used used)
+                              (err 16)))))))
+                (if (or (eq used (u32 32768)) (eq (sub used start) (u32 256)))
+                  (next
+                    (pair
+                      (first state)
+                      (pair
+                        (first (second state))
+                        (pair
+                          (first (second (second state)))
+                          (pair
+                            (first (second (second (second state))))
+                            (make @a17e0000000000000000000000000018
+                              (owner owner)
+                              (i name)
+                              (phase phase)
+                              (used used)
+                              (err 2)))))))
+                  (let prior
+                    (if (and call_site (and (gt code boundary) (gt boundary (field d root))))
+                      (call prior_binding data ts (field d root) name)
+                      (u32 0))
+                  (let dest (call locate data ts defs count (if (eq prior (u32 0)) to prior))
+                    (if (eq dest (u32 0))
+                      (next
+                        (pair
+                          (first state)
+                          (pair
+                            (first (second state))
+                            (pair
+                              (first (second (second state)))
+                              (pair
+                                (first (second (second (second state))))
+                                (make @a17e0000000000000000000000000018
+                                  (owner owner)
+                                  (i to)
+                                  (phase phase)
+                                  (used used)
+                                  (err 10)))))))
+                    (if (gt dest count)
+                      (next
+                        (pair
+                          (first state)
+                          (pair
+                            (first (second state))
+                            (pair
+                              (first (second (second state)))
+                              (pair
+                                (first (second (second (second state))))
+                                (make @a17e0000000000000000000000000018
+                                  (owner owner)
+                                  (i to)
+                                  (phase phase)
+                                  (used used)
+                                  (err 11)))))))
+                    (if (eq (field (at defs dest) code) (u32 0))
+                      (next
+                        (pair
+                          (first state)
+                          (pair
+                            (first (second state))
+                            (pair
+                              (first (second (second state)))
+                              (pair
+                                (first (second (second (second state))))
+                                (make @a17e0000000000000000000000000018
+                                  (owner owner)
+                                  (i to)
+                                  (phase phase)
+                                  (used used)
+                                  (err 17)))))))
+                      (next
+                        (pair
+                          (put
+                            (first state)
+                            used
+                            (make @a17e0000000000000000000000000005 (alias name) (target dest)))
+                          (pair
+                            (first (second state))
+                            (pair
+                              (first (second (second state)))
+                              (pair
+                                (first (second (second (second state))))
+                                (make @a17e0000000000000000000000000018
+                                  (owner owner)
+                                  (i (if explicit (field (at ts i) after) (add i (u32 1))))
+                                  (phase phase)
+                                  (used (add used (u32 1)))
+                                  (err 0)))))))))))))))))))
+            (if (or (eq (field (at ts i) kind) 4) (eq (field (at ts i) kind) 7))
+              (let dest (call locate data ts defs count i)
+                (if (and (eq (field (at ts i) kind) 7) (not fresh))
+                  (next
+                    (pair
+                      (first state)
+                      (pair
+                        (first (second state))
+                        (pair
+                          (first (second (second state)))
+                          (pair
+                            (first (second (second (second state))))
+                            (make @a17e0000000000000000000000000018
+                              (owner owner)
+                              (i i)
+                              (phase phase)
+                              (used used)
+                              (err 18)))))))
+                (if (eq dest (u32 0))
+                  (next
+                    (pair
+                      (first state)
+                      (pair
+                        (first (second state))
+                        (pair
+                          (first (second (second state)))
+                          (pair
+                            (first (second (second (second state))))
+                            (make @a17e0000000000000000000000000018
+                              (owner owner)
+                              (i i)
+                              (phase phase)
+                              (used used)
+                              (err 10)))))))
+                (if (gt dest count)
+                  (next
+                    (pair
+                      (first state)
+                      (pair
+                        (first (second state))
+                        (pair
+                          (first (second (second state)))
+                          (pair
+                            (first (second (second (second state))))
+                            (make @a17e0000000000000000000000000018
+                              (owner owner)
+                              (i i)
+                              (phase phase)
+                              (used used)
+                              (err 11)))))))
+                (if (not (eq (field (at defs dest) code) (u32 0)))
+                  (next
+                    (pair
+                      (first state)
+                      (pair
+                        (first (second state))
+                        (pair
+                          (first (second (second state)))
+                          (pair
+                            (first (second (second (second state))))
+                            (make @a17e0000000000000000000000000018
+                              (owner owner)
+                              (i i)
+                              (phase phase)
+                              (used used)
+                              (err 18)))))))
+                  (next
+                    (pair
+                      (first state)
+                      (pair
+                        (first (second state))
+                        (pair
+                          (first (second (second state)))
+                          (pair
+                            (put (first (second (second (second state)))) i dest)
+                            (make @a17e0000000000000000000000000018
+                              (owner owner)
+                              (i (add i (u32 1)))
+                              (phase phase)
+                              (used used)
+                              (err 0))))))))))))
+            (if (or (call form ts i 22) (call form ts i 23))
+              (next
+                (pair
+                  (first state)
+                  (pair
+                    (first (second state))
+                    (pair
+                      (first (second (second state)))
+                      (pair
+                        (first (second (second (second state))))
+                        (make @a17e0000000000000000000000000018
+                          (owner owner)
+                          (i i)
+                          (phase phase)
+                          (used used)
+                          (err 14)))))))
+              (next
+                (pair
+                  (first state)
+                  (pair
+                    (first (second state))
+                    (pair
+                      (first (second (second state)))
+                      (pair
+                        (first (second (second (second state))))
+                        (make @a17e0000000000000000000000000018
+                          (owner owner)
+                          (i (add i (u32 1)))
+                          (phase phase)
+                          (used used)
+                          (err 0)))))))))))))))))))))))))))
+      (finish state))))
+
+(fn @a17e000000000000000000000000001c
+  (label handles)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (defs (array @a17e0000000000000000000000000004 1025))
+      (count u32))
+    (out (array u32 1025))
+    (require true)
+    (ensure true))
+  (body
+    (use locate @a17e0000000000000000000000000013)
+    (loop
+      (names (fill u32 1025 (u32 0)))
+      (k (range count))
+      (let i (add k (u32 1))
+      (let d (at defs i)
+      (let name (field d key)
+        (next
+          (put names i (if (eq (call locate data ts defs count name) i) name (field d ident)))))))
+      (finish names))))
+
+(fn @a17e000000000000000000000000001d
+  (label in_focus)
+  (export)
+  (contract
+    (in
+      (defs (array @a17e0000000000000000000000000004 1025))
+      (edges (array @a17e0000000000000000000000000005 32768))
+      (starts (array u32 1025))
+      (total u32)
+      (count u32)
+      (target u32)
+      (refs (array u32 131072))
+      (ts (array @a17e0000000000000000000000000001 131072)))
+    (out (array u32 1025))
+    (require true)
+    (ensure true))
+  (body
+    (let start (at starts target)
+    (let limit (if (eq target count) total (at starts (add target (u32 1))))
+    (let visible
+      (loop
+        (seen (put (fill u32 1025 (u32 0)) target (u32 2)))
+        (k (range (sub limit start)))
+        (let dest (field (at edges (add start k)) target)
+          (next (put seen dest (if (eq dest target) (u32 2) (u32 1)))))
+        (finish seen))
+      (loop
+        (state (pair visible (pair (u32 1) (u32 0))))
+        (k (range (u32 262144)))
+        (let owner (first (second state))
+        (let i (second (second state))
+          (if (gt owner count)
+            (stop (first state))
+            (let d (at defs owner)
+            (let role (at visible owner)
+            (let end
+              (field
+                (at ts
+                  (if (and (eq role (u32 2)) (gt (field d code) (u32 0)))
+                    (field d code)
+                    (field d signature)))
+                after)
+              (if (or (eq role (u32 0)) (eq i end))
+                (next (pair (first state) (pair (add owner (u32 1)) (u32 0))))
+              (if (eq i (u32 0))
+                (next (pair (first state) (pair owner (field d signature))))
+              (if (eq (at refs i) (u32 0))
+                (next (pair (first state) (pair owner (add i (u32 1)))))
+                (next
+                  (pair (put (first state) (at refs i) (u32 1)) (pair owner (add i (u32 1))))))))))))))
+        (finish (first state))))))))
+
+(type @a17e000000000000000000000000001e
+  (label output_cursor)
+  (shape (record (rank u32) (phase u8) (i u32) (size u32))))
+
+(fn @a17e000000000000000000000000001f
+  (label assemble)
+  (export)
+  (contract
+    (in
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (defs (array @a17e0000000000000000000000000004 1025))
+      (count u32)
+      (order (array u32 1025))
+      (edges (array @a17e0000000000000000000000000005 32768))
+      (starts (array u32 1025))
+      (exprs (array u32 1025))
+      (total u32)
+      (refs (array u32 131072))
+      (target u32)
+      (names (array u32 1025))
+      (visible (array u32 1025))
+      (listing bool)
+      (header u32))
+    (out (pair (array u32 262144) u32))
+    (require true)
+    (ensure true))
+  (body
+    (let focus (gt target (u32 0))
+    (let meta (or focus listing)
+      (loop
+        (state
+          (pair
+            (put
+              (put
+                (put
+                  (put (fill u32 262144 (u32 0)) (u32 0) (u32 0))
+                  (u32 1)
+                  (if focus (u32 8) (if listing (u32 9) (add header (u32 1)))))
+                (u32 2)
+                (if meta (u32 3) (add header (u32 2))))
+              (u32 3)
+              (u32 1))
+            (make @a17e000000000000000000000000001e
+              (rank (if focus (u32 0) (u32 1)))
+              (phase 0)
+              (i (u32 0))
+              (size (if meta (u32 3) (u32 4))))))
+        (tick (range (u32 300000)))
+        (let c (second state)
+        (let rank (field c rank)
+        (let phase (field c phase)
+        (let i (field c i)
+        (let n (field c size)
+          (if (gt n (u32 262130))
+            (stop (pair (first state) (u32 0)))
+          (if (gt rank count)
+            (stop (pair (put (first state) n (u32 1)) (if meta (add n (u32 1)) n)))
+            (let owner (if (eq rank (u32 0)) target (at order rank))
+            (let d (at defs owner)
+            (let sig (field d signature)
+            (let ex (field d public_name)
+            (let code (field d code)
+            (let head (add (field d root) (u32 1))
+            (let ident (field d ident)
+            (let title (field d title)
+            (let more (and (not (eq code (u32 0))) (or (not focus) (eq owner target)))
+              (if (eq phase 0)
+                (if
+                  (and focus
+                    (or
+                      (eq (at visible owner) (u32 0))
+                      (and (not (eq rank (u32 0))) (eq owner target))))
+                  (next
+                    (pair
+                      (first state)
+                      (make @a17e000000000000000000000000001e
+                        (rank (add rank (u32 1)))
+                        (phase 0)
+                        (i (u32 0))
+                        (size n))))
+                (if listing
+                  (next
+                    (pair
+                      (put
+                        (put
+                          (put
+                            (put (put (first state) n (u32 0)) (add n (u32 1)) head)
+                            (add n (u32 2))
+                            title)
+                          (add n (u32 3))
+                          ident)
+                        (add n (u32 4))
+                        (u32 1))
+                      (make @a17e000000000000000000000000001e
+                        (rank (add rank (u32 1)))
+                        (phase 0)
+                        (i (u32 0))
+                        (size (add n (u32 5))))))
+                  (let first_part (if (eq ex (u32 0)) sig ex)
+                  (let first_phase (if (eq ex (u32 0)) 1 4)
+                    (if (and focus (not (eq (at names owner) ident)))
+                      (next
+                        (pair
+                          (put
+                            (put (put (first state) n (u32 0)) (add n (u32 1)) head)
+                            (add n (u32 2))
+                            title)
+                          (make @a17e000000000000000000000000001e
+                            (rank rank)
+                            (phase first_phase)
+                            (i first_part)
+                            (size (add n (u32 3))))))
+                      (next
+                        (pair
+                          (put
+                            (put
+                              (put
+                                (put
+                                  (put
+                                    (put (put (first state) n (u32 0)) (add n (u32 1)) head)
+                                    (add n (u32 2))
+                                    ident)
+                                  (add n (u32 3))
+                                  (u32 0))
+                                (add n (u32 4))
+                                (u32 5))
+                              (add n (u32 5))
+                              title)
+                            (add n (u32 6))
+                            (u32 1))
+                          (make @a17e000000000000000000000000001e
+                            (rank rank)
+                            (phase first_phase)
+                            (i first_part)
+                            (size (add n (u32 7)))))))))))
+              (if (eq phase 2)
+                (let last_edge (if (eq owner count) total (at starts (add owner (u32 1))))
+                  (if (eq i last_edge)
+                    (next
+                      (pair
+                        (first state)
+                        (make @a17e000000000000000000000000001e
+                          (rank rank)
+                          (phase 3)
+                          (i (at exprs owner))
+                          (size n))))
+                    (let edge (at edges i)
+                    (let dest (field edge target)
+                      (next
+                        (pair
+                          (put
+                            (put
+                              (put
+                                (put (put (first state) n (u32 0)) (add n (u32 1)) (u32 6))
+                                (add n (u32 2))
+                                (field edge alias))
+                              (add n (u32 3))
+                              (if focus (at names dest) (field (at defs dest) ident)))
+                            (add n (u32 4))
+                            (u32 1))
+                          (make @a17e000000000000000000000000001e
+                            (rank rank)
+                            (phase 2)
+                            (i (add i (u32 1)))
+                            (size (add n (u32 5))))))))))
+              (if (and (eq phase 1) (eq i (field (at ts sig) after)))
+                (if more
+                  (next
+                    (pair
+                      (put (put (first state) n (u32 0)) (add n (u32 1)) (u32 7))
+                      (make @a17e000000000000000000000000001e
+                        (rank rank)
+                        (phase 2)
+                        (i (at starts owner))
+                        (size (add n (u32 2))))))
+                  (next
+                    (pair
+                      (put (first state) n (u32 1))
+                      (make @a17e000000000000000000000000001e
+                        (rank (add rank (u32 1)))
+                        (phase 0)
+                        (i (u32 0))
+                        (size (add n (u32 1)))))))
+              (if (and (eq phase 4) (eq i (field (at ts ex) after)))
+                (next
+                  (pair
+                    (first state)
+                    (make @a17e000000000000000000000000001e
+                      (rank rank)
+                      (phase 1)
+                      (i sig)
+                      (size n))))
+              (if (and (eq phase 3) (eq i (sub (field (at ts code) after) (u32 1))))
+                (next
+                  (pair
+                    (put (put (first state) n (u32 1)) (add n (u32 1)) (u32 1))
+                    (make @a17e000000000000000000000000001e
+                      (rank (add rank (u32 1)))
+                      (phase 0)
+                      (i (u32 0))
+                      (size (add n (u32 2))))))
+                (let dest (at refs i)
+                (let item
+                  (if (eq (field (at ts i) kind) 1)
+                    (u32 0)
+                  (if (eq (field (at ts i) kind) 2)
+                    (u32 1)
+                  (if (eq dest (u32 0))
+                    i
+                  (if (and focus (not (eq (field (at ts (at names dest)) kind) 4)))
+                    (add (u32 131072) (at names dest))
+                    (field (at defs dest) ident)))))
+                  (next
+                    (pair
+                      (put (first state) n item)
+                      (make @a17e000000000000000000000000001e
+                        (rank rank)
+                        (phase phase)
+                        (i (add i (u32 1)))
+                        (size (add n (u32 1)))))))))))))))))))))))))))))
+        (finish (pair (first state) (u32 0))))))))
+
+(fn @a17e0000000000000000000000000020
+  (label item_size)
+  (export)
+  (contract
+    (in (ts (array @a17e0000000000000000000000000001 131072)) (item u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (if (le item (u32 1))
+      (u32 1)
+    (if (gt (u32 131072) item)
+      (field (at ts item) width)
+      (add (field (at ts (sub item (u32 131072))) width) (u32 1))))))
+
+(fn @a17e0000000000000000000000000021
+  (label flat)
+  (export)
+  (contract
+    (in
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (tape (array u32 262144))
+      (i u32)
+      (total u32)
+      (column u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (use item_size @a17e0000000000000000000000000020)
+    (loop
+      (reading (pair (u32 0) (pair column (u32 0))))
+      (k (range (sub total i)))
+      (let item (at tape (add i k))
+      (let open_lists (first reading)
+      (let previous (second (second reading))
+      (let gap (and (not (eq previous (u32 0))) (not (eq item (u32 1))))
+      (let n
+        (add (first (second reading)) (add (call item_size ts item) (if gap (u32 1) (u32 0))))
+        (if (gt n (u32 96))
+          (stop false)
+        (if (and (eq item (u32 1)) (eq open_lists (u32 1)))
+          (stop true)
+          (next
+            (pair
+              (if (eq item (u32 0))
+                (add open_lists (u32 1))
+              (if (eq item (u32 1)) (sub open_lists (u32 1)) open_lists))
+              (pair n item))))))))))
+      (finish false))))
+
+(type @a17e0000000000000000000000000022
+  (label layout)
+  (shape (record (lines u32) (pad u32) (bytes u32))))
+
+(type @a17e0000000000000000000000000023
+  (label page)
+  (shape (record (column u32) (depth u32) (size u32))))
+
+(type @a17e0000000000000000000000000024
+  (label line_frame)
+  (shape (record (indent u32) (head u8) (broken bool))))
+
+(fn @a17e0000000000000000000000000025
+  (label chained)
+  (export)
+  (contract
+    (in (ts (array @a17e0000000000000000000000000001 131072)) (head u8) (child u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and
+      (gt child (u32 1))
+    (and
+      (gt (u32 131072) child)
+    (and
+      (or (eq head 28) (or (eq head 29) (or (eq head 30) (eq head 31))))
+    (and
+      (eq (field (at ts child) kind) head)
+      (eq
+        (add (field (at ts (field (at ts child) up)) after) (u32 1))
+        (field (at ts (field (at ts (field (at ts child) up)) up)) after))))))))
+
+(fn @a17e0000000000000000000000000026
+  (label paginate)
+  (export)
+  (contract
+    (in
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (tape (array u32 262144))
+      (total u32)
+      (pretty bool))
+    (out (pair (array @a17e0000000000000000000000000022 262144) u32))
+    (require true)
+    (ensure true))
+  (body
+    (use flat @a17e0000000000000000000000000021)
+    (use chained @a17e0000000000000000000000000025)
+    (use item_size @a17e0000000000000000000000000020)
+    (loop
+      (state
+        (pair
+          (fill @a17e0000000000000000000000000022 262144
+            (make @a17e0000000000000000000000000022
+              (lines (u32 0))
+              (pad (u32 0))
+              (bytes (u32 0))))
+          (pair
+            (fill @a17e0000000000000000000000000024 264
+              (make @a17e0000000000000000000000000024 (indent (u32 0)) (head 0) (broken false)))
+            (make @a17e0000000000000000000000000023
+              (column (u32 0))
+              (depth (u32 0))
+              (size (u32 0))))))
+      (i (range total))
+      (let meta (second (second state))
+      (let depth (field meta depth)
+      (let parent (at (first (second state)) depth)
+      (let item (at tape i)
+      (let previous (if (eq i (u32 0)) (u32 0) (at tape (sub i (u32 1))))
+      (let open_now (eq item (u32 0))
+      (let head (if open_now (at tape (add i (u32 1))) (u32 0))
+      (let op (field parent head)
+      (let gap (and (not (eq previous (u32 0))) (not (eq item (u32 1))))
+      (let short_arg
+        (and pretty
+        (and open_now
+        (and
+          (field parent broken)
+        (and
+          (gt previous (u32 1))
+        (and
+          (gt (u32 131072) previous)
+        (and
+          (or (eq op 28) (eq (field (at ts previous) kind) 29))
+          (call flat ts tape i total (add (field meta column) (u32 1)))))))))
+      (let lines
+        (if (not gap)
+          (u32 0)
+        (if (eq depth (u32 0))
+          (if pretty (u32 2) (u32 1))
+        (if
+          (and pretty
+          (and
+            (field parent broken)
+          (and
+            (not short_arg)
+            (or open_now (or (eq previous (u32 1)) (gt (field meta column) (u32 78)))))))
+          (u32 1)
+          (u32 0))))
+      (let base (field parent indent)
+      (let indent
+        (if (eq depth (u32 0))
+          (u32 0)
+        (if (or (gt base (u32 58)) (call chained ts op head)) base (add base (u32 2))))
+      (let pad (if (eq lines (u32 0)) (if gap (u32 1) (u32 0)) indent)
+      (let column (if (eq lines (u32 0)) (add (field meta column) pad) pad)
+      (let bytes (call item_size ts item)
+      (let size (add (field meta size) (add lines (add pad bytes)))
+      (let new_depth
+        (if open_now (add depth (u32 1)) (if (eq item (u32 1)) (sub depth (u32 1)) depth))
+      (let broken (and pretty (and open_now (not (call flat ts tape i total column))))
+      (let frame
+        (make @a17e0000000000000000000000000024
+          (indent indent)
+          (head (if (gt (u32 131072) head) (field (at ts head) kind) 0))
+          (broken broken))
+        (next
+          (pair
+            (put
+              (first state)
+              i
+              (make @a17e0000000000000000000000000022 (lines lines) (pad pad) (bytes bytes)))
+            (pair
+              (put (first (second state)) (if open_now new_depth (u32 0)) frame)
+              (make @a17e0000000000000000000000000023
+                (column (add column bytes))
+                (depth new_depth)
+                (size size)))))))))))))))))))))))))
+      (finish (pair (first state) (field (second (second state)) size))))))
+
+(fn @a17e0000000000000000000000000027
+  (label get_char)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (item u32)
+      (off u32))
+    (out u8)
+    (require true)
+    (ensure true))
+  (body
+    (if (eq item (u32 0))
+      40
+    (if (eq item (u32 1))
+      41
+    (if (gt (u32 131072) item)
+      (at data (add (field (at ts item) pos) off))
+    (if (eq off (u32 0))
+      36
+      (at data (add (field (at ts (sub item (u32 131072))) pos) (sub off (u32 1))))))))))
+
+(fn @a17e0000000000000000000000000028
+  (label render)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (tape (array u32 262144))
+      (layout_plan (array @a17e0000000000000000000000000022 262144))
+      (size u32))
+    (out (pair u8 (pair (array u8 4194304) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use get_char @a17e0000000000000000000000000027)
+    (loop
+      (state (pair (fill u8 4194304 0) (pair (u32 0) (u32 0))))
+      (n (range size))
+      (let i (first (second state))
+      (let off (second (second state))
+      (let part (at layout_plan i)
+      (let left (add (field part lines) (field part pad))
+      (let ch
+        (if (gt (field part lines) off)
+          10
+        (if (gt left off) 32 (call get_char data ts (at tape i) (sub off left))))
+      (let done_here (eq (add off (u32 1)) (add left (field part bytes)))
+        (next
+          (pair
+            (put (first state) n ch)
+            (pair (if done_here (add i (u32 1)) i) (if done_here (u32 0) (add off (u32 1))))))))))))
+      (finish (pair 0 (pair (put (first state) size 10) (add size (u32 1))))))))
+
+(fn @a17e0000000000000000000000000029
+  (label source_position)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (tape (array u32 262144))
+      (total u32)
+      (layout_plan (array @a17e0000000000000000000000000022 262144))
+      (used u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (use digit @a17e0000000000000000000000000007)
+    (let offset
+      (loop
+        (value (u32 0))
+        (j (range (field (at ts (u32 4)) width)))
+        (let ch (at data (add (field (at ts (u32 4)) pos) j))
+          (if (and (call digit ch) (le value (u32 4194304)))
+            (next (add (mul value (u32 10)) (convert u32 (sub ch 48))))
+            (stop used)))
+        (finish value))
+      (loop
+        (state (pair (u32 0) (pair (u32 0) (u32 0))))
+        (i (range total))
+        (let depth (first state)
+        (let bytes (first (second state))
+        (let index_in
+          (if (eq depth (u32 0))
+            (sub (at tape (add i (u32 1))) (u32 1))
+            (second (second state)))
+        (let part (at layout_plan i)
+        (let start (add bytes (add (field part lines) (field part pad)))
+        (let end (add start (field part bytes))
+        (let item (at tape i)
+          (if (gt end offset)
+            (stop
+              (add
+                (field (at ts index_in) pos)
+                (if (gt offset start) (sub offset start) (u32 0))))
+            (next
+              (pair
+                (if (eq item (u32 0))
+                  (add depth (u32 1))
+                (if (eq item (u32 1)) (sub depth (u32 1)) depth))
+                (pair end (add index_in (u32 1)))))))))))))
+        (finish (sub used (u32 1)))))))
+
+(fn @a17e000000000000000000000000002a
+  (label report)
+  (export)
+  (contract
+    (in (err u8) (offset u32))
+    (out (pair u8 (pair (array u8 4194304) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (pair
+      (if (eq err 0) 0 1)
+      (pair
+        (put
+          (put
+            (put (put (fill u8 4194304 0) 0 err) 1 (convert u8 (band offset (u32 255))))
+            2
+            (convert u8 (band (shr offset 8) (u32 255))))
+          3
+          (convert u8 (shr offset 16)))
+        (u32 4)))))
+
+(fn @a17e000000000000000000000000002b
+  (label fault_at)
+  (export)
+  (contract
+    (in (tag u8) (offset u32))
+    (out (pair (array u32 262144) @a17e0000000000000000000000000002))
+    (require true)
+    (ensure true))
+  (body
+    (pair
+      (fill u32 262144 (u32 0))
+      (make @a17e0000000000000000000000000002 (code tag) (offset offset)))))
+
+(fn @a17e000000000000000000000000002c
+  (label prepare)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (limit u32)
+      (mode u8))
+    (out (pair (array u32 262144) @a17e0000000000000000000000000002))
+    (require true)
+    (ensure true))
+  (body
+    (use form @a17e000000000000000000000000000d)
+    (use fault_at @a17e000000000000000000000000002b)
+    (use compare @a17e000000000000000000000000000e)
+    (use catalog_source @a17e0000000000000000000000000016)
+    (use locate @a17e0000000000000000000000000013)
+    (use link @a17e000000000000000000000000001b)
+    (use handles @a17e000000000000000000000000001c)
+    (use in_focus @a17e000000000000000000000000001d)
+    (use sorted @a17e0000000000000000000000000017)
+    (use assemble @a17e000000000000000000000000001f)
+    (let init (eq mode 105)
+    (let edit (eq mode 101)
+    (let focusing (eq mode 102)
+    (let listing (eq mode 108)
+    (let header (field (at ts (u32 1)) after)
+    (let first_def (field (at ts header) after)
+    (let boundary
+      (loop
+        (found (u32 0))
+        (k (range limit))
+        (if (eq (field (at ts k) kind) 6)
+          (if (or (not (eq found (u32 0))) (not (eq (field (at ts k) up) (u32 0))))
+            (stop (u32 0))
+            (next k))
+          (next found))
+        (finish found))
+    (let patch (add boundary (u32 1))
+    (let revision (add patch (u32 2))
+      (if
+        (or
+          (eq boundary (u32 0))
+          (not
+            (and
+              (call form ts header 10)
+            (and
+              (eq first_def (add header (u32 4)))
+            (and
+              (eq (field (at ts (add header (u32 2))) kind) 5)
+            (and
+              (eq (field (at ts (add header (u32 2))) width) (u32 1))
+            (and
+              (eq (at data (field (at ts (add header (u32 2))) pos)) 48)
+              (gt boundary first_def))))))))
+        (call fault_at 5 (field (at ts header) pos))
+      (if
+        (and edit
+          (not
+            (and
+              (call form ts patch 24)
+            (and
+              (eq (field (at ts patch) after) limit)
+            (and (gt limit (add patch (u32 4))) (eq (field (at ts revision) kind) 3))))))
+        (call fault_at 9 (add (field (at ts boundary) pos) (u32 1)))
+      (if (and edit (not (eq (call compare data ts (u32 3) revision) 0)))
+        (call fault_at 8 (field (at ts revision) pos))
+      (if (and (not edit) (not (eq limit patch)))
+        (call fault_at 5 (field (at ts boundary) pos))
+        (let indexed (call catalog_source data ts first_def boundary limit init edit)
+        (let defs (first indexed)
+        (let catalog_result (second indexed)
+        (let count (field catalog_result count)
+        (let target (if focusing (call locate data ts defs count (u32 4)) (u32 0))
+          (if (not (eq (field catalog_result err) 0))
+            (call fault_at
+              (field catalog_result err)
+              (field (at ts (field catalog_result cursor)) pos))
+          (if (and focusing (eq target (u32 0)))
+            (call fault_at 10 (field (at ts (u32 4)) pos))
+          (if (gt target count)
+            (call fault_at 11 (field (at ts (u32 4)) pos))
+            (let linked (call link data ts defs count boundary init)
+            (let edges (first linked)
+            (let starts (first (second linked))
+            (let exprs (first (second (second linked)))
+            (let refs (first (second (second (second linked))))
+            (let walk_result (second (second (second (second linked))))
+            (let total (field walk_result used)
+              (if (not (eq (field walk_result err) 0))
+                (call fault_at
+                  (field walk_result err)
+                  (field (at ts (field walk_result i)) pos))
+              (if (le (field walk_result owner) count)
+                (call fault_at 2 (u32 0))
+                (let names
+                  (if focusing (call handles data ts defs count) (fill u32 1025 (u32 0)))
+                (let visible
+                  (if focusing
+                    (call in_focus defs edges starts total count target refs ts)
+                    (fill u32 1025 (u32 0)))
+                (let order (call sorted data ts defs count)
+                (let formed
+                  (call assemble ts defs count order edges starts exprs total refs
+                    target names visible listing header)
+                  (pair
+                    (first formed)
+                    (make @a17e0000000000000000000000000002
+                      (code (if (eq (second formed) (u32 0)) 2 0))
+                      (offset (second formed))))))))))))))))))))))))))))))))))))))))
+
+(fn @a17e000000000000000000000000002d
+  (label author)
+  (export run)
+  (contract
+    (in (data (array u8 4194304)) (used u32))
+    (out (pair u8 (pair (array u8 4194304) u32)))
+    (require (le used (len data)))
+    (ensure (le (second (second result)) (u32 4194304))))
+  (body
+    (use scan @a17e000000000000000000000000000b)
+    (use fault_at @a17e000000000000000000000000002b)
+    (use prepare @a17e000000000000000000000000002c)
+    (use report @a17e000000000000000000000000002a)
+    (use paginate @a17e0000000000000000000000000026)
+    (use source_position @a17e0000000000000000000000000029)
+    (use render @a17e0000000000000000000000000028)
+    (let scanned (call scan data used)
+    (let ts (first scanned)
+    (let c (second scanned)
+    (let mode (at data (u32 1))
+    (let planned
+      (if (not (eq (field c err) 0))
+        (call fault_at (field c err) (field c p))
+      (if (not (eq (field c parent) (u32 0)))
+        (call fault_at 3 (field (at ts (field c parent)) pos))
+      (if
+        (not
+          (and
+            (eq (field (at ts (u32 1)) kind) 1)
+          (and
+            (eq (field (at ts (u32 10)) kind) 1)
+          (and
+            (eq
+              (field (at ts (u32 10)) after)
+              (if (or (eq mode 105) (eq mode 101)) (u32 1036) (u32 12)))
+            (eq (field (at ts (u32 1)) after) (add (field (at ts (u32 10)) after) (u32 1)))))))
+        (call fault_at 5 (u32 0))
+        (call prepare data ts (field c total) mode))))
+    (let tape (first planned)
+    (let info (second planned)
+    (let size (field info offset)
+      (if (not (eq (field info code) 0))
+        (call report (field info code) size)
+        (let pretty (or (eq mode 112) (or (eq mode 102) (eq mode 108)))
+        (let pages (call paginate ts tape size pretty)
+          (if (gt (u32 4194304) (second pages))
+            (if (eq mode 109)
+              (call report 0 (call source_position data ts tape size (first pages) used))
+              (call render data ts tape (first pages) (second pages)))
+            (call report 2 (u32 0))))))))))))))))

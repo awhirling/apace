@@ -1,0 +1,74 @@
+plan 0 2 2 60 24 27
+set 8 1
+guard 8 68
+set 12 0
+set 20 1
+at8 0 20 2 16
+check 12 2
+copy 0 8 1
+write8 16 12 8
+set 12 1
+set 20 0
+at8 0 20 2 16
+check 12 2
+copy 8 4 1
+write8 16 12 4
+set 16 0
+at8 4 16 2 12
+set 20 1
+at8 0 20 2 16
+eq 12 16 8
+ifz 8 25
+set 16 1
+at8 4 16 2 12
+set 20 0
+at8 0 20 2 16
+eq 12 16 8
+guard 8 69
+r
+set 48 2
+le 28 48 44
+guard 44 67
+set 32 0
+set 48 2
+eq 28 48 44
+ifz 44 38
+copy 24 0 1
+call 0
+copy 4 36 1
+jump 39
+copy 24 36 1
+copy 28 40 1
+set 48 0
+eq 32 48 44
+ifz 44 71
+eq 40 28 44
+ifz 44 71
+set 52 2
+eq 28 52 48
+ifz 48 60
+set 52 0
+at8 36 52 2 48
+set 56 1
+at8 24 56 2 52
+eq 48 52 44
+ifz 44 59
+set 52 1
+at8 36 52 2 48
+set 56 0
+at8 24 56 2 52
+eq 48 52 44
+jump 71
+set 52 0
+at8 36 52 2 48
+set 56 0
+at8 24 56 2 52
+eq 48 52 44
+ifz 44 71
+set 52 1
+at8 36 52 2 48
+set 56 1
+at8 24 56 2 52
+eq 48 52 44
+guard 44 69
+r

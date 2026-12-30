@@ -1,0 +1,21 @@
+(apace 0)
+
+(fn @95419d276e1542ffa8252b4e6553ada4
+  (label input_capacity_field)
+  (export input_capacity_field)
+  (contract
+    (in (src (slice u8)))
+    (out (option u32))
+    (require true)
+    (ensure
+      (if (ge (len src) (u32 40))
+        (match result
+          (none false)
+          ((some n)
+            (eq n
+              (apply @5de9e56662e748348b7f6472413799ef
+                (at src 36) (at src 37) (at src 38) (at src 39)))))
+        (eq result none))))
+  (body
+    (use decode @a146009d1144448185d3a3f06c93bd7c)
+    (call decode src (u32 36))))

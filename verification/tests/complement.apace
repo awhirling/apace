@@ -1,0 +1,2 @@
+(apace 0)
+(fn @027378efb0544b6e8ab934f4ae56f098 (label plan_write) (export plan_write) (contract (in (size u8) (sent u8) (count u8)) (out (option u8)) (require true) (ensure (eq result (some (sub 255 count))))) (body (some (sub 255 count))))
