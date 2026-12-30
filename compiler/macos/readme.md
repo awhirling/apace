@@ -46,7 +46,7 @@ An older compiler can generate different instructions. This route trusts it to b
 
 Both routes leave the assembled source, fixture objects and three signed compilers in a fresh private directory under `TMPDIR` (default `/tmp`). The build prints the directory on success and removes its own partial output on failure. The tests use a separate temporary directory.
 
-The three compiler objects match in all 166,072 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
+The three compiler objects match in all 166,076 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
 
 ## Compile a program on the Mac
 
@@ -100,7 +100,7 @@ Run [tests/run.sh](tests/run.sh) with a native compiler path. It checks 15 exact
 
 [Control flow](tests/flow.apace) tries all 16 combinations of four boolean inputs, compares a stored boolean with a branch result and passes eight arguments to a leaf. The other inputs exercise contracts, skipped and taken faults, a changing loop state, a zero-length array and cases where a disjunction or a narrowing conversion still needs a check.
 
-The [front-end test](tests/frontend.apace) checks all 88 keyword codes and the remaining [token cases](tests/tokens.txt) with a newline and again at end of input. It covers similar spellings, 128- and 129-byte names, identifiers containing invalid bytes, definition IDs, integer overflow and leading zeroes. Its loop matches an optional record and calls a later definition. It also checks operand roles and arity errors for pair, array and binary operations, the byte literal boundary, all 1,024 entries of a sorted ID table and a missing ID on either side.
+The [front-end test](tests/frontend.apace) checks all 88 keyword codes and the remaining [token cases](tests/tokens.txt) with a newline and again at end of input. It covers similar spellings, 128- and 129-byte names, identifiers containing invalid bytes, definition IDs, integer overflow and leading zeroes. Its loop matches an optional record and calls a later definition. It checks `child_role` at the two largest `u32` indices. It also checks operand roles and arity errors for pair, array and binary operations, the byte literal boundary, all 1,024 entries of a sorted ID table and a missing ID on either side.
 
 [Little-endian reads and writes](tests/words.apace) compares ordinary and staged stores at every valid byte offset in an eight-byte array. The next component of the staged pair must still see the old byte. A different shift must keep its original result. The test also uses colliding names, reuses the loop names after their scope ends, and exercises a reader without a proven bound. Input 5 fails a staged store, 6 fails an unproven read, 7 fails the reader contract and 8 fails an ordinary store.
 
