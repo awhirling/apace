@@ -81,6 +81,8 @@ for name in branches layout registers speed frontend exits updates aliases accum
     link_mac "$work/target/$name"
 done
 for name in branches layout registers speed; do expect "target/$name" 0 < /dev/null; done
+# The cursor, log length and byte offset must fail the precondition before arithmetic.
+for key in 1 2 3 4; do sample target/layout "$key" 68; done
 expect target/frontend 0 < "$mac/tests/tokens.txt"
 
 sample target/exits 0 0 '\0'

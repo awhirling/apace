@@ -46,7 +46,7 @@ An older compiler can generate different instructions. This route trusts it to b
 
 Both routes leave the assembled source, fixture objects and three signed compilers in a fresh private directory under `TMPDIR` (default `/tmp`). The build prints the directory on success and removes its own partial output on failure. The tests use a separate temporary directory.
 
-The three compiler objects match in all 165,892 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
+The three compiler objects match in all 166,072 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
 
 ## Compile a program on the Mac
 
@@ -88,7 +88,9 @@ Run [tests/run.sh](tests/run.sh) with a native compiler path. It checks 15 exact
 
 [Registers](tests/registers.apace) checks promotion, adjacent reuse, the branch barrier and the resulting byte offsets. It checks that a scalar return can reuse the result of a call on fallthrough and reloads the result if another branch reaches the return. It distinguishes comparisons consumed only by a branch from live booleans and conditions at a join. [Updates](tests/updates.apace) builds a 16 MiB array with repeated literal writes and a dynamic final update. Allocating a separate buffer per update would exceed B’s storage cap. [Aliases](tests/aliases.apace) exercises borrowed input, a conditional initializer, a private call and both dynamic and constant bounds failures.
 
-[Layout](tests/layout.apace) checks frame order, equal sizes, an empty frame, an intervening type declaration and an offset inside a 16 MiB frame. [Accumulation](tests/accumulate.apace) checks unchanged iterations, repeated byte indices, word writes, reads of the original state, a loop that needs earlier writes and a `stop` that swaps two values. Input 1 fails the last byte index before a later division by zero. Input 2 reaches that division.
+[Layout](tests/layout.apace) checks frame order, equal sizes, an empty frame, an intervening type declaration and an offset inside a 16 MiB frame. It also checks the smallest and largest pending-write logs and the largest aligned byte offset. Inputs 1 through 4 must fail the `log_base` precondition (68) before arithmetic can fail (70).
+
+[Accumulation](tests/accumulate.apace) checks unchanged iterations, repeated byte indices, word writes, reads of the original state, a loop that needs earlier writes and a `stop` that swaps two values. Input 1 fails the last byte index before a later division by zero. Input 2 reaches that division.
 
 [Memory](tests/memory.apace) checks a borrowed pair and its projection, separate results from three calls through two aliases, fresh zeros on repeated loop entry, an exit using an alias of the state and a guarantee that reads beyond the reported prefix. Adding an unused alias must leave the object unchanged. [Partial clearing](tests/partial.apace) reuses dirty scratch space from a condition as the beginning of a larger zeroed array. [Output](tests/output.apace) exercises short, empty, oversized and full results with an unaligned capacity.
 
@@ -101,6 +103,20 @@ Run [tests/run.sh](tests/run.sh) with a native compiler path. It checks 15 exact
 The [front-end test](tests/frontend.apace) checks all 88 keyword codes and the remaining [token cases](tests/tokens.txt) with a newline and again at end of input. It covers similar spellings, 128- and 129-byte names, identifiers containing invalid bytes, definition IDs, integer overflow and leading zeroes. Its loop matches an optional record and calls a later definition. It also checks operand roles and arity errors for pair, array and binary operations, the byte literal boundary, all 1,024 entries of a sorted ID table and a missing ID on either side.
 
 [Little-endian reads and writes](tests/words.apace) compares ordinary and staged stores at every valid byte offset in an eight-byte array. The next component of the staged pair must still see the old byte. A different shift must keep its original result. The test also uses colliding names, reuses the loop names after their scope ends, and exercises a reader without a proven bound. Input 5 fails a staged store, 6 fails an unproven read, 7 fails the reader contract and 8 fails an ordinary store.
+
+### Verify the log offset
+
+For a [staged loop](../../docs/macos.md#optimizations), the compiler reserves two words per write and one word for the bound just before the cursor. When `commit_array` records or replays a write, it uses that cursor to find the start of the log.
+
+The [`log_base` contract](layout.apace) checks that `2 × count + 1` fits in a word, that the cursor has at least that many words before it, and that the remaining offset fits in 30 bits. The result must be a word-aligned 32-bit byte address pointing to the first reserved word.
+
+Run the [scalar checker](../../verification/scalar/readme.md) on the assembled compiler to check the helper independently of its callers.
+
+```sh
+apps/author/apace-author scalar "$work/mac.apace" log_base
+```
+
+Of all 2⁶⁴ input pairs, the precondition admits 2,017,612,633,061,982,208. The checker verifies both the calculation and the result on every admitted pair. With the old unrestricted precondition, the first counterexample was `(0, 0)`, which has no room for the bound.
 
 ## Optimizations
 
@@ -142,20 +158,20 @@ Run the same inputs through each compiler. These measurements used a warm-up, th
 
 The compiler used to scan the whole program each time it had to decide whether a helper had exactly one call site. That decision lets the compiler [borrow a large result or skip a redundant clear](../../docs/macos.md#generated-code). Name resolution now records the first call expression at the callee’s function node. A second call marks it as shared, even if the calls use different aliases. A `use` declaration alone never counts. Function nodes have no local binding, so the [index](assemble.sed) reuses their entries in the name table. The slot pass also avoids setting up helper arguments for unrelated expressions.
 
-The previous compiler source was 197,414 bytes. The current source is 197,245 bytes. Each row uses identical input on both builds. All object bytes matched for each input.
+This comparison used the compiler source before indexing (197,414 bytes) and after indexing (197,245 bytes). Each row used identical input on both builds. All object bytes matched for each input.
 
-| Input | Prior time | Current time | Prior instructions | Current instructions | Current peak |
+| Input | Prior time | Indexed time | Prior instructions | Indexed instructions | Indexed peak |
 |---|---:|---:|---:|---:|---:|
 | Reverse | 2.21 ms | 2.25 ms | 12.2 M | 12.2 M | 2.83 MiB |
 | Inspector | 2.74 ms | 2.79 ms | 19.6 M | 19.6 M | 3.20 MiB |
 | Author, 71,593 canonical bytes | 6.55 ms | 6.39 ms | 86.0 M | 81.9 M | 5.31 MiB |
 | Planner checker, 134,750 bytes | 9.77 ms | 9.42 ms | 146.7 M | 139.4 M | 7.17 MiB |
 | Prior compiler | 14.84 ms | 14.27 ms | 239.0 M | 222.6 M | 9.81 MiB |
-| Current compiler | 14.83 ms | 14.09 ms | 238.7 M | 222.3 M | 9.75 MiB |
+| Indexed compiler | 14.83 ms | 14.09 ms | 238.7 M | 222.3 M | 9.75 MiB |
 | Generated chain, 512 helpers | 12.92 ms | 6.32 ms | 265.7 M | 93.1 M | 5.61 MiB |
 | Generated chain, 1,023 helpers | 41.87 ms | 11.89 ms | 886.6 M | 197.7 M | 8.20 MiB |
 
-Compiling the current compiler took 5.0% less time and retired 6.9% fewer instructions. The compiler object shrank by 24 bytes. The two smallest inputs took up to 0.05 ms longer and peaked about 32 KiB higher on this run. The generated chain deliberately stresses call-site lookup at the 1,024-definition limit. Its speedup depends on the number of large results.
+Compiling the indexed compiler took 5.0% less time and retired 6.9% fewer instructions. The compiler object shrank by 24 bytes. The two smallest inputs took up to 0.05 ms longer and peaked about 32 KiB higher on this run. The generated chain deliberately stresses call-site lookup at the 1,024-definition limit. Its speedup depends on the number of large results.
 
 To generate that input, build [apace-author](../../apps/author/readme.md#build) and run the following once. Change `n` to 512 for the shorter chain. Keep the same generated file for both compilers in the [timing loop](#repeat-the-measurements).
 
