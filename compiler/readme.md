@@ -50,153 +50,38 @@ Internal operations 1–27 follow the [original templates](../bootstrap/readme.m
 
 ## Rebuild from source
 
-Run the [seed rebuild](../bootstrap/seed/0/rebuild.md) first in an isolated Linux x86-64 environment. Continue at the repository root in the **same shell** with the rebuilt `p`, `x` and private `work` directory. Stop on any failure. [sha256sums](sha256sums) covers this version of the source and its fixtures. The checks below use the fixed target and capacities above.
-
-The seed pair generates a 359,696-byte plan with 16,501 rows and expands it into the 266,925-byte B0. B0 uses the original array calling convention. B0 compiles the same source into B1 with the new convention. B1, B2 and the next self-build must match in all 267,587 bytes.
+Read the [seed trust record](../bootstrap/seed/0/readme.md) first. Compare the [seed manifest](../bootstrap/seed/0/sha256sums) and [build script](build.sh) with copies you trust independently. Run from a read-only checkout in an isolated Linux x86-64 environment without network access or secrets. You need a shell, ordinary file utilities including `sha256sum` and `od`, and a writable directory that allows execution (`TMPDIR`, default `/tmp`).
 
 ```sh
 set -eu
-sha256sum -c compiler/sha256sums
-b="$work/compiler"
-mkdir "$b"
-"$p" < compiler/b.apace > "$b/b.plan"
-printf '%s  %s\n' 6f37cbee8b7005ccca76e64d0b0f01430e81fc4e90170aa3eee22661ec7369f5 "$b/b.plan" | sha256sum -c -
-"$x" < "$b/b.plan" > "$b/b0"
-printf '%s  %s\n' d412db4eced0b8afbf3a83659e1da774354c925132794e1a1ad35f6e78cd111c "$b/b0" | sha256sum -c -
-chmod 700 "$b/b0"
-"$b/b0" < compiler/fixtures/reordered.apace > "$b/forward0"
-printf '%s  %s\n' 990ca190cd039426675e7659fe0c720d23ad189919f73958313483f5dc37f11b "$b/forward0" | sha256sum -c -
-"$b/b0" < compiler/b.apace > "$b/b1"
-printf '%s  %s\n' bb7180d6dc02129755a7c3c33efa33866e2980cc4febbe9d73f5ed85484bd874 "$b/b1" | sha256sum -c -
-chmod 700 "$b/b1"
-"$b/b1" < compiler/fixtures/reordered.apace > "$b/forward1"
-cmp "$b/forward0" "$b/forward1"
-"$b/b1" < compiler/b.apace > "$b/b2"
-cmp "$b/b1" "$b/b2"
-chmod 700 "$b/b2"
-"$b/b2" < compiler/fixtures/reordered.apace > "$b/forward2"
-cmp "$b/forward1" "$b/forward2"
-"$b/b2" < compiler/b.apace > "$b/again"
-cmp "$b/b2" "$b/again"
+work=$(compiler/build.sh)
+b=$work/compiler
+"$b/b2" < compiler/fixtures/words.apace > "$b/example"
+cmp "$b/example" "$b/words"
 ```
 
-Compare the three compilers on the same inputs. Check the exact diagnostics for a cycle, conflicting record identities, field order, missing and duplicate arms, ambiguous absence and an oversized table. Run the examples and check the late bounds fault.
+The script prints progress on stderr and returns a fresh private directory on stdout only after every check passes. Keep `work` and `b` for the [Apple silicon build](macos/readme.md#rebuild-from-linux-b2) or use `"$b/b2"` directly. If a check fails, inspect the files in the directory named on stderr and discard its products. Nothing is installed.
+
+### What the build checks
+
+1. Verify the [compiler manifest](sha256sums) and every seed input before running anything from the seed. The manifest covers the seed manifest, compiler source, additional fixtures and shared test scripts. The build script pins its digest. Local checks cannot detect replacement of both the inputs and their verifier.
+2. Repeat the [seed rebuild](../bootstrap/seed/0/rebuild.md), including the negative cases, full image comparisons and example runs. Only private copies get execute permission. The rebuilt planner and expander live under `$work/rebuilt`. The individual checksum results are in `$work/checksums`.
+3. Check the 359,696-byte plan (16,501 rows), the 266,925-byte B0, its first [reordered reversal](fixtures/reordered.apace) image and B1 against fixed digests. B0 uses the original array calling convention. B1, B2 and a further self-build use the new convention and must match in all 267,587 bytes.
+4. Compare B0, B1 and B2 on 14 sources, including the planner and expander. Check [15 exact diagnostics](tests/diagnostics.sh) on each compiler. Run the [executable fixtures](tests/fixtures.sh) and compare each status and both streams, including arithmetic faults and a late bounds fault.
+5. Regenerate both revision 0 plans using the B2-built planner. Compare both before expansion, then require the B2-built expander to reproduce both original executables.
+
+To rerun the shared checks from the same shell, use these commands.
 
 ```sh
-for src in docs/fixtures/reverse docs/fixtures/staged bootstrap/fixtures/bump \
-    bootstrap/fixtures/rotate compiler/fixtures/words compiler/fixtures/reads \
-    compiler/fixtures/borrow compiler/fixtures/faults compiler/fixtures/options \
-    compiler/fixtures/table compiler/fixtures/records bootstrap/planner bootstrap/expander
-do
-    name=$(basename "$src")
-    "$b/b0" < "$src.apace" > "$b/from0"
-    "$b/b1" < "$src.apace" > "$b/from1"
-    "$b/b2" < "$src.apace" > "$b/$name"
-    cmp "$b/from0" "$b/$name"
-    cmp "$b/from1" "$b/$name"
-done
-
-cp compiler/fixtures/cycle.apace "$b/cycle"
-cp compiler/fixtures/nominal.apace "$b/nominal"
-sed 's/(present false) (value 0)/(value 0) (present false)/' compiler/fixtures/table.apace > "$b/order"
-sed 's/ (none (stop sum_bytes))//' compiler/fixtures/options.apace > "$b/incomplete"
-sed 's/((some n) (next (add sum_bytes n)))/(none (next sum_bytes))/' compiler/fixtures/options.apace > "$b/duplicate"
-sed 's/(if (gt end cursor) (some 1) none)/(let x none (some 1))/' compiler/fixtures/options.apace > "$b/unknown"
-sed 's/ 2 (make/ 4294967295 (make/' compiler/fixtures/records.apace > "$b/large"
-while read name error
-do
-    printf '%s\n' "$error" | xxd -r -p > "$b/expected"
-    for c in "$b/b0" "$b/b1" "$b/b2"
-    do
-        status=0
-        "$c" < "$b/$name" > "$b/output" 2> "$b/error" || status=$?
-        test "$status" -eq 1
-        test ! -s "$b/output"
-        cmp "$b/expected" "$b/error"
-    done
-done <<'CASES'
-cycle      021902000000000000
-nominal    02e400000000000000
-order      02be01000000000000
-incomplete 018201000000000000
-duplicate  02bd01000000000000
-unknown    02e702000000000000
-large      040401000008000000
-CASES
-
-chmod 700 "$b/table" "$b/records" "$b/options"
-printf '\000\101' | "$b/table" > "$b/output"
-printf '\001\101' | "$b/table" >> "$b/output"
-printf '\377\101' | "$b/table" >> "$b/output"
-printf '\000\101\000' > "$b/expected"
-cmp "$b/expected" "$b/output"
-printf '\000\101' | "$b/records" > "$b/output"
-printf '\001\101' | "$b/records" >> "$b/output"
-printf '\021\101' > "$b/expected"
-cmp "$b/expected" "$b/output"
-for n in 0 1 2 3
-do
-    printf "\\00$n" | "$b/options" > "$b/option$n"
-done
-cat "$b/option0" "$b/option1" "$b/option2" "$b/option3" > "$b/output"
-printf '\000\001\002\377' > "$b/expected"
-cmp "$b/expected" "$b/output"
-status=0
-printf '\002\101' | "$b/records" > "$b/output" 2> "$b/error" || status=$?
-test "$status" -eq 71
-test ! -s "$b/output"
-test ! -s "$b/error"
-
-chmod 700 "$b/reverse" "$b/forward2" "$b/words" "$b/reads" "$b/borrow" "$b/faults"
-printf ab > "$b/input"
-printf ba > "$b/expected"
-for image in "$b/reverse" "$b/forward2"
-do
-    "$image" < "$b/input" > "$b/output"
-    cmp "$b/expected" "$b/output"
-done
-"$b/words" < /dev/null > "$b/output"
-printf '00000000ff0000000001000078563412ffffffff\n' | xxd -r -p > "$b/expected"
-cmp "$b/expected" "$b/output"
-printf abc | "$b/reads" > "$b/output"
-printf '\140' > "$b/expected"
-cmp "$b/expected" "$b/output"
-printf abcd | "$b/borrow" > "$b/output"
-printf '\236bcd' > "$b/expected"
-cmp "$b/expected" "$b/output"
-printf '\000' | "$b/faults" > "$b/output"
-printf '\201' > "$b/expected"
-cmp "$b/expected" "$b/output"
-for n in 1 2 3 4 5 6
-do
-    status=0
-    printf "\\00$n" | "$b/faults" > "$b/output" 2> "$b/error" || status=$?
-    test "$status" -eq 70
-    test ! -s "$b/output"
-    test ! -s "$b/error"
-done
-```
-
-Finally, use the planner and expander compiled by B2 to regenerate both revision 0 plans and both original executables. Compare each plan before expanding it.
-
-```sh
-chmod 700 "$b/planner" "$b/expander"
-"$b/planner" < bootstrap/planner.apace > "$b/h"
-cmp "$b/h" "$work/rebuilt/planner.plan"
-"$b/planner" < bootstrap/expander.apace > "$b/g"
-cmp "$b/g" "$work/rebuilt/expander.plan"
-"$b/expander" < "$b/h" > "$b/p"
-"$b/expander" < "$b/g" > "$b/x"
-cmp "$b/p" "$p"
-cmp "$b/x" "$x"
-printf 'Verified development compiler at %s\n' "$b/b2"
+compiler/tests/diagnostics.sh "$b/b0" "$b/b1" "$b/b2"
+compiler/tests/fixtures.sh "$b"
 ```
 
 ## Verification scope
 
-The commands above passed in an x86-64 Linux guest under QEMU and in an amd64 Linux container under OrbStack on Apple silicon. Both used the same [development seed](../bootstrap/seed/0/readme.md). Physical x86-64 hardware remains untested.
+The original manual rebuild passed in an x86-64 Linux guest under QEMU and in an amd64 Linux container under OrbStack on Apple silicon. The script also passed in the container with a read-only source tree and no network. All used the same [development seed](../bootstrap/seed/0/readme.md). Physical x86-64 hardware remains untested.
 
-Separate checks reproduced all eight [planner diagnostics](../bootstrap/planner.md#checks) with B0, B1 and B2. An instruction emulator with modeled Linux calls exercised B2 output using temporary test tooling outside the rebuild.
+The diagnostic suite includes all eight [planner diagnostics](../bootstrap/planner.md#checks). An instruction emulator with modeled Linux calls exercised B2 output using temporary test tooling outside the rebuild.
 
 - Both reversal images passed all 65,793 streams of length zero through two and refused a three-byte input with exit 64.
 - Table lookup and staged record updates each passed all 65,536 two-byte inputs. At a fault on the second write, the two records and the option in the loop state still held their initial contents.
