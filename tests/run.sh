@@ -39,9 +39,10 @@ for suite do
             verification/adoption/tests.sh ;;
         inspect) apps/inspect/tests/run.sh ;;
         apx)
-            compiler/apx/build.sh "$work/apx"
-            apps/inspect/build.sh "$work/apx/apace-inspect"
-            compiler/apx/tests/run.sh "$work/apx" ;;
+            apx=$(mktemp -d "$work/images.XXXXXXXX")/tools
+            compiler/apx/build.sh "$apx"
+            apps/inspect/build.sh "$apx/apace-inspect"
+            compiler/apx/tests/run.sh "$apx" ;;
         conformance)
             compiler/conformance/run.sh "$compiler"
             verification/execution/run.sh ;;

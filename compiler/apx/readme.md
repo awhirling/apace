@@ -57,4 +57,6 @@ compiler/apx/tests/run.sh "$bin"
 
 The [tests](tests/run.sh) compare six complete images. The additional expected bytes were derived independently from the original ELF output by retaining the function bodies, redirecting the fault branches and replacing the process interface. They cover checked operations, loops, staged writes, competing call depths, an entry before the last definition and a chain of 1,024 definitions.
 
+For the larger [layout tests](tests/limits.sh), run `compiler/apx/tests/limits.sh "$bin"`. The expander must accept a 16,776,820-byte image and a separate plan with 3,355,348 rows. One additional byte or row must fail with no image. These synthetic plans exercise the layout limits only.
+
 A match establishes reproduction for these fixtures. The inspector checks file structure. Neither result establishes that arbitrary machine code obeys its declaration or can safely run. APX 1 service images still use separate fixtures.
