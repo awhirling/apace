@@ -74,7 +74,7 @@ select_function() {
 }
 
 # Keyword atoms start at token 2. Keep this in sync with checker.apace.
-printf '%s\n' '(bool u8 u32 true false result let if not and or eq le gt add sub band bor bxor bnot shl shr convert as use)' > "$work/request"
+printf '%s\n' '(bool u8 u32 true false result let if not and or eq le gt add sub band bor bxor bnot shl shr convert as use mul div rem)' > "$work/request"
 select_function "$1" base "$2"
 target=$id
 label=${name%)}

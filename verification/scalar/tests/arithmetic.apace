@@ -1,0 +1,111 @@
+(fn @936b2a29e1d0a59f9360769e34cae2be
+  (label arithmetic_pair)
+  (export)
+  (contract
+    (in
+      (nodes (array @267f4f616413c77bf9e85435d6057bb7 65536))
+      (wires (array u32 262144))
+      (x u32)
+      (y u32))
+    (out bool)
+    (require (and (le x (u32 255)) (le y (u32 255))))
+    (ensure true))
+  (body
+    (use agrees @9fe5c801af17d648f61a01b0a6f80d41)
+    (let bits
+      (loop
+        (s (fill u8 128 0))
+        (i (range (u32 8)))
+        (let k (mul i (u32 3))
+          (next
+            (put
+              (put s k (convert u8 (band (shr x i) (u32 1))))
+              (add k (u32 1))
+              (convert u8 (band (shr y i) (u32 1))))))
+        (finish s))
+    (let times (loop (v (u32 0)) (i (range y)) (next (add v x)) (finish v))
+    (let zero (eq y (u32 0))
+    (let division
+      (loop
+        (s (pair (u32 0) x))
+        (i (range x))
+        (if (or zero (gt y (second s)))
+          (stop s)
+          (next (pair (add (first s) (u32 1)) (sub (second s) y))))
+        (finish s))
+      (and
+        (call agrees nodes wires bits (u32 3) times (gt times (u32 255)))
+      (and
+        (call agrees nodes wires bits (u32 4) (first division) zero)
+        (call agrees nodes wires bits (u32 5) (second division) zero)))))))))
+
+(fn @9fe5c801af17d648f61a01b0a6f80d41
+  (label agrees)
+  (export)
+  (contract
+    (in
+      (nodes (array @267f4f616413c77bf9e85435d6057bb7 65536))
+      (wires (array u32 262144))
+      (bits (array u8 128))
+      (id u32)
+      (expected u32)
+      (fault bool))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (use truth @a1e815155dd37e28f06319208658718a)
+    (use fault_at @76aaee1b3135c36be13af0f30e651536)
+    (use word_at @43b669e472d8680070750fb058f2e7e6)
+    (let failed (eq (call truth nodes bits (at wires (call fault_at id))) (u32 1))
+      (and
+        (eq failed fault)
+        (or fault (eq expected (call word_at nodes wires bits (u32 131082) (u32 8) id)))))))
+
+(fn @b09c5b49f3002f6c9fae9bd641db1741
+  (label arithmetic_oracle)
+  (export run)
+  (contract
+    (in (data (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 1) u32)))
+    (require (eq used (u32 0)))
+    (ensure true))
+  (body
+    (use unsupported @4df750afe416cc26b237fd94c2b2d88f)
+    (use instruction @f0dd4c4f9d10322f04274d73285bc84f)
+    (use solve @97d32267bbf5b0a5868084d04810d7be)
+    (use arithmetic_pair @936b2a29e1d0a59f9360769e34cae2be)
+    (let exprs
+      (put
+        (put
+          (put
+            (put
+              (put
+                (fill @0c8b26cc9c54d39908667ef39599252d 1024 (call unsupported))
+                1
+                (call instruction 27 (u32 8) (u32 0) (u32 0) (u32 0)))
+              2
+              (call instruction 27 (u32 8) (u32 1) (u32 0) (u32 0)))
+            3
+            (call instruction 32 (u32 8) (u32 1) (u32 2) (u32 0)))
+          4
+          (call instruction 33 (u32 8) (u32 1) (u32 2) (u32 0)))
+        5
+        (call instruction 34 (u32 8) (u32 1) (u32 2) (u32 0)))
+    (let diagram (call solve exprs (u32 131082) (mul (u32 6) (u32 8192)))
+    (let valid
+      (and
+        (gt (second (second diagram)) (u32 0))
+        (loop
+          (ok true)
+          (i (range (u32 65536)))
+          (if
+            (call arithmetic_pair
+              (first diagram)
+              (first (second diagram))
+              (shr i 8)
+              (band i (u32 255)))
+            (next ok)
+            (stop false))
+          (finish ok)))
+      (pair 0 (pair (fill u8 1 (if valid 1 0)) (u32 1))))))))

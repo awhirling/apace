@@ -133,6 +133,11 @@ subject "$base" '(x u8)' u8 true '(le x (add result 1))' x
 reject refuted post_fault "$base" test
 has '"failing_pairs":256,'
 has '"result":255'
+# All 96 input bits and 32 hypothetical result bits contribute to the count.
+subject "$base" '(x u32) (y u32) (z u32)' u32 true \
+    '(eq result (shl result (u32 32)))' '(u32 1)'
+reject refuted post_fault "$base" test
+has '"failing_pairs":340282366920938463463374607431768211456,'
 subject "$base" '(x u8)' u8 true '(eq result 0)' x
 reject refuted ensure "$base" test
 has '"failing_inputs":255,'
@@ -175,4 +180,62 @@ subject "$base" '' bool true "$many" true
 reject unknown expression "$base" test
 subject "$base" '' bool true true "(if true (if true $many $many) $many)"
 reject unknown token_limit "$base" test
+
+# Check every byte pair against repeated addition and subtraction. The oracle
+# examines every output bit or fault, including division and remainder by zero.
+sed 's/(export run)/(export)/' verification/scalar/checker.apace > "$work/arithmetic.apace"
+cat verification/scalar/tests/arithmetic.apace >> "$work/arithmetic.apace"
+"$author" build "$work/arithmetic.apace" "$work/arithmetic"
+"$work/arithmetic" < /dev/null > "$work/actual"
+printf '\001' > "$work/expected"
+cmp "$work/expected" "$work/actual"
+established compiler/conformance/packets.apace marker
+has '"checked":65536,"admitted":65536}'
+compiler/macos/build.sh assemble --draft > "$work/mac.apace"
+established "$work/mac.apace" fault_at
+has '"checked":4294967296,"admitted":8}'
+
+subject "$base" '(x u8) (y u8)' u8 true true '(mul x y)'
+reject refuted body_fault "$base" test
+has '"failing_inputs":63568,'
+subject "$base" '(x u8) (y u8)' u8 '(or (eq y 0) (le x (div 255 y)))' '(eq result (mul x y))' '(mul x y)'
+established "$base" test
+has '"admitted":1968}'
+for op in div rem; do
+    subject "$base" '(x u8) (y u8)' u8 true true "($op x y)"
+    reject refuted body_fault "$base" test
+    has '"failing_inputs":256,'
+    subject "$base" '(x u8) (y u8)' u8 '(gt y 0)' true "($op x y)"
+    established "$base" test
+    has '"admitted":65280}'
+done
+subject "$base" '(x u8) (y u8)' u8 true '(eq result x)' \
+    '(if (eq y 0) x (add (mul (div x y) y) (rem x y)))'
+established "$base" test
+subject "$base" '(x u8)' u8 true true '(mul 0 (div x 0))'
+reject refuted body_fault "$base" test
+has '"failing_inputs":256,'
+subject "$base" '(x u8)' u8 true '(eq (div x result) x)' 1
+reject refuted post_fault "$base" test
+has '"failing_pairs":256,'
+has '"result":0'
+subject "$base" '(x u8)' u8 '(eq (rem 1 x) 0)' true x
+reject refuted require_fault "$base" test
+has '"input":[0]'
+
+# A base-10 round trip must also work on the last partial block of u32 values.
+subject "$base" '(x u32)' u32 true true x
+subject "$draft" '(x u32)' u32 true true '(add (mul (div x (u32 10)) (u32 10)) (rem x (u32 10)))'
+established "$base" test "$draft"
+has '"returned":0,'
+subject "$base" '(x u32)' u32 '(le x (u32 429496730))' true '(mul (u32 10) x)'
+reject refuted body_fault "$base" test
+has '"failing_inputs":1,'
+has '"input":[429496730]'
+subject "$base" '(x u32)' u32 true '(eq result (shr x 3))' '(div x (u32 8))'
+established "$base" test
+subject "$base" '(x u32)' u32 true '(eq result (band x (u32 7)))' '(rem x (u32 8))'
+established "$base" test
+subject "$base" '(x u32) (y u32)' u32 true true '(mul x y)'
+reject unknown work_limit "$base" test
 echo 'Scalar checks passed.'

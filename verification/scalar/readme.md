@@ -78,10 +78,14 @@ Both programs must compile. Only the selected function gets a behavioral check. 
 Select a leaf function with zero to eight `bool`, `u8` or `u32` arguments totaling at most 96 bits and one scalar result. Both versions must have identical argument types in order and the same result type. The argument names may change.
 
 - Literals, variables, `result`, `let`, `if`, `and`, `or`, `not`, `eq`, `le`, `gt`.
-- Checked `add`, `sub`, `convert` and exact scalar `as`.
+- Checked `add`, `sub`, `mul`, `div`, `rem`, `convert` and exact scalar `as`. Overflow, underflow, division by zero and remainder by zero are faults on executed paths.
 - `band`, `bor`, `bxor`, `bnot`, `shl`, `shr`. The full shift count must be less than the width of the shifted value.
 
-Calls, loops, structured values, multiplication, division and remainder are outside this profile, even in a skipped branch. The rest of the program can use the [full compiler B profile](../../compiler/readme.md#whats-implemented).
+Calls, loops and structured values are outside this profile, even in a skipped branch. The rest of the program can use the [full compiler B profile](../../compiler/readme.md#whats-implemented).
+
+Try `apps/author/apace-author scalar compiler/conformance/packets.apace marker`. The packet marker tests divisibility and takes a quotient. When the second byte is zero, the first condition skips both operations. The check covers all 65,536 byte pairs.
+
+The same arithmetic works on 32-bit words within the diagram limit. For example, the checker establishes that `(add (mul (div x (u32 10)) (u32 10)) (rem x (u32 10)))` equals `x` for every `u32`. Two unrestricted 32-bit factors exhaust the current limit and give `unknown`.
 
 ## How the checker works
 
@@ -98,9 +102,14 @@ The worker accepts 65,536 request bytes including the keyword row, up to 2,039 i
 
 Use `apps/author/apace-author focus verification/scalar/checker.apace solve` to inspect the diagram builder. The following indices are private to this worker.
 
-- `keyword` uses token positions 2 through 26 in the adapter's first row. Expression codes 27 through 31 mean input, constant, alias, fault flag and conjunction with a negated second operand.
+- `keyword` uses positions 2 through 26 directly and maps 27–29 to expression codes 32–34 for `mul`, `div` and `rem`. Codes 27–31 mean input, constant, alias, fault flag and conjunction with a negated second operand.
 - `goal` uses rows 0–6 for original validity and 7–13 for draft validity. Rows 14–16 test lost, gained and common inputs. Rows 17–18 compare answers. Rows 19–22 compare allowed results. `test_row` selects the predicates used for counts and witnesses.
-- Each expression reserves 256 wire addresses. Offsets 0–219 hold temporary values, 220–223 propagate faults and 224–255 hold result bits. Unused offsets are skipped. Addresses 0 and 1 are constants and 2–129 hold input and prospective result bits.
+- Each expression reserves 256 wire addresses. Offsets 0–219 hold temporary values, 223 holds the final fault flag and 224–255 hold result bits. Addresses 0 and 1 are constants and 2–129 hold input and prospective result bits. The high bits of the program counter select the expression. The low 13 bits select an operation in its circuit.
 - `solve` evaluates each gate as a choice between two diagrams under a third. Job phases 0, 1 and 2 start a choice, resume after its low branch and combine both branches. The node table reserves indices 0–129 for the same constants and variables as the wire table.
 
-Run `verification/scalar/tests/run.sh` after building. The suite includes the three application examples, exact counts up to 39 decimal digits, reached and skipped faults, capacity failures and a comparison against a [native loop](tests/cases.apace) over every pair of bytes.
+`arithmetic_row` consumes one bit per round, most significant first. Two 32-bit buffers alternate, leaving the previous round's bits available until the new word is complete. Each round uses six operations per bit plus two for bookkeeping.
+
+- Multiplication doubles the partial product and conditionally adds the multiplicand. A bit shifted out of the word or a carry out of the addition sets the overflow flag for all later rounds.
+- Division shifts in one dividend bit and subtracts the divisor. A borrow keeps the shifted remainder and sets the quotient bit to zero. Otherwise the difference becomes the new remainder and the bit is one. The shifted value fits because it cannot exceed the dividend prefix consumed so far. Both division and remainder check whether any divisor bit was set.
+
+Run `verification/scalar/tests/run.sh` after building. The suite checks exact counts up to 39 decimal digits, reached and skipped faults, capacity failures and a comparison against a [native loop](tests/cases.apace). The [arithmetic oracle](tests/arithmetic.apace) uses repeated addition and subtraction to check each product, quotient, remainder and fault on all 65,536 byte pairs.

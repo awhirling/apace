@@ -311,7 +311,7 @@
         (field (at exprs b) width)
       (if (and (le 10 op) (le op 15))
         (u32 1)
-      (if (le 24 op)
+      (if (or (eq op 24) (eq op 25))
         (call kind_width (call keyword data tokens (add p (u32 2))))
         (field (at exprs a) width))))
       (call instruction op width a b c)))))))))
@@ -335,7 +335,7 @@
     (use unknown @fae0db8f8ca13eb29e7f4e3c73434d8a)
     (use describe @3da98cbbaf20434b6fc9319c43f02250)
     (let all_exprs (call claims exprs roots base both)
-    (let diagram (call solve all_exprs sig (mul (add base (u32 23)) (u32 256)))
+    (let diagram (call solve all_exprs sig (mul (add base (u32 23)) (u32 8192)))
     (let used (second (second diagram))
       (if (eq used (u32 0))
         (call unknown (u32 4))
@@ -491,6 +491,7 @@
     (use instruction @f0dd4c4f9d10322f04274d73285bc84f)
     (use kind_width @079fcab747dc48542ab61fbf31df194a)
     (use decimal @57d3ad15833007de4f1f69b08ce4dc20)
+    (use has_operands @b2c2a0aaeb43f32d258a6945f3f56ae4)
     (use operator_node @30978763a64ef6c8cb7f6623a98294a0)
     (use unsupported @4df750afe416cc26b237fd94c2b2d88f)
     (if (gt (field (at tokens p) width) (u32 0))
@@ -501,7 +502,7 @@
         (call decimal data tokens (add p (u32 2)))
         (u32 0)
         (u32 0))
-    (if (and (le 8 op) (le op 25))
+    (if (call has_operands op)
       (call operator_node data tokens slots exprs p op)
       (call unsupported))))))
 
@@ -628,37 +629,38 @@
     (require true)
     (ensure true))
   (body
+    (use arithmetic_gate @f350d8ae02f4740cfc8737e9d459ccf1)
     (use scratch_size @a52e55df47460b656904a745ae263e84)
     (use scratch_gate @af7b75c57b9550541c0daaa1d42353d5)
     (use wire @f539fc2167950cc6a27c08e279d8f1d2)
     (use fault_gate @b7965de9bcec1709f4d57aa3df27096c)
     (use value_gate @f4bb41b2befd88d0436bcf77d6ed5d08)
-    (let start (band pc (u32 4294967040))
-    (let expr (at exprs (shr pc 8))
+    (use place_gate @e0adc96e9e157adccb2a72939568877f)
+    (let id (shr pc 13)
+    (let start (mul id (u32 256))
+    (let offset (band pc (u32 8191))
+    (let expr (at exprs id)
     (let op (field expr op)
     (let width (field expr width)
     (let a (field expr a)
     (let b (field expr b)
     (let c (field expr c)
-    (let wa (if (or (eq op 28) (eq op 27)) (u32 0) (field (at exprs a) width))
-    (let wb (field (at exprs b) width)
-    (let scratch (call scratch_size op width wa wb)
-    (let offset (band pc (u32 255))
-    (let k (if (and (eq offset (u32 0)) (eq scratch (u32 0))) (u32 220) offset)
-    (let n (add k (u32 1))
-    (let following (if (eq n scratch) (u32 220) (if (eq n (add width (u32 224))) (u32 256) n))
-    (let gate
-      (if (gt scratch k)
-        (call scratch_gate op start k a b width)
-      (if (gt (u32 224) k)
-        (if (le 27 op) (call wire (u32 0)) (call fault_gate op start k a b c scratch))
-        (call value_gate sig op start (sub k (u32 224)) a b c width wa scratch)))
-      (make @56813f81951ac5fe547c5bab56bd45a9
-        (addr (add start k))
-        (following (add start following))
-        (x (field gate x))
-        (y (field gate y))
-        (z (field gate z))))))))))))))))))))
+      (if (le 32 op)
+        (call arithmetic_gate op pc start offset a b width)
+        (let wa (if (or (eq op 28) (eq op 27)) (u32 0) (field (at exprs a) width))
+        (let wb (field (at exprs b) width)
+        (let scratch (call scratch_size op width wa wb)
+        (let k (if (and (eq offset (u32 0)) (eq scratch (u32 0))) (u32 220) offset)
+        (let n (add k (u32 1))
+        (let following
+          (if (eq n scratch) (u32 220) (if (eq n (add width (u32 224))) (u32 8192) n))
+        (let gate
+          (if (gt scratch k)
+            (call scratch_gate op start k a b width)
+          (if (gt (u32 224) k)
+            (if (le 27 op) (call wire (u32 0)) (call fault_gate op start k a b c scratch))
+            (call value_gate sig op start (sub k (u32 224)) a b c width wa scratch)))
+          (call place_gate (add start k) (add (sub pc offset) following) gate))))))))))))))))))))
 
 (fn @58fda9eb91d59143d5a72e306cb11e7d
   (label keyword)
@@ -672,9 +674,11 @@
     (use spelling @f26de471a0a5b2f664b60910b8dfa63d)
     (loop
       (kind 0)
-      (k (range 25))
+      (k (range 28))
       (let idx (add k 2)
-        (if (call spelling data tokens p (convert u32 idx)) (stop idx) (next kind)))
+        (if (call spelling data tokens p (convert u32 idx))
+          (stop (if (gt idx 26) (add idx 5) idx))
+          (next kind)))
       (finish kind))))
 
 (fn @594fe65912373a644b38974b8eff365d
@@ -886,6 +890,51 @@
   (label parts)
   (shape (record (sig u32) (args u32) (pre u32) (post u32) (code u32))))
 
+(fn @94821ca5edab7767481c94037857d382
+  (label multiply_step)
+  (export)
+  (contract
+    (in
+      (start u32)
+      (following u32)
+      (old u32)
+      (dest u32)
+      (a u32)
+      (b u32)
+      (row u32)
+      (digit u32)
+      (k u32))
+    (out @56813f81951ac5fe547c5bab56bd45a9)
+    (require true)
+    (ensure true))
+  (body
+    (use shifted_bit @dfb86a63cfc98cad3eb83ad5655fc2d3)
+    (use place_gate @e0adc96e9e157adccb2a72939568877f)
+    (use choice @6cab1eb45e6d11f5fb7314b12bc7e694)
+    (use number_at @1b71e81c7461d80064448de1d79f154f)
+    (use invert @23f89949bf1515604e4fcdeef90f228e)
+    (let bit (div k (u32 6))
+    (let step_id (rem k (u32 6))
+    (let x (call shifted_bit old row bit (u32 0))
+    (let part (add start (u32 128))
+    (let inverse (add start (u32 129))
+    (let different (add start (u32 130))
+    (let carry (add start (u32 131))
+    (let negated (add start (u32 134))
+    (let prev (if (eq bit (u32 0)) (u32 0) carry)
+      (if (eq step_id (u32 0))
+        (call place_gate part following
+          (call choice (call number_at b digit) (call number_at a bit) (u32 0)))
+      (if (eq step_id (u32 1))
+        (call place_gate inverse following (call invert part))
+      (if (eq step_id (u32 2))
+        (call place_gate different following (call choice x inverse part))
+      (if (eq step_id (u32 3))
+        (call place_gate negated following (call invert prev))
+      (if (eq step_id (u32 4))
+        (call place_gate (add dest bit) following (call choice different negated prev))
+        (call place_gate carry following (call choice different prev x))))))))))))))))))
+
 (fn @97d32267bbf5b0a5868084d04810d7be
   (label solve)
   (export)
@@ -921,7 +970,7 @@
                   (call new_job (u32 0) (u32 0) (u32 0)))
                 (pair
                   (call initial_wires)
-                  (call advance (u32 256) (u32 0) (u32 130) (u32 0) (u32 0) (u32 0))))))))
+                  (call advance (u32 8192) (u32 0) (u32 130) (u32 0) (u32 0) (u32 0))))))))
       (i (range (u32 4000000)))
       (let cur (second (second (second (second (second s)))))
       (let pc (field cur pc)
@@ -1110,6 +1159,42 @@
                     (bor (second s) (shl (convert u32 (sub kind 1)) (mul i (u32 2)))))))))
           (finish (if (eq (first s) (field (at tokens args) past)) (second s) (u32 0))))))))
 
+(fn @98918cc75875a713cf3de0b5decfe473
+  (label subtract_step)
+  (export)
+  (contract
+    (in (start u32) (following u32) (old u32) (incoming u32) (b u32) (row u32) (k u32))
+    (out @56813f81951ac5fe547c5bab56bd45a9)
+    (require true)
+    (ensure true))
+  (body
+    (use shifted_bit @dfb86a63cfc98cad3eb83ad5655fc2d3)
+    (use number_at @1b71e81c7461d80064448de1d79f154f)
+    (use place_gate @e0adc96e9e157adccb2a72939568877f)
+    (use invert @23f89949bf1515604e4fcdeef90f228e)
+    (use choice @6cab1eb45e6d11f5fb7314b12bc7e694)
+    (let bit (div k (u32 5))
+    (let step_id (rem k (u32 5))
+    (let x (call shifted_bit old row bit incoming)
+    (let y (call number_at b bit)
+    (let inverse (add start (u32 129))
+    (let different (add start (u32 130))
+    (let borrow_bit (add start (u32 131))
+    (let negated (add start (u32 134))
+    (let prev (if (eq bit (u32 0)) (u32 0) borrow_bit)
+      (if (eq step_id (u32 0))
+        (call place_gate inverse following (call invert y))
+      (if (eq step_id (u32 1))
+        (call place_gate different following (call choice x inverse y))
+      (if (eq step_id (u32 2))
+        (call place_gate negated following (call invert prev))
+      (if (eq step_id (u32 3))
+        (call place_gate
+          (add start (add (u32 64) bit))
+          following
+          (call choice different negated prev))
+        (call place_gate borrow_bit following (call choice different y prev)))))))))))))))))
+
 (fn @9acea26e3002aeecd11a15fb3fd96019
   (label bucket)
   (export)
@@ -1284,7 +1369,13 @@
   (label operand)
   (export)
   (contract (in (p u32) (op u8)) (out u32) (require true) (ensure true))
-  (body (add p (if (or (eq op 8) (le 24 op)) (u32 3) (u32 2)))))
+  (body (add p (if (or (eq op 8) (or (eq op 24) (eq op 25))) (u32 3) (u32 2)))))
+
+(fn @b2c2a0aaeb43f32d258a6945f3f56ae4
+  (label has_operands)
+  (export)
+  (contract (in (op u8)) (out bool) (require true) (ensure true))
+  (body (or (and (le 8 op) (le op 25)) (and (le 32 op) (le op 34)))))
 
 (fn @b3c23cb132346021a518f0c14196dff3
   (label accumulate)
@@ -1332,6 +1423,39 @@
           (call wire (sub (add start scratch) (u32 1)))
           (call wire (u32 0))))
         (call either (add start (u32 221)) (add start (u32 222)))))))))))
+
+(fn @ba3aa2cb198f2febe6f179411b1269fa
+  (label divide_step)
+  (export)
+  (contract
+    (in
+      (start u32)
+      (following u32)
+      (old u32)
+      (dest u32)
+      (a u32)
+      (b u32)
+      (width u32)
+      (row u32)
+      (digit u32)
+      (k u32))
+    (out @56813f81951ac5fe547c5bab56bd45a9)
+    (require true)
+    (ensure true))
+  (body
+    (use number_at @1b71e81c7461d80064448de1d79f154f)
+    (use subtract_step @98918cc75875a713cf3de0b5decfe473)
+    (use shifted_bit @dfb86a63cfc98cad3eb83ad5655fc2d3)
+    (use place_gate @e0adc96e9e157adccb2a72939568877f)
+    (use choice @6cab1eb45e6d11f5fb7314b12bc7e694)
+    (let incoming (call number_at a digit)
+    (let n (mul width (u32 5))
+      (if (gt n k)
+        (call subtract_step start following old incoming b row k)
+        (let bit (sub k n)
+        (let x (call shifted_bit old row bit incoming)
+        (let delta (add start (add (u32 64) bit))
+          (call place_gate (add dest bit) following (call choice (add start (u32 131)) x delta))))))))))
 
 (fn @bb7ebf8086b3403262600882f0a1ed34
   (label weighted)
@@ -1489,6 +1613,41 @@
     (use count_add @7047f9ba810f93f8efb931263a353d3d)
     (loop (v x) (i (range n)) (next (call count_add v v)) (finish v))))
 
+(fn @d55e48c993f48cc8e04ac42249969b5c
+  (label arithmetic_row)
+  (export)
+  (contract
+    (in (op u8) (start u32) (following u32) (a u32) (b u32) (width u32) (row u32) (k u32))
+    (out @56813f81951ac5fe547c5bab56bd45a9)
+    (require true)
+    (ensure true))
+  (body
+    (use number_at @1b71e81c7461d80064448de1d79f154f)
+    (use place_gate @e0adc96e9e157adccb2a72939568877f)
+    (use either @62fddd5d9594d8fbc73d4277636eddfa)
+    (use invert @23f89949bf1515604e4fcdeef90f228e)
+    (use multiply_step @94821ca5edab7767481c94037857d382)
+    (use divide_step @ba3aa2cb198f2febe6f179411b1269fa)
+    (let even (eq (band row (u32 1)) (u32 0))
+    (let old (if even (add start (u32 32)) start)
+    (let dest (if even start (add start (u32 32)))
+    (let top (sub width (u32 1))
+    (let digit (sub top row)
+    (let flag (add start (u32 132))
+    (let carry (add start (u32 131))
+      (if (eq k (u32 0))
+        (let prev (if (eq row (u32 0)) (u32 0) flag)
+        (let bit
+          (if (eq op 32) (if (eq row (u32 0)) (u32 0) (add old top)) (call number_at b digit))
+          (call place_gate flag following (call either prev bit))))
+      (if (eq k (add (mul width (u32 6)) (u32 1)))
+        (if (eq op 32)
+          (call place_gate flag following (call either flag carry))
+          (call place_gate (add start (add (u32 96) digit)) following (call invert carry)))
+      (if (eq op 32)
+        (call multiply_step start following old dest a b row digit (sub k (u32 1)))
+        (call divide_step start following old dest a b width row digit (sub k (u32 1)))))))))))))))
+
 (fn @d5a9628079478dd849731d6bcc06ebc0
   (label definition)
   (export)
@@ -1566,6 +1725,33 @@
     (if (eq stage (u32 0))
       (call number_at a bit)
       (add start (add (mul (sub stage (u32 1)) width) bit)))))
+
+(fn @dfb86a63cfc98cad3eb83ad5655fc2d3
+  (label shifted_bit)
+  (export)
+  (contract
+    (in (old u32) (row u32) (bit u32) (incoming u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (if (eq bit (u32 0)) incoming (if (eq row (u32 0)) (u32 0) (add old (sub bit (u32 1)))))))
+
+(fn @e0adc96e9e157adccb2a72939568877f
+  (label place_gate)
+  (export)
+  (contract
+    (in (addr u32) (following u32) (gate @3ff9c4de5000f4706434fe3d5f31d7d3))
+    (out @56813f81951ac5fe547c5bab56bd45a9)
+    (require true)
+    (ensure true))
+  (body
+    (make @56813f81951ac5fe547c5bab56bd45a9
+      (addr addr)
+      (following following)
+      (x (field gate x))
+      (y (field gate y))
+      (z (field gate z)))))
 
 (fn @e0fc19a8328a7978eb5da6f6e9d43286
   (label check_parts)
@@ -1664,6 +1850,43 @@
             (stop false))
           (finish ok)))))))
 
+(fn @f350d8ae02f4740cfc8737e9d459ccf1
+  (label arithmetic_gate)
+  (export)
+  (contract
+    (in (op u8) (pc u32) (start u32) (k u32) (a u32) (b u32) (width u32))
+    (out @56813f81951ac5fe547c5bab56bd45a9)
+    (require (and (and (le 32 op) (le op 34)) (or (eq width (u32 8)) (eq width (u32 32)))))
+    (ensure true))
+  (body
+    (use arithmetic_row @d55e48c993f48cc8e04ac42249969b5c)
+    (use place_gate @e0adc96e9e157adccb2a72939568877f)
+    (use either @62fddd5d9594d8fbc73d4277636eddfa)
+    (use fault_at @76aaee1b3135c36be13af0f30e651536)
+    (use choice @6cab1eb45e6d11f5fb7314b12bc7e694)
+    (use wire @f539fc2167950cc6a27c08e279d8f1d2)
+    (let stride (add (mul width (u32 6)) (u32 2))
+    (let last (mul stride width)
+    (let following (add pc (u32 1))
+    (let flag (add start (u32 132))
+    (let prior (add start (u32 133))
+      (if (gt last k)
+        (call arithmetic_row op start following a b width (div k stride) (rem k stride))
+      (if (eq k last)
+        (call place_gate prior following (call either (call fault_at a) (call fault_at b)))
+      (if (eq k (add last (u32 1)))
+        (call place_gate
+          (add start (u32 223))
+          following
+          (if (eq op 32) (call either prior flag) (call choice flag prior (u32 1))))
+        (let bit (sub k (add last (u32 2)))
+        (let bank (if (eq op 33) (u32 96) (u32 32))
+        (let after (if (eq (add bit (u32 1)) width) (add (sub pc k) (u32 8192)) following)
+          (call place_gate
+            (add start (add (u32 224) bit))
+            after
+            (call wire (add start (add bank bit)))))))))))))))))
+
 (type @f4575427a78e9c95bf7597abbd255c38
   (label cached)
   (shape (record (x u32) (y u32) (z u32) (value u32))))
@@ -1685,6 +1908,7 @@
     (use unsupported @4df750afe416cc26b237fd94c2b2d88f)
     (use position_at @a609bc84523c46e4f477c110a0e8ae71)
     (use keyword @58fda9eb91d59143d5a72e306cb11e7d)
+    (use has_operands @b2c2a0aaeb43f32d258a6945f3f56ae4)
     (use operand @b0ca76bc4eda7967686419753c2cdcab)
     (use decode @4c0312150227d9f515c8e92f39bb5f26)
     (use stage_root @a73722db0e5af5bb64a48f8022f4a31a)
@@ -1711,7 +1935,7 @@
             0)
           (if (or (eq phase (if both (u32 8) (u32 4))) (gt idx (u32 998)))
             (stop s)
-          (if (and (not (field cursor leaving)) (and (le 8 op) (le op 25)))
+          (if (and (not (field cursor leaving)) (call has_operands op))
             (next
               (pair
                 (first s)
