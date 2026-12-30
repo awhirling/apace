@@ -27,6 +27,6 @@ tests/run.sh "$work/mac0"       # Apple silicon
 tests/run.sh "$b/b2"            # Linux x86-64
 ```
 
-To run individual suites, add one or more of `author`, `inspect`, `verification` and `examples`. The inspector needs `xxd` and `truncate`. The release and service examples need `xxd` and OpenSSL 3 or later on your path. They use local fixtures and do not deploy a service.
+To run individual suites, add one or more of `author`, `inspect`, `verification`, `examples` and [`conformance`](compiler/conformance/readme.md). The inspector needs `xxd` and `truncate`. The release and service examples need `xxd` and OpenSSL 3 or later on your path. They use local fixtures and do not deploy a service.
 
 [Apache License 2.0 with a runtime library exception](license.md)

@@ -5,7 +5,7 @@ set -eu
 umask 077
 export LC_ALL=C
 usage() {
-    echo "Usage: $0 PATH_TO_COMPILER_B [author|inspect|verification|examples] ..." >&2
+    echo "Usage: $0 PATH_TO_COMPILER_B [author|inspect|verification|examples|conformance] ..." >&2
     exit 2
 }
 [ "$#" -ge 1 ] || usage
@@ -14,10 +14,10 @@ case $1 in
     *) compiler=$PWD/$1 ;;
 esac
 shift
-if [ "$#" = 0 ]; then set -- author inspect verification examples; fi
+if [ "$#" = 0 ]; then set -- author inspect verification examples conformance; fi
 for suite do
     case $suite in
-        author|inspect|verification|examples) ;;
+        author|inspect|verification|examples|conformance) ;;
         *) usage ;;
     esac
 done
@@ -37,6 +37,7 @@ for suite do
             apps/author/tests/run.sh
             verification/adoption/tests.sh ;;
         inspect) apps/inspect/tests/run.sh ;;
+        conformance) compiler/conformance/run.sh "$compiler" ;;
         verification)
             verify=$(mktemp -d "$work/verification.XXXXXXXX")
             cp "$work/tools/check" "$verify/check"
