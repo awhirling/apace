@@ -244,8 +244,12 @@
 (fn @1b71e81c7461d80064448de1d79f154f
   (label number_at)
   (export)
-  (contract (in (id u32) (bit u32)) (out u32) (require true) (ensure true))
-  (body (add (mul id (u32 256)) (add (u32 224) bit))))
+  (contract
+    (in (id u32) (bit u32))
+    (out u32)
+    (require (and (le id (u32 1023)) (le bit (u32 31))))
+    (ensure (and (le result (u32 262143)) (eq (band result (u32 31)) bit))))
+  (body (bor (shl id 8) (bor (u32 224) bit))))
 
 (fn @23f89949bf1515604e4fcdeef90f228e
   (label invert)
@@ -840,7 +844,11 @@
 (fn @76aaee1b3135c36be13af0f30e651536
   (label fault_at)
   (export)
-  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (contract
+    (in (id u32))
+    (out u32)
+    (require (le id (u32 1023)))
+    (ensure (le result (u32 262143))))
   (body (add (mul id (u32 256)) (u32 223))))
 
 (type @7a1c9e3be06ef31d7b83e9675de6dd98
@@ -1368,7 +1376,11 @@
 (fn @b0ca76bc4eda7967686419753c2cdcab
   (label operand)
   (export)
-  (contract (in (p u32) (op u8)) (out u32) (require true) (ensure true))
+  (contract
+    (in (p u32) (op u8))
+    (out u32)
+    (require (le p (u32 2039)))
+    (ensure (le result (u32 2042))))
   (body (add p (if (or (eq op 8) (or (eq op 24) (eq op 25))) (u32 3) (u32 2)))))
 
 (fn @b2c2a0aaeb43f32d258a6945f3f56ae4
@@ -1806,7 +1818,11 @@
 (fn @eccde865a7c8ecdb9ef1418b6ec7852c
   (label test_row)
   (export)
-  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (contract
+    (in (id u32))
+    (out u32)
+    (require (and (gt id (u32 0)) (le id (u32 15))))
+    (ensure (le result (u32 22))))
   (body
     (if (le id (u32 10))
       (let offset (if (le id (u32 5)) (u32 0) (u32 7))

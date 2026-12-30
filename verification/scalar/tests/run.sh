@@ -194,6 +194,31 @@ has '"checked":65536,"admitted":65536}'
 compiler/macos/build.sh assemble --draft > "$work/mac.apace"
 established "$work/mac.apace" fault_at
 has '"checked":4294967296,"admitted":8}'
+established "$work/mac.apace" log_base
+has '"admitted":2017612633061982208}'
+established "$work/mac.apace" child_role
+has '"admitted":1208925819614629174706176}'
+
+# Exercise the bounds of both checkers, including the last wire in the last
+# possible row. A narrowed precondition must not make a broken check pass.
+cat verification/core.apace verification/check.apace > "$work/planner.apace"
+established "$work/planner.apace" row_at
+has '"admitted":32}'
+established "$work/planner.apace" member
+has '"admitted":137438953472}'
+established "$work/planner.apace" byte_of
+has '"admitted":17179869184}'
+established "$work/planner.apace" relative
+has '"admitted":9223372043297226751}'
+worker=verification/scalar/checker.apace
+established "$worker" fault_at
+has '"admitted":1024}'
+established "$worker" operand
+has '"admitted":522240}'
+established "$worker" number_at
+has '"admitted":32768}'
+established "$worker" test_row
+has '"admitted":15}'
 
 subject "$base" '(x u8) (y u8)' u8 true true '(mul x y)'
 reject refuted body_fault "$base" test
