@@ -1,6 +1,8 @@
 # Verifying apace-inspect
 
-With [apace-author](../../author/readme.md#build) built, run `apps/inspect/tests/run.sh` from the repository root on Apple silicon or Linux x86-64. It builds the combined command, tests format selection, runs the APX checks and verifies the ELF cases below. It requires `xxd` and `truncate`.
+With [apace-author](../../author/readme.md#build) built, run `apps/inspect/tests/run.sh` from the repository root on Apple silicon or Linux x86-64. It builds the combined command, tests format selection, runs the Mach-O and APX checks and verifies the ELF cases below. It requires `xxd` and `truncate`.
+
+The [Mach-O cases](macho/run.sh) use [synthetic data](macho/fixtures.awk) including a relocatable object, an executable with a high virtual address and a table at both count limits. Run `apps/inspect/tests/macho/run.sh PATH_TO_INSPECTOR --all-prefixes` to check each shorter input with an identifiable header. On the Mac, the [native comparison](macho/native.sh) checks each reported row against `otool` on real compiler outputs.
 
 ## APX checks
 

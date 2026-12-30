@@ -51,6 +51,12 @@ inspect "$work/short" 1 "$work/empty" "$work/rejected"
 # Test the standalone APX reader even for prefixes too short to identify.
 "$author" build "$app/apx.apace" "$work/apx"
 "$app/tests/apx/run.sh" "$work/apx"
+"$app/tests/macho/run.sh" "$work/inspect"
+if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then
+    bin=${APACE_AUTHOR_BUILD:-apps/author/.build}
+    "$bin/compiler" < compiler/fixtures/words.apace > "$work/words.o"
+    "$app/tests/macho/native.sh" "$work/inspect" "$work/words.o" "$work/inspect" "$bin/compiler"
+fi
 
 # Give the Apace test its own entry point. The author sorts the combined stream.
 sed 's/(export run)/(export)/' "$app/inspect.apace" > "$work/test.apace"

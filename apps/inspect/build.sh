@@ -1,5 +1,5 @@
 #!/bin/sh
-# Combine the two independently usable readers under one entry.
+# The Mach-O reader shares the APX reader's byte and formatting helpers.
 set -eu
 umask 077
 export LC_ALL=C
@@ -17,6 +17,7 @@ trap 'exit 1' HUP INT TERM
 {
     sed 's/(export run)/(export)/' "$work/elf"
     sed '1d;s/(export run)/(export)/' "$work/apx"
+    cat "$app/macho.apace"
     cat "$app/entry.apace"
 } > "$work/program"
 case $1 in

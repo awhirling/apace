@@ -1,6 +1,6 @@
 # apace-inspect
 
-Read an executable from stdin without loading it or running its instructions. The inspector lists loadable segments for Linux x86-64 ELF files. For [APX](../../docs/apx.md) images it shows the storage and interfaces the program asks a host to provide.
+Read a binary from stdin without loading it or running its instructions. The inspector lists sections in Apple silicon Mach-O objects and executables, and loadable segments in Linux x86-64 ELF files. For [APX](../../docs/apx.md) images it shows the storage and interfaces the program asks a host to provide.
 
 ## Build with apace-author
 
@@ -52,7 +52,27 @@ LOAD r-x off=0x0000000000000000 addr=0x0000000000400000 file=0x0000000000016a60 
 LOAD rw- off=0x0000000000000000 addr=0x0000000010000000 file=0x0000000000000000 mem=0x0000000005ccd390
 ```
 
-The machine name describes the input file. The same inspector works on both hosts. macOS Mach-O input is unsupported.
+### Inspect a Mac build
+
+On Apple silicon, inspect the object before linking, then read the inspector's own executable.
+
+```sh
+"${APACE_AUTHOR_BUILD:-apps/author/.build}/compiler" < compiler/fixtures/words.apace > "$tmp/words.o"
+"$tmp/apace-inspect" < "$tmp/words.o"
+"$tmp/apace-inspect" < "$tmp/apace-inspect"
+```
+
+The current Mac compiler produces this object summary.
+
+```text
+Mach-O 64   arm64   object
+__TEXT,__text   file+392   676 bytes   5 relocations
+__DATA,__bss   zero-fill   84 bytes   0 relocations
+```
+
+The text starts at file offset 392. The 84 bytes of working memory are zero-filled and occupy no file bytes. A linked executable also reports the entry offset. The machine name describes the input. The same reader works on both hosts.
+
+The [Mach-O reader](macho.apace) accepts thin, little-endian arm64 objects and executables with up to 1,024 load commands and 1,024 sections. Executables need an `LC_MAIN` entry in the executable mapping at file offset zero. Section sizes fit in 32 bits. Names must be nonempty printable ASCII without spaces or commas. The reader checks command boundaries and the ranges it reports, including file contents, zero-fill extents, relocation tables and optional symbol and string tables. It skips other commands by size. It does not interpret relocations, check signatures or validate instructions.
 
 ### Reading the output
 
@@ -64,7 +84,7 @@ The stream adapter accepts up to 16 MiB. Success exits 0. Invalid, truncated or 
 
 ## Individual readers
 
-[inspect.apace](inspect.apace) is the standalone ELF reader used in compiler benchmarks. [apx.apace](apx.apace) handles APX 0 and APX 1. Each builds independently with `apace-author build`. For the combined program, `apps/inspect/build.sh --source` prints one canonical stream with [entry.apace](entry.apace) as its only export. The entry selects the APX reader if the first three bytes are `APX`.
+[inspect.apace](inspect.apace) is the standalone ELF reader used in compiler benchmarks. [apx.apace](apx.apace) handles APX 0 and APX 1. Each builds independently with `apace-author build`. The Mach-O reader shares the APX word and text helpers. For the combined program, `apps/inspect/build.sh --source` prints one canonical stream with [entry.apace](entry.apace) as its only export. The entry selects APX by its three-byte prefix and Mach-O by its four-byte magic, then falls back to ELF.
 
 Each APX template is a zero-terminated byte array. Bytes 1–5 insert decimal arguments, 6 prints the ID, 10 starts a new line and 11–15 pluralize the corresponding arguments. The [checks](tests/readme.md) exercise both formats, including all 1,024 slots and 1,024 sites.
 
