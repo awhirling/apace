@@ -453,6 +453,39 @@ printf '(change %s (set exchange (body src))) extra' "$old" | reject 'Expected (
 printf '(apace 0)\n(fn @0)' | reject ':2:5: Invalid token' canon -
 printf '(apace 0)\n(' | reject ':2:1: Unmatched' format -
 printf '(apace 0)\n()' | reject 'Malformed definition' canon -
+
+# Compiler positions are in canonical bytes. Keep the suggestion and caret
+# aligned with the original multiline input, including a second parameter.
+cat > "$work/name" <<'EOF'
+(apace 0)
+(fn @00000000000000000000000000000001
+  (label start)
+  (export run)
+  (contract (in (src (array u8 1)) (n u32))
+    (out (pair u8 (pair (array u8 1) u32)))
+    (require true) (ensure true))
+  (body (let issue
+    0 (pair issue (pair src n)))))
+EOF
+reject ':8:14: "issue" is reserved.' check "$work/name"
+grep -Fxq '             ^' "$work/error"
+sed 's/issue/div/g' "$work/name" > "$work/contextual"
+"$tool" check "$work/contextual"
+sed 's/(n u32)/(resume u32)/' "$work/contextual" > "$work/bad-name"
+reject ':5:37: "resume" is reserved.' build "$work/bad-name" "$work/unused-build"
+test ! -e "$work/unused-build"
+long=$(awk 'BEGIN {for (i=0; i<129; ++i) printf "a"}')
+sed "s/label start/label $long/" "$work/contextual" | reject 'at most 128 bytes' check -
+for n in 01 256 4294967296; do
+    case $n in
+        01) expr='(u8 01)'; hint='Remove leading zeros' ;;
+        256) expr='(u8 256)'; hint='u8 literal cannot exceed 255' ;;
+        *) expr='(u32 4294967296)'; hint='u32 literal cannot exceed 4294967295' ;;
+    esac
+    sed "s/0 (pair div/$expr (pair div/" "$work/contextual" | reject "$hint" check -
+done
+sed 's/(body (let div/(body (if true false)))/' "$work/contextual" | head -n 8 |
+    reject 'Malformed expression' check -
 cat "$src" > "$work/twice"
 tail -n 1 "$src" >> "$work/twice"
 reject 'Duplicate definition ID' canon "$work/twice"
