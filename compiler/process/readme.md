@@ -57,6 +57,8 @@ For a table whose size depends on its input, the process owns 16 scratch vectors
 | `io_poke(id, index, word, value)` | Write one little-endian `u32` at word position 0–127. Return false on invalid arguments. |
 | `io_peek(id, index, word)` | Read one word. An invalid address returns 4294967295, which is also a valid stored value. Check the address independently or use `io_fetch` when the distinction matters. |
 
+In a loop, pass an existing block as the last argument to `io_peek_with` or `io_poke_with`. They behave like `io_peek` and `io_poke` and leave the block untouched. This saves building a new block for each word.
+
 Indices start at zero and must be below the current record count. Check that a resize succeeded before using the new records. Resizing can temporarily require space for both sizes and copies the retained records. For repeated appends, reserve space in batches, for example by doubling the count when full. The [scratch tests](tests/scratch.draft) show how to keep records across growth and discard them on shrink.
 
 ## Implementation and tests
