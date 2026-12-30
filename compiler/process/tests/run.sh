@@ -1,0 +1,186 @@
+#!/bin/sh
+# Compile the same Apace application on each host and compare observable behavior.
+set -eu
+umask 077
+export LC_ALL=C
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ ! -x "$1" ]; then
+    echo "Usage: $0 COMPILER_B [PROCESS_TOOLS]" >&2
+    exit 2
+fi
+case $1 in /*) compiler=$1 ;; *) compiler=$PWD/$1 ;; esac
+tmp=${TMPDIR:-/tmp}
+case $tmp in /*) ;; *) tmp=$PWD/$tmp ;; esac
+work=$(mktemp -d "$tmp/apace-process-tests.XXXXXXXX")
+holder=
+cleanup() {
+    if [ -n "$holder" ]; then
+        kill "$holder" 2>/dev/null || :
+        wait "$holder" 2>/dev/null || :
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+dir=$(CDPATH='' cd -P "$(dirname "$0")/.." && pwd)
+if [ "$#" = 2 ]; then
+    tools=$2
+else
+    tools="$work/process tools"
+    "$dir/build.sh" "$compiler" "$tools"
+fi
+{
+    echo '(apace 0)'
+    cat "$dir/import.apace" "$dir/io.apace" "$dir/stat.apace" "$dir/tests/cases.apace"
+} > "$work/test.apace"
+build="$tools/apace-process"
+app="$work/process cases"
+"$build" "$work/test.apace" "$app"
+
+# Start from a named draft too. init must resolve io_argc and add the
+# process import alongside the library, with no hand-written IDs.
+cat > "$work/count.draft" <<'EOF'
+(apace 0)
+(fn count_arguments (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (convert u8 (call io_argc)) (pair (fill u8 0 0) (u32 0)))))
+EOF
+"$build" --init "$work/count.draft" > "$work/count.apace"
+"$build" "$work/count.apace" "$work/count"
+"$build" --init "$dir/show.draft" > "$work/show.apace"
+"$build" --canonical "$work/show.apace" "$work/show"
+"$work/show" "$work/test.apace" <&- > "$work/shown"
+cmp "$work/test.apace" "$work/shown"
+ln -s test.apace "$work/alias"
+if "$work/show" "$work/alias" > "$work/partial"; then exit 1; fi
+test ! -s "$work/partial"
+
+reject() {
+    if "$build" "$1" "$2" > "$work/out" 2> "$work/err"; then
+        echo "Unexpected build success for $1" >&2
+        exit 1
+    fi
+    test -s "$work/err"
+}
+# These are valid B programs. Require both the driver and the underlying
+# compiler to reject lookalike imports and either nonzero stream capacity.
+sed '2s/4294967295/0/' "$work/count.apace" > "$work/changed.apace"
+sed 's/@00000000000000000000000000000001/@00000000000000000000000000000002/g' \
+    "$work/count.apace" > "$work/id.apace"
+sed 's/(input (array u8 0))/(input (array u8 1))/' "$work/count.apace" > "$work/input.apace"
+sed 's/(out (pair u8 (pair (array u8 0)/(out (pair u8 (pair (array u8 1)/; s/(fill u8 0 0)/(fill u8 1 0)/' \
+    "$work/count.apace" > "$work/output.apace"
+for file in "$work/changed.apace" "$work/id.apace" "$work/input.apace" "$work/output.apace" \
+    "$dir/../fixtures/words.apace"; do
+    "$compiler" < "$file" > /dev/null
+    reject "$file" "$work/rejected"
+    test ! -e "$work/rejected"
+    status=0
+    "$tools/lib/compiler" < "$file" > "$work/out" 2> "$work/err" || status=$?
+    test "$status" = 1
+    test ! -s "$work/out"
+    test "$(wc -c < "$work/err")" -eq 9
+done
+printf keep > "$work/existing"
+reject "$work/test.apace" "$work/existing"
+test "$(cat "$work/existing")" = keep
+ln -s missing "$work/link"
+reject "$work/test.apace" "$work/link"
+test -L "$work/link"
+test ! -e "$work/missing"
+
+cd "$work"
+expect_status() {
+    expected=$1
+    shift
+    status=0
+    "$app" "$@" || status=$?
+    if [ "$status" -ne "$expected" ]; then
+        echo "Process case ${1:-no-argument} exited $status, expected $expected" >&2
+        exit 1
+    fi
+}
+
+# argc includes argv[0]. Preserve the largest status, then check the
+# ordinary B narrowing fault when one more argument no longer fits.
+(
+    app="$work/count"
+    set --
+    while [ "$#" -lt 254 ]; do set -- "$@" x; done
+    expect_status 255 "$@"
+    expect_status 70 "$@" x
+)
+
+# Empty, whitespace, maximum and oversized arguments. The process entry
+# never reads stdin on its own and must preserve a nonzero application status.
+expect_status 64 < /dev/null
+long=$(dd if=/dev/zero bs=8191 count=1 2>/dev/null | tr '\000' x)
+test "${#long}" = 8191
+for value in '' "$(printf 'a b\nc')" "$long"; do
+    expect_status 23 a '' "$value" <&- > out 2> err
+    printf '%s' "$value" | cmp - out
+    printf '!' | cmp - err
+done
+expect_status 0 o "${long}y"
+
+# A full scratch block with little-endian words at offsets 1 and 8188.
+# The only write that should succeed ends exactly at the end of the array.
+{
+    printf 'xabcd'
+    dd if=/dev/zero bs=8183 count=1 2>/dev/null
+    printf '\376\377\377\377'
+} > block
+expect_status 0 b < block > out
+printf xxy | cmp - out
+cat block block > input
+printf '\000\377\015\012\200' >> input
+cat input | expect_status 0 c > out
+cmp input out
+expect_status 0 c < /dev/null > out
+test ! -s out
+expect_status 3 c < input >&-
+(
+    trap '' XFSZ
+    ulimit -f 1
+    expect_status 3 c < input > partial
+)
+test -s partial
+test "$(wc -c < partial)" -lt "$(wc -c < input)"
+
+# The program creates d/x, links it to j, moves d/x to k exclusively,
+# replaces m with j, then removes d. Both final names must share the inode.
+mkdir 'store root'
+printf original > 'store root/k'
+printf original > 'store root/m'
+ln -s m 'store root/s'
+ln -s . 'store root/h'
+expect_status 0 f 'store root'
+printf 'A\000\377' | cmp - 'store root/k'
+test 'store root/k' -ef 'store root/m'
+test ! -e 'store root/d'
+test ! -e 'store root/j'
+test -L 'store root/s'
+test -L 'store root/h'
+mkdir names
+name=$(printf 'entry with\nline break')
+: > "names/$name"
+expect_status 0 n names > out
+printf '%s' "$name" | cmp - out
+
+# The holder writes one line after acquiring its lock, then waits for a
+# byte on stdin. This orders the competing opens without a timing assumption.
+mkfifo ready release
+printf retained > lock
+"$app" h lock < release > ready &
+holder=$!
+exec 3> release
+IFS= read -r marker < ready
+test "$marker" = x
+expect_status 0 p lock
+printf x >&3
+exec 3>&-
+wait "$holder"
+holder=
+expect_status 0 l lock
+printf retained | cmp - lock
+echo "Process arguments, streams, bounds, files, directories and locks passed."

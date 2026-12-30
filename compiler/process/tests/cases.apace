@@ -1,0 +1,450 @@
+(fn @020f312333d70986d2451839d2801f00
+  (label copy_input)
+  (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (use io_read @d0ba587be94f1bb5f90afd343b944b87)
+    (use io_write @d6e8d024efe18688765e0d8fb2bbbfc2)
+    (loop
+      (copied (u32 0))
+      (i (range (u32 65536)))
+      (let reply_block (call io_read (u32 0) (u32 8192))
+      (let count (second reply_block)
+        (if (eq count (u32 0))
+          (stop true)
+        (if (gt count (u32 8192))
+          (stop false)
+        (if (and (gt (u32 8192) count) (not (eq (at (first reply_block) count) 0)))
+          (stop false)
+        (if (call io_write (u32 1) (first reply_block) count)
+          (next (add copied count))
+          (stop false)))))))
+      (finish false))))
+
+(fn @0764b616c9ee664f65cc0cc8dadf825c
+  (label directory)
+  (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (use io_next @e0584ffa803d5c7d53cfa508c58e43e3)
+    (use io_open @8f8cc1f0a53e920baad2d8ed8a5d9f34)
+    (use io_cwd @85788beb5c5886e4e8c148c22133308d)
+    (use io_names @e326b3efe3f19dd9af409e0009c29f10)
+    (use io_close @83e2a299af2cb9c3ea00f0f1c56d6e02)
+    (use list_names @8eb07fa83958a1022006de93812455f6)
+    (use io_end @8573c47d0ccdcad9ef6314b820c4709e)
+    (use io_stat @fdc0f635b7d28e170853aee9c9f48c63)
+    (let bad (u32 4294967295)
+      (and
+        (eq (second (call io_next)) bad)
+        (let fd (call io_open (call io_cwd) path (u32 1))
+        (let extra (call io_open (call io_cwd) path (u32 1))
+          (and
+            (not (eq fd bad))
+          (and
+            (not (eq extra bad))
+          (and
+            (call io_names fd)
+          (and
+            (not (call io_names extra))
+          (and
+            (call io_close extra)
+          (and
+            (call list_names)
+          (and (call io_end) (and (not (field (call io_stat fd) valid)) (not (call io_end))))))))))))))))
+
+(fn @11e01eb8d198681e5513260b8cf571af
+  (label check_bounds)
+  (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (use invalid_call @e70717eab912cbac40f4af3df36b0964)
+    (use io_read @d0ba587be94f1bb5f90afd343b944b87)
+    (use io_write @d6e8d024efe18688765e0d8fb2bbbfc2)
+    (use io_random @8c032efb1fc39a4cdc2d3173719e2204)
+    (use system @00000000000000000000000000000001)
+    (let bad (u32 4294967295)
+    (let zero (u32 0)
+    (let not_terminated (fill u8 8192 120)
+      (and
+        (call invalid_call bad zero zero zero not_terminated)
+      (and
+        (call invalid_call (u32 2) (u32 8189) zero zero not_terminated)
+      (and
+        (call invalid_call (u32 4) zero (u32 8193) zero not_terminated)
+      (and
+        (call invalid_call (u32 5) (u32 1) (u32 1) (u32 8192) not_terminated)
+      (and
+        (call invalid_call (u32 5) bad (u32 1) bad not_terminated)
+      (and
+        (call invalid_call (u32 5) bad bad (u32 1) not_terminated)
+      (and
+        (call invalid_call (u32 6) bad zero zero not_terminated)
+      (and
+        (call invalid_call (u32 10) bad bad zero (put not_terminated (u32 4096) 0))
+      (and
+        (call invalid_call (u32 11) bad bad zero (put not_terminated (u32 1) 0))
+      (and
+        (call invalid_call (u32 18) (u32 257) zero zero not_terminated)
+      (and
+        (eq (second (call io_read zero (u32 8193))) bad)
+      (and
+        (not (call io_write (u32 1) not_terminated (u32 8193)))
+      (and
+        (eq (second (call io_random (u32 257))) bad)
+      (and
+        (eq (second (call io_random (u32 256))) (u32 256))
+      (and
+        (eq (second (call io_read zero zero)) zero)
+      (and
+        (eq (call system (u32 4) zero (u32 8192) zero zero not_terminated) (u32 8192))
+      (and
+        (eq (call system (u32 2) (u32 1) zero zero zero not_terminated) (u32 1684234849))
+      (and
+        (eq (call system (u32 2) (u32 8188) zero zero zero not_terminated) (u32 4294967294))
+        (eq
+          (call system
+            (u32 5)
+            (u32 1)
+            (u32 3)
+            (u32 8189)
+            zero
+            (put not_terminated (u32 8191) 121))
+          (u32 3)))))))))))))))))))))))))
+
+(fn @34a92d4f01bcade49f3a2ba625c63cd0
+  (label check_metadata)
+  (export)
+  (contract
+    (in (info @173f4488784b64614ef2d6f811ae263b) (links u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (use io_uid @45033897bb7637ec0e087b5f0934d767)
+    (and
+      (field info valid)
+    (and
+      (eq (band (field info mode) (u32 61951)) (u32 33024))
+    (and
+      (eq (field info uid) (call io_uid))
+    (and
+      (eq (field info links) links)
+    (and
+      (eq (field info size_lo) (u32 3))
+    (and
+      (eq (field info size_hi) (u32 0))
+    (and
+      (gt (field info changed_lo) (u32 0))
+    (and
+      (le (field info changed_ns) (u32 999999999))
+    (and (gt (field info modified_lo) (u32 0)) (le (field info modified_ns) (u32 999999999)))))))))))))
+
+(fn @6c283b9e4404c2e3cef036b996125249
+  (label hold_lock)
+  (export)
+  (contract (in (fd u32)) (out bool) (require true) (ensure true))
+  (body
+    (use io_lock @8ff928813a189f8e285a1528c37fe063)
+    (use io_write @d6e8d024efe18688765e0d8fb2bbbfc2)
+    (use one_byte @9ed79ecfbba46fd8dc13ded4483598cc)
+    (use io_read @d0ba587be94f1bb5f90afd343b944b87)
+    (use io_close @83e2a299af2cb9c3ea00f0f1c56d6e02)
+    (and
+      (call io_lock fd (u32 6))
+    (and
+      (call io_write (u32 1) (put (call one_byte 120) 1 10) (u32 2))
+    (and
+      (eq (second (call io_read (u32 0) (u32 1))) (u32 1))
+    (and (call io_lock fd (u32 8)) (call io_close fd)))))))
+
+(fn @72166c04b4504bf135ea92123db3de58
+  (label probe_lock)
+  (export)
+  (contract (in (fd u32)) (out bool) (require true) (ensure true))
+  (body
+    (use io_lock @8ff928813a189f8e285a1528c37fe063)
+    (use io_errno @7a0a4d818283f54694ab29a233c6ae1e)
+    (use io_close @83e2a299af2cb9c3ea00f0f1c56d6e02)
+    (and
+      (not (call io_lock fd (u32 5)))
+      (let err (call io_errno)
+        (and
+          (or (eq err (u32 11)) (eq err (u32 35)))
+        (and (not (call io_lock fd (u32 6))) (call io_close fd)))))))
+
+(fn @75af8057c8a43837a677b4494e9d21e2
+  (label check_links)
+  (export)
+  (contract
+    (in (left @173f4488784b64614ef2d6f811ae263b) (right @173f4488784b64614ef2d6f811ae263b))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (use check_metadata @34a92d4f01bcade49f3a2ba625c63cd0)
+    (and
+      (call check_metadata left (u32 2))
+    (and
+      (call check_metadata right (u32 2))
+    (and
+      (eq (field left inode_lo) (field right inode_lo))
+    (and
+      (eq (field left inode_hi) (field right inode_hi))
+    (and
+      (eq (field left device_lo) (field right device_lo))
+      (eq (field left device_hi) (field right device_hi)))))))))
+
+(fn @7e7dc3104f11991f41a3c3924d729c9f
+  (label process_tests)
+  (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use io_arg @f4959dbe862690799e492d24ddb84d77)
+    (use io_pid @e55698820e0bd40a8a1b84ec8507fa40)
+    (use dispatch @ac74c668ca69e17911c133fafed443b1)
+    (let arg (call io_arg (u32 1))
+      (pair
+        (if (and (eq (second arg) (u32 1)) (gt (call io_pid) (u32 0)))
+          (call dispatch (at (first arg) 0))
+          64)
+        (pair input (u32 0))))))
+
+(fn @8eb07fa83958a1022006de93812455f6
+  (label list_names)
+  (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (use io_next @e0584ffa803d5c7d53cfa508c58e43e3)
+    (use io_write @d6e8d024efe18688765e0d8fb2bbbfc2)
+    (loop
+      (count 0)
+      (i (range 8))
+      (let item (call io_next)
+      (let n (second item)
+        (if (eq n (u32 0))
+          (stop (eq count 1))
+        (if (gt n (u32 8191))
+          (stop false)
+        (if (eq (at (first item) 0) 46)
+          (next count)
+        (if (call io_write (u32 1) (first item) n) (next (add count 1)) (stop false)))))))
+      (finish false))))
+
+(fn @9ed79ecfbba46fd8dc13ded4483598cc
+  (label one_byte)
+  (export)
+  (contract (in (byte u8)) (out (array u8 8192)) (require true) (ensure true))
+  (body (put (fill u8 8192 0) 0 byte)))
+
+(fn @ac74c668ca69e17911c133fafed443b1
+  (label dispatch)
+  (export)
+  (contract (in (action u8)) (out u8) (require true) (ensure true))
+  (body
+    (use argument_cases @ba31db8d55d12d86198133ecd1eb9dad)
+    (use check_bounds @11e01eb8d198681e5513260b8cf571af)
+    (use copy_input @020f312333d70986d2451839d2801f00)
+    (use io_arg @f4959dbe862690799e492d24ddb84d77)
+    (use io_argc @81c81d065365ea955a4a48b2085ec960)
+    (use filesystem @f75f0bb597821f0b2caa9033b9a6fd04)
+    (use directory @0764b616c9ee664f65cc0cc8dadf825c)
+    (use lock_case @c7cc989a77e510bf8a8a51291bebbe20)
+    (if (eq action 97)
+      (if (call argument_cases) 23 1)
+    (if (eq action 98)
+      (if (call check_bounds) 0 2)
+    (if (eq action 99)
+      (if (call copy_input) 0 3)
+    (if (eq action 111)
+      (if (eq (second (call io_arg (u32 2))) (u32 4294967295)) 0 4)
+    (if (not (eq (call io_argc) (u32 3)))
+      64
+      (let arg (call io_arg (u32 2))
+        (if (gt (second arg) (u32 8191))
+          64
+        (if (eq action 102)
+          (if (call filesystem (first arg)) 0 5)
+        (if (eq action 110)
+          (if (call directory (first arg)) 0 6)
+        (if (or (eq action 104) (or (eq action 112) (eq action 108)))
+          (if (call lock_case (first arg) action) 0 7)
+          64))))))))))))
+
+(fn @ba31db8d55d12d86198133ecd1eb9dad
+  (label argument_cases)
+  (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (use io_argc @81c81d065365ea955a4a48b2085ec960)
+    (use io_arg @f4959dbe862690799e492d24ddb84d77)
+    (use io_write @d6e8d024efe18688765e0d8fb2bbbfc2)
+    (use one_byte @9ed79ecfbba46fd8dc13ded4483598cc)
+    (and
+      (eq (call io_argc) (u32 4))
+    (and
+      (gt (second (call io_arg (u32 0))) (u32 0))
+    (and
+      (eq (second (call io_arg (u32 2))) (u32 0))
+    (and
+      (eq (second (call io_arg (u32 4))) (u32 4294967295))
+      (let value (call io_arg (u32 3))
+        (and
+          (le (second value) (u32 8191))
+        (and
+          (eq (at (first value) (second value)) 0)
+        (and
+          (call io_write (u32 1) (first value) (second value))
+          (call io_write (u32 2) (call one_byte 33) (u32 1))))))))))))
+
+(fn @c7cc989a77e510bf8a8a51291bebbe20
+  (label lock_case)
+  (export)
+  (contract (in (path (array u8 8192)) (action u8)) (out bool) (require true) (ensure true))
+  (body
+    (use io_open @8f8cc1f0a53e920baad2d8ed8a5d9f34)
+    (use io_cwd @85788beb5c5886e4e8c148c22133308d)
+    (use hold_lock @6c283b9e4404c2e3cef036b996125249)
+    (use probe_lock @72166c04b4504bf135ea92123db3de58)
+    (use io_lock @8ff928813a189f8e285a1528c37fe063)
+    (use io_close @83e2a299af2cb9c3ea00f0f1c56d6e02)
+    (let fd (call io_open (call io_cwd) path (u32 3))
+      (and
+        (not (eq fd (u32 4294967295)))
+        (if (eq action 104)
+          (call hold_lock fd)
+        (if (eq action 112)
+          (call probe_lock fd)
+          (and (call io_lock fd (u32 5)) (call io_close fd))))))))
+
+(fn @e70717eab912cbac40f4af3df36b0964
+  (label invalid_call)
+  (export)
+  (contract
+    (in (op u32) (a u32) (b u32) (c u32) (data (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (use system @00000000000000000000000000000001)
+    (use io_errno @7a0a4d818283f54694ab29a233c6ae1e)
+    (and
+      (eq (call system op a b c (u32 0) data) (u32 4294967295))
+      (eq (call io_errno) (u32 22)))))
+
+(fn @f75f0bb597821f0b2caa9033b9a6fd04
+  (label filesystem)
+  (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (use one_byte @9ed79ecfbba46fd8dc13ded4483598cc)
+    (use io_open @8f8cc1f0a53e920baad2d8ed8a5d9f34)
+    (use io_cwd @85788beb5c5886e4e8c148c22133308d)
+    (use io_stat @fdc0f635b7d28e170853aee9c9f48c63)
+    (use io_lookup @7acc1da08a0e94b417cc75db90458c14)
+    (use io_errno @7a0a4d818283f54694ab29a233c6ae1e)
+    (use io_mkdir @eb2a5f4be99c165127fd5aa90c7976ac)
+    (use publish @ff4a612a60d7869cf742f822cbae21e2)
+    (use io_close @83e2a299af2cb9c3ea00f0f1c56d6e02)
+    (use io_unlink @820f1c2b15c67c341ae28f61cc44ed4b)
+    (use io_sync @4e2b1f59fb27d63b438815066561f1e4)
+    (let bad (u32 4294967295)
+    (let dir_path (call one_byte 100)
+    (let symlink (call one_byte 115)
+    (let root (call io_open (call io_cwd) path (u32 1))
+      (and
+        (not (eq root bad))
+      (and
+        (eq (band (field (call io_stat root) mode) (u32 61440)) (u32 16384))
+      (and
+        (eq (band (field (call io_lookup root symlink) mode) (u32 61440)) (u32 40960))
+      (and
+        (eq (call io_open root symlink (u32 0)) bad)
+      (and
+        (eq (call io_open root symlink (u32 3)) bad)
+      (and
+        (eq (call io_open root (call one_byte 104) (u32 1)) bad)
+      (and
+        (eq (call io_open root dir_path (u32 1)) bad)
+      (and
+        (eq (call io_errno) (u32 2))
+      (and
+        (call io_mkdir root dir_path (u32 448))
+        (let dir (call io_open root dir_path (u32 1))
+          (and
+            (not (eq dir bad))
+          (and
+            (call publish root dir)
+          (and
+            (call io_close dir)
+          (and
+            (not (call io_unlink root dir_path false))
+          (and
+            (call io_unlink root dir_path true)
+          (and (call io_sync root) (call io_close root)))))))))))))))))))))))
+
+(fn @ff4a612a60d7869cf742f822cbae21e2
+  (label publish)
+  (export)
+  (contract (in (root u32) (dir u32)) (out bool) (require true) (ensure true))
+  (body
+    (use one_byte @9ed79ecfbba46fd8dc13ded4483598cc)
+    (use io_open @8f8cc1f0a53e920baad2d8ed8a5d9f34)
+    (use io_errno @7a0a4d818283f54694ab29a233c6ae1e)
+    (use io_write @d6e8d024efe18688765e0d8fb2bbbfc2)
+    (use io_chmod @03d3c67bd6e41a31054c05aaa6f7e742)
+    (use io_sync @4e2b1f59fb27d63b438815066561f1e4)
+    (use check_metadata @34a92d4f01bcade49f3a2ba625c63cd0)
+    (use io_stat @fdc0f635b7d28e170853aee9c9f48c63)
+    (use io_close @83e2a299af2cb9c3ea00f0f1c56d6e02)
+    (use io_move @b36c58e9ee313ecafe07c0304edbf784)
+    (use check_links @75af8057c8a43837a677b4494e9d21e2)
+    (use io_lookup @7acc1da08a0e94b417cc75db90458c14)
+    (use io_unlink @820f1c2b15c67c341ae28f61cc44ed4b)
+    (let stage (call one_byte 120)
+    (let first_name (call one_byte 106)
+    (let second_name (call one_byte 107)
+    (let fd (call io_open dir stage (u32 2))
+      (and
+        (not (eq fd (u32 4294967295)))
+      (and
+        (eq (call io_open dir stage (u32 2)) (u32 4294967295))
+      (and
+        (eq (call io_errno) (u32 17))
+      (and
+        (call io_write fd (put (call one_byte 65) 2 255) (u32 3))
+      (and
+        (call io_chmod fd (u32 256))
+      (and
+        (call io_sync fd)
+      (and
+        (call check_metadata (call io_stat fd) (u32 1))
+      (and
+        (call io_close fd)
+      (and
+        (not (field (call io_stat fd) valid))
+      (and
+        (call io_move dir stage root first_name (u32 0))
+      (and
+        (not (call io_move dir stage root first_name (u32 0)))
+      (and
+        (call check_links (call io_lookup root first_name) (call io_lookup dir stage))
+      (and
+        (not (call io_move dir stage root second_name (u32 2)))
+      (and
+        (eq (call io_errno) (u32 17))
+      (and
+        (call io_unlink root second_name false)
+      (and
+        (call io_move dir stage root second_name (u32 2))
+      (and
+        (not (field (call io_lookup dir stage) valid))
+      (and
+        (call io_sync dir)
+      (and
+        (call check_links (call io_lookup root first_name) (call io_lookup root second_name))
+      (and (call io_move root first_name root (call one_byte 109) (u32 1)) (call io_sync root)))))))))))))))))))))))))))

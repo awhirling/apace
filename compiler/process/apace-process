@@ -1,0 +1,67 @@
+#!/bin/sh
+# The process target is always explicit. B's ordinary stream build stays pure.
+set -eu
+umask 077
+export LC_ALL=C
+canonical=0
+if [ "${1:-}" = --canonical ]; then
+    canonical=1
+    shift
+fi
+if [ "$#" != 2 ] || [ -z "$2" ]; then
+    echo "Usage: apace-process --init DRAFT | [--canonical] SOURCE NEW_EXECUTABLE" >&2
+    exit 2
+fi
+lib=$(CDPATH='' cd -P "$(dirname "$0")/lib" && pwd)
+export APACE_AUTHOR_BUILD=$lib
+if [ "$1" = --init ]; then
+    # Append the library before resolving labels. init sorts the complete stream.
+    input=$(mktemp "${TMPDIR:-/tmp}/apace-process.XXXXXXXX")
+    trap 'rm -f "$input"' EXIT
+    trap 'exit 1' HUP INT TERM
+    cat < "$2" > "$input"
+    printf '\n' >> "$input"
+    cat "$lib/library.apace" >> "$input"
+    "$lib/apace-author" init "$input"
+    exit 0
+fi
+case $2 in /*) out=$2 ;; *) out=$PWD/$2 ;; esac
+if [ -e "$out" ] || [ -L "$out" ]; then
+    echo 'Choose a new executable path.' >&2
+    exit 1
+fi
+work=$(mktemp -d "${out%/*}/.apace-process.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+if [ "$canonical" = 1 ]; then
+    # Large generated streams can exceed the authoring tool's token budget.
+    cat < "$1" > "$work/source"
+else
+    "$lib/apace-author" canon "$1" > "$work/source"
+fi
+sed -n '2p' "$work/source" > "$work/import"
+if ! cmp -s "$work/import" "$lib/import.apace"; then
+    echo 'Expected the process import. Start a new program with apace-process --init DRAFT.' >&2
+    exit 1
+fi
+if ! "$lib/compiler" < "$work/source" > "$work/program.o" 2> "$work/error"; then
+    if [ "$canonical" = 1 ]; then
+        echo 'Could not compile the canonical process stream. Diagnostic bytes follow.' >&2
+        od -An -tu1 "$work/error" >&2
+    else
+        # Map B's diagnostic back to the original, possibly multiline source.
+        "$lib/apace-author" check "$1" >&2
+    fi
+    exit 1
+fi
+case $(uname -s)-$(uname -m) in
+    Darwin-arm64)
+        xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign \
+            "$work/program.o" "$lib/host.o" -o "$work/program"
+        codesign --verify --strict "$work/program" ;;
+    Linux-x86_64)
+        cc -no-pie "$work/program.o" "$lib/host.o" -o "$work/program" ;;
+    *) echo 'Unsupported target.' >&2; exit 1 ;;
+esac
+chmod 700 "$work/program"
+[ ! -d "$out" ] && ln "$work/program" "$out"

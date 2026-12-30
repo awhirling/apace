@@ -1,0 +1,33 @@
+(apace 0)
+(fn show (export)
+  (contract (in (name (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) name (u32 0))
+      (if (eq fd (u32 4294967295))
+        1
+        (let info (call io_stat fd)
+        (let regular (and (field info valid) (eq (band (field info mode) (u32 61440)) (u32 32768)))
+        (let ok
+          (and regular
+            (loop (keep true) (i (range (u32 4294967295)))
+              (let chunk (call io_read fd (u32 8192))
+                (if (eq (second chunk) (u32 0))
+                  (stop true)
+                  (if (call io_write (u32 1) (first chunk) (second chunk))
+                    (next keep)
+                    (stop false))))
+              (finish false)))
+          (if (and (call io_close fd) ok) 0 1))))))))
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (let code
+      (if (eq (call io_argc) (u32 2))
+        (let arg (call io_arg (u32 1))
+          (if (le (second arg) (u32 8191)) (call show (first arg)) 64))
+        64)
+      (pair code (pair input (u32 0))))))

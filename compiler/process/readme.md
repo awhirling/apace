@@ -1,0 +1,54 @@
+# Native process programs
+
+Use the experimental process target for a command that needs arguments, ordinary files, directories or locks. The application is written in Apace. The result is a native executable with no shell, worker processes or compiler needed at runtime. **Run only trusted programs.** They can read and change files with your account's permissions.
+
+## Read a file
+
+Start at the repository root. Set `b` to a trusted, ordinary [Apple silicon](../macos/readme.md) or [Linux x86-64](../readme.md) compiler executable. The build uses Apple's command line tools on the Mac or a native assembler and linker through `cc` on Linux with glibc.
+
+```sh
+set -eu
+umask 077
+work=$(mktemp -d)
+compiler/process/build.sh "$b" "$work/tools"
+p=$work/tools/apace-process
+"$p" --init compiler/process/show.draft > "$work/show.apace"
+"$p" "$work/show.apace" "$work/show"
+"$work/show" readme.md > "$work/out"
+cmp readme.md "$work/out"
+```
+
+[The example](show.draft) checks for a regular file before reading. It streams blocks until EOF, rejects a final symlink and returns 64 for a missing argument. A late error can leave a prefix on stdout. Check the exit status.
+
+Use `--init` once on a new draft. It adds the [import](import.apace), [I/O functions](io.apace) and [file metadata](stat.apace) before resolving names and assigning IDs. Keep the resulting source, including the library IDs. Use [apace-author](../../apps/author/readme.md) for subsequent edits. For generated canonical streams that already have sorted IDs and all definitions, `"$p" --canonical SOURCE NEW_EXECUTABLE` goes directly to the target compiler.
+
+## Entry and calls
+
+Keep the ordinary `run` signature with both array lengths zero. Input is empty, even on a pipe. Return a byte exit status and a zero output count. The process writes only when called explicitly. Check for errors after each operation. A later fault or failed contract cannot undo a file operation or retract bytes.
+
+A **block** is `(array u8 8192)`. Functions returning bytes give a pair of the block and a `u32` length, with zeros after the valid prefix. The failure value for lengths and descriptors is `(u32 4294967295)`. Use the length before indexing or subtracting. Path arguments are NUL-terminated byte strings. Reject embedded NULs when accepting names from length-delimited data.
+
+| Function | Behavior |
+|---|---|
+| `io_argc()`, `io_arg(i)` | Argument count including the executable, and argument bytes. Maximum 8,191 bytes per argument. |
+| `io_read(fd, limit)` | Up to one block. Zero means EOF for a positive request. Short reads are valid. |
+| `io_write(fd, block, count)` | Writes all requested bytes or returns false. Both stream helpers retry interrupted transfers. |
+| `io_cwd()`, `io_open(dir, name, kind)` | Use the current directory or a directory descriptor. Kinds 0–3 select read, directory, exclusive creation or read/write with creation and no truncation. |
+| `io_stat(fd)`, `io_lookup(dir, name)` | Check `valid` first. See `io_info` for mode, owner, links, device, inode, size and times. Lookup reports a final symlink itself. |
+| `io_close(fd)`, `io_sync(fd)`, `io_chmod(fd, mode)` | Close, request filesystem synchronization or set permissions. Check each boolean independently. |
+| `io_mkdir(dir, name, mode)`, `io_unlink(dir, name, directory)` | Create a directory, or remove a file or empty directory. |
+| `io_move(from, old, to, new, kind)` | Kind 0 creates a hard link, 1 renames with replacement and 2 renames exclusively. Each path has room for 4,095 bytes and a NUL. |
+| `io_lock(fd, op)` | Advisory lock. Use 1 shared, 2 exclusive or 8 unlock. Add 4 for a nonblocking request. |
+| `io_names(fd)`, `io_next()`, `io_end()` | One directory stream. A successful start takes ownership of the descriptor. Zero length means end. Close the stream even after a failed read. |
+| `io_random(count)`, `io_uid()`, `io_pid()` | Up to 256 bytes from the OS, effective user ID and process ID. |
+| `io_errno()` | Read the platform error number immediately after a failed system operation. |
+
+Open uses no-follow on the last component. For untrusted relative paths, validate all components and open each directory separately. When publishing a file, create a private staging file exclusively, finish writing, sync and close it, publish with an exclusive link or rename, then sync changed directories. A failure after publication can leave a complete file in place. The filesystem determines durability.
+
+## Implementation and tests
+
+The [Mac](macos/readme.md) and [Linux](linux/readme.md) Apace compilers both check the exact first definition and entry shape. They generate relocatable objects and bind that one declaration to a platform call. The small [Darwin](darwin.S) and [Linux](linux.S) assembly files handle native pointers, bounded transfers and the system library calling conventions. They implement no application commands. Only one thread and one shared result buffer are supported.
+
+The stock B compiler retains its bounded stream behavior. It sees a constant failure value in the import body. Its checks and the scalar verifier provide no evidence of process effects. Keep effectful calls out of contracts. This experiment has no effect checker, sandbox, crash recovery guarantee or release qualification.
+
+Run `tests/run.sh "$b" process` for the [shared application cases](tests/run.sh) and platform-specific object tests. Linux also uses GNU `readelf`.

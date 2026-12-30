@@ -14,6 +14,7 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 
 - Build on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source).
 - [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
+- [Build a native CLI](compiler/process/readme.md) that reads arguments and files using the experimental process target.
 - [Check a function](verification/scalar/readme.md) on every input, including the inspector’s 32-bit range check.
 - [Compare two drafts](apps/author/readme.md#see-what-changed) to see which inputs, guarantees and answers changed.
 - [Verify a bug fix](apps/author/readme.md#verify-a-bug-fix) that lets exact-fit writes succeed and preserves every other case.
@@ -30,5 +31,7 @@ tests/run.sh "$b/b2"            # Linux x86-64
 ```
 
 To run individual suites, add one or more of `author`, `inspect`, `apx`, `verification`, `examples` and [`conformance`](compiler/conformance/readme.md). The APX and inspector tests need `xxd`. The inspector also needs `truncate`. The release and service examples need `xxd` and OpenSSL 3 or later on your path. They use local fixtures and do not deploy a service.
+
+Run `tests/run.sh PATH_TO_COMPILER_B process` separately for the native process target. It also needs the platform assembler and linker.
 
 [Apache License 2.0 with a runtime library exception](license.md)

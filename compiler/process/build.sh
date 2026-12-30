@@ -1,0 +1,31 @@
+#!/bin/sh
+# Package the native process compiler, authoring reader and platform import.
+set -eu
+umask 077
+export LC_ALL=C
+if [ "$#" != 2 ] || [ ! -f "$1" ] || [ ! -x "$1" ] || [ -z "$2" ]; then
+    echo "Usage: $0 COMPILER_B NEW_DIRECTORY" >&2
+    exit 2
+fi
+here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+case $(uname -s)-$(uname -m) in
+    Darwin-arm64) target=macos; abi=darwin ;;
+    Linux-x86_64) target=linux; abi=linux ;;
+    *) echo 'Use Apple silicon or Linux x86-64 with glibc.' >&2; exit 1 ;;
+esac
+case $2 in /*) out=$2 ;; *) out=$PWD/$2 ;; esac
+work=$(mktemp -d "${TMPDIR:-/tmp}/apace-process.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+mkdir "$out"
+mkdir "$out/lib"
+"$here/$target/build.sh" "$1" "$out/lib/compiler"
+APACE_AUTHOR_BUILD="$work" "$here/../../apps/author/build.sh" "$1" >&2
+cp "$work/author" "$here/../../apps/author/apace-author" "$out/lib/"
+cat "$here/import.apace" "$here/io.apace" "$here/stat.apace" > "$out/lib/library.apace"
+cp "$here/import.apace" "$out/lib/"
+case $target in
+    macos) xcrun clang -arch arm64 -mmacosx-version-min=11.0 -c "$here/$abi.S" -o "$out/lib/host.o" ;;
+    linux) cc -c "$here/$abi.S" -o "$out/lib/host.o" ;;
+esac
+cp "$here/apace-process" "$out/"
