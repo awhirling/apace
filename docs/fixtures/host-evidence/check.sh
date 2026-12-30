@@ -70,7 +70,7 @@ model() {
     shift 2
     header="(apv 4 (host $subject $host) (service $service $image $turn $commit) (provider $provider $queue) (adapter $controller $adapter) (model writer_handover 0))"
     awk -v host="$host" -v adapter="$adapter" -v queue="$queue" \
-        -v header="$header" -v domain="$work/domain" \
+        -v header="$header" -v domain="$work/domain" -v workers="$work/workers" \
         -f docs/fixtures/provider-evidence/source.awk -f docs/fixtures/adapter-evidence/model.awk \
         -f "$dir/model.awk" -f "$dir/$program.awk" \
         "$work/$subject" "$work/$controller" "$work/$provider" "$@"
@@ -78,6 +78,38 @@ model() {
 model closure "$base" > "$work/domain"
 test "$(head -1 "$work/domain")" = '16660 371924 314808 31904'
 model examples "$base"
+
+# Compile the pinned programs as private functions beside one local driver.
+# No subject comes from an evidence file. The same rows, with an independent
+# prediction of each fault, must reproduce every published byte.
+# Keep the same frame order across awk implementations.
+sort "$work/workers" > "$work/ordered"
+awk -v work="$work" -f "$dir/native.awk" "$work/domain" "$work/ordered" > "$work/frames.hex"
+xxd -r -p "$work/frames.hex" > "$work/frames"
+test "$(wc -c < "$work/frames")" -eq $((32701 * 16))
+native() {
+    {
+        printf '(apace 0)\n'
+        sed '/^(apace 0)/d; s/(export run)/(export)/' "$work/$2" "$work/$controller" "$work/$provider"
+        cat "$dir/batch.apace"
+    } > "$work/batch"
+    "$author" build "$work/batch" "$work/$1.runner"
+    "$work/$1.runner" < "$work/frames" > "$work/result"
+    xxd -r -p "$work/$1.hex" > "$work/$1.expected"
+    test "$(wc -c < "$work/$1.expected")" -eq $((32701 * 14))
+    cmp "$work/$1.expected" "$work/result"
+    if [ "$1" != base ] && cmp -s "$work/base.expected" "$work/result"; then
+        echo "The $1 edit escaped the native comparison." >&2
+        exit 1
+    fi
+}
+native base "$base"
+native charge "$charge"
+native early "$early"
+native repeat "$repeat"
+native revoke "$revoke"
+native wake "$wake"
+echo 'Native replay passed 31,904 host, 136 adapter and 661 queue calls for each of six builds.'
 
 expect() {
     expected=$1

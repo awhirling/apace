@@ -30,6 +30,11 @@ function closure(    i,j,k,n,e,after,requests,edges,calls) {
     print n,edges,calls,requests
     for (k=1; k<=groups; k++) print group[k],count[k]
     for (i=1; i<=requests; i++) print order[i],answer[order[i]]
+    # Include the exact adapter and queue calls in the native cross-check.
+    if (workers!="") {
+        for (i in cache) print "1:" i ":" cache[i] > workers
+        for (i in queues) print "2:" i ":" queues[i] > workers
+    }
     return 1
 }
 END {

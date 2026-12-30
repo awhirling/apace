@@ -65,19 +65,19 @@ The example lines help read a trace. The traversal uses twelve free byte positio
 
 The [driver](fixtures/host-evidence/check.sh) applies each edit to a temporary draft with its own subject. Each one compiles, and all three dependencies remain the same.
 
-| Faulty edit | First disagreement in the submitted trace |
-|---|---|
-| [Charge the hold](fixtures/host-evidence/charge.change) | [Event 3](fixtures/host-evidence/charge.apv) spends six for the first three bytes. |
-| [Allow transfer after settlement](fixtures/host-evidence/early.change) | [Event 6](fixtures/host-evidence/early.apv) changes the owner with three spent and cursor zero, before resume. |
-| [Ignore revocation](fixtures/host-evidence/revoke.change) | [Event 8](fixtures/host-evidence/revoke.apv) sends the next suffix. The original submitted write was allowed to finish. |
-| [Retain a completed head](fixtures/host-evidence/repeat.change) | [Event 15](fixtures/host-evidence/repeat.apv) resets the cursor without advancing the inbox. The first line would become eligible again. |
-| [Ignore the new owner's wake](fixtures/host-evidence/wake.change) | [Event 16](fixtures/host-evidence/wake.apv) returns action zero instead of nine in the call above. |
+| Faulty edit | Changed decisions out of 31,904 | First disagreement in the submitted trace |
+|---|---:|---|
+| [Charge the hold](fixtures/host-evidence/charge.change) | 560 | [Event 3](fixtures/host-evidence/charge.apv) spends six for the first three bytes. |
+| [Allow transfer after settlement](fixtures/host-evidence/early.change) | 41 | [Event 6](fixtures/host-evidence/early.apv) changes the owner with three spent and cursor zero, before resume. |
+| [Ignore revocation](fixtures/host-evidence/revoke.change) | 20 | [Event 8](fixtures/host-evidence/revoke.apv) sends the next suffix. The original submitted write was allowed to finish. |
+| [Retain a completed head](fixtures/host-evidence/repeat.change) | 48 | [Event 15](fixtures/host-evidence/repeat.apv) resets the cursor without advancing the inbox. The first line would become eligible again. |
+| [Ignore the new owner's wake](fixtures/host-evidence/wake.change) | 144 | [Event 16](fixtures/host-evidence/wake.apv) returns action zero instead of nine in the call above. |
 
 Delete the drain from the last trace. The blocked answer now arms a watch on a full open queue. The final wake is unavailable, so that trace cannot refute the draft. Inventing an observed owner or extending a trace past its first disagreement likewise supplies no refutation.
 
 ## Run the checks
 
-From the repository root with [apace-author built](../apps/author/readme.md#build), OpenSSL and `xxd`, run the following.
+Run the checks from a trusted checkout with [apace-author built](../apps/author/readme.md#build), OpenSSL and `xxd`. The script compiles and runs the local Apace fixtures.
 
 ```sh
 sh docs/fixtures/host-evidence/check.sh
@@ -85,6 +85,8 @@ sh docs/fixtures/host-evidence/check.sh
 
 The driver rechecks APV 1, 2 and 3 first. The [event model](fixtures/host-evidence/model.awk) uses the checked service equations and [source evaluation](fixtures/provider-evidence/source.awk) of the queue and adapter. The [evidence reader](fixtures/host-evidence/evidence.awk) checks the host source on the resulting inputs. The [focused paths](fixtures/host-evidence/examples.awk) include this handover, revocation during a submission and closure with a pending watch.
 
-During development a separate traversal derived all 31,904 request and result pairs using integer counts for the queue. A temporary batch harness also compared the source evaluator with compiled Apace on Apple silicon and Linux x86-64. All 191,424 calls per platform agreed across the original host and the five edits.
+The [native batch](fixtures/host-evidence/batch.apace) calls the pinned host, adapter and queue entries as private functions. Each of the six builds receives the same 31,904 host frames. The [comparison](fixtures/host-evidence/native.awk) checks the status, published length and every published byte against the reference answers. For each faulty build, it predicts the exact differences in the table above. Each call starts from the reference state so one incorrect decision cannot change later inputs.
 
-The checked-in script interprets the programs as data and dispatches no real effects. The [native deployment obligations](host-evidence.md#what-remains-with-a-deployment) remain open.
+Each build also replays the 136 distinct adapter calls and 661 distinct queue calls seen during traversal. These use twelve distinct byte values for the twelve message positions and compare with the source evaluator. The symbolic checks still cover arbitrary messages.
+
+The driver never executes the APX image or code supplied in evidence. The batch exercises pure decisions. It dispatches no real effects and leaves the [native deployment obligations](host-evidence.md#what-remains-with-a-deployment) open.

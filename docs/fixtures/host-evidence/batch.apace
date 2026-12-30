@@ -1,0 +1,102 @@
+(fn @1598793002c751c0e0b7c566674f60ca
+  (label batch)
+  (export run)
+  (contract
+    (in (input (array u8 524288)) (used u32))
+    (out (pair u8 (pair (array u8 458752) u32)))
+    (require (and (le used (len input)) (eq (rem used (u32 16)) (u32 0))))
+    (ensure (eq (second (second result)) (mul (div used (u32 16)) (u32 14)))))
+  (body
+    (use decision @17af2d11dfbc82555bc3a775ddcc577e)
+    (let count (div used (u32 16))
+      (loop
+        (bytes (fill u8 458752 0))
+        (i (range count))
+        (let p (mul i (u32 16))
+        (let frame
+          (loop
+            (b (fill u8 14 0))
+            (j (range (u32 14)))
+            (next (put b j (at input (add (add p (u32 2)) j))))
+            (finish b))
+        (let row (call decision (at input p) frame (convert u32 (at input (add p (u32 1)))))
+        (let offset (mul i (u32 14))
+          (next
+            (put
+              (put
+                (put
+                  (put
+                    (put
+                      (put
+                        (put
+                          (put
+                            (put
+                              (put
+                                (put
+                                  (put
+                                    (put
+                                      (put bytes offset (at row 0))
+                                      (add offset (u32 1))
+                                      (at row 1))
+                                    (add offset (u32 2))
+                                    (at row 2))
+                                  (add offset (u32 3))
+                                  (at row 3))
+                                (add offset (u32 4))
+                                (at row 4))
+                              (add offset (u32 5))
+                              (at row 5))
+                            (add offset (u32 6))
+                            (at row 6))
+                          (add offset (u32 7))
+                          (at row 7))
+                        (add offset (u32 8))
+                        (at row 8))
+                      (add offset (u32 9))
+                      (at row 9))
+                    (add offset (u32 10))
+                    (at row 10))
+                  (add offset (u32 11))
+                  (at row 11))
+                (add offset (u32 12))
+                (at row 12))
+              (add offset (u32 13))
+              (at row 13)))))))
+        (finish (pair 0 (pair bytes (mul count (u32 14)))))))))
+
+(fn @17af2d11dfbc82555bc3a775ddcc577e
+  (label decision)
+  (export)
+  (contract
+    (in (kind u8) (frame (array u8 14)) (n u32))
+    (out (array u8 14))
+    (require (and (le kind 2) (le n (len frame))))
+    (ensure true))
+  (body
+    (use host @7993dabc878d862ac6173ead173879ca)
+    (use adapter @389a13d6d8d05b251d1a89fbf857c86e)
+    (use run_queue @9eb25f149e912865f11bd4d2933160a4)
+    (let empty (fill u8 14 0)
+      (if (eq kind 0)
+        (let answer (call host frame n)
+        (let output (second answer)
+          (loop
+            (b (put (put empty 0 (first answer)) 1 (convert u8 (second output))))
+            (i (range (second output)))
+            (next (put b (add i (u32 2)) (at (first output) i)))
+            (finish b))))
+      (if (eq kind 1)
+        (let answer (call adapter frame n)
+        (let output (second answer)
+          (loop
+            (b (put (put empty 0 (first answer)) 1 (convert u8 (second output))))
+            (i (range (second output)))
+            (next (put b (add i (u32 2)) (at (first output) i)))
+            (finish b))))
+        (let answer (call run_queue frame n)
+        (let output (second answer)
+          (loop
+            (b (put (put empty 0 (first answer)) 1 (convert u8 (second output))))
+            (i (range (second output)))
+            (next (put b (add i (u32 2)) (at (first output) i)))
+            (finish b)))))))))
