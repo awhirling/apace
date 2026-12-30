@@ -1,6 +1,6 @@
 # APX · Apace executable images
 
-Design draft. [APX 0](apx-examples.md) runs a two-byte reversal under an emulated host. [APX 1](service-image.md) describes a service that can wait for a write. The [Linux bootstrap](bootstrap-target.md) and [macOS target](macos.md) keep their existing formats.
+Design draft. The [APX 0 compiler](../compiler/apx/readme.md) reproduces the [two-byte reversal](apx-examples.md) tested under an emulated host. [APX 1](service-image.md) describes a service that can wait for a write. The [Linux bootstrap](bootstrap-target.md) and [macOS target](macos.md) keep their existing formats.
 
 **Before executing a single instruction, a host should be able to tell what it would have to provide.** A checker can then ask whether the native code honors that interface. The host decides whether it can make those commitments here and now.
 

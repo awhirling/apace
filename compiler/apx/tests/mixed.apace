@@ -1,0 +1,54 @@
+(apace 0)
+
+(fn @02b94d21e1694a61bba6a86103215a77
+  (label triple)
+  (export)
+  (contract (in (x u8)) (out u8) (require (and (gt x 0) (le x 85))) (ensure true))
+  (body (sub (mul x 3) 1)))
+
+(fn @17c75b34ce574ca6b78399d72f6f3e1d
+  (label length)
+  (export)
+  (contract (in (x u32)) (out u32) (require (le x (u32 3))) (ensure true))
+  (body (add (sub (mul x (u32 2)) x) (u32 1))))
+
+(fn @29cdc6a5505544bd8a14d5a0ba72e14c
+  (label encode)
+  (export)
+  (contract (in (x u8)) (out u8) (require (le x 84)) (ensure true))
+  (body (use triple @02b94d21e1694a61bba6a86103215a77) (call triple (add x 1))))
+
+(fn @33fd13ba3164476ca79a2a796406fd11
+  (label select)
+  (export)
+  (contract (in (x u8)) (out u8) (require (le x 84)) (ensure true))
+  (body
+    (use triple @02b94d21e1694a61bba6a86103215a77)
+    (use encode @29cdc6a5505544bd8a14d5a0ba72e14c)
+    (if (eq x 0) (call triple 1) (call encode x))))
+
+(fn @4a7c03bd7c0347f78712999c00f42568
+  (label unused)
+  (export)
+  (contract (in (x u8)) (out u8) (require (le x 84)) (ensure true))
+  (body (use select @33fd13ba3164476ca79a2a796406fd11) (call select x)))
+
+(fn @5ab1c1e7be3d4a64a4821d203371b30c
+  (label example)
+  (export run)
+  (contract
+    (in (data (array u8 1)) (used u32))
+    (out (pair u8 (pair (array u8 3) u32)))
+    (require (and (eq used (u32 1)) (le (at data 0) 84)))
+    (ensure (eq (second (second result)) (u32 3))))
+  (body
+    (use ignored @4a7c03bd7c0347f78712999c00f42568)
+    (use select @33fd13ba3164476ca79a2a796406fd11)
+    (use length @17c75b34ce574ca6b78399d72f6f3e1d)
+    (pair 0 (pair (fill u8 3 (call select (at data 0))) (call length (u32 2))))))
+
+(fn @6fb965d2523a450bb52de21a83a7cdf9
+  (label after)
+  (export)
+  (contract (in (x u8)) (out u8) (require (le x 84)) (ensure true))
+  (body (use unused @4a7c03bd7c0347f78712999c00f42568) (call unused x)))

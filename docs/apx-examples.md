@@ -6,6 +6,8 @@ Design fixture for [APX 0](apx.md). Decode each pair of hex digits in [reverse.a
 
 To see the consequence, give the changed image `abc` in an isolated model. The host now lets three bytes reach `run`. Its unchanged `used ≤ 2` check stops the call at the first trap site.
 
+Follow the [APX compiler walkthrough](../compiler/apx/readme.md) to rebuild this image from source, list its declarations and compare it byte for byte with the fixture.
+
 ## Deriving the bytes
 
 The [plan header](bootstrap-plan.md#bytes-on-disk) is `plan 0 2 2 60 24 27`. It gives `N = M = 2`, `W = 60`, `B = 24` and entry row 27. Take the ID of the definition exporting `run` from the source. The deepest path is host → `run` → `exchange`, with two return addresses.
@@ -66,4 +68,4 @@ During design, a temporary expansion of the plan matched the saved ELF function 
 
 An x86-64 emulator ran all 65,793 input prefixes at each of two placements. Text began at `0x400000` and `0x200000000` respectively, with workspaces at `0x10000fc4` and `0xffffffc4`. Both runs checked the input, status, result, lengths, padding and return stack. The three trap cases reached the expected sites at both placements.
 
-These checks cover this fixture under a model host. An Apace emitter, native host enforcement and independent release qualification remain open.
+These checks cover this fixture under a model host. Native host enforcement and independent release qualification remain open.

@@ -1,0 +1,96 @@
+(fn @abb640de9d5c6a87b8ac09e551fc9f8a
+  (label image_prefix)
+  (export)
+  (contract
+    (in (input (array u8 50331664)) (params (array u32 6)) (extent u32) (pc u32) (stack u32))
+    (out (array u8 74))
+    (require (and (le (u32 74) pc) (gt extent pc)))
+    (ensure (and (eq (at result 0) 65) (eq (at result 73) 11))))
+  (body
+    (use word_bytes @b916acc1c6234b01baf168bb40707af0)
+    (let fields
+      (put
+        (put
+          (put
+            (put
+              (put
+                (put
+                  (put
+                    (put (put (put (fill u32 12 (u32 0)) 0 (u32 5787713)) 2 (u32 1)) 3 (u32 1))
+                    4
+                    (sub extent (u32 64)))
+                  5
+                  (sub pc (u32 64)))
+                6
+                (at params 3))
+              7 stack)
+            8
+            (at params 4))
+          9
+          (at params 1))
+        10
+        (at params 2))
+      (loop
+        (buf (fill u8 74 0))
+        (i (range (u32 74)))
+        (next
+          (put buf i
+            (if (gt (u32 48) i)
+              (at (call word_bytes (at fields (shr i 2))) (band i (u32 3)))
+            (if (gt (u32 64) i)
+              (at input (sub i (u32 48)))
+            (if (eq (band i (u32 1)) (u32 0)) 15 11)))))
+        (finish buf)))))
+
+(fn @d741f3611435bc7d48ca71a471bcee57
+  (label stack_bytes)
+  (export)
+  (contract
+    (in (input (array u8 50331664)) (used u32) (start u32) (rows u32) (target u32))
+    (out u32)
+    (require
+      (and
+        (le used (len input))
+      (and (le start used) (and (le rows (u32 3355349)) (gt rows target)))))
+    (ensure (and (le result (u32 8192)) (eq (band result (u32 7)) (u32 0)))))
+  (body
+    (use decode_line @a288d8494dad4f9da288a4d2d1a3ce75)
+    (loop
+      (s (pair (fill u32 3355349 (u32 0)) (pair start (pair (u32 0) (u32 8)))))
+      (row (range rows))
+      (let pos (first (second s))
+      (let begin (first (second (second s)))
+      (let height (second (second (second s)))
+      (let line
+        (call decode_line
+          (loop
+            (buf (fill u8 64 0))
+            (i (range (u32 64)))
+            (if (le (sub used pos) i)
+              (stop buf)
+              (let ch (at input (add pos i))
+                (if (eq ch 10) (stop (put buf i ch)) (next (put buf i ch)))))
+            (finish buf)))
+      (let op (first (second line))
+      (let after (add pos (first line))
+        (if (or (eq op 0) (gt after used))
+          (stop (u32 0))
+        (if (eq op 1)
+          (if (eq begin target)
+            (stop height)
+            (next
+              (pair (put (first s) begin height) (pair after (pair (add row (u32 1)) (u32 8))))))
+        (if (eq op 4)
+          (let dest (at (second (second line)) 0)
+            (if (le begin dest)
+              (stop (u32 0))
+              (let other (at (first s) dest)
+                (if (or (eq other (u32 0)) (le (u32 8192) other))
+                  (stop (u32 0))
+                  (let depth (add other (u32 8))
+                    (next
+                      (pair
+                        (first s)
+                        (pair after (pair begin (if (gt height depth) height depth))))))))))
+          (next (pair (first s) (pair after (pair begin height)))))))))))))
+      (finish (u32 0)))))

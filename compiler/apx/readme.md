@@ -1,0 +1,41 @@
+# Compile an APX 0 image
+
+This experimental target produces an [APX 0](../../docs/apx.md) file for the x86-64 `exchange/0` interface. The compiler runs on Apple silicon or Linux x86-64. The output is data for a host. These commands never run the image.
+
+## Reproduce the reversal
+
+Build [apace-author](../../apps/author/readme.md#build) first. From the repository root, with `xxd` on your path, run the following.
+
+```sh
+set -eu
+tmp=$(mktemp -d)
+bin=$tmp/tools
+compiler/apx/build.sh "$bin"
+apps/inspect/build.sh "$bin/apace-inspect"
+"$bin/apace-apx" docs/fixtures/reverse.apace "$tmp/reverse.apx"
+"$bin/apace-inspect" < "$tmp/reverse.apx"
+xxd -r -p docs/fixtures/reverse.apx.hex | cmp - "$tmp/reverse.apx"
+```
+
+The [published image](../../docs/apx-examples.md) and this build should match in all 1,345 bytes. The output file must be new. A failed build leaves no partial image at that path.
+
+`apace-apx` takes a complete program with IDs. It accepts both readable and canonical source. Use the [revision 0 profile](../../docs/bootstrap-profile.md), including the rule that callees precede callers in ID order. A program using compiler B's records, options or forward calls will be rejected. Planner diagnostics count bytes in the canonical stream, which you can print with `apps/author/apace-author canon FILE`.
+
+## Where the declarations come from
+
+1. The [driver](apace-apx) canonicalizes the source once. The unchanged [planner](../../bootstrap/planner.apace) checks it and emits the [rows](../../docs/bootstrap-plan.md) for every function. The driver passes the 16 raw bytes of the exported function's ID and that plan to the expander.
+2. The [APX expander](assemble.sed) retains the bootstrap decoder, operand checks, function boundaries and instruction templates. It lays out the first row at file byte 74. This leaves 64 bytes for the header and ten for the five traps. The original row budget still applies, so the maximum file size is 16,776,820 bytes.
+3. [`stack_bytes`](image.apace) computes the stack bound in plan order. A leaf uses eight bytes for its own return. Every call adds eight to the recorded cost of the callee, and the maximum wins. A function's cost is recorded only at its return row. Uncalled functions still occupy storage and text. They cannot increase the entry's stack requirement. Both branches of a conditional count, even when only one executes.
+4. `image_prefix` writes the frame sizes and capacities from the plan, the text-relative offset of its entry row, the stack bound and the ID. The row emitter directs faults 67 through 71 to text offsets 0, 2, 4, 6 and 8. It returns the image only after checking all rows and both final cursors.
+
+To inspect the complete expander, redirect `compiler/apx/build.sh --source` to a temporary file and use `apace-author focus` on `expand`, `resolve`, `stack_bytes` or `image_prefix`. A normal build checks the assembled source against its recorded digest. Neither the Linux seed nor the ELF compiler changes.
+
+## Tests and limits
+
+```sh
+compiler/apx/tests/run.sh "$bin"
+```
+
+The [tests](tests/run.sh) compare six complete images. The additional expected bytes were derived independently from the original ELF output by retaining the function bodies, redirecting the fault branches and replacing the process interface. They cover checked operations, loops, staged writes, competing call depths, an entry before the last definition and a chain of 1,024 definitions.
+
+A match establishes reproduction for these fixtures. The inspector checks file structure. Neither result establishes that arbitrary machine code obeys its declaration or can safely run. APX 1 service images still use separate fixtures.

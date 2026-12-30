@@ -1,0 +1,50 @@
+#!/bin/sh
+# Compile a revision 0 exchange. The result remains data for an APX host.
+set -eu
+umask 077
+export LC_ALL=C
+if [ "$#" != 2 ] || [ -z "$2" ]; then
+    echo 'Usage: apace-apx SOURCE NEW_IMAGE' >&2
+    exit 2
+fi
+case $2 in /*) output=$2 ;; *) output=$PWD/$2 ;; esac
+if [ -e "$output" ] || [ -L "$output" ]; then
+    echo 'Choose a new path for the APX image.' >&2
+    exit 1
+fi
+lib=$(CDPATH='' cd -P "$(dirname "$0")/lib" && pwd)
+export APACE_AUTHOR_BUILD="$lib"
+work=$(mktemp -d "${TMPDIR:-/tmp}/apace-apx.XXXXXXXX")
+pending=
+trap 'rm -rf "$work"; if [ -n "$pending" ]; then rm -f "$pending"; fi' EXIT
+trap 'exit 1' HUP INT TERM
+
+"$lib/apace-author" canon "$1" > "$work/source"
+if ! "$lib/plan" < "$work/source" > "$work/plan" 2> "$work/error"; then
+    if [ "$(wc -c < "$work/error")" -eq 9 ]; then
+        od -An -v -tu1 "$work/error" | awk '
+            { offset = $2 + 256*$3 + 65536*$4 + 16777216*$5
+              printf "Revision 0 rejected the canonical source at byte %d (category %d).\n", offset, $1 }
+        ' >&2
+    else
+        echo 'Could not produce a revision 0 plan.' >&2
+    fi
+    exit 1
+fi
+# A successful plan has exactly one run. Keep its ID from the same source
+# bytes rather than assuming that the last definition is the entry.
+awk '$1 == "(fn" && $5 == "(export" && $6 == "run)" {
+    print substr($2, 2); found++
+} END { exit found != 1 }' "$work/source" > "$work/id"
+xxd -r -p "$work/id" > "$work/request"
+test "$(wc -c < "$work/request")" -eq 16
+cat "$work/plan" >> "$work/request"
+pending=$(mktemp "${output%/*}/.apace-image.XXXXXXXX")
+if ! "$lib/expand" < "$work/request" > "$pending"; then
+    echo 'Could not expand the plan as APX 0.' >&2
+    exit 1
+fi
+if [ -d "$output" ] || ! ln "$pending" "$output"; then
+    echo 'Cannot create the APX image. Choose a new path.' >&2
+    exit 1
+fi
