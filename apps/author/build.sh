@@ -40,6 +40,16 @@ link_tool() {
     chmod 700 "$tmp/$1"
 }
 link_tool author
+# The small reader sees at most 65,524 bytes. Each binding needs at
+# least seven distinct input bytes, even for "(call x". Its extra 65,536
+# output slots cover five tokens per binding and two seven-token headers
+# per definition. A callers report needs six per edge and five per name.
+sed -E '
+    s/\((array|fill) ([^ ]+) 524288([ )])/(\1 \2 65536\3/g
+    s/\((array|fill) ([^ ]+) 720896([ )])/(\1 \2 131072\3/g
+' "$tmp/source" > "$tmp/small"
+"$tmp/compiler" < "$tmp/small" > "$tmp/product"
+link_tool author-small
 # The new reader must agree with the whitespace-only bootstrap.
 APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$here/author.apace" > "$tmp/rebuilt"
 cmp "$tmp/source" "$tmp/rebuilt"
@@ -53,5 +63,6 @@ link_tool scalar
 mv "$tmp/compiler" "$out/compiler"
 mv "$tmp/check" "$out/check"
 mv "$tmp/scalar" "$out/scalar"
+mv "$tmp/author-small" "$out/author-small"
 mv "$tmp/author" "$out/author"
 echo "Built $here/apace-author"

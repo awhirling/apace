@@ -3,7 +3,10 @@
 set -eu
 umask 077
 export LC_ALL=C
-here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+case $0 in
+    */*) here=$(CDPATH='' cd -P "${0%/*}/." && pwd) ;;
+    *) here=$(pwd -P) ;;
+esac
 bin=${APACE_AUTHOR_BUILD:-"$here/.build"}
 checker="$bin/check"
 tasks=${APACE_TASK_DIR:-"$bin/tasks"}
@@ -385,7 +388,13 @@ verify_task() {
 if [ "$mode" = d ]; then
     if [ "$3" = - ]; then cat > "$work/output"; else cat < "$3" > "$work/output"; fi
 else
-    "$bin/author" < "$work/request" > "$work/output" 2> "$work/error" || diagnose "$?" "$2"
+    # Count every request byte, including metadata. Each token consumes
+    # at least one, and the reader reserves twelve trailing slots.
+    reader=$bin/author
+    if [ -x "$bin/author-small" ] && [ "$(wc -c < "$work/request")" -le 65524 ]; then
+        reader=$bin/author-small
+    fi
+    "$reader" < "$work/request" > "$work/output" 2> "$work/error" || diagnose "$?" "$2"
 fi
 if [ "$command" = diff ]; then
     if [ "$mode" = r ]; then verify_task "$work/task"; fi

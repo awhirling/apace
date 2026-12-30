@@ -492,4 +492,60 @@ reject 'Duplicate definition ID' canon "$work/twice"
 sed 's/(use flip [^)]*) //' "$src" | reject 'Unbound call' canon -
 sed 's/(call invert entry)/(call cell entry)/' apps/author/tests/flip.draft | reject 'must be a function' init -
 sed 's/\$cell/\$main/g' apps/author/tests/flip.draft | reject 'record type' init -
+
+# The small reader accepts requests of at most 65,524 bytes. Include
+# the complete header and NUL separator, then cross that bound by one.
+bin=${APACE_AUTHOR_BUILD:-apps/author/.build}
+if [ -x "$bin/author-small" ]; then
+    printf '(c s%064d _ label use body focus index ())\n' 0 > "$work/header"
+    src=docs/fixtures/reverse.apace
+    pad=$((65524 - 1 - $(wc -c < "$work/header") - $(wc -c < "$src")))
+    { cat "$src"; printf '%*s' "$pad" ''; } > "$work/padded"
+    { cat "$work/header" "$work/padded"; printf '\000'; } > "$work/request"
+    for reader in author author-small; do
+        "$bin/$reader" < "$work/request" > "$work/canonical"
+        cmp "$src" "$work/canonical"
+    done
+    printf ' ' >> "$work/padded"
+    "$tool" canon "$work/padded" > "$work/canonical"
+    cmp "$src" "$work/canonical"
+fi
+
+# With its 13 metadata tokens, canon consumes exactly 524,276 tokens.
+# Each full row contributes 541. Trim 44 from the final row.
+awk 'BEGIN {
+    print "(apace 0)"
+    expr = "0"
+    for (i=0; i<7; i++) expr = "(bor " expr " " expr ")"
+    for (i=1; i<=969; i++) {
+        if (i==969) {
+            for (j=0; j<10; j++) sub(/\(bor 0 0\)/, "0", expr)
+            for (j=0; j<4; j++) sub(/\(bor 0 0\)/, "(bnot 0)", expr)
+        }
+        printf "(fn @%032x (label item%d) (export) (contract (in) (out u8) (require true) (ensure true)) (body %s))\n", i, i, expr
+    }
+    print "(fn @ffffffffffffffffffffffffffffffff (label main) (export run) (contract (in (data (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true)) (body (pair 0 (pair (fill u8 0 0) (u32 0)))))"
+}' > "$work/limit"
+"$tool" format "$work/limit" > "$work/pretty"
+"$tool" canon "$work/pretty" > "$work/roundtrip"
+cmp "$work/limit" "$work/roundtrip"
+sed 's/(bnot 0)/(bor 0 0)/' "$work/limit" | reject 'Authoring capacity exceeded' canon -
+
+# Cross the former token limit while remaining within compiler B's
+# source limit. Exercise edits, inferred bindings and named record types.
+awk 'NR<=251 || /\(label main\)/' "$work/limit" > "$work/large"
+rev=$(snapshot "$work/large")
+"$tool" change "$work/large" > "$work/draft" <<HERE
+(change $rev
+  (set item250 (body (call item1)))
+  (add (type row (shape (record (n u8)))))
+  (add (fn read_row (export)
+    (contract (in (x \$row)) (out u8) (require true) (ensure true))
+    (body (field x n)))))
+HERE
+"$tool" check "$work/draft"
+"$tool" focus "$work/draft" read_row > "$work/focus"
+grep -Fq '(in (x $row))' "$work/focus"
+"$tool" callers "$work/draft" item1 > "$work/callers"
+grep -Fq '(direct item250 @' "$work/callers"
 echo "Authoring tests passed."

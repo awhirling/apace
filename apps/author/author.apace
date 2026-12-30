@@ -35,12 +35,12 @@
   (export)
   (contract
     (in
-      (ts (array @a17e0000000000000000000000000001 131072))
-      (replacement (array u32 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
+      (replacement (array u32 524288))
       (start u32)
       (limit u32)
       (premise @a17e0000000000000000000000000002))
-    (out (pair (array u32 262144) @a17e0000000000000000000000000002))
+    (out (pair (array u32 720896) @a17e0000000000000000000000000002))
     (require true)
     (ensure true))
   (body
@@ -48,7 +48,7 @@
     (loop
       (s
         (pair
-          (fill u32 262144 (u32 0))
+          (fill u32 720896 (u32 0))
           (make @cb6446cb5d6e09c43a1c03e36245d039
             (at_token start)
             (return_at (u32 0))
@@ -129,7 +129,7 @@
       (edges (array @a17e0000000000000000000000000005 32768))
       (total u32)
       (target u32))
-    (out (pair (array u32 262144) u32))
+    (out (pair (array u32 720896) u32))
     (require
       (and
         (le count (u32 1024))
@@ -138,7 +138,7 @@
   (body
     (use caller_roles @2ea6f99beb05039a2f120164680a629f)
     (let roles (call caller_roles edges total count target)
-    (let prefix (put (put (fill u32 262144 (u32 0)) (u32 1) (u32 5)) (u32 2) (u32 3))
+    (let prefix (put (put (fill u32 720896 (u32 0)) (u32 1) (u32 5)) (u32 2) (u32 3))
     (let callers
       (loop
         (state (pair prefix (u32 3)))
@@ -198,7 +198,7 @@
   (label preserve_exports)
   (export)
   (contract
-    (in (data (array u8 4194304)) (ts (array @a17e0000000000000000000000000001 131072)) (i u32))
+    (in (data (array u8 4194304)) (ts (array @a17e0000000000000000000000000001 524288)) (i u32))
     (out bool)
     (require true)
     (ensure true))
@@ -222,15 +222,15 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (defs (array @a17e0000000000000000000000000004 1025))
       (count u32)
       (names (array u32 1025))
       (focus bool)
       (start u32)
       (end_at u32)
-      (prefix (pair (array u32 262144) u32)))
-    (out (pair (array u32 262144) u32))
+      (prefix (pair (array u32 720896) u32)))
+    (out (pair (array u32 720896) u32))
     (require true)
     (ensure true))
   (body
@@ -268,10 +268,10 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (limit u32)
       (repair bool))
-    (out (pair (array u32 262144) @a17e0000000000000000000000000002))
+    (out (pair (array u32 720896) @a17e0000000000000000000000000002))
     (require true)
     (ensure true))
   (body
@@ -337,7 +337,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (defs (array @a17e0000000000000000000000000004 1025))
       (count u32)
       (task_at u32)
@@ -417,7 +417,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (i u32)
       (key u32)
       (value u32))
@@ -440,7 +440,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (i u32)
       (word u32))
     (out bool)
@@ -755,7 +755,7 @@
   (contract
     (in (data (array u8 4194304)) (used u32))
     (out
-      (pair (array @a17e0000000000000000000000000001 131072) @a17e0000000000000000000000000003))
+      (pair (array @a17e0000000000000000000000000001 524288) @a17e0000000000000000000000000003))
     (require (le used (len data)))
     (ensure true))
   (body
@@ -764,7 +764,7 @@
     (loop
       (state
         (pair
-          (fill @a17e0000000000000000000000000001 131072
+          (fill @a17e0000000000000000000000000001 524288
             (make @a17e0000000000000000000000000001
               (pos (u32 0))
               (width (u32 0))
@@ -797,7 +797,7 @@
                     (parent parent)
                     (depth depth)
                     (err 0))))
-            (if (gt i (u32 131060))
+            (if (gt i (sub (len (first state)) (u32 12)))
               (next
                 (pair
                   (first state)
@@ -904,7 +904,7 @@
   (label form)
   (export)
   (contract
-    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32) (tag u8))
+    (in (ts (array @a17e0000000000000000000000000001 524288)) (i u32) (tag u8))
     (out bool)
     (require true)
     (ensure true))
@@ -916,7 +916,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (i u32)
       (j u32))
     (out u8)
@@ -941,7 +941,7 @@
   (label arity_one)
   (export)
   (contract
-    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32))
+    (in (ts (array @a17e0000000000000000000000000001 524288)) (i u32))
     (out bool)
     (require true)
     (ensure true))
@@ -956,7 +956,7 @@
   (label good_contract)
   (export)
   (contract
-    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32))
+    (in (ts (array @a17e0000000000000000000000000001 524288)) (i u32))
     (out bool)
     (require true)
     (ensure true))
@@ -989,7 +989,7 @@
   (label good_export)
   (export)
   (contract
-    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32))
+    (in (ts (array @a17e0000000000000000000000000001 524288)) (i u32))
     (out bool)
     (require true)
     (ensure true))
@@ -1008,7 +1008,7 @@
   (label read_def)
   (export)
   (contract
-    (in (ts (array @a17e0000000000000000000000000001 131072)) (i u32) (fresh u32))
+    (in (ts (array @a17e0000000000000000000000000001 524288)) (i u32) (fresh u32))
     (out (option @a17e0000000000000000000000000004))
     (require true)
     (ensure true))
@@ -1071,7 +1071,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (defs (array @a17e0000000000000000000000000004 1025))
       (count u32)
       (target u32))
@@ -1096,7 +1096,7 @@
   (export)
   (contract
     (in
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (d @a17e0000000000000000000000000004)
       (part_at u32)
       (base_end u32))
@@ -1183,7 +1183,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (start u32)
       (boundary u32)
       (limit u32)
@@ -1359,7 +1359,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (defs (array @a17e0000000000000000000000000004 1025))
       (count u32))
     (out (array u32 1025))
@@ -1393,7 +1393,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (edges (array @a17e0000000000000000000000000005 32768))
       (start u32)
       (limit u32)
@@ -1418,7 +1418,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (root u32)
       (name u32))
     (out u32)
@@ -1445,7 +1445,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (defs (array @a17e0000000000000000000000000004 1025))
       (count u32)
       (boundary u32)
@@ -1455,7 +1455,7 @@
         (array @a17e0000000000000000000000000005 32768)
         (pair
           (array u32 1025)
-          (pair (array u32 1025) (pair (array u32 131072) @a17e0000000000000000000000000018)))))
+          (pair (array u32 1025) (pair (array u32 524288) @a17e0000000000000000000000000018)))))
     (require true)
     (ensure true))
   (body
@@ -1478,14 +1478,14 @@
             (pair
               (fill u32 1025 (u32 0))
               (pair
-                (fill u32 131072 (u32 0))
+                (fill u32 524288 (u32 0))
                 (make @a17e0000000000000000000000000018
                   (owner (u32 1))
                   (i (u32 0))
                   (phase 0)
                   (used (u32 0))
                   (err 0)))))))
-      (tick (range (u32 262144)))
+      (tick (range (mul (len ts) (u32 2))))
       (let c (second (second (second (second state))))
       (let owner (field c owner)
       (let i (field c i)
@@ -1895,7 +1895,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (defs (array @a17e0000000000000000000000000004 1025))
       (count u32))
     (out (array u32 1025))
@@ -1924,8 +1924,8 @@
       (total u32)
       (count u32)
       (target u32)
-      (refs (array u32 131072))
-      (ts (array @a17e0000000000000000000000000001 131072)))
+      (refs (array u32 524288))
+      (ts (array @a17e0000000000000000000000000001 524288)))
     (out (array u32 1025))
     (require true)
     (ensure true))
@@ -1941,7 +1941,7 @@
         (finish seen))
       (loop
         (state (pair visible (pair (u32 1) (u32 0))))
-        (k (range (u32 262144)))
+        (k (range (mul (len ts) (u32 2))))
         (let owner (first (second state))
         (let i (second (second state))
           (if (gt owner count)
@@ -1976,7 +1976,7 @@
     (in
       (data (array u8 4194304))
       (case_start u32)
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (defs (array @a17e0000000000000000000000000004 1025))
       (count u32)
       (order (array u32 1025))
@@ -1984,7 +1984,7 @@
       (starts (array u32 1025))
       (exprs (array u32 1025))
       (total u32)
-      (refs (array u32 131072))
+      (refs (array u32 524288))
       (target u32)
       (names (array u32 1025))
       (visible (array u32 1025))
@@ -1992,7 +1992,7 @@
       (header u32)
       (task_name u32)
       (grants (array u8 1025)))
-    (out (pair (array u32 262144) u32))
+    (out (pair (array u32 720896) u32))
     (require true)
     (ensure true))
   (body
@@ -2011,7 +2011,7 @@
           (put
             (put
               (put
-                (put (fill u32 262144 (u32 0)) (u32 0) (u32 0))
+                (put (fill u32 720896 (u32 0)) (u32 0) (u32 0))
                 (u32 1)
                 (if focus (u32 8) (if listing (u32 9) (add header (u32 1)))))
               (u32 2)
@@ -2028,13 +2028,13 @@
               (phase 0)
               (i (u32 0))
               (size (second prefix)))))
-        (tick (range (u32 300000)))
+        (tick (range (len (first prefix))))
         (let c (second state)
         (let rank (field c rank)
         (let phase (field c phase)
         (let i (field c i)
         (let n (field c size)
-          (if (gt n (u32 262130))
+          (if (gt n (sub (len (first state)) (u32 14)))
             (stop (pair (first state) (u32 0)))
           (if (gt rank count)
             (stop (pair (put (first state) n (u32 1)) (if meta (add n (u32 1)) n)))
@@ -2191,7 +2191,7 @@
                   (if (eq dest (u32 0))
                     i
                   (if (and focus (not (eq (field (at ts (at names dest)) kind) 4)))
-                    (add (u32 131072) (at names dest))
+                    (add (len ts) (at names dest))
                     (field (at defs dest) ident)))))
                   (next
                     (pair
@@ -2207,24 +2207,24 @@
   (label item_size)
   (export)
   (contract
-    (in (ts (array @a17e0000000000000000000000000001 131072)) (item u32))
+    (in (ts (array @a17e0000000000000000000000000001 524288)) (item u32))
     (out u32)
     (require true)
     (ensure true))
   (body
     (if (le item (u32 1))
       (u32 1)
-    (if (gt (u32 131072) item)
+    (if (gt (len ts) item)
       (field (at ts item) width)
-      (add (field (at ts (sub item (u32 131072))) width) (u32 1))))))
+      (add (field (at ts (sub item (len ts))) width) (u32 1))))))
 
 (fn @a17e0000000000000000000000000021
   (label flat)
   (export)
   (contract
     (in
-      (ts (array @a17e0000000000000000000000000001 131072))
-      (tape (array u32 262144))
+      (ts (array @a17e0000000000000000000000000001 524288))
+      (tape (array u32 720896))
       (i u32)
       (total u32)
       (column u32))
@@ -2270,7 +2270,7 @@
   (label chained)
   (export)
   (contract
-    (in (ts (array @a17e0000000000000000000000000001 131072)) (head u8) (child u32))
+    (in (ts (array @a17e0000000000000000000000000001 524288)) (head u8) (child u32))
     (out bool)
     (require true)
     (ensure true))
@@ -2278,7 +2278,7 @@
     (and
       (gt child (u32 1))
     (and
-      (gt (u32 131072) child)
+      (gt (len ts) child)
     (and
       (or (eq head 28) (or (eq head 29) (or (eq head 30) (eq head 31))))
     (and
@@ -2292,11 +2292,11 @@
   (export)
   (contract
     (in
-      (ts (array @a17e0000000000000000000000000001 131072))
-      (tape (array u32 262144))
+      (ts (array @a17e0000000000000000000000000001 524288))
+      (tape (array u32 720896))
       (total u32)
       (pretty bool))
-    (out (pair (array @a17e0000000000000000000000000022 262144) u32))
+    (out (pair (array @a17e0000000000000000000000000022 720896) u32))
     (require true)
     (ensure true))
   (body
@@ -2306,7 +2306,7 @@
     (loop
       (state
         (pair
-          (fill @a17e0000000000000000000000000022 262144
+          (fill @a17e0000000000000000000000000022 720896
             (make @a17e0000000000000000000000000022
               (lines (u32 0))
               (pad (u32 0))
@@ -2336,7 +2336,7 @@
         (and
           (gt previous (u32 1))
         (and
-          (gt (u32 131072) previous)
+          (gt (len ts) previous)
         (and
           (or (eq op 28) (eq (field (at ts previous) kind) 29))
           (call flat ts tape i total (add (field meta column) (u32 1)))))))))
@@ -2369,7 +2369,7 @@
       (let frame
         (make @a17e0000000000000000000000000024
           (indent indent)
-          (head (if (gt (u32 131072) head) (field (at ts head) kind) 0))
+          (head (if (gt (len ts) head) (field (at ts head) kind) 0))
           (broken broken))
         (next
           (pair
@@ -2391,7 +2391,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (item u32)
       (off u32))
     (out u8)
@@ -2402,11 +2402,11 @@
       40
     (if (eq item (u32 1))
       41
-    (if (gt (u32 131072) item)
+    (if (gt (len ts) item)
       (at data (add (field (at ts item) pos) off))
     (if (eq off (u32 0))
       36
-      (at data (add (field (at ts (sub item (u32 131072))) pos) (sub off (u32 1))))))))))
+      (at data (add (field (at ts (sub item (len ts))) pos) (sub off (u32 1))))))))))
 
 (fn @a17e0000000000000000000000000028
   (label render)
@@ -2414,9 +2414,9 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
-      (tape (array u32 262144))
-      (layout_plan (array @a17e0000000000000000000000000022 262144))
+      (ts (array @a17e0000000000000000000000000001 524288))
+      (tape (array u32 720896))
+      (layout_plan (array @a17e0000000000000000000000000022 720896))
       (size u32))
     (out (pair u8 (pair (array u8 4194304) u32)))
     (require true)
@@ -2447,10 +2447,10 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
-      (tape (array u32 262144))
+      (ts (array @a17e0000000000000000000000000001 524288))
+      (tape (array u32 720896))
       (total u32)
-      (layout_plan (array @a17e0000000000000000000000000022 262144))
+      (layout_plan (array @a17e0000000000000000000000000022 720896))
       (used u32))
     (out u32)
     (require true)
@@ -2518,12 +2518,12 @@
   (export)
   (contract
     (in (tag u8) (offset u32))
-    (out (pair (array u32 262144) @a17e0000000000000000000000000002))
+    (out (pair (array u32 720896) @a17e0000000000000000000000000002))
     (require true)
     (ensure true))
   (body
     (pair
-      (fill u32 262144 (u32 0))
+      (fill u32 720896 (u32 0))
       (make @a17e0000000000000000000000000002 (code tag) (offset offset)))))
 
 (fn @a17e000000000000000000000000002c
@@ -2532,10 +2532,10 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (limit u32)
       (mode u8))
-    (out (pair (array u32 262144) @a17e0000000000000000000000000002))
+    (out (pair (array u32 720896) @a17e0000000000000000000000000002))
     (require true)
     (ensure true))
   (body
@@ -2764,7 +2764,7 @@
   (export)
   (contract
     (in
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (first_part u32)
       (end_at u32)
       (prior u8))
@@ -2786,7 +2786,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (defs (array @a17e0000000000000000000000000004 1025))
       (count u32)
       (start u32)
@@ -2848,7 +2848,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (writes (array @a17e0000000000000000000000000004 1025))
       (count u32)
       (boundary u32)
@@ -2856,7 +2856,7 @@
       (head (array @a17e0000000000000000000000000004 1025))
       (total u32)
       (repair bool))
-    (out (pair (array u32 131072) @a17e0000000000000000000000000002))
+    (out (pair (array u32 524288) @a17e0000000000000000000000000002))
     (require true)
     (ensure true))
   (body
@@ -2867,7 +2867,7 @@
     (use read_def @a17e0000000000000000000000000012)
     (let empty (make @a17e0000000000000000000000000002 (code 0) (offset (u32 0)))
       (loop
-        (s (pair (fill u32 131072 (u32 0)) empty))
+        (s (pair (fill u32 524288 (u32 0)) empty))
         (k (range (mul (u32 3) count)))
         (let i (add (div k (u32 3)) (u32 1))
         (let which (rem k (u32 3))
@@ -2939,7 +2939,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (task_at u32))
     (out u8)
     (require true)
@@ -2981,7 +2981,7 @@
       (grants (array u8 1025))
       (name u32)
       (focus bool))
-    (out (pair (array u32 262144) u32))
+    (out (pair (array u32 720896) u32))
     (require true)
     (ensure true))
   (body
@@ -3000,7 +3000,7 @@
                             (put
                               (put
                                 (put
-                                  (put (fill u32 262144 (u32 0)) (u32 0) (u32 0))
+                                  (put (fill u32 720896 (u32 0)) (u32 0) (u32 0))
                                   (u32 1)
                                   (u32 8))
                                 (u32 2)
@@ -3035,7 +3035,7 @@
                           (put
                             (put
                               (put
-                                (put (fill u32 262144 (u32 0)) (u32 0) (u32 0))
+                                (put (fill u32 720896 (u32 0)) (u32 0) (u32 0))
                                 (u32 1)
                                 (u32 12))
                               (u32 2)
@@ -3107,7 +3107,7 @@
   (contract
     (in
       (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 131072))
+      (ts (array @a17e0000000000000000000000000001 524288))
       (left u32)
       (right u32))
     (out bool)
@@ -3135,7 +3135,7 @@
   (label separator)
   (export)
   (contract
-    (in (ts (array @a17e0000000000000000000000000001 131072)) (start u32) (limit u32))
+    (in (ts (array @a17e0000000000000000000000000001 524288)) (start u32) (limit u32))
     (out u32)
     (require true)
     (ensure true))
