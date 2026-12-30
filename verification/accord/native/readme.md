@@ -65,4 +65,6 @@ verification/accord/native/tests/run.sh "$b" ../accord
 
 The [test runner](tests/run.sh) copies the reference project's black-box tests and fixtures to a private directory. Run it only with a trusted checkout. It checks object limits and races, four exact planner revision keys, snapshot recovery, comparison and concurrent checkpoints. The [planner exercise](../readme.md) adds verified change replay.
 
+The [interruption tests](tests/recovery.sh) add checked faults to a disposable Apace build and recover with the ordinary executable. The [cache tests](tests/incremental.sh) compare two private installations, change unchanged-event receipts and damage referenced objects after a verified replay.
+
 The [small-object bindings](store.sh) specialize five worker definitions for short arrays, retaining the existing key grammar and computation. Comparison uses two 512 KiB index regions. The [project buffer](common.apace) starts with a little-endian file count followed by 128 entries of five words each. Each entry records path offset and length, content offset and length, then a kind for plain file, executable or source. Paths are sorted by their exact bytes. No private buffer or cache layout is part of the stored format.

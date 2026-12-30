@@ -36,6 +36,9 @@ for suite in docs/fixtures/repository/check.sh tests/snapshots.sh tests/comparis
 done
 unset APACE_ROOT
 sh "$app/tests/run.sh"
+"$here/tests/recovery.sh" "$target" "$work/complete.apace" "$app/accord"
+"$here/build.sh" "$src" "$target" "$work/second"
+"$here/tests/incremental.sh" "$app" "$work/second" "$app/tests/flip.apace"
 
 # Selecting a directory inside objects must fail even several levels down.
 mkdir "$work/store" "$work/project"
