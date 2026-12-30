@@ -2,7 +2,20 @@
 
 The [front end](frontend.apace), [little-endian word operations](words.apace), [memory passes](memory.apace), [layout passes](layout.apace), [optimizer](optimize.apace), [arm64 backend](arm64.apace) and [Mach-O writer](macho.apace) are Apace definitions for compiler B. The compiler reads one canonical Apace stream on stdin and emits a relocatable object on stdout. See the [target notes](../../docs/macos.md) for the calling convention and object layout.
 
-For the first build, [start on Linux](#rebuild-from-linux-b2). If you already have a trusted [native compiler](#rebuild-on-the-mac), you can rebuild entirely on Apple silicon. Run the commands from the repository root. The Mac steps use Apple's command line tools.
+For the first build, use [a local Linux container](#first-build-with-docker) or [a separate Linux host](#rebuild-from-linux-b2). If you already have a trusted [native compiler](#rebuild-on-the-mac), you can rebuild entirely on Apple silicon. Run the commands from the repository root. The Mac steps use Apple's command line tools.
+
+## First build with Docker
+
+Read the [development seed trust assumptions](../../bootstrap/seed/0/readme.md) first. Use a trusted checkout and a trusted local Linux x86-64 image with a POSIX shell and the usual Debian command line tools, including `sha256sum`, `awk`, `sed` and `cmp`. The example uses an existing Debian-based image. No Python code is required.
+
+```sh
+set -eu
+work=$(compiler/macos/bootstrap.sh python:3.13-slim)
+apps/author/build.sh "$work/mac2"
+apps/author/apace-author scalar "$work/mac.apace" log_base
+```
+
+[bootstrap.sh](bootstrap.sh) uses the local Docker engine with Linux amd64 support. It never pulls the image. It copies the required inputs into a private read-only mount, disables container networking and rebuilds the seed, B2 and the cross compiler. A separate temporary mount carries the assembled source and object files back to the Mac. The script then runs the same native rebuild and target checks described below. If you have a different local image, pass its name instead.
 
 ## Rebuild from Linux B2
 

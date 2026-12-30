@@ -12,7 +12,7 @@ The goal is to catch changes you didn’t ask for, even when the code and its co
 
 The compiler is written in Apace and can compile itself. It supports a subset of the proposed language.
 
-- Start with the [Linux x86-64 build](compiler/readme.md#rebuild-from-source). For Apple silicon, continue with the [macOS build](compiler/macos/readme.md#rebuild-from-linux-b2).
+- Build on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source).
 - [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
 - [Check a function](verification/scalar/readme.md) on every input, including the inspector’s 32-bit range check.
 - [Compare two drafts](apps/author/readme.md#see-what-changed) to see which inputs, guarantees and answers changed.
