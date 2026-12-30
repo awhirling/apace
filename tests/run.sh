@@ -38,7 +38,9 @@ for suite do
             apps/author/tests/rebase.sh
             verification/adoption/tests.sh ;;
         inspect) apps/inspect/tests/run.sh ;;
-        conformance) compiler/conformance/run.sh "$compiler" ;;
+        conformance)
+            compiler/conformance/run.sh "$compiler"
+            verification/execution/run.sh ;;
         verification)
             verify=$(mktemp -d "$work/verification.XXXXXXXX")
             cp "$work/tools/check" "$verify/check"

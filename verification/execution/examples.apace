@@ -1,0 +1,150 @@
+(apace 0)
+
+(fn @28a372d7f7c866eddc779b6b97bbcc57
+  (label example)
+  (export run)
+  (contract
+    (in (input (array u8 33)) (used u32))
+    (out (pair u8 (pair (array u8 4) u32)))
+    (require
+      (and
+        (gt used (u32 0))
+        (or
+          (and (eq (at input 0) 100) (le used (u32 4)))
+        (or
+          (and (eq (at input 0) 105) (eq used (u32 33)))
+          (and (eq (at input 0) 97) (eq used (u32 6)))))))
+    (ensure true))
+  (body
+    (use read_byte @b5705f299e944c81bc4313f558566539)
+    (use valid_id_digits @6a48f56f59224688b73f3dc936ba6a56)
+    (use append_byte @8a75796880225d3cb26dadb806f48814)
+    (let small (put (put (put (fill u8 3 0) 0 (at input 1)) 1 (at input 2)) 2 (at input 3))
+    (let bytes (fill u8 4 0)
+      (pair 0
+        (if (eq (at input 0) 100)
+          (match
+            (call read_byte small (convert u8 (sub used (u32 1))))
+            (none (pair bytes (u32 0)))
+            ((some n) (pair (put bytes 0 n) (u32 1))))
+        (if (eq (at input 0) 105)
+          (let digits
+            (loop
+              (s (fill u8 32 0))
+              (i (range 32))
+              (next (put s i (at input (add i 1))))
+              (finish s))
+            (pair (put bytes 0 (if (call valid_id_digits digits) 1 0)) (u32 1)))
+          (match
+            (call append_byte small (at input 4) (at input 5))
+            (none (pair bytes (u32 0)))
+            ((some v)
+              (pair
+                (put
+                  (put (put (put bytes 0 (field v a)) 1 (field v b)) 2 (field v c))
+                  3
+                  (field v length))
+                (u32 4)))))))))))
+
+(fn @6a48f56f59224688b73f3dc936ba6a56
+  (label valid_id_digits)
+  (export)
+  (contract (in (digits (array u8 32))) (out bool) (require true) (ensure true))
+  (body
+    (use id_step @940501e685fd6ad3bcd67735942b9e13)
+    (loop
+      (valid true)
+      (i (range (len digits)))
+      (next (call id_step valid (at digits i)))
+      (finish valid))))
+
+(fn @8a75796880225d3cb26dadb806f48814
+  (label append_byte)
+  (export)
+  (contract
+    (in (storage (array u8 3)) (used u8) (byte u8))
+    (out (option @c3f4a50ed4fa49f72f3ec06fbc964431))
+    (require (le used 3))
+    (ensure
+      (match result
+        (none (eq used 3))
+        ((some output)
+          (and
+            (gt 3 used)
+          (and
+            (eq (field output length) (add used 1))
+          (and
+            (eq (field output a) (if (eq used 0) byte (at storage 0)))
+          (and
+            (eq (field output b) (if (eq used 1) byte (at storage 1)))
+            (eq (field output c) (if (eq used 2) byte (at storage 2)))))))))))
+  (body
+    (if (eq used 3)
+      none
+      (let updated (put storage used byte)
+        (some
+          (make @c3f4a50ed4fa49f72f3ec06fbc964431
+            (a (at updated 0))
+            (b (at updated 1))
+            (c (at updated 2))
+            (length (add used 1))))))))
+
+(fn @940501e685fd6ad3bcd67735942b9e13
+  (label id_step)
+  (export)
+  (contract
+    (in (valid bool) (c u8))
+    (out bool)
+    (require true)
+    (ensure
+      (eq result (if valid (or (and (gt c 47) (gt 58 c)) (and (gt c 96) (gt 103 c))) false))))
+  (body (and valid (or (and (le 48 c) (le c 57)) (and (le 97 c) (le c 102))))))
+
+(fn @b5705f299e944c81bc4313f558566539
+  (label read_byte)
+  (export)
+  (contract
+    (in (bytes (array u8 3)) (length u8))
+    (out (option u8))
+    (require (le length 3))
+    (ensure
+      (if
+        (and
+          (gt length 0)
+        (and
+          (or (eq length 1) (gt (at bytes 0) 48))
+        (and
+          (and (le 48 (at bytes 0)) (le (at bytes 0) 57))
+        (and
+          (or (eq length 1) (and (le 48 (at bytes 1)) (le (at bytes 1) 57)))
+          (or (le length 2) (and (le 48 (at bytes 2)) (le (at bytes 2) 57)))))))
+        (let a (convert u32 (sub (at bytes 0) 48))
+        (let value
+          (if (eq length 1)
+            a
+            (let b (convert u32 (sub (at bytes 1) 48))
+              (if (eq length 2)
+                (add (mul a (u32 10)) b)
+                (add
+                  (mul a (u32 100))
+                  (add (mul b (u32 10)) (convert u32 (sub (at bytes 2) 48)))))))
+          (match result (none (gt value (u32 255))) ((some n) (eq (convert u32 n) value)))))
+        (match result (none true) ((some n) false)))))
+  (body
+    (if (or (eq length 0) (and (gt length 1) (eq (at bytes 0) 48)))
+      none
+      (loop
+        (acc 0)
+        (i (range length))
+        (let c (at bytes i)
+          (if (and (le 48 c) (le c 57))
+            (let digit (sub c 48)
+              (if (or (gt acc 25) (and (eq acc 25) (gt digit 5)))
+                (stop none)
+                (next (add (mul acc 10) digit))))
+            (stop none)))
+        (finish (some acc))))))
+
+(type @c3f4a50ed4fa49f72f3ec06fbc964431
+  (label appended)
+  (shape (record (a u8) (b u8) (c u8) (length u8))))

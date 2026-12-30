@@ -1,0 +1,145 @@
+(fn @6ccea86ef2efb3e9ff5e3c05bc8700d9
+  (label sweep)
+  (export run)
+  (contract
+    (in (data (array u8 2)) (used u32))
+    (out (pair u8 (pair (array u8 8704) u32)))
+    (require (and (eq used (u32 2)) (le (at data 0) 6)))
+    (ensure true))
+  (body
+    (use enumerate_prefixes @ee2ebc589ddb577dd8b1da8aec2673bc)
+    (use enumerate_ids @dc6ba15a27dbce5090c1460fce0c3913)
+    (use append_cases @9d057200cf9398b56a3cb38940c6255d)
+    (use reverse_cases @85e5f630b2a1dc2e1d7388b661b55e36)
+    (let mode (at data 0)
+      (pair 0
+        (if (le mode 3)
+          (call enumerate_prefixes mode (at data 1))
+        (if (eq mode 4)
+          (call enumerate_ids)
+          (let count (if (eq mode 5) (call append_cases) (call reverse_cases))
+            (pair
+              (loop
+                (s (fill u8 8704 0))
+                (i (range (u32 4)))
+                (next (put s i (convert u8 (band (shr count (mul i (u32 8))) (u32 255)))))
+                (finish s))
+              (u32 4)))))))))
+
+(fn @85e5f630b2a1dc2e1d7388b661b55e36
+  (label reverse_cases)
+  (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (use reverse_input @be55317a27744f08a522b08f10bb2f76)
+    (loop
+      (checked (u32 0))
+      (i (range (u32 196608)))
+      (let used (shr i 16)
+      (let a (convert u8 (band (shr i 8) (u32 255)))
+      (let b (convert u8 (band i (u32 255)))
+      (let input (put (put (fill u8 2 0) 0 a) 1 b)
+      (let answer_now (call reverse_input input used)
+      (let bytes (first (second answer_now))
+      (let swap (eq used (u32 2))
+        (if
+          (and
+            (eq (first answer_now) 0)
+          (and
+            (eq (second (second answer_now)) used)
+          (and
+            (eq (at bytes 0) (if swap b a))
+          (and (eq (at bytes 1) (if swap a b)) (and (eq (at input 0) a) (eq (at input 1) b))))))
+          (next (add checked (u32 1)))
+          (stop checked)))))))))
+      (finish checked))))
+
+(fn @9d057200cf9398b56a3cb38940c6255d
+  (label append_cases)
+  (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (use append_byte @8a75796880225d3cb26dadb806f48814)
+    (loop
+      (checked (u32 0))
+      (i (range (u32 786432)))
+      (let slot (shr i 18)
+      (let used (convert u8 (band (shr i 16) (u32 3)))
+      (let old (convert u8 (band (shr i 8) (u32 255)))
+      (let byte (convert u8 (band i (u32 255)))
+      (let a (if (eq slot (u32 0)) old 10)
+      (let b (if (eq slot (u32 1)) old 20)
+      (let c (if (eq slot (u32 2)) old 30)
+      (let original (put (put (put (fill u8 3 0) 0 a) 1 b) 2 c)
+      (let updated (call append_byte original used byte)
+      (let expected
+        (match updated
+          (none (eq used 3))
+          ((some v)
+            (and
+              (gt 3 used)
+            (and
+              (eq (field v length) (add 1 used))
+            (and
+              (eq (field v a) (if (eq used 0) byte a))
+            (and
+              (eq (field v b) (if (eq used 1) byte b))
+              (eq (field v c) (if (eq used 2) byte c))))))))
+      (let unchanged
+        (and (eq (at original 0) a) (and (eq (at original 1) b) (eq (at original 2) c)))
+        (if (and expected unchanged) (next (add checked (u32 1))) (stop checked)))))))))))))
+      (finish checked))))
+
+(fn @dc6ba15a27dbce5090c1460fce0c3913
+  (label enumerate_ids)
+  (export)
+  (contract (in) (out (pair (array u8 8704) u32)) (require true) (ensure true))
+  (body
+    (use valid_id_digits @6a48f56f59224688b73f3dc936ba6a56)
+    (use id_step @940501e685fd6ad3bcd67735942b9e13)
+    (let statuses
+      (loop
+        (s (fill u8 8704 0))
+        (i (range (u32 8704)))
+        (let slot (div i (u32 256))
+        (let byte (convert u8 (rem i (u32 256)))
+        (let accepted
+          (if (gt (u32 32) slot)
+            (call valid_id_digits (put (fill u8 32 97) slot byte))
+            (call id_step (eq slot (u32 33)) byte))
+          (next (put s i (if accepted 1 0))))))
+        (finish s))
+      (pair statuses (len statuses)))))
+
+(fn @ee2ebc589ddb577dd8b1da8aec2673bc
+  (label enumerate_prefixes)
+  (export)
+  (contract
+    (in (length u8) (padding u8))
+    (out (pair (array u8 8704) u32))
+    (require (le length 3))
+    (ensure true))
+  (body
+    (use read_byte @b5705f299e944c81bc4313f558566539)
+    (let count (shl (u32 1) (mul 8 length))
+      (loop
+        (s (pair (fill u8 8704 0) (u32 0)))
+        (i (range count))
+        (let packed (shl i (mul 8 (sub 3 length)))
+        (let a (if (gt length 0) (convert u8 (shr packed 16)) padding)
+        (let b (if (gt length 1) (convert u8 (band (shr packed 8) (u32 255))) padding)
+        (let c (if (gt length 2) (convert u8 (band packed (u32 255))) padding)
+        (let bytes (put (put (put (fill u8 3 0) 0 a) 1 b) 2 c)
+        (let p (second s)
+          (match
+            (call read_byte bytes length)
+            (none (next (pair (first s) p)))
+            ((some value)
+              (next
+                (pair
+                  (put
+                    (put (put (put (first s) p a) (add p (u32 1)) b) (add p (u32 2)) c)
+                    (add p (u32 3))
+                    value)
+                  (add p (u32 4))))))))))))
+        (finish s)))))

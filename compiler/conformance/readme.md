@@ -9,6 +9,8 @@ Run the same two Apace programs and independent reference calculations on either
 
 The driver checks output bytes, exit status and empty stderr. It uses a private temporary directory and needs no installed Apace tools. A failure names the batch or the exact input to replay.
 
+The [repository test runner](../../readme.md#running-the-tests) also includes [the decimal, ID, append and reversal checks](../../verification/execution/readme.md) in its `conformance` suite.
+
 ## Packets
 
 Each batch covers all 65,536 ordered byte pairs. [The generator](packets.awk) adds a 32-bit word and an alignment byte to each pair. It mixes deterministic samples with unsigned boundaries, including sums just below, at and above the largest word. Pass `16` after the compiler path to rotate every pair through all 16 selections, covering 1,048,576 packets.
