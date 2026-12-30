@@ -4,7 +4,7 @@ Write a new program with short names, inspect one function and its dependencies,
 
 ## Build
 
-From the repository root, use the native compiler for your host. On [Apple silicon](../../compiler/macos/readme.md#rebuild-from-linux-b2) run `apps/author/build.sh "$work/mac0"`. On [Linux x86-64](../../compiler/readme.md#rebuild-from-source) run `apps/author/build.sh "$b/b2"`. This places the tool and a copy of that compiler in the ignored `apps/author/.build` directory. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep them elsewhere.
+From the repository root, use the native compiler for your host. On [Apple silicon](../../compiler/macos/readme.md#rebuild-from-linux-b2) run `apps/author/build.sh "$work/mac0"`. On [Linux x86-64](../../compiler/readme.md#rebuild-from-source) run `apps/author/build.sh "$b/b2"`. This places the tool, the planner checker and a copy of that compiler in the ignored `apps/author/.build` directory. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep them elsewhere.
 
 ## Try an edit
 
@@ -41,13 +41,143 @@ If the original file has changed, even just its whitespace, the proposal fails. 
 |---|---|
 | `init FILE` | Assign fresh IDs where omitted, resolve named references and print canonical source. Existing IDs stay intact. |
 | `list FILE` | Show the snapshot and every definition's kind, label and ID. |
-| `focus FILE TARGET` | Show one definition with the contracts of its direct dependencies and relevant record shapes. Other function bodies stay out of context. |
-| `change FILE` | Read one proposal from stdin and print the whole canonical draft. Reject stale handles, duplicate writes and unresolved references. |
+| `focus FILE TARGET [TASK]` | Show one definition, its dependencies' contracts and relevant record shapes. Include the task's grants and preservation rule when supplied. |
+| `change FILE` | Read an unscoped edit from stdin and print a canonical draft. |
+| `issue FILE [--request PATH]` | Read an issuer's task from stdin, resolve the grants and save the task. Print its version. Optionally retain the original request and clarifications from a file. |
+| `propose FILE TASK` | Read a change from stdin, check every write against the issued version and print a canonical draft. |
+| `diff FILE DRAFT [--json]` | Compare two [planner programs](../../verification/readme.md#accepted-source) and explain the verified changes. |
+| `diff FILE --task TASK [--json]` | Read a scoped change from stdin. Report its effects and whether they match the task. |
+| `verify FILE TASK` | Check the same proposal against the issued writes and behavior. Print the draft only on success. Supports the [planner profile](../../verification/readme.md#accepted-source). |
 | `format FILE` | Print indented source. |
 | `canon FILE` | Print the single ID-sorted stream that compiler B reads. |
 | `check FILE` | Compile that stream with B, discard the product and report any error against the original source. |
 
-Use `-` for stdin except with `change`. A target can be a unique label or a full `@ID`. When two definitions share a label, use `list` to find the right ID. The name after `use` is local to that body. For example, `(use flip exchange)` binds `(call flip input)` to the definition whose handle is `exchange`.
+Use `-` for one file when the command doesn't already read a task or change from stdin. A target can be a unique label or a full `@ID`. When two definitions share a label, use `list` to find the right ID. The name after `use` is local to that body. For example, `(use flip exchange)` binds `(call flip input)` to the definition whose handle is `exchange`.
+
+## See what changed
+
+Compare the [buggy planner](../../verification/tests/changed.apace) with the [fixed draft](../../verification/fixtures/a.apace). No task is needed.
+
+```sh
+a=apps/author/apace-author
+"$a" diff verification/tests/changed.apace verification/fixtures/a.apace
+```
+
+```text
+plan_write(size, sent, count) · exact
+16,777,216 inputs checked. 32,896 changed.
+Both versions accept the same inputs.
+Required and returned results changed for 32,896 inputs (sent + count = size).
+  none -> some(size)
+  Example  (0, 0, 0)  none -> some(0)
+8,388,480 admitted inputs are unchanged.
+```
+
+The checker verifies the condition in both directions. Every exact fit changed, including empty writes at the end, and every other answer stayed the same. If it cannot express a difference with a verified condition, it gives a count and an example.
+
+Try `"$a" diff verification/fixtures/base.apace verification/tests/weaker.apace`. Every answer stays the same, but the draft allows 256 more results on each accepted input. The report gives an example of a newly allowed result. It also lists callers affected by helper edits, even when the export behaves identically.
+
+Add `--json` for [replayable findings](../../verification/readme.md#behavioral-diffs). A complete comparison returns zero even if the behavior changed. Incomplete comparisons and faults return nonzero. A report never publishes a draft.
+
+## Issue a task and check a proposal
+
+In [planner edit A](../../docs/graph-examples.md#two-edits-against-the-same-snapshot), the issuer allows the agent to remove a guard from `plan_write`. The agent can see the helper's contract in focus. It only has permission to change the caller's body.
+
+```sh
+set -eu
+a=apps/author/apace-author
+out=$(mktemp -d)
+export APACE_TASK_DIR="$out/tasks"
+src=verification/fixtures/base.apace
+"$a" focus "$src" plan_write > "$out/base"
+base=$(awk 'NR == 1 {print $2}' "$out/base")
+
+task=$("$a" issue "$src" <<EOF
+(task remove_guard
+  (base $base)
+  (mode develop)
+  (write plan_write body)
+  (preserve exports))
+EOF
+)
+"$a" focus "$src" plan_write "$task"
+```
+
+Keep the version returned by `issue` with the assignment. The agent quotes that version in its proposal. The caller supplies the expected version independently on the command line.
+
+```sh
+"$a" verify "$src" "$task" > "$out/draft.apace" <<EOF
+(change $base
+  (task $task)
+  (set plan_write (body (call step size sent count))))
+EOF
+cmp "$out/draft.apace" verification/fixtures/a.apace
+```
+
+The first [task profile](../../docs/changes.md#scope-and-intent) supports Develop mode with exact preservation of exports. Use the clause order above with one or more `(write TARGET PART ...)` clauses. Grant `label`, `contract` or `body` on existing functions. For edit B, a separate issuer grant of `(write advance contract body)` covers both replacements. Each part may appear only once per target, even when one clause uses the label and another uses the ID.
+
+The tool resolves grants to IDs at issuance. References, renames and visible dependencies never expand them. A redundant write still needs permission. A single forbidden write rejects the entire proposal without printing a draft. Export edits, record edits, additions and removals are outside this profile. A changed base requires a newly issued task.
+
+Use `propose` to inspect a draft after checking write permissions alone. A task can allow both A and B as writes even though the combined draft fails `verify`. Without repair cases, `verify` requires exact preservation of the export.
+
+### Verify a bug fix
+
+The [buggy planner](../../verification/tests/changed.apace) refuses writes that exactly fill a buffer. Its contract makes the same mistake. Ask for the [exact-fit repair](../../docs/change-examples.md#authorizing-an-exact-fit-repair) and keep every other input protected.
+
+```sh
+set -eu
+a=apps/author/apace-author
+out=$(mktemp -d)
+export APACE_TASK_DIR="$out/tasks"
+src=verification/tests/changed.apace
+"$a" focus "$src" plan_write > "$out/base"
+base=$(awk 'NR == 1 {print $2}' "$out/base")
+task=$("$a" issue "$src" <<EOF
+(task repair_exact_fit
+  (base $base)
+  (mode develop)
+  (write plan_write contract body)
+  (preserve exports)
+  (replace plan_write
+    (when (eq (sum sent count) size))
+    (expect (some size))))
+EOF
+)
+"$a" focus "$src" plan_write "$task"
+cat > "$out/change" <<EOF
+(change $base
+  (task $task)
+  (set plan_write
+    (contract
+      (in (size u8) (sent u8) (count u8))
+      (out (option u8))
+      (require (le sent size))
+      (ensure (eq result
+        (if (le (sum sent count) size) (some (add sent count)) none)))))
+  (set plan_write (body (call step size sent count))))
+EOF
+"$a" diff "$src" --task "$task" < "$out/change"
+"$a" verify "$src" "$task" < "$out/change" > "$out/fixed.apace"
+cmp "$out/fixed.apace" verification/fixtures/a.apace
+```
+
+With `--task`, `diff` checks write scope before comparing. A draft that misses a requested case can still get a complete report. The task check explains the mismatch and the command returns nonzero. Use `verify` to obtain the accepted draft.
+
+The checker reports `established repair 32896 0 32896` on stderr. The task selected 32,896 existing inputs, added zero inputs and changed all 32,896 selected answers. A fix that misses just the empty write at the end of a six-byte buffer gets `For input (6, 6, 0), expected some(6) but got none.` Retry with the same version. Failed and unfinished checks return nonzero and print no draft. Verification never publishes an edit.
+
+Use `replace` for existing inputs and `extend` for new ones. To also [handle invalid cursors](../../docs/change-examples.md#extending-the-domain), add this clause after `replace` inside the task.
+
+```lisp
+(extend plan_write (when (gt sent size)) (expect none))
+```
+
+The [combined fix](../../verification/fixtures/extended.apace) admits every input and rejects invalid cursors before calling the helper. Each case must select at least one input, make a difference and be disjoint from the others. The issuer names inputs using the original signature. The new contract must guarantee the requested answer and the implementation must return it. See the [checker limits and replay instructions](../../verification/readme.md#intentional-changes).
+
+### Who controls the task
+
+The issuer controls the task directory and the version passed to `propose` or `verify`. When accepting input from an agent, give it the focus and take only the proposed change from it. Keep the expected version, source and tool configuration under issuer control. Local commands rely on the caller for that separation. Anyone able to run `issue` can create a different task. Neither an arbitrary task version nor the output of `change` proves authorization.
+
+Tasks default to `$APACE_AUTHOR_BUILD/tasks` or `apps/author/.build/tasks`. Set `APACE_TASK_DIR` to a private directory to keep them elsewhere. Each version names one file. Its first line records the resolved task, followed by any request supplied with `--request`. The version covers both. The tool never interprets the attached text as permission. Reissuing identical records returns the same version. Missing or modified records fail closed.
 
 ## Writing proposals
 
@@ -64,7 +194,7 @@ For an existing program, `format` and `canon` preserve the stored references. Us
 
 The authoring tool checks the source structure and references it uses. A draft may still fail to compile. Run `check` for compiler B's grammar, type, entry and cycle checks. It neither runs the result nor proves that behavior was preserved. The separate [planner checker](../../verification/readme.md) covers the small [two-edit example](../../docs/graph-examples.md#two-edits-against-the-same-snapshot). That example uses a different entry point from B.
 
-This version covers functions and record types in one `(apace 0)` stream. Packages, general specifications, task permissions and acceptance policy are outside this command. Input including the request must fit 4 MiB, output must fit 4 MiB and the reader has room for 131,060 tokens including parentheses and request metadata. There are at most 1,024 definitions, 256 nested lists, 256 bindings per body and 32,768 bindings overall. Compiler B has its own [limits](../../compiler/readme.md#compiling-a-program).
+This version covers functions and record types in one `(apace 0)` stream. Packages, general specifications and acceptance policy are outside this command. Input including the request must fit 4 MiB, output must fit 4 MiB and the reader has room for 131,060 tokens including parentheses and request metadata. There are at most 1,024 definitions, 256 nested lists, 256 bindings per body and 32,768 bindings overall. Compiler B has its own [limits](../../compiler/readme.md#compiling-a-program).
 
 ## Development
 

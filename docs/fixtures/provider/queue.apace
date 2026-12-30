@@ -1,0 +1,111 @@
+(apace 0)
+
+(fn @6a238744515d7f988ccd0a0e19f87b32
+  (label drain)
+  (export)
+  (contract
+    (in (q (array u8 12)))
+    (out (pair (array u8 12) u32))
+    (require (le (at q 0) 2))
+    (ensure
+      (and
+        (eq (at (first result) 2) (at q 2))
+        (eq (second result) (if (eq (at q 1) 0) (u32 7) (u32 8))))))
+  (body
+    (use observe @a079abe7304598b7444bcb8eaa305e16)
+    (let head (at q 0)
+    (let size (at q 1)
+      (if (eq size 0)
+        (pair q (u32 7))
+        (let after (put (put q 0 (rem (add head 1) 3)) 1 (sub size 1))
+          (pair (put (call observe after) 7 (at q (add 4 head))) (u32 8))))))))
+
+(fn @8fc9fb447649ce31c1e35da1277e945c
+  (label valid)
+  (export)
+  (contract
+    (in (q (array u8 12)))
+    (out bool)
+    (require true)
+    (ensure (or (not result) (le (at q 1) 3))))
+  (body
+    (let watch (at q 3)
+    (let ready (or (eq (at q 2) 1) (le (at q 1) 2))
+      (and
+        (le (at q 0) 2)
+      (and (le (at q 1) 3) (and (le (at q 2) 1) (or (le watch 1) (eq watch (if ready 3 2))))))))))
+
+(fn @9eb25f149e912865f11bd4d2933160a4
+  (label run_queue)
+  (export run)
+  (contract
+    (in (input (array u8 14)) (used u32))
+    (out (pair u8 (pair (array u8 12) u32)))
+    (require (le used (len input)))
+    (ensure (le (second (second result)) (u32 12))))
+  (body
+    (use valid @8fc9fb447649ce31c1e35da1277e945c)
+    (use offer @a85e592f4cf0675d78020fe8fac00927)
+    (use drain @6a238744515d7f988ccd0a0e19f87b32)
+    (use observe @a079abe7304598b7444bcb8eaa305e16)
+    (let q
+      (loop (buf (fill u8 12 0)) (i (range 7)) (next (put buf i (at input i))) (finish buf))
+    (let watch (at q 3)
+    (let op (at input 7)
+    (let bad (pair 1 (pair (fill u8 12 0) (u32 0)))
+      (if (or (gt (u32 8) used) (not (call valid q)))
+        bad
+      (if (gt used (u32 8))
+        (if (and (eq op 87) (eq watch 0))
+          (pair 0 (call offer q input (convert u8 (sub used (u32 8)))))
+          bad)
+      (if (eq op 68)
+        (pair 0 (call drain q))
+      (if (eq op 67)
+        (pair 0 (pair (call observe (put q 2 1)) (u32 7)))
+      (if (and (eq op 65) (eq watch 1))
+        (pair 0 (pair (call observe (put q 3 2)) (u32 7)))
+      (if (and (eq op 78) (eq watch 3)) (pair 0 (pair (put q 3 0) (u32 7))) bad))))))))))))
+
+(fn @a079abe7304598b7444bcb8eaa305e16
+  (label observe)
+  (export)
+  (contract
+    (in (q (array u8 12)))
+    (out (array u8 12))
+    (require true)
+    (ensure
+      (eq
+        (at result 3)
+        (if (eq (at q 3) 2) (if (or (eq (at q 2) 1) (le (at q 1) 2)) 3 2) (at q 3)))))
+  (body (if (and (eq (at q 3) 2) (or (eq (at q 2) 1) (le (at q 1) 2))) (put q 3 3) q)))
+
+(fn @a85e592f4cf0675d78020fe8fac00927
+  (label offer)
+  (export)
+  (contract
+    (in (q (array u8 12)) (input (array u8 14)) (count u8))
+    (out (pair (array u8 12) u32))
+    (require (and (le (at q 0) 2) (and (le (at q 1) 3) (and (le 1 count) (le count 6)))))
+    (ensure
+      (and
+        (eq (at (first result) 0) (at q 0))
+      (and
+        (le (at (first result) 1) 3)
+        (or (eq (second result) (u32 8)) (eq (second result) (u32 12)))))))
+  (body
+    (let size (at q 1)
+      (if (eq (at q 2) 1)
+        (pair (put q 7 2) (u32 8))
+      (if (eq size 3)
+        (pair (put (put q 3 1) 7 1) (u32 8))
+        (let room (sub 3 size)
+        (let n (if (le count room) count room)
+        (let tail (add (at q 0) size)
+        (let copied
+          (loop
+            (buf q)
+            (i (range n))
+            (next (put buf (add 4 (rem (add tail i) 3)) (at input (add 8 i))))
+            (finish buf))
+          (pair (put (put copied 1 (add size n)) 8 n) (u32 12)))))))))))

@@ -5,42 +5,81 @@ umask 077
 export LC_ALL=C
 here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
 bin=${APACE_AUTHOR_BUILD:-"$here/.build"}
+checker="$bin/check"
+tasks=${APACE_TASK_DIR:-"$bin/tasks"}
 usage() {
     cat <<'EOF'
-Usage: apace-author COMMAND FILE [TARGET]
+Usage: apace-author COMMAND FILE [TARGET] [TASK]
 
   init     Give new definitions IDs and bind calls by name
   format   Print readable source
   canon    Print compiler input
   list     Show the snapshot, labels and IDs
-  focus    Show TARGET and the interfaces it uses
+  focus    Show TARGET and its dependencies, optionally under TASK
   change   Read a change from stdin and print the proposed source
+  issue    Read a task from stdin and print its version. Optional --request PATH
+  propose  Check a change from stdin against TASK and print a draft
+  diff     Compare FILE with a draft or a scoped change, without publishing
+  verify   Print a draft only if it also passes TASK's behavioral checks
   check    Compile the source without running it
 
-Use - for stdin except with change. TARGET is a label or @ID.
+Usage: apace-author diff FILE DRAFT [--json]
+       apace-author diff FILE --task TASK [--json] < CHANGE
+
+Use - for one input file when stdin is free.
+TARGET is a label or @ID. TASK is the version returned by issue.
 All commands leave the original file untouched.
 EOF
 }
+version=_
+target=_
+json=0
+command=${1:-}
 case ${1:-} in
     -h|--help|help) usage; exit 0 ;;
     init) mode=i ;;
     format) mode=p ;;
     canon|check) mode=c ;;
     list) mode=l ;;
-    focus) mode=f ;;
+    focus)
+        case $# in
+            3) mode=f ;;
+            4) mode=g; version=$4 ;;
+            *) usage >&2; exit 2 ;;
+        esac
+        target=$3
+        case $target in
+            ''|*[!a-z0-9_@]*|[0-9]*) echo "Expected a label or @ID." >&2; exit 2 ;;
+        esac ;;
     change) mode=e ;;
+    diff)
+        case ${3:-} in
+            --task) mode=r; version=${4:-}; required=4; option=${5:-} ;;
+            *) mode=d; required=3; option=${4:-} ;;
+        esac
+        if [ "$option" = --json ]; then json=1; required=$((required + 1)); fi
+        if [ "$#" != "$required" ] || { [ "$2" = - ] && [ "$3" = - ]; }; then
+            usage >&2
+            exit 2
+        fi ;;
+    issue)
+        if [ "$#" != 2 ] && { [ "$#" != 4 ] || [ "$3" != --request ]; }; then
+            usage >&2
+            exit 2
+        fi
+        mode=u ;;
+    propose|verify)
+        [ "$#" = 3 ] || { usage >&2; exit 2; }
+        mode=r
+        version=$3 ;;
     *) usage >&2; exit 2 ;;
 esac
-target=_
-if [ "$mode" = f ]; then
-    [ "$#" = 3 ] || { usage >&2; exit 2; }
-    target=$3
-    case $target in
-        ''|*[!a-z0-9_@]*|[0-9]*) echo "Expected a label or @ID." >&2; exit 2 ;;
-    esac
-elif [ "$#" != 2 ] || { [ "$mode" = e ] && [ "$2" = - ]; }; then
-    usage >&2
-    exit 2
+case $mode in
+    f|g|r|u|d) ;;
+    *) [ "$#" = 2 ] || { usage >&2; exit 2; } ;;
+esac
+if [ "$2" = - ]; then
+    case $mode in e|u|r) usage >&2; exit 2 ;; esac
 fi
 if [ ! -x "$bin/author" ]; then
     echo "Build first with $here/build.sh PATH_TO_COMPILER_B" >&2
@@ -48,19 +87,59 @@ if [ ! -x "$bin/author" ]; then
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/apace-author.XXXXXXXX")
-trap 'rm -rf "$work"' EXIT
+pending=
+trap 'rm -rf "$work"; if [ -n "$pending" ]; then rm -f "$pending"; fi' EXIT
 trap 'exit 1' HUP INT TERM
+fingerprint() {
+    if command -v sha256sum >/dev/null; then
+        digest=$(sha256sum < "$1") || return 1
+    else
+        digest=$(shasum -a 256 < "$1") || return 1
+    fi
+    printf '%s' "${digest%% *}"
+}
+# The caller pins the issued version independently of the submitted change.
+# Always parse the same private copy that was checked against that version.
+case $mode in
+    g|r)
+        case $version in
+            t*) ;;
+            *) echo 'Expected an issued task version.' >&2; exit 1 ;;
+        esac
+        case ${version#t} in
+            *[!0-9a-f]*) echo 'Expected an issued task version.' >&2; exit 1 ;;
+        esac
+        if [ "${#version}" != 65 ] || [ ! -f "$tasks/$version" ]; then
+            echo 'Unknown task version.' >&2
+            exit 1
+        fi
+        cat < "$tasks/$version" > "$work/record"
+        if [ "t$(fingerprint "$work/record")" != "$version" ]; then
+            echo 'The stored task has changed.' >&2
+            exit 1
+        fi
+        # Only the canonical first line grants writes. Any attached request
+        # is retained verbatim for the issuer and never parsed as authority.
+        head -n 1 "$work/record" > "$work/task" ;;
+    u) cat > "$work/task" ;;
+esac
 # Hash and parse the very same bytes, even if the file changes during focus.
 if [ "$2" = - ]; then cat > "$work/source"; else cat < "$2" > "$work/source"; fi
-if command -v sha256sum >/dev/null; then
-    digest=$(sha256sum < "$work/source")
-else
-    digest=$(shasum -a 256 < "$work/source")
+snapshot=s$(fingerprint "$work/source")
+if [ "$command" = diff ]; then
+    # Pin the checker too, including when checking a task separately.
+    cp "$checker" "$work/check"
+    checker="$work/check"
+    : > "$work/verdict"
 fi
 start_request() {
-    printf '(%s s%s %s label use body focus index (' "$1" "${digest%% *}" "$2" > "$work/header"
+    printf '(%s %s %s label use body focus index (' "$1" "$snapshot" "$2" > "$work/header"
 }
-start_request "$mode" "$target"
+if [ "$mode" != d ]; then start_request "$mode" "$target"; fi
+if [ -f "$work/task" ]; then
+    # Tokens 11 through 24. Keep task vocabulary local to these requests.
+    printf '%s task base mode develop write preserve exports exact contract replace extend when expect' "$version" >> "$work/header"
+fi
 if [ "$mode" = i ] || [ "$mode" = e ]; then
     # The stream adapter has no randomness. Supply one fresh ID per possible definition.
     od -An -v -tx1 -N16384 /dev/urandom > "$work/random"
@@ -72,8 +151,9 @@ append_source() {
     cat "$work/header" "$work/source" > "$work/request"
     printf '\000' >> "$work/request"
 }
-append_source
-if [ "$mode" = e ]; then
+if [ "$mode" != d ]; then append_source; fi
+if [ -f "$work/task" ]; then cat "$work/task" >> "$work/request"; fi
+if [ "$mode" = e ] || [ "$mode" = r ]; then
     cat > "$work/change"
     cat "$work/change" >> "$work/request"
 fi
@@ -128,20 +208,143 @@ diagnose() {
         16) msg='Unbound call. Supply a use binding or resolve it with init.' ;;
         17) msg='Call target must be a function.' ;;
         18) msg='Expected a record type ID.' ;;
+        19) msg='Expected a task name, base, mode, write grants and preservation rule.' ;;
+        20) msg='This profile requires Develop mode and exact preservation of exports.' ;;
+        21) msg='Grant each function part once. Choose label, contract or body.' ;;
+        22) msg='Write outside the issued task scope.' ;;
+        23) msg='Missing or mismatched task version. Use the version from focus.' ;;
+        24) msg='Expected replace or extend with a target, when and expect.' ;;
+        25) msg='Repair cases must name an exported function.' ;;
         *) fail_native "$status" ;;
     esac
     prefix=$(wc -c < "$work/header")
     base=$(wc -c < "$work/source")
+    task_bytes=0
+    if [ -f "$work/task" ]; then task_bytes=$(wc -c < "$work/task"); fi
+    if [ "$mode" = r ] && [ "$1" = 9 ]; then
+        msg='Expected (change SNAPSHOT (task VERSION) (set TARGET PART) ...).'
+    fi
+    if [ "$1" = 8 ] && [ -f "$work/task" ] && [ "$at" -le "$((prefix + base + task_bytes))" ]; then
+        msg='Stale snapshot. Issue a new task against the current source.'
+    fi
     if [ "$at" -lt "$prefix" ]; then
         printf '%s %s\n' "$msg" "$target" >&2
-    elif [ "$at" -gt "$((prefix + base))" ] && [ -f "$work/change" ]; then
-        report_at change "$((at - prefix - base - 1))" "$msg" "$work/change"
+    elif [ "$at" -gt "$((prefix + base + task_bytes))" ] && [ -f "$work/change" ]; then
+        report_at change "$((at - prefix - base - task_bytes - 1))" "$msg" "$work/change"
+    elif [ "$at" -gt "$((prefix + base))" ] && [ -f "$work/task" ]; then
+        report_at task "$((at - prefix - base - 1))" "$msg" "$work/task"
     else
         report_at "$label" "$((at - prefix))" "$msg" "$work/source"
     fi
     exit 1
 }
-"$bin/author" < "$work/request" > "$work/output" 2> "$work/error" || diagnose "$?" "$2"
+# The native author has already checked the task structure and replaced
+# targets with IDs. Only use its canonical task line, without the request
+# attachment. The final parenthesis closes the checker header too.
+verify_task() {
+    IFS= read -r record < "$1"
+    cases=${record#*"(preserve exports exact)"}
+    case $cases in
+        ')')
+            [ "$mode" != u ] || return 0
+            : > "$work/comparison"
+            expected=exact ;;
+        ' (replace '*|' (extend '*)
+            printf '(intent%s\n' "$cases" > "$work/comparison"
+            if [ "$mode" = u ]; then expected=intent; else expected=repair; fi ;;
+        *) echo 'Invalid issued task.' >&2; exit 1 ;;
+    esac
+    cat "$work/source" >> "$work/comparison"
+    if [ "$mode" = r ]; then
+        printf '\n' >> "$work/comparison"
+        cat "$work/output" >> "$work/comparison"
+    fi
+    "$checker" < "$work/comparison" > "$work/verdict" || fail_native "$?"
+    # Negative and unfinished checks also exit successfully. Accept only
+    # the complete verdict for this specific operation.
+    if ! awk -v expected="$expected" '
+        NR != 1 || $1 != "established" || $2 != expected || NF != (expected == "exact" ? 4 : 5) { exit 1 }
+        { for (i = 3; i <= NF; i++) if ($i !~ /^[0-9]+$/) exit 1 }
+        END { if (NR != 1) exit 1 }
+    ' "$work/verdict"; then
+        if [ "$command" = diff ] && awk '
+            !/^(refuted|unknown|invalid) [a-z_]+( [0-9]+)+$/ { exit 1 }
+            END { if (NR != 1) exit 1 }
+        ' "$work/verdict"; then
+            return 0
+        fi
+        awk '
+            function option(n) { return n == 256 ? "none" : "some(" n ")" }
+            $1 == "refuted" && $2 == "expected" && NF == 8 {
+                printf "For input (%s, %s, %s), expected %s but got %s.\n", $3, $4, $5, option($7), option($8)
+                next
+            }
+            $2 == "empty_case" { print "A repair case selects no inputs."; next }
+            $2 == "no_change" { print "A repair case already holds for every selected input."; next }
+            $2 == "overlap" { printf "Two cases select input (%s, %s, %s).\n", $3, $4, $5; next }
+            $2 == "case_domain" {
+                printf "Check input (%s, %s, %s). Use replace for existing inputs and extend for new ones.\n", $3, $4, $5
+                next
+            }
+            $2 == "case_fault" { printf "The task expression failed on input (%s, %s, %s).\n", $3, $4, $5; next }
+            { print }
+        ' "$work/verdict" >&2
+        exit 1
+    fi
+    if [ "$command" = verify ]; then cat "$work/verdict" >&2; fi
+}
+if [ "$mode" = d ]; then
+    if [ "$3" = - ]; then cat > "$work/output"; else cat < "$3" > "$work/output"; fi
+else
+    "$bin/author" < "$work/request" > "$work/output" 2> "$work/error" || diagnose "$?" "$2"
+fi
+if [ "$command" = diff ]; then
+    if [ "$mode" = r ]; then verify_task "$work/task"; fi
+    draft=s$(fingerprint "$work/output")
+    tool=$(fingerprint "$checker")
+    # The separator occupies one of the checker's 32,768 source bytes.
+    if [ "$(( $(wc -c < "$work/source") + $(wc -c < "$work/output") ))" -gt 32767 ]; then
+        echo 'unknown input_limit 32767' > "$work/diff"
+        printf '\n' > "$work/names"
+    else
+        {
+            printf '\001'
+            cat "$work/source"
+            printf '\000'
+            cat "$work/output"
+        } > "$work/comparison"
+        "$checker" < "$work/comparison" > "$work/diff" || fail_native "$?"
+        # Preserve the byte coordinates of both sources for name lookup.
+        { cat "$work/source"; printf '\n'; cat "$work/output"; } > "$work/names"
+    fi
+    {
+        printf 'apace-diff 1\n%s %s %s %s\n' "$snapshot" "$draft" "$tool" "$version"
+        cat "$work/verdict" "$work/diff"
+    } > "$work/record"
+    report=d$(fingerprint "$work/record")
+    awk -f "$here/diff.awk" -v json="$json" -v base="$snapshot" -v draft="$draft" \
+        -v checker="$tool" -v report="$report" -v task="$version" -v decision="$(cat "$work/verdict")" \
+        "$work/names" "$work/diff"
+    exit 0
+fi
+if [ "$mode" = u ]; then
+    verify_task "$work/output"
+    if [ "$#" = 4 ]; then cat < "$4" >> "$work/output"; fi
+    version=t$(fingerprint "$work/output")
+    mkdir -p "$tasks"
+    pending=$(mktemp "$tasks/.issue.XXXXXXXX")
+    cat "$work/output" > "$pending"
+    # Publish only complete records. Reissuing identical grants is idempotent.
+    if [ -d "$tasks/$version" ] || ! ln "$pending" "$tasks/$version" 2>/dev/null; then
+        if [ ! -f "$tasks/$version" ] || ! cmp -s "$pending" "$tasks/$version"; then
+            echo 'Cannot store the issued task.' >&2
+            exit 1
+        fi
+    fi
+    printf '%s\n' "$version"
+    exit 0
+fi
+if [ "$1" = verify ]; then verify_task "$work/task"; fi
 if [ "$1" != check ]; then
     cat "$work/output"
     exit 0

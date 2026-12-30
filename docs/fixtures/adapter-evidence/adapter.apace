@@ -1,0 +1,157 @@
+(apace 0)
+
+(fn @389a13d6d8d05b251d1a89fbf857c86e
+  (label adapter)
+  (export run)
+  (contract
+    (in (f (array u8 14)) (used u32))
+    (out (pair u8 (pair (array u8 10) u32)))
+    (require
+      (and
+        (eq used (len f))
+      (and
+        (le (at f 0) 11)
+      (and
+        (le (at f 1) 11)
+      (and
+        (or (not (eq (at f 1) 0)) (le (at f 2) 5))
+        (or
+          (not (eq (at f 1) 4))
+          (and
+            (or (eq (at f 0) 1) (eq (at f 0) 2))
+          (and (or (eq (at f 7) 1) (eq (at f 7) 5)) (and (le 1 (at f 2)) (le (at f 2) 6))))))))))
+    (ensure (eq (second (second result)) (u32 10))))
+  (body
+    (use advance @4037d935130fae3490dc0f3553a84375)
+    (pair 0 (pair (call advance f) (u32 10)))))
+
+(fn @4037d935130fae3490dc0f3553a84375
+  (label advance)
+  (export)
+  (contract
+    (in (f (array u8 14)))
+    (out (array u8 10))
+    (require
+      (and
+        (le (at f 0) 11)
+      (and
+        (le (at f 1) 11)
+      (and
+        (or (not (eq (at f 1) 0)) (le (at f 2) 5))
+        (or
+          (not (eq (at f 1) 4))
+          (and
+            (or (eq (at f 0) 1) (eq (at f 0) 2))
+          (and (or (eq (at f 7) 1) (eq (at f 7) 5)) (and (le 1 (at f 2)) (le (at f 2) 6)))))))))
+    (ensure (le (at result 0) 11)))
+  (body
+    (use emit @9bc02b3b67cdb6ee7214175306f53093)
+    (use offer @ac4a01ce90f43272f068654268bf04b6)
+    (use notice @bcdd5446a9b460ac04bf31fc9841eafd)
+    (use decode @cf22099405d02efd1cb1c5b012cc1fd2)
+    (use matches @f8f8b15a121ebd1c2e38f7cfe1206544)
+    (let p (at f 0)
+    (let event (at f 1)
+    (let idle (eq p 0)
+    (let claimed (or (eq p 7) (eq p 8))
+    (let watching (or (eq p 4) (or (eq p 6) (eq p 8)))
+    (let stay (call emit p 0 0 0)
+      (if (and idle (eq event 0))
+        (call offer f)
+      (if (and idle (eq event 1))
+        (call emit 3 3 4 0)
+      (if (eq event 2)
+        (if (eq p 1)
+          (call emit 2 0 0 0)
+        (if (or (eq p 3) (eq p 4)) (call emit (add p 2) 0 0 0) stay))
+      (if (eq event 3)
+        (call notice f)
+      (if (eq event 4)
+        (call decode f)
+      (if (and (eq event 5) (call matches f))
+        (if (eq p 9) (call emit 0 6 0 0) (if watching (call emit (sub p 1) 6 0 0) stay))
+      (if (and (eq event 6) (or (eq p 5) (eq p 6)))
+        (call emit (add p 2) 5 0 0)
+      (if (and (eq event 7) claimed)
+        (call emit (if (eq p 8) 9 0) 0 0 0)
+      (if (and (eq event 8) claimed)
+        (call emit 10 0 0 0)
+      (if (and (eq event 9) (or idle (eq p 9))) (call emit p 7 0 0) stay))))))))))))))))))
+
+(fn @9bc02b3b67cdb6ee7214175306f53093
+  (label emit)
+  (export)
+  (contract
+    (in (phase u8) (action u8) (status u8) (count u8))
+    (out (array u8 10))
+    (require true)
+    (ensure
+      (and
+        (eq (at result 0) phase)
+      (and (eq (at result 1) action) (and (eq (at result 2) status) (eq (at result 3) count))))))
+  (body (put (put (put (put (fill u8 10 0) 0 phase) 1 action) 2 status) 3 count)))
+
+(fn @ac4a01ce90f43272f068654268bf04b6
+  (label offer)
+  (export)
+  (contract
+    (in (f (array u8 14)))
+    (out (array u8 10))
+    (require (le (at f 2) 5))
+    (ensure (eq (at result 3) (sub 6 (at f 2)))))
+  (body
+    (use emit @9bc02b3b67cdb6ee7214175306f53093)
+    (let start (at f 2)
+    (let count (sub 6 start)
+      (loop
+        (buf (call emit 1 1 0 count))
+        (i (range count))
+        (next (put buf (add 4 i) (at f (add (add 8 start) i))))
+        (finish buf))))))
+
+(fn @bcdd5446a9b460ac04bf31fc9841eafd
+  (label notice)
+  (export)
+  (contract
+    (in (f (array u8 14)))
+    (out (array u8 10))
+    (require true)
+    (ensure (le (at result 3) 5)))
+  (body
+    (use matches @f8f8b15a121ebd1c2e38f7cfe1206544)
+    (use emit @9bc02b3b67cdb6ee7214175306f53093)
+    (let phase (at f 0)
+    (let pending (or (eq phase 1) (eq phase 2))
+      (if (and pending (call matches f))
+        (let size (at f 7)
+          (if (and (eq (at f 6) 1) (or (eq size 1) (eq size 5)))
+            (call emit phase 2 0 size)
+            (call emit 11 4 0 0)))
+        (call emit phase 0 0 0))))))
+
+(fn @cf22099405d02efd1cb1c5b012cc1fd2
+  (label decode)
+  (export)
+  (contract
+    (in (f (array u8 14)))
+    (out (array u8 10))
+    (require (and (or (eq (at f 0) 1) (eq (at f 0) 2)) (and (le 1 (at f 2)) (le (at f 2) 6))))
+    (ensure (le (at result 3) 6)))
+  (body
+    (use emit @9bc02b3b67cdb6ee7214175306f53093)
+    (let full (if (eq (at f 0) 1) 3 5)
+    (let tag (at f 8)
+    (let bad (call emit 11 4 0 0)
+      (if (eq (at f 7) 1)
+        (if (eq tag 1)
+          (call emit (add full 1) 3 2 0)
+        (if (eq tag 2) (call emit full 3 3 0) bad))
+      (if (and (eq tag 0) (and (eq (at f 10) 0) (and (eq (at f 11) 0) (eq (at f 12) 0))))
+        (let n (at f 9) (if (and (gt n 0) (le n (at f 2))) (call emit full 3 1 n) bad))
+        bad)))))))
+
+(fn @f8f8b15a121ebd1c2e38f7cfe1206544
+  (label matches)
+  (export)
+  (contract (in (f (array u8 14))) (out bool) (require true) (ensure true))
+  (body (and (eq (at f 3) 1) (and (eq (at f 4) 1) (eq (at f 5) 1)))))

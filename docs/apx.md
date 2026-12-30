@@ -1,6 +1,6 @@
 # APX · Apace executable images
 
-Design draft. The [first image](apx-examples.md) runs the two-byte reversal program under an emulated host. The [Linux bootstrap](bootstrap-target.md) and [macOS target](macos.md) keep their existing formats.
+Design draft. [APX 0](apx-examples.md) runs a two-byte reversal under an emulated host. [APX 1](service-image.md) describes a service that can wait for a write. The [Linux bootstrap](bootstrap-target.md) and [macOS target](macos.md) keep their existing formats.
 
 **Before executing a single instruction, a host should be able to tell what it would have to provide.** A checker can then ask whether the native code honors that interface. The host decides whether it can make those commitments here and now.
 
@@ -25,6 +25,7 @@ Why give this contract its own format? The case for APX depends on what a host d
 | What will run? | The APX image contains native instructions for one target and identifies the entry and its calling convention. |
 | What does it ask for? | The image declares the entry's input and result limits, storage and permitted effect interfaces. |
 | How can we reproduce these bytes? | The separate [APB build record](apb.md) identifies the source, producers or reference rules, settings and expected products. |
+| Who built or released it? | [APA attestations](apa.md) identify specific events. The requester decides which issuers to trust for each role. |
 | What has been established? | The [checker](verification.md#scope-of-a-decision) replays [APV evidence](apv.md) against the required claims and their exact inputs, including the complete image for native claims. |
 | What can it use now? | The host owns the reservations, grants, generations and outstanding work. |
 
@@ -34,7 +35,7 @@ This split lets two compilers produce the same image and lets someone supply a b
 
 Give APX 0 one pure `run` entry with the [bounded exchange](bootstrap.md#a-bounded-host-interface) signature. Use the existing x86-64 function bodies and private frames. Move the exchange with the outside world into the host. Keep the checks inside the functions.
 
-The format version describes the file. The machine and interface numbers together select a versioned native calling convention. The only pair defined here is x86-64 with `exchange/0`. That interface fixes the export, types, empty effect list and absence of persistent state. A host can read the whole declaration in 64 bytes.
+The format version describes the file. The machine and interface numbers together select a versioned native calling convention. The only pair defined for format 0 is x86-64 with `exchange/0`. That interface fixes the export, types, empty effect list and absence of persistent state. A host can read the whole declaration in 64 bytes.
 
 `N` and `M` must match the two array lengths in the [entry signature](bootstrap-profile.md#resolution), including zero. They describe the representation. The entry's `require` determines which values are in its domain. The release check needs the source contract to establish both facts.
 
@@ -89,23 +90,25 @@ Use the [revision 0 templates](bootstrap-emitter.md#instruction-templates) for t
 
 ## What a host must decide
 
+The [host interface](host.md) follows the checked image from the installation through admission, return and release of its storage.
+
 **Inspect.** Read the declaration without executing the image. A machine mismatch can still permit inspection by a reader that knows the format.
 
-**Check.** Start from the expected release and policy. Bind the complete header and text to the selected snapshot, entry, target, settings and providers. Independently check the claims needed for that use, including the instruction destinations, memory accesses, stack bound and enforcement of the effect boundary. A missing mandatory proof leaves the claim `unknown`. Keep development images isolated.
+**Check.** Start from the [expected release and policy](releases.md#issuing-a-request). Bind the complete header and text to the selected snapshot, entry, target, settings and providers. Independently check the claims needed for that use, including the instruction destinations, memory accesses, stack bound and enforcement of the effect boundary. A missing mandatory proof leaves the claim `unknown`. Keep development images isolated.
 
 **Activate.** Use the same immutable bytes that were checked. Match the actual host to the [execution environment](environments.md#resolving-a-build), enforce isolation and reserve resources for every overlapping invocation. Refuse the call if the host cannot honor the plan. A prior success cannot reserve space for a later call.
 
 ## The first Abide service
 
-Use the [partial response writer](environment-examples.md#a-partial-response-and-a-concurrent-edit) to decide what to add next. It needs a different interface. An APX 0 reader must refuse it. The following questions define the experiment before assigning any more bytes.
+The [partial response writer](environment-examples.md#a-partial-response-and-a-concurrent-edit) needs a [different interface](host.md#a-service-on-abide). The [APX 1 layout](service-image.md#bytes-on-disk) answers the following questions for one writer. An APX 0 reader must refuse it.
 
 | What Abide needs to know | What the service image should declare |
 |---|---|
 | Where can execution start or continue? | Concrete turn, resume and commit entries with their message, saved value, reply, result and state layouts. |
 | What may it request? | Ordered [effect slots](effects.md#declaring-a-turn). Slot 0 accepts the versioned write protocol with at most six bytes per request. |
 | What must stay available? | Storage bounds by phase, including pinned requests and a completion place outside the inbox. Identify the deployment assumptions those bounds use. |
-| Can it replace a running writer? | The state and message contracts it accepts and any migration entry. Check compatibility against the actual old release and pending obligations. |
+| Can it replace a running writer? | The message length and meaning of the cursor. The first contract permits only identity transfer. Check compatibility against the actual old release and pending obligations. |
 
-Compare two builds that differ only in raising the write limit from six to eight. The same connection and unchanged code cannot justify the extra authority. Abide must detect the wider request before starting the candidate. A six-byte grant is insufficient.
+In the [worked service image](service-image-examples.md), change byte 44 to raise the write limit from six to eight. The same connection and unchanged code cannot justify the extra authority. Abide must detect the wider request before starting the candidate. A six-byte grant is insufficient.
 
 Even a byte-identical replacement must wait for a pending write to settle. If three bytes of `ok=12\n` were accepted, commit cursor 3 and transfer the remaining work under the [handover rules](concurrency.md#cancellation-and-upgrades). The new writer offers `12\n`. Only the running host can know which prefix was accepted.

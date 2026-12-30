@@ -1,6 +1,6 @@
 # APB · Apace build records
 
-Design draft for [reproducible builds](compiler.md#reproducible-builds). The [worked cases](apb-examples.md) compare the [APX build record](fixtures/reverse.apb) and [Linux build record](fixtures/reverse.elf.apb) for the same source.
+Design draft for [reproducible builds](compiler.md#reproducible-builds). The [APB 0 cases](apb-examples.md) compare the [APX build record](fixtures/reverse.apb) and [Linux build record](fixtures/reverse.elf.apb) for the same source. [APB 1](service-build.md) follows a service from two roots through an issue site and its private resume.
 
 **Give someone enough information to repeat a build and locate the first disagreement.** If two images differ at byte 605, did the compiler read different source, make a different decision or encode the same operation differently?
 
@@ -40,7 +40,7 @@ Suppose the compiler can remove a bounds check. Before emission, freeze either t
 
 After emission, map each original check to the guard that remains or to its justification for removal. Account for copies, merged guards, enclosing removals and introduced checks under the [compiler report rules](compiler.md#what-the-build-reports). Reconstruct the expected sites independently. If evidence is missing for a selected removal, withhold qualification. Putting the check back creates another recipe.
 
-The first encoding below fixes all these choices to the checked bootstrap lowering. It supports neither check removal nor packages. Those need a later profile.
+The first encoding below fixes all these choices to the checked bootstrap lowering. It supports neither check removal nor packages. The [service profile](service-build.md#replaying-the-decisions) gives an example of a fixed set of removals and the obligations that go with them.
 
 ## APB 0 on disk
 
@@ -108,4 +108,4 @@ APX has no `boundary` rows. Linux has exactly four. Relative to the [adapter](bo
 
 **Rebuild.** With separately authorized tools in isolation, repeat the recipe from the pinned inputs without reading saved products as build inputs. Compare exact bytes at each stage. Report the first differing stage, byte or missing suffix, with the row and source site when known. An unsupported stage, missing tool or exhausted budget leaves reproduction incomplete.
 
-**Qualify.** A match establishes that the recipe can reproduce the products. If origin matters, require independent evidence binding an authorized producer to the exact record. A reference step cannot satisfy a requirement to identify every producer image. Recheck the [required claims](apv.md#checking-a-release) against this candidate. Reproducing a mistaken translation reproduces the mistake too.
+**Qualify.** A match establishes that the recipe can reproduce the products. If origin matters, check [APA attestations](apa.md) against independent authority records to bind an authorized producer to this APB. A reference step cannot satisfy a requirement to identify every producer image. Recheck the [required claims](apv.md#checking-a-release) against this candidate. Reproducing a mistaken translation reproduces the mistake too.

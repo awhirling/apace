@@ -1,0 +1,356 @@
+(apace 0)
+
+(type @057b80420bdc89e2e4754cf081c59808
+  (label writer)
+  (shape
+    (record
+      (owner u8)
+      (paused bool)
+      (revoked bool)
+      (phase u8)
+      (head u8)
+      (cursor u8)
+      (ticket u8)
+      (held u8)
+      (spent u8)
+      (progress u8)
+      (ready bool))))
+
+(fn @066dc44cbf43e0fbcef75c115f014ffd
+  (label reply_phase)
+  (export)
+  (contract
+    (in (code u8) (offered u8))
+    (out u8)
+    (require (and (gt offered 0) (le offered 6)))
+    (ensure (or (not (eq result 65)) (and (gt code 48) (le code (add 48 offered))))))
+  (body
+    (if (eq code 66)
+      66
+    (if (eq code 67) 67 (if (and (gt code 48) (le code (add 48 offered))) 65 81)))))
+
+(fn @130e83253589d32bc21458674cbc94f9
+  (label run_model)
+  (export run)
+  (contract
+    (in (events (array u8 128)) (used u32))
+    (out (pair u8 (pair (array u8 18) u32)))
+    (require (le used (len events)))
+    (ensure (le (second (second result)) (u32 18))))
+  (body
+    (use schedules @1794379a0ea6f9307cf333e8f82db367)
+    (use simulate @31628b8f8d30293673a325c3f48fbcf7)
+    (if (and (eq used (u32 1)) (eq (at events 0) 42))
+      (let n (call schedules)
+      (let digits
+        (loop
+          (state (pair (fill u8 18 0) n))
+          (i (range 4))
+          (let digit (convert u8 (rem (second state) (u32 10)))
+            (next
+              (pair (put (first state) (sub 3 i) (add 48 digit)) (div (second state) (u32 10)))))
+          (finish (first state)))
+        (pair 0 (pair digits (u32 4)))))
+      (call simulate events used))))
+
+(fn @1794379a0ea6f9307cf333e8f82db367
+  (label schedules)
+  (export)
+  (contract (in) (out u32) (require true) (ensure (eq result (u32 7168))))
+  (body
+    (use try_schedule @bc066604d8df6c276c35309bbc2c9471)
+    (loop
+      (passed (u32 0))
+      (mask (range (u32 1024)))
+      (let low (band mask (u32 31))
+      (let high (shl (shr mask (u32 5)) (u32 6))
+      (let ends (bor (u32 2080) (bor low high))
+        (next
+          (loop
+            (n passed)
+            (i (range (u32 12)))
+            (let selected (gt (band ends (shl (u32 1) i)) (u32 0))
+              (next (if (and selected (call try_schedule ends i)) (add n (u32 1)) n)))
+            (finish n))))))
+      (finish passed))))
+
+(fn @1e6463b6f33e692c11741fd7d705e223
+  (label initial)
+  (export)
+  (contract
+    (in)
+    (out @057b80420bdc89e2e4754cf081c59808)
+    (require true)
+    (ensure (and (eq (field result spent) 0) (eq (field result held) 0))))
+  (body
+    (make @057b80420bdc89e2e4754cf081c59808
+      (owner 1)
+      (paused false)
+      (revoked false)
+      (phase 82)
+      (head 0)
+      (cursor 0)
+      (ticket 0)
+      (held 0)
+      (spent 0)
+      (progress 0)
+      (ready false))))
+
+(fn @1f2473e1072c60c04ee9699d0e54af4a
+  (label record_progress)
+  (export)
+  (contract
+    (in (prior (array u8 18)) (s @057b80420bdc89e2e4754cf081c59808) (count u8))
+    (out (array u8 18))
+    (require
+      (and
+        (le (field s head) 1)
+      (and
+        (le (field s cursor) 5)
+      (and
+        (le count (sub 6 (field s cursor)))
+      (and (le (field s spent) 12) (le count (sub 12 (field s spent))))))))
+    (ensure (eq (at result 0) (at prior 0))))
+  (body
+    (use line @23b6abd14db15b2ef238d1e13f622cb9)
+    (let bytes (call line (field s head))
+    (let dest (add 6 (field s spent))
+      (loop
+        (stream prior)
+        (i (range count))
+        (next (put stream (add dest i) (at bytes (add (field s cursor) i))))
+        (finish stream))))))
+
+(fn @23b6abd14db15b2ef238d1e13f622cb9
+  (label line)
+  (export)
+  (contract
+    (in (head u8))
+    (out (array u8 6))
+    (require (le head 1))
+    (ensure (and (eq (at result 5) 10) (eq (at result 4) (add 50 head)))))
+  (body
+    (let a (put (fill u8 6 10) 0 111)
+    (let b (put a 1 107) (let c (put b 2 61) (let d (put c 3 49) (put d 4 (add 50 head))))))))
+
+(fn @2c2272831a21db5483a326e69deecab4
+  (label transition)
+  (export)
+  (contract
+    (in (s @057b80420bdc89e2e4754cf081c59808) (event u8) (owner u8) (ticket u8))
+    (out @057b80420bdc89e2e4754cf081c59808)
+    (require
+      (and
+        (le (field s cursor) 5)
+      (and
+        (le (field s head) 2)
+      (and
+        (or (le (field s head) 1) (eq (field s phase) 69))
+      (and
+        (le (field s progress) (sub 6 (field s cursor)))
+      (and
+        (or (eq (field s phase) 65) (eq (field s progress) 0))
+      (and
+        (le (field s spent) 12)
+      (and
+        (le (field s held) (sub 12 (field s spent)))
+      (and
+        (eq
+          (field s spent)
+          (add (add (mul 6 (field s head)) (field s cursor)) (field s progress)))
+      (and
+        (or
+          (not (eq (field s phase) 80))
+          (and (eq (field s progress) 0) (eq (field s held) (sub 6 (field s cursor)))))
+        (le (field s ticket) 128)))))))))))
+    (ensure
+      (and
+        (le (field result spent) 12)
+      (and
+        (le (field result held) (sub 12 (field result spent)))
+      (and
+        (le (field s spent) (field result spent))
+      (and
+        (eq
+          (convert u32 (field result spent))
+          (add
+            (add
+              (mul (u32 6) (convert u32 (field result head)))
+              (convert u32 (field result cursor)))
+            (convert u32 (field result progress))))
+      (and
+        (or
+          (eq (field s owner) (field result owner))
+          (and
+            (field s paused)
+            (or (eq (field s phase) 69) (or (eq (field s phase) 82) (eq (field s phase) 87)))))
+        (or (not (eq (field s phase) 81)) (eq (field result phase) 81)))))))))
+  (body
+    (use reply_phase @066dc44cbf43e0fbcef75c115f014ffd)
+    (let phase (field s phase)
+    (let pending (eq phase 80)
+    (let runnable (eq phase 82)
+    (let blocked (eq phase 66)
+    (let parked (eq phase 87)
+    (let matched (and (eq owner (field s owner)) (eq ticket (field s ticket)))
+    (let completion (or (and (le 48 event) (le event 57)) (or (eq event 66) (eq event 67)))
+    (let receives (and pending (and matched completion))
+    (let answer (if receives (call reply_phase event (field s held)) 0)
+    (let settled (and receives (not (eq answer 81)))
+    (let charge (if (eq answer 65) (sub event 48) 0)
+    (let advance (eq phase 65)
+    (let failed (or (eq phase 67) (eq phase 68))
+    (let commit (and (eq event 75) (or failed (or advance blocked)))
+    (let wake (and matched (eq event 78))
+    (let start (and (eq event 83) (and runnable (not (field s paused))))
+    (let submit (and start (not (field s revoked)))
+    (let position (add (field s cursor) (field s progress))
+    (let complete (and commit (eq position 6))
+    (let head (if complete (add (field s head) 1) (field s head))
+    (let candidate_limit (if (eq event 85) 8 6)
+    (let replace
+      (and
+        (or (eq event 72) (eq event 85))
+      (and
+        (field s paused)
+      (and
+        (or (eq phase 69) (or runnable parked))
+      (and (eq (field s owner) 1) (and (not (field s revoked)) (le candidate_limit 6))))))
+    (let after
+      (if start
+        (if submit 80 68)
+      (if receives answer
+      (if commit
+        (if failed 70 (if (eq head 2) 69 (if (and blocked (not (field s ready))) 87 82)))
+      (if (and parked wake) 82 phase))))
+      (make @057b80420bdc89e2e4754cf081c59808
+        (owner (if replace 2 (field s owner)))
+        (paused (if (or replace (eq event 79)) false (or (field s paused) (eq event 80))))
+        (revoked (or (field s revoked) (eq event 86)))
+        (phase after)
+        (head head)
+        (cursor (if complete 0 (if commit position (field s cursor))))
+        (ticket (if submit (add (field s ticket) 1) (field s ticket)))
+        (held (if submit (sub 6 (field s cursor)) (if settled 0 (field s held))))
+        (spent (add (field s spent) charge))
+        (progress (if commit 0 (if settled charge (field s progress))))
+        (ready (and (eq after 66) (or (field s ready) wake)))))))))))))))))))))))))))))
+
+(fn @31628b8f8d30293673a325c3f48fbcf7
+  (label simulate)
+  (export)
+  (contract
+    (in (events (array u8 128)) (used u32))
+    (out (pair u8 (pair (array u8 18) u32)))
+    (require (le used (len events)))
+    (ensure (and (le (u32 6) (second (second result))) (le (second (second result)) (u32 18)))))
+  (body
+    (use initial @1e6463b6f33e692c11741fd7d705e223)
+    (use transition @2c2272831a21db5483a326e69deecab4)
+    (use record_progress @1f2473e1072c60c04ee9699d0e54af4a)
+    (let final
+      (loop
+        (pairing (pair (call initial) (fill u8 18 45)))
+        (i (range used))
+        (let s (first pairing)
+        (let stream (second pairing)
+        (let input (at events i)
+        (let stale_owner (or (eq input 71) (eq input 103))
+        (let stale_ticket (or (eq input 84) (eq input 116))
+        (let event
+          (if (or (eq input 71) (eq input 84))
+            48
+          (if (or (eq input 103) (eq input 116)) 78 input))
+        (let updated
+          (call transition s event
+            (if stale_owner (sub (field s owner) 1) (field s owner))
+            (if stale_ticket
+              (if (eq (field s ticket) 0) 0 (sub (field s ticket) 1))
+              (field s ticket)))
+        (let count (sub (field updated spent) (field s spent))
+          (next (pair updated (if (eq count 0) stream (call record_progress stream s count))))))))))))
+        (finish pairing))
+    (let last (first final)
+    (let a (put (second final) 0 (add 48 (field last owner)))
+    (let b (put a 1 (if (field last paused) 80 45))
+    (let c (put b 2 (field last phase))
+    (let d (put c 3 (add 48 (field last head)))
+    (let e (put d 4 (add 48 (field last cursor)))
+    (let f (put e 5 (add 48 (field last held)))
+      (pair 0 (pair f (convert u32 (add 6 (field last spent)))))))))))))))
+
+(fn @bc066604d8df6c276c35309bbc2c9471
+  (label try_schedule)
+  (export)
+  (contract
+    (in (ends u32) (handover u32))
+    (out bool)
+    (require (and (le handover (u32 11)) (eq (band ends (u32 2080)) (u32 2080))))
+    (ensure true))
+  (body
+    (use simulate @31628b8f8d30293673a325c3f48fbcf7)
+    (let trace
+      (loop
+        (acc (pair (fill u8 128 0) (pair (u32 0) (u32 0))))
+        (i (range (u32 12)))
+        (if (eq (band ends (shl (u32 1) i)) (u32 0))
+          (next acc)
+          (let at_switch (eq i handover)
+          (let data (first acc)
+          (let start (first (second acc))
+          (let amount (sub (add i (u32 1)) (second (second acc)))
+          (let digit (add 48 (convert u8 amount))
+          (let early (eq (rem i (u32 2)) (u32 0))
+          (let blocked
+            (put
+              (put
+                (put
+                  (put (put (put data start 83) (add start (u32 1)) 71) (add start (u32 2)) 66)
+                  (add start (u32 3))
+                  66)
+                (add start (u32 4))
+                (if early 78 75))
+              (add start (u32 5))
+              (if early 75 78))
+          (let submitted (put blocked (add start (u32 6)) 83)
+          (let tip (add start (u32 7))
+          (let pending
+            (if at_switch (put (put submitted tip 80) (add tip (u32 1)) 72) submitted)
+          (let answer (if at_switch (add tip (u32 2)) tip)
+          (let settled (put (put pending answer digit) (add answer (u32 1)) digit)
+          (let end (add answer (u32 2))
+          (let finished
+            (if at_switch
+              (put (put (put settled end 72) (add end (u32 1)) 75) (add end (u32 2)) 72)
+              (put settled end 75))
+            (next
+              (pair finished (pair (add end (if at_switch (u32 3) (u32 1))) (add i (u32 1))))))))))))))))))))
+        (finish acc))
+    (let answer_bytes (second (call simulate (first trace) (first (second trace))))
+    (let row (first answer_bytes)
+      (and
+        (eq (second answer_bytes) (u32 18))
+      (and
+        (eq (at row 0) 50)
+      (and
+        (eq (at row 1) 45)
+      (and
+        (eq (at row 2) 69)
+      (and
+        (eq (at row 3) 50)
+      (and
+        (eq (at row 4) 48)
+      (and
+        (eq (at row 5) 48)
+        (loop
+          (ok true)
+          (i (range 12))
+          (let j (rem i 6)
+          (let expected
+            (if (eq j 0)
+              111
+            (if (eq j 1)
+              107
+            (if (eq j 2) 61 (if (eq j 3) 49 (if (eq j 4) (if (gt i 5) 51 50) 10)))))
+            (next (and ok (eq (at row (add 6 i)) expected)))))
+          (finish ok))))))))))))))

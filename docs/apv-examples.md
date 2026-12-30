@@ -92,4 +92,4 @@ During design, temporary tools interpreted the source fragment and the native in
 
 Separately, an x86-64 emulator matched the control transfers and storage extents on one representative per length. It ran all 65,793 strings against each image. The original returned the expected result every time. The changed image trapped on all 65,280 unequal pairs and returned normally on the remaining 513 strings.
 
-These are fixture checks. The general Apace checker, independent qualification of its machine model and a release decision for a particular build remain open.
+The [worked release](release-examples.md) checks this evidence against a specific signed APX build before and after withdrawal of build authority. The general Apace checker and independent qualification of its machine model remain open.

@@ -1,0 +1,185 @@
+(apace 0)
+
+(fn @4c5b6bb41095fcc9ef90ceb6b8556b28
+  (label directory)
+  (export)
+  (contract
+    (in (image (array u8 4096)) (used u32))
+    (out u8)
+    (require (and (le (u32 40) used) (le used (len image))))
+    (ensure true))
+  (body
+    (use word @c5e19aa2aadd1a221434bff50ce00823)
+    (use traps @6e020452dab77351c3b251cd52f9deea)
+    (use entries_fit @6732bfc4a0ffbef4ef60eb413bb0923e)
+    (use bindings @a92af2ec670734c4d172658a59f95ee4)
+    (let size (call word image (u32 16))
+    (let width (call word image (u32 20))
+    (let slots (call word image (u32 24))
+    (let sites (call word image (u32 28))
+      (if
+        (and
+          (and (gt width (u32 0)) (le width (u32 268435432)))
+        (and
+          (and (gt slots (u32 0)) (le slots (u32 1024)))
+        (and (gt sites (u32 0)) (le sites (u32 1024)))))
+        (let first_site (add (u32 40) (mul slots (u32 8)))
+        (let first_entry (add first_site (mul sites (u32 8)))
+        (let text (add first_entry (mul (add sites (u32 2)) (u32 28)))
+          (if (and (le text used) (and (eq size (sub used text)) (gt size (u32 10))))
+            (if
+              (and
+                (call traps image text)
+                (call entries_fit image first_entry sites size width))
+              (call bindings image slots sites width)
+              88)
+            88))))
+        88)))))))
+
+(fn @6732bfc4a0ffbef4ef60eb413bb0923e
+  (label entries_fit)
+  (export)
+  (contract
+    (in (image (array u8 4096)) (offset u32) (sites u32) (size u32) (width u32))
+    (out bool)
+    (require
+      (and
+        (le sites (u32 1024))
+      (and
+        (le width (u32 268435432))
+      (and
+        (le offset (len image))
+        (le (mul (add sites (u32 2)) (u32 28)) (sub (len image) offset))))))
+    (ensure true))
+  (body
+    (use word @c5e19aa2aadd1a221434bff50ce00823)
+    (use space @f9c1a703b44bbdc80c322e8e4ac7fb62)
+    (let padded (band (add width (u32 3)) (u32 4294967292))
+      (loop
+        (prior (u32 0))
+        (i (range (add sites (u32 2))))
+        (let pos (add offset (mul i (u32 28)))
+        (let start (call word image (add pos (u32 16)))
+        (let workspace (call word image (add pos (u32 20)))
+        (let stack (call word image (add pos (u32 24)))
+        (let turn (eq i (u32 0))
+          (if
+            (and
+              (gt size start)
+            (and
+              (if turn (eq start (u32 10)) (gt start prior))
+            (and
+              (call space workspace
+                (if turn (add padded (u32 24)) (u32 20))
+                (u32 268435456)
+                (u32 4))
+              (call space stack (u32 8) (u32 8192) (u32 8)))))
+            (next start)
+            (stop false)))))))
+        (finish true)))))
+
+(fn @6e020452dab77351c3b251cd52f9deea
+  (label traps)
+  (export)
+  (contract
+    (in (image (array u8 4096)) (text u32))
+    (out bool)
+    (require (le text (sub (len image) (u32 10))))
+    (ensure true))
+  (body
+    (loop
+      (ok true)
+      (i (range (u32 5)))
+      (let pos (add text (mul i (u32 2)))
+        (if (and (eq (at image pos) 15) (eq (at image (add pos (u32 1))) 11))
+          (next ok)
+          (stop false)))
+      (finish ok))))
+
+(fn @a92af2ec670734c4d172658a59f95ee4
+  (label bindings)
+  (export)
+  (contract
+    (in (image (array u8 4096)) (slots u32) (sites u32) (width u32))
+    (out u8)
+    (require
+      (and
+        (and (gt slots (u32 0)) (le slots (u32 1024)))
+      (and
+        (le sites (u32 1024))
+        (le (add (u32 40) (mul (add slots sites) (u32 8))) (len image)))))
+    (ensure true))
+  (body
+    (use word @c5e19aa2aadd1a221434bff50ce00823)
+    (loop
+      (verdict (if (and (eq slots (u32 1)) (eq width (u32 6))) 86 68))
+      (i (range (add slots sites)))
+      (let pos (add (u32 40) (mul i (u32 8)))
+      (let key (call word image pos)
+      (let limit (call word image (add pos (u32 4)))
+        (if (eq limit (u32 0))
+          (stop 88)
+        (if (gt slots i)
+          (if (eq key (u32 1))
+            (next (if (and (eq verdict 86) (gt limit (u32 6))) 87 verdict))
+            (stop 85))
+        (if
+          (and
+            (gt slots key)
+          (and (le limit width) (le limit (call word image (add (u32 44) (mul key (u32 8)))))))
+          (next verdict)
+          (stop 88)))))))
+      (finish verdict))))
+
+(fn @c5e19aa2aadd1a221434bff50ce00823
+  (label word)
+  (export)
+  (contract
+    (in (image (array u8 4096)) (offset u32))
+    (out u32)
+    (require (le offset (sub (len image) (u32 4))))
+    (ensure true))
+  (body
+    (loop
+      (value (u32 0))
+      (i (range (u32 4)))
+      (next (bor value (shl (convert u32 (at image (add offset i))) (mul i (u32 8)))))
+      (finish value))))
+
+(fn @cd70d89415262bfad264eecc559bf824
+  (label inspect)
+  (export run)
+  (contract
+    (in (image (array u8 4096)) (used u32))
+    (out (pair u8 (pair (array u8 1) u32)))
+    (require (le used (len image)))
+    (ensure (eq (second (second result)) (u32 1))))
+  (body
+    (use word @c5e19aa2aadd1a221434bff50ce00823)
+    (use directory @4c5b6bb41095fcc9ef90ceb6b8556b28)
+    (let code
+      (if (or (gt (u32 8) used) (not (eq (call word image (u32 0)) (u32 5787713))))
+        88
+      (if (not (eq (call word image (u32 4)) (u32 1)))
+        85
+      (if (gt (u32 40) used)
+        88
+      (if
+        (and
+          (eq (call word image (u32 8)) (u32 1))
+        (and
+          (eq (call word image (u32 12)) (u32 2))
+        (and (eq (call word image (u32 32)) (u32 1)) (eq (call word image (u32 36)) (u32 0)))))
+        (call directory image used)
+        85))))
+      (pair 0 (pair (fill u8 1 code) (u32 1))))))
+
+(fn @f9c1a703b44bbdc80c322e8e4ac7fb62
+  (label space)
+  (export)
+  (contract
+    (in (amount u32) (low u32) (high u32) (unit u32))
+    (out bool)
+    (require (gt unit (u32 0)))
+    (ensure true))
+  (body (and (le low amount) (and (le amount high) (eq (rem amount unit) (u32 0))))))

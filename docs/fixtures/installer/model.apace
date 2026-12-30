@@ -1,0 +1,113 @@
+(apace 0)
+
+(type @04836fa90220d00c2c34026a384fc72f
+  (label catalog)
+  (shape
+    (record (withdrawn bool) (prepared bool) (installed bool) (active bool) (build_pin bool))))
+
+(fn @637e6b5a7160acf41c10f2b5b187b6b0
+  (label simulate)
+  (export run)
+  (contract
+    (in (events (array u8 64)) (used u32))
+    (out (pair u8 (pair (array u8 6) u32)))
+    (require (le used (len events)))
+    (ensure (eq (second (second result)) (u32 6))))
+  (body
+    (use step @9207f365ecbda17fe4d5781a52de6ca3)
+    (use describe @d99fe1de08d9ea1480b1a9bf147b5716)
+    (let initial
+      (make @04836fa90220d00c2c34026a384fc72f
+        (withdrawn false)
+        (prepared false)
+        (installed false)
+        (active false)
+        (build_pin false))
+    (let final
+      (loop
+        (state initial)
+        (i (range used))
+        (next (call step state (at events i)))
+        (finish state))
+      (pair 0 (pair (call describe final) (u32 6)))))))
+
+(fn @840b4dccc45ed52b96573922f650ae03
+  (label retained)
+  (export)
+  (contract
+    (in (state @04836fa90220d00c2c34026a384fc72f))
+    (out u8)
+    (require true)
+    (ensure
+      (and
+        (or (not (field state installed)) (eq result 5))
+      (and
+        (or (not (field state active)) (eq result 5))
+        (or (not (field state build_pin)) (le 3 result))))))
+  (body
+    (if (or (field state prepared) (or (field state installed) (field state active)))
+      5
+    (if (field state build_pin) 3 0))))
+
+(fn @9207f365ecbda17fe4d5781a52de6ca3
+  (label step)
+  (export)
+  (contract
+    (in (before @04836fa90220d00c2c34026a384fc72f) (event u8))
+    (out @04836fa90220d00c2c34026a384fc72f)
+    (require (not (and (field before prepared) (field before installed))))
+    (ensure
+      (and
+        (not (and (field result prepared) (field result installed)))
+      (and
+        (or (not (field before withdrawn)) (field result withdrawn))
+      (and
+        (or
+          (not (field result installed))
+        (or
+          (field before installed)
+          (and (field before prepared) (not (field before withdrawn)))))
+      (and
+        (or
+          (not (field result active))
+        (or (field before active) (and (field before installed) (not (field before withdrawn)))))
+        (or (not (field before active)) (or (field result active) (eq event 70)))))))))
+  (body
+    (let prepare (eq event 80)
+    (let commit (eq event 67)
+    (let restart (eq event 88)
+    (let withdraw (eq event 87)
+    (let admit (eq event 65)
+    (let finish_call (eq event 70)
+    (let remove (eq event 82)
+    (let pin (eq event 66)
+    (let unpin (eq event 85)
+    (let eligible (not (field before withdrawn))
+    (let present (field before installed)
+    (let ready (field before prepared)
+      (make @04836fa90220d00c2c34026a384fc72f
+        (withdrawn (or withdraw (field before withdrawn)))
+        (prepared
+          (if (or restart commit) false (or ready (and prepare (and eligible (not present))))))
+        (installed (if remove false (or present (and commit (and eligible ready)))))
+        (active
+          (if finish_call false (or (field before active) (and admit (and present eligible)))))
+        (build_pin (if unpin false (or pin (field before build_pin)))))))))))))))))))
+
+(fn @d99fe1de08d9ea1480b1a9bf147b5716
+  (label describe)
+  (export)
+  (contract
+    (in (state @04836fa90220d00c2c34026a384fc72f))
+    (out (array u8 6))
+    (require true)
+    (ensure (eq (at result 0) (if (field state withdrawn) 50 49))))
+  (body
+    (use retained @840b4dccc45ed52b96573922f650ae03)
+    (let empty (fill u8 6 45)
+    (let head (put empty 0 (if (field state withdrawn) 50 49))
+    (let staged (if (field state prepared) (put head 1 80) head)
+    (let present (if (field state installed) (put staged 2 73) staged)
+    (let live (if (field state active) (put present 3 65) present)
+    (let pins (if (field state build_pin) (put live 4 66) live)
+      (put pins 5 (add 48 (call retained state)))))))))))

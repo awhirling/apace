@@ -1,0 +1,13 @@
+(change s6faa7aac55d151cae52c13b173ae6de8fdca219b7b729fc901b5fe899e2bbbf0
+  (set notice
+    (body
+      (use matches matches)
+      (use emit emit)
+      (let phase (at f 0)
+      (let pending (or (eq phase 1) (eq phase 2))
+        (if (and pending (call matches f))
+          (let size (at f 7)
+            (if (or (eq size 1) (eq size 5))
+              (call emit phase 2 0 size)
+              (call emit 11 4 0 0)))
+          (call emit phase 0 0 0)))))))

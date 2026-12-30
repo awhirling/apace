@@ -1,0 +1,2 @@
+(apace 0)
+(fn @199d2e8f75690d9fdc8290ba167d0a68 (label partial) (export run) (contract (in (data (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 3) u32))) (require true) (ensure true)) (body (if (eq (at (fill u8 8193 88) 0) 88) (let v (loop (bytes (fill u8 16384 0)) (i (range 1)) (next (put bytes 0 65)) (finish bytes)) (pair 0 (pair (put (put (put (fill u8 3 0) 0 (at v 0)) 1 (at v (u32 4096))) 2 (at v (u32 16000))) (u32 3)))) (pair 1 (pair (fill u8 3 0) used)))))

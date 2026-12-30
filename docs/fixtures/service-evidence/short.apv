@@ -1,0 +1,2 @@
+(apv 1 (source h6161224840a3b047b9a457c3a5ccef5864573c1c717e9a0a3fc8b8a2411633ed) (image hfc557b3d6a8ac3e20e373e85312ffe84d2bc2c52080f6f3ad7194c5228f1bf96) (turn @be1846a3ca87418fb34ed07cef5ed514) (commit @8a8c2c5849bd4b688d9cd2aa03a8c697) (model prefix_x86_64 0))
+(evidence 0 (for (turn issue)) (counterexample (witness 0 (message 111 107 61 49 50 10) (cursor 3) (reply none) (words 1 0 3 2 3))))

@@ -1,0 +1,14 @@
+(change s6faa7aac55d151cae52c13b173ae6de8fdca219b7b729fc901b5fe899e2bbbf0
+  (set decode
+    (body
+      (use emit emit)
+      (let full (if (eq (at f 0) 1) 3 5)
+      (let tag (at f 8)
+      (let bad (call emit 11 4 0 0)
+        (if (eq (at f 7) 1)
+          (if (eq tag 1)
+            (call emit (add full 1) 3 2 0)
+          (if (eq tag 2) (call emit full 3 3 0) bad))
+        (if (and (eq tag 0) (and (eq (at f 10) 0) (and (eq (at f 11) 0) (eq (at f 12) 0))))
+          (let n (at f 9) (if (and (gt n 0) (le n 6)) (call emit full 3 1 n) bad))
+          bad))))))))

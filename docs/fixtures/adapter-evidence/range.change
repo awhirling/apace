@@ -1,0 +1,11 @@
+(change s6faa7aac55d151cae52c13b173ae6de8fdca219b7b729fc901b5fe899e2bbbf0
+  (set offer
+    (body
+      (use emit emit)
+      (let start (at f 2)
+      (let count (sub 6 start)
+        (loop
+          (buf (call emit 1 1 0 count))
+          (i (range count))
+          (next (put buf (add 4 i) (at f (add 8 i))))
+          (finish buf)))))))

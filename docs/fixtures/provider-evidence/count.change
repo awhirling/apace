@@ -1,0 +1,18 @@
+(change sd56bd78e15fe3ffaf0430e1c88b07c411bebdb422ceb927b1c9579a07d83e9f5
+  (set offer
+    (body
+      (let size (at q 1)
+        (if (eq (at q 2) 1)
+          (pair (put q 7 2) (u32 8))
+        (if (eq size 3)
+          (pair (put (put q 3 1) 7 1) (u32 8))
+          (let room (sub 3 size)
+          (let n (if (le count room) count room)
+          (let tail (add (at q 0) size)
+          (let copied
+            (loop
+              (buf q)
+              (i (range n))
+              (next (put buf (add 4 (rem (add tail i) 3)) (at input (add 8 i))))
+              (finish buf))
+            (pair (put (put copied 1 (add size n)) 8 (if (eq n 2) 1 n)) (u32 12))))))))))))

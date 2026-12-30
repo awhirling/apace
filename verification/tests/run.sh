@@ -26,7 +26,7 @@ evaluate() {
     printf '%s\n' "$1" | expect evaluate "$2" - "$3"
 }
 
-for plan in base a b; do
+for plan in base a b diamond; do
     snapshot="$plans/$plan.apace"
     evaluate '6 3 3' 'some 6' "$snapshot"
     evaluate '6 3 4' 'none' "$snapshot"
@@ -75,4 +75,68 @@ evaluate '0 0 0' 'invalid expression 193' "$cases/invalid.apace"
 expect check 'invalid expression 187' "$cases/invalid.apace"
 expect check 'invalid declaration 1362' "$base" "$base" "$base"
 printf '(apace 0' | expect check 'invalid input 8' -
+
+# Only the explicitly supplied input cases can override exact preservation.
+# There is one exact fit for each sent <= size. New inputs have sent > size
+# and can take all 256 lengths. Together the cases cover 8,388,736 triples.
+intent() {
+    expected=$1
+    rules=$2
+    shift 2
+    printf '(intent %s)\n' "$rules" | expect check "$expected" - "$@"
+}
+caller=@027378efb0544b6e8ab934f4ae56f098
+helper=@5437a6b4c7da4297a4812cd11e503825
+bug="$cases/changed.apace"
+extended="$plans/extended.apace"
+repair="(replace $caller (when (eq (sum sent count) size)) (expect (some size)))"
+extend="(extend $caller (when (gt sent size)) (expect none))"
+intent 'established intent 32896 0 32896' "$repair" "$bug"
+intent 'established repair 32896 0 32896' "$repair" "$bug" "$plans/a.apace"
+intent 'established repair 0 8355840 8355840' "$extend" "$base" "$extended"
+intent 'established repair 32896 8355840 8388736' "$repair $extend" "$bug" "$extended"
+evaluate '6 7 0' 'none' "$extended"
+evaluate '6 6 0' 'some 6' "$extended"
+intent 'refuted expected 0 0 0 93 0 256' "$repair" "$bug" "$bug"
+intent 'refuted domain 0 1 0 929 0' "$extend" "$base" "$base"
+intent 'refuted domain 0 1 0 963 0' "$repair" "$bug" "$extended"
+intent 'refuted result 0 0 0 943 0' "$extend" "$bug" "$extended"
+intent 'refuted allowed 0 0 0 973 0' "$repair" "$bug" "$cases/weaker.apace"
+intent 'refuted call_require 0 0 1 1265 1099' "$repair" "$bug" "$plans/ab.apace"
+intent 'refuted ensure 0 0 1 1326 0 5592320' "$repair" "$bug" "$cases/hidden.apace"
+intent 'unknown postcondition 963' "$repair" "$bug" "$cases/partial.apace"
+
+# A narrower promise alone can be the repair. A matching execution with
+# the old unconstrained promise still fails.
+promise="(replace $caller (when (le sent size)) (expect (if (le (sum sent count) size) (some (add sent count)) none)))"
+intent 'established repair 8421376 0 8421376' "$promise" "$cases/weaker.apace" "$base"
+intent 'refuted allowed 0 0 0 942 0' "$promise" "$cases/weaker.apace" "$cases/weaker.apace"
+
+# The guard applies everywhere. Its outcome is evaluated only where selected.
+intent 'refuted case_fault 0 1 0 67 0' "(replace $caller (when (gt count (sub size sent))) (expect none))" "$base"
+intent 'refuted case_fault 1 1 255 87 0' "(replace $caller (when (eq sent size)) (expect (some (add sent count))))" "$base"
+intent 'established repair 32896 0 32896' "(replace $caller (when (eq (sum sent count) size)) (expect (some (add sent count))))" "$bug" "$base"
+intent 'refuted overlap 0 0 0 192 0' "$repair $repair" "$bug"
+intent 'refuted empty_case 87' "$extend (replace $caller (when false) (expect none))" "$base"
+intent 'refuted no_change 87' "$extend $repair" "$base"
+intent 'refuted case_domain 0 1 0 71 0' "(replace $caller (when true) (expect none))" "$base"
+intent 'refuted case_domain 0 0 0 70 0' "(extend $caller (when true) (expect none))" "$base"
+intent 'invalid expression 57' "(replace $caller (when size) (expect none))" "$base"
+intent 'invalid expression 71' "(replace $caller (when true) (expect result))" "$base"
+intent 'invalid expression 71' "(replace $caller (when true) (expect (call step size sent count)))" "$base"
+intent 'invalid intent 8' "(replace $helper (when true) (expect none))" "$base"
+intent 'invalid intent 8' "(replace $caller (when true) (expect (some 1) none))" "$base"
+
+# Intersect the comparison with changes in the selector and in the
+# expected value. Check even the last point of the last interval.
+last="(replace $caller (when (and (eq size 255) (and (eq sent 255) (eq count 255)))) (expect (some 0)))"
+intent 'established intent 1 0 1' "$last" "$base"
+intent 'refuted expected 255 255 255 121 0 256' "$last" "$base" "$base"
+vary="(replace $caller (when (le sent size)) (expect (some count)))"
+intent 'established intent 8421376 0 8388480' "$vary" "$base"
+intent 'refuted expected 0 0 1 81 1 256' "$vary" "$base" "$base"
+sh verification/tests/diff.sh "$bin"
+sh verification/tests/incremental.sh "$bin"
+sh verification/tests/graph.sh "$bin"
+sh verification/tests/calls.sh "$bin"
 printf 'All checks passed.\n'

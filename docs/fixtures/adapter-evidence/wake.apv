@@ -1,0 +1,2 @@
+(apv 3 (source h17eec5caae0cb03b8504f5fd0a441a81be791aea712f76951b018fcdb28962ba) (entry @389a13d6d8d05b251d1a89fbf857c86e) (model callback_write 0))
+(evidence 0 (counterexample (trace 0 (events (submit 3 111 107 61 49 50 10) (report 1 1 1 1 1) (return) (claim) (commit) (move) (wake 1 1 1)) (observed 0 0 0 0 0 0 0 0 0))))

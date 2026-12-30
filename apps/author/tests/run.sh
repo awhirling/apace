@@ -122,6 +122,233 @@ for variant in a b ab; do
     cmp "$plans/$variant.apace" "$work/$variant"
 done
 
+# One trusted caller chooses a version. Only the change comes from the author.
+export APACE_TASK_DIR="$work/tasks"
+planner="$plans/base.apace"
+caller=@027378efb0544b6e8ab934f4ae56f098
+helper=@5437a6b4c7da4297a4812cd11e503825
+task() {
+    printf '(task simplify (base %s) (mode develop) %s (preserve exports))\n' "$rev" "$1"
+}
+proposal() {
+    printf '(change %s (task %s)\n  %s)\n' "$rev" "$1" "$2"
+}
+guard=$(task '(write plan_write body)' | "$tool" issue "$planner")
+step=$(task '(write advance contract body)' | "$tool" issue "$planner")
+test "$guard" != "$step"
+test "$step" = "$(task "(write $helper body) (write advance contract)" | "$tool" issue "$planner")"
+grep -Fxq "(task simplify (base $rev) (mode develop) (write $caller body) (preserve exports exact))" \
+    "$APACE_TASK_DIR/$guard"
+"$tool" focus "$planner" plan_write "$guard" > "$work/scoped"
+grep -Fq "(task $guard simplify)" "$work/scoped"
+grep -Fq '(write plan_write body)' "$work/scoped"
+grep -Fq '(preserve exports exact)' "$work/scoped"
+grep -Fq '(fn advance' "$work/scoped"
+test "$(grep -c '(body' "$work/scoped")" = 1
+test "$(grep -c '(write ' "$work/scoped")" = 1
+proposal "$guard" "$a" | "$tool" propose "$planner" "$guard" > "$work/proposed"
+cmp "$work/a" "$work/proposed"
+proposal "$step" "$b" | "$tool" propose "$planner" "$step" > "$work/proposed"
+cmp "$work/b" "$work/proposed"
+
+# A request is bound to this version but cannot supply additional grants.
+printf 'Remove the redundant guard.\n(write advance body)\n' > "$work/request"
+noted=$(task '(write plan_write body)' | "$tool" issue "$planner" --request "$work/request")
+test "$noted" != "$guard"
+tail -n +2 "$APACE_TASK_DIR/$noted" | cmp - "$work/request"
+proposal "$noted" "$a" | "$tool" propose "$planner" "$noted" > "$work/proposed"
+cmp "$work/a" "$work/proposed"
+proposal "$noted" '(set advance (body none))' | reject 'outside' propose "$planner" "$noted"
+proposal "$guard" "$a" | reject 'mismatched task' propose "$planner" "$noted"
+
+# Permission to write both sides says nothing about their joint correctness.
+both=$(task "(write $helper body contract) (write plan_write body)" | "$tool" issue "$planner")
+proposal "$both" "$a $b" | "$tool" propose "$planner" "$both" > "$work/proposed"
+cmp "$work/ab" "$work/proposed"
+proposal "$guard" "$a $b" | reject 'outside the issued task scope' propose "$planner" "$guard"
+proposal "$guard" "(set $helper (label advance))" | reject 'outside' propose "$planner" "$guard"
+grep -Fq 'change:2:' "$work/error"
+proposal "$guard" '(set plan_write (export plan_write))' | reject 'outside' propose "$planner" "$guard"
+proposal "$guard" '(add (fn extra (export) (contract (in) (out bool) (require true) (ensure true)) (body true)))' |
+    reject 'outside' propose "$planner" "$guard"
+proposal "$guard" "$a (set $caller (body none))" | reject 'Duplicate' propose "$planner" "$guard"
+proposal "$guard" '(set plan_write (body (call missing)))' | reject 'Unknown definition' propose "$planner" "$guard"
+proposal "$guard" '(write advance body)' | reject 'Expected (change' propose "$planner" "$guard"
+proposal "$guard" '' | reject 'Expected (change' propose "$planner" "$guard"
+proposal "$guard" "$a" | reject 'mismatched task' propose "$planner" "$both"
+printf '(change %s %s)' "$rev" "$a" | reject 'mismatched task' propose "$planner" "$guard"
+printf '(change stale (task %s) %s)' "$guard" "$a" | reject 'Stale snapshot' propose "$planner" "$guard"
+proposal "$guard" "$a" | reject 'Stale snapshot' propose "$work/a" "$guard"
+reject 'Stale snapshot' focus "$work/a" plan_write "$guard"
+task '(write plan_write body)' | reject 'Stale snapshot' issue "$work/a"
+task '(write absent body)' | reject 'Unknown definition' issue "$planner"
+task "(write advance contract) (write $helper contract)" | reject 'Grant each' issue "$planner"
+task '(write plan_write export)' | reject 'Grant each' issue "$planner"
+task '(write plan_write shape)' | reject 'Grant each' issue "$planner"
+task '(write plan_write body)' | sed 's/develop/strict/' | reject 'Develop' issue "$planner"
+task '(write plan_write body)' | sed 's/exports/exports contract/' | reject 'exact' issue "$planner"
+task '(write plan_write body)' | sed 's/ (preserve exports)//' | reject 'Expected a task' issue "$planner"
+task '(write plan_write body)' | sed 's/$/ (write advance body)/' | reject 'Expected a task' issue "$planner"
+{ proposal "$guard" "$a"; printf '\000'; proposal "$step" "$b"; } |
+    reject 'Expected (apace' propose "$planner" "$guard"
+
+# Resolve to the base ID even when a proposal changes the label. An
+# ambiguous spelling must never grant access to either definition by accident.
+rename=$(task '(write advance label body)' | "$tool" issue "$planner")
+proposal "$rename" '(set advance (label plan_write)) (set advance (body none))' |
+    "$tool" propose "$planner" "$rename" > "$work/ambiguous"
+grep -Fq "(fn $helper (label plan_write)" "$work/ambiguous"
+grep -Fq '(body none)' "$work/ambiguous"
+old_rev=$rev
+rev=$(snapshot "$work/ambiguous")
+task '(write plan_write body)' | reject 'Ambiguous label' issue "$work/ambiguous"
+by_id=$(task "(write $helper body)" | "$tool" issue "$work/ambiguous")
+"$tool" focus "$work/ambiguous" "$helper" "$by_id" > "$work/scoped"
+grep -Fq "(write $helper body)" "$work/scoped"
+proposal "$by_id" "(set $caller (body none))" | reject 'outside' propose "$work/ambiguous" "$by_id"
+rev=$old_rev
+
+# Verification accepts only the requested behavior. Scope-only proposals
+# can still be inspected and repaired under the same issued version.
+proposal "$guard" "$a" | "$tool" verify "$planner" "$guard" > "$work/verified" 2> "$work/decision"
+cmp "$plans/a.apace" "$work/verified"
+grep -Fxq 'established exact 8421376 8421376' "$work/decision"
+proposal "$both" "$a $b" | reject 'refuted call_require' verify "$planner" "$both"
+bug=verification/tests/changed.apace
+rev=$(snapshot "$bug")
+repair='(replace plan_write (when (eq (sum sent count) size)) (expect (some size)))'
+extension='(extend plan_write (when (gt sent size)) (expect none))'
+fix_task() {
+    printf '(task fix (base %s) (mode develop) (write plan_write contract body) (preserve exports) %s)\n' "$rev" "$1"
+}
+fix=$(fix_task "$repair" | "$tool" issue "$bug")
+grep -Fq "(replace $caller (when (eq (sum sent count) size)) (expect (some size)))" "$APACE_TASK_DIR/$fix"
+"$tool" focus "$bug" plan_write "$fix" > "$work/focus"
+grep -Fq "$repair" "$work/focus"
+fix_task "$repair $repair" | reject 'Two cases' issue "$bug"
+fix_task '(replace plan_write (when false) (expect none))' | reject 'no inputs' issue "$bug"
+fix_task '(extend plan_write (when true) (expect none))' | reject 'Use replace' issue "$bug"
+fix_task '(replace advance (when true) (expect none))' | reject 'exported' issue "$bug"
+fix_task '(replace plan_write (when true))' | reject 'when and expect' issue "$bug"
+fix_task '(replace plan_write (when true) (expect result))' | reject 'invalid expression' issue "$bug"
+fix_task '(replace plan_write (when (gt count (sub size sent))) (expect none))' |
+    reject 'failed on input (0, 1, 0)' issue "$bug"
+# Even a valid case cannot be issued after a partial sweep.
+expensive=$(awk 'BEGIN {
+    e = "(eq (sum sent count) size)"
+    for (i = 0; i < 200; i++) e = "(not " e ")"
+    print e
+}')
+fix_task "(replace plan_write (when $expensive) (expect (some size)))" |
+    reject 'unknown check_limit' issue "$bug"
+
+# Both code and contract agree on the wrong answer at just one input.
+repair_parts() {
+    printf '(set plan_write (contract (in (size u8) (sent u8) (count u8))
+      (out (option u8)) (require (le sent size))
+      (ensure (eq result (if %s none (if (le (sum sent count) size) (some (add sent count)) none))))))
+      (set plan_write (body (if %s none (call step size sent count))))' "$1" "$1"
+}
+partial=$(repair_parts '(and (eq size 6) (and (eq sent 6) (eq count 0)))')
+proposal "$fix" "$partial" | "$tool" propose "$bug" "$fix" > "$work/partial"
+proposal "$fix" "$partial" | reject 'input (6, 6, 0), expected some(6) but got none' verify "$bug" "$fix"
+extra=$(repair_parts '(and (eq size 6) (and (eq sent 3) (eq count 2)))')
+proposal "$fix" "$extra" | reject 'refuted result 6 3 2' verify "$bug" "$fix"
+correct='(set plan_write (contract (in (size u8) (sent u8) (count u8))
+    (out (option u8)) (require (le sent size))
+    (ensure (eq result (if (le (sum sent count) size) (some (add sent count)) none)))))
+    (set plan_write (body (call step size sent count)))'
+proposal "$fix" "$correct" | "$tool" verify "$bug" "$fix" > "$work/verified" 2> "$work/decision"
+cmp "$plans/a.apace" "$work/verified"
+grep -Fxq 'established repair 32896 0 32896' "$work/decision"
+# Comparing two fixed files is independent of the task decision. The same
+# inputs, checker and task must reproduce the same report.
+"$tool" diff "$bug" "$work/verified" > "$work/report"
+grep -Fq '32,896 inputs (sent + count = size)' "$work/report"
+grep -Fq 'none -> some(size)' "$work/report"
+grep -Fq '8,388,480 admitted inputs are unchanged.' "$work/report"
+"$tool" diff "$bug" - --json < "$work/verified" > "$work/report"
+grep -Fq "\"base\":\"$rev\",\"draft\":\"$(snapshot "$work/verified")\"" "$work/report"
+grep -Fq '"returned":{"coverage":"complete","inputs":32896,"when":"sent + count = size"' "$work/report"
+"$tool" diff - "$work/verified" --json < "$bug" > "$work/repeat"
+cmp "$work/report" "$work/repeat"
+proposal "$fix" "$correct" | "$tool" diff "$bug" --task "$fix" --json > "$work/scoped"
+grep -Fq "\"task\":\"$fix\",\"decision\":\"established repair 32896 0 32896\"" "$work/scoped"
+test "$(cut -d '"' -f 6 "$work/report")" != "$(cut -d '"' -f 6 "$work/scoped")"
+status=0
+proposal "$fix" "$partial" | "$tool" diff "$bug" --task "$fix" --json > "$work/scoped" || status=$?
+test "$status" = 1
+grep -Fq '"decision":"refuted expected 6 6 0 ' "$work/scoped"
+grep -Fq '"returned":{"coverage":"complete","inputs":32895,"when":null' "$work/scoped"
+proposal "$fix" "$correct (set advance (body none))" | reject 'outside' diff "$bug" --task "$fix"
+proposal "$fix" "$correct" | reject 'Stale snapshot' diff "$planner" --task "$fix"
+
+"$tool" diff "$planner" verification/tests/weaker.apace --json > "$work/report"
+grep -Fq '"added":{"coverage":"complete","inputs":8421376,"pairs":2155872256' "$work/report"
+grep -Fq '"before":"some(0)","after":"some(0)","result":"none"' "$work/report"
+grep -Fq '"returned":{"coverage":"complete","inputs":0}' "$work/report"
+# 256 additional choices for every triple exceed a 32-bit pair count.
+sed '2s/(ensure (eq result .* (body /(ensure true)) (body /' "$plans/extended.apace" > "$work/any"
+"$tool" diff "$plans/extended.apace" "$work/any" --json > "$work/report"
+grep -Fq '"added":{"coverage":"complete","inputs":16777216,"pairs":4294967296' "$work/report"
+"$tool" diff "$planner" "$plans/b.apace" --json > "$work/report"
+grep -Fq '"changed":0' "$work/report"
+grep -Fq "\"affected_callers\":[{\"id\":\"$caller\",\"before\":\"plan_write\",\"after\":\"plan_write\"}]" "$work/report"
+status=0
+"$tool" diff "$planner" "$plans/ab.apace" --json > "$work/report" || status=$?
+test "$status" = 1
+grep -Fq '"coverage":"unknown","diagnostic":"refuted call_require 0 0 1 ' "$work/report"
+if grep -q '"findings"' "$work/report"; then exit 1; fi
+status=0
+printf '%50000s' ' ' | "$tool" diff "$planner" - --json > "$work/report" || status=$?
+test "$status" = 1
+grep -Fq '"coverage":"unknown","diagnostic":"unknown input_limit 32767"' "$work/report"
+awk 'NR == 2 {
+    e = "(le sent size)"
+    for (i = 0; i < 200; i++) e = "(not " e ")"
+    sub(/\(le sent size\)/, e)
+} {print}' "$bug" > "$work/costly"
+status=0
+"$tool" diff "$planner" "$work/costly" --json > "$work/report" || status=$?
+test "$status" = 1
+grep -Fq '"gained":{"coverage":"unknown","witnessed_inputs":0}' "$work/report"
+grep -Fq '"returned":{"coverage":"partial","witnessed_inputs":' "$work/report"
+if grep -q '"changed":' "$work/report"; then exit 1; fi
+
+# Input positions in the issued task survive even a swap of argument names.
+proposal "$fix" "$correct" | sed 's/size/temp/g; s/count/size/g; s/temp/count/g' |
+    "$tool" verify "$bug" "$fix" > "$work/renamed" 2> "$work/decision"
+grep -Fq '(in (count u8) (sent u8) (size u8))' "$work/renamed"
+grep -Fxq 'established repair 32896 0 32896' "$work/decision"
+proposal "$fix" "$correct (set advance (body none))" | reject 'outside' verify "$bug" "$fix"
+proposal "$fix" "$correct" | reject 'Stale snapshot' verify "$planner" "$fix"
+proposal "$fix" "$correct $extension" | reject 'Expected (change' verify "$bug" "$fix"
+printf '%s\n' "$repair" > "$work/request"
+plain=$(fix_task '' | "$tool" issue "$bug" --request "$work/request")
+proposal "$plain" "$correct" | reject 'refuted result' verify "$bug" "$plain"
+proposal "$plain" "$correct" | reject 'mismatched task' verify "$bug" "$fix"
+
+expanded='(set plan_write (contract (in (size u8) (sent u8) (count u8))
+    (out (option u8)) (require true)
+    (ensure (eq result (if (le (sum sent count) size) (some (add sent count)) none)))))
+    (set plan_write (body (if (gt sent size) none (call step size sent count))))'
+combined=$(fix_task "$repair $extension" | "$tool" issue "$bug")
+test "$combined" != "$fix"
+proposal "$combined" "$correct" | reject 'refuted domain' verify "$bug" "$combined"
+proposal "$combined" "$expanded" | "$tool" verify "$bug" "$combined" > "$work/verified" 2> "$work/decision"
+cmp "$plans/extended.apace" "$work/verified"
+grep -Fxq 'established repair 32896 8355840 8388736' "$work/decision"
+rev=$old_rev
+fix_task "$repair" | reject 'already holds' issue "$planner"
+
+# A corrupt or missing record cannot supply authority, even on a retry.
+cp "$APACE_TASK_DIR/$both" "$APACE_TASK_DIR/$guard"
+proposal "$guard" "$b" | reject 'stored task has changed' propose "$planner" "$guard"
+task '(write plan_write body)' | reject 'Cannot store' issue "$planner"
+rm "$APACE_TASK_DIR/$guard"
+reject 'Unknown task' focus "$planner" plan_write "$guard"
+test "$(snapshot "$planner")" = "$rev"
+
 # A rejected request must produce no draft, even if an earlier replacement was valid.
 printf '(change %s %s %s)' "$rev" "$a" "$a" | reject 'Duplicate or invalid' change "$plans/base.apace"
 printf '(change %s %s (set absent (body 0)))' "$rev" "$a" | reject 'Unknown definition' change "$plans/base.apace"

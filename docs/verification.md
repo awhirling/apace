@@ -173,7 +173,7 @@ Measure completed warm decisions against the [100 ms target](graph.md#how-to-jud
 
 **Source.** Establish the candidate's language-level obligations and authorized differences. A task may additionally require tests, measurements or deployment-specific claims.
 
-**Release.** Bind evidence to the emitted artifact, compiler, target, settings and relevant runtime. Compare reference and native behavior on the required fixtures. Only checked translation evidence or exhaustive comparison over an explicitly covered domain supports a corresponding equivalence claim. The [APV draft](apv.md) shows how to carry and replay evidence separately from an APX image.
+**[Release](releases.md).** Bind evidence to the emitted artifact, compiler, target, settings and relevant runtime. Compare reference and native behavior on the required fixtures. Only checked translation evidence or exhaustive comparison over an explicitly covered domain supports a corresponding equivalence claim. The [APV draft](apv.md) shows how to carry and replay evidence separately from an APX image.
 
 For [runtime check removal](compiler.md#from-a-source-fact-to-a-native-operation), reuse the established source claim and separately check its application at the transformed operation. A failed optimization attempt can leave a guarded build available. Once an artifact relies on a removal, the supporting evidence is required for that artifact. The [build report](compiler.md#what-the-build-reports) points to those obligations. Reconstruct them independently during replay.
 

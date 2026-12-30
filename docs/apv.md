@@ -1,6 +1,6 @@
 # APV · Evidence for Apace executables
 
-Design draft for [APX](apx.md) and the [Apace checker](verification.md). The [worked cases](apv-examples.md) include a complete argument for a small exchange and a counterexample for a one-byte edit.
+Design draft for [APX](apx.md) and the [Apace checker](verification.md). The [APV 0 cases](apv-examples.md) cover a pure exchange. [APV 1](service-evidence.md) follows a service through an exact request, every legal reply and the resulting commit. [APV 2](provider-evidence.md) checks the queue behind those replies. [APV 3](adapter-evidence.md) checks how the adapter handles offers, callbacks and readiness.
 
 **An APV file carries an argument. The checker produces the verdict.** A publisher can ship evidence with an application. Someone else can supply a shorter proof or a failing input later. Neither needs to rebuild the application.
 
@@ -11,8 +11,9 @@ For example, the reversal program takes up to two bytes. Its control flow depend
 | Material | What it supplies | Who decides whether to rely on it |
 |---|---|---|
 | Verification request | Expected release, intended use, policy, rules, permitted assumptions and required observations | The party requesting the check |
-| APX image | Complete header and native text | The reader checks layout. The checker relates these bytes to the expected program. |
+| APX image | Complete header, any service tables and native text | The reader checks layout. The checker relates these bytes to the expected program. |
 | [APB build record](apb.md) | Exact source, roots, producers or reference rules, settings, providers, output identity and [decisions made during lowering](compiler.md#what-the-build-reports) | The checker compares these with the request and independently verifies the required relationships. |
+| [APA attestations](apa.md) | Signed statements about events such as a build or release | The requester supplies the trusted identities and defines what each may attest to. |
 | Evidence (`.apv`) | Arguments for particular claims, including ways to reproduce failures | Anyone can contribute. The checker replays each argument it uses. |
 | Local check record | Derived claims, verdicts, reasons, coverage and dependencies | Only the local checker can populate its trusted cache. |
 
@@ -43,6 +44,8 @@ Preserve the smallest useful conclusions. A single replay can establish a stack 
 
 ## Checking a release
 
+The [release model](releases.md#qualifying-one-target) combines these program checks with the selected build and the requester's origin requirements.
+
 1. **Resolve the request.** Match the expected source, [package closure](packages.md#checking-a-locked-build) if any, image, build and environment. Compare the entire image, including its header. An unavailable input leaves dependent questions open. A substituted object fails the identity check. Never silently switch to the supplied release.
 2. **Derive the obligations.** From the request and actual inputs reconstruct the [source claims](verification.md#deriving-the-required-claims), entry bindings, native behavior, checks removed, resource limits, provider obligations and any required comparisons or measurements. Do this even with zero APV files. An issuer can request just one claim for diagnosis. Report that narrower scope.
 3. **Replay.** Match each attempt to a derived question or a needed lemma. Resolve temporary handles to their full bindings. Check prerequisites before use. Prohibit circular support. A loop or recursive proof needs its own checked induction rule. Verify every case split and keep branch facts local. Combine partial results only for the same question with checked coverage of the whole domain.
@@ -53,7 +56,7 @@ Bound file size, nesting, numbers, dependencies, model steps and aggregate check
 
 ## Reuse and withdrawal
 
-At installation, retain the [dependencies read during replay](verification.md#incremental-checking), including failed lookups, checked prerequisites, assumed provider guarantees and the checker and rules used. Keep reverse references from each dependency to its uses. An established claim needs **one** still-valid derivation. A derivation needs **all** its premises. A release needs **every** required claim. Follow those relationships when a fact changes.
+At [installation](installer.md#what-keeps-an-object), retain the [dependencies read during replay](verification.md#incremental-checking), including failed lookups, checked prerequisites, assumed provider guarantees and the checker and rules used. Keep reverse references from each dependency to its uses. An established claim needs **one** still-valid derivation. A derivation needs **all** its premises. A release needs **every** required claim. Follow those relationships when a fact changes.
 
 | Event | Work to repeat |
 |---|---|

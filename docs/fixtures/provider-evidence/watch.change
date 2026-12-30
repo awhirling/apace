@@ -1,0 +1,25 @@
+(change sd56bd78e15fe3ffaf0430e1c88b07c411bebdb422ceb927b1c9579a07d83e9f5
+  (set run_queue
+    (body
+      (use valid valid)
+      (use offer offer)
+      (use drain drain)
+      (use observe observe)
+      (let q
+        (loop (buf (fill u8 12 0)) (i (range 7)) (next (put buf i (at input i))) (finish buf))
+      (let watch (at q 3)
+      (let op (at input 7)
+      (let bad (pair 1 (pair (fill u8 12 0) (u32 0)))
+        (if (or (gt (u32 8) used) (not (call valid q)))
+          bad
+        (if (gt used (u32 8))
+          (if (and (eq op 87) (eq watch 0))
+            (pair 0 (call offer q input (convert u8 (sub used (u32 8)))))
+            bad)
+        (if (eq op 68)
+          (pair 0 (call drain q))
+        (if (eq op 67)
+          (pair 0 (pair (call observe (put q 2 1)) (u32 7)))
+        (if (and (eq op 65) (eq watch 1))
+          (pair 0 (pair (put q 3 2) (u32 7)))
+        (if (and (eq op 78) (eq watch 3)) (pair 0 (pair (put q 3 0) (u32 7))) bad)))))))))))))

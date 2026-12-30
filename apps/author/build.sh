@@ -28,18 +28,26 @@ if ! "$tmp/compiler" < "$tmp/source" > "$tmp/product" 2> "$tmp/error"; then
     od -An -tu1 "$tmp/error" >&2
     exit 1
 fi
-case $(uname -s)-$(uname -m) in
-    Darwin-arm64)
-        mv "$tmp/product" "$tmp/author.o"
-        xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign "$tmp/author.o" -o "$tmp/author"
-        codesign --verify --strict "$tmp/author" ;;
-    Linux-x86_64) mv "$tmp/product" "$tmp/author" ;;
-    *) echo "Use native compiler B on Apple silicon or Linux x86-64." >&2; exit 1 ;;
-esac
-chmod 700 "$tmp/author"
+link_tool() {
+    case $(uname -s)-$(uname -m) in
+        Darwin-arm64)
+            mv "$tmp/product" "$tmp/$1.o"
+            xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign "$tmp/$1.o" -o "$tmp/$1"
+            codesign --verify --strict "$tmp/$1" ;;
+        Linux-x86_64) mv "$tmp/product" "$tmp/$1" ;;
+        *) echo "Use native compiler B on Apple silicon or Linux x86-64." >&2; exit 1 ;;
+    esac
+    chmod 700 "$tmp/$1"
+}
+link_tool author
 # The new reader must agree with the whitespace-only bootstrap.
 APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$here/author.apace" > "$tmp/rebuilt"
 cmp "$tmp/source" "$tmp/rebuilt"
+verify="$here/../../verification"
+cat "$verify/core.apace" "$verify/check.apace" > "$tmp/check.apace"
+"$tmp/compiler" < "$tmp/check.apace" > "$tmp/product"
+link_tool check
 mv "$tmp/compiler" "$out/compiler"
+mv "$tmp/check" "$out/check"
 mv "$tmp/author" "$out/author"
 echo "Built $here/apace-author"
