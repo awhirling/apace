@@ -95,6 +95,8 @@ Use a full `@ID` for ambiguous labels. The first line carries the same snapshot 
 
 ## Check a function
 
+To [follow a whole change through its callers](../../verification/scalar/readme.md#follow-a-change-through-its-callers), use `apace-author impact FILE DRAFT [--json]`. It reports which affected scalar functions kept their behavior, which changed and where the checker could not reach a verdict.
+
 The inspector checks whether a byte range fits within a file. Verify the subtraction in `fits` for every possible combination of file length, offset and size.
 
 ```sh

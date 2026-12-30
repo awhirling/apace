@@ -104,6 +104,31 @@ The findings may overlap. The report gives one witness for the first difference 
 
 Both programs must compile. The comparison protects the selected function's behavior. The two programs can use different helpers and give them different contracts. No claim is made about unrelated functions, callers, task permissions or native code generation. Source and checker fingerprints help identify a run. Recheck from those sources and the same tool to reproduce the decision.
 
+## Follow a change through its callers
+
+`apace-author impact FILE DRAFT` compares the edited definitions and their direct and transitive dependents. Both complete programs must compile. The tool pairs definitions by stable ID, even when a label has changed. It follows calls through each version's own bindings, ignores unused aliases and includes references to changed record types.
+
+For example, widen a mask from four bits to five in the [small test program](tests/impact.apace).
+
+```sh
+a=apps/author/apace-author
+src=verification/scalar/tests/impact.apace
+out=$(mktemp -d)
+"$a" focus "$src" low_bits > "$out/focus"
+cat "$out/focus"
+base=$(awk 'NR == 1 {print $2}' "$out/focus")
+"$a" change "$src" > "$out/wide" <<EOF
+(change $base (set low_bits (body (band n 31))))
+EOF
+"$a" impact "$src" "$out/wide"
+```
+
+The wider mask changes 128 answers in `low_bits`, eight in `selected` and eight in its caller `enabled`. For input `(16, true)`, `enabled` now returns true. The checker proves that `odd` still gives the same answers for all 256 inputs. It reads only the lowest bit.
+
+A difference or an incomplete comparison returns status 1. Each affected function gets its own verdict, so an unsupported caller leaves the other results available. New and removed IDs, changed exports, record edits and functions outside the scalar profile give `unknown`. Two identical canonical programs need no comparisons. A successful report makes no claim about unchanged, unrelated definitions, process effects or authorization to accept the change.
+
+Add `--json` to get the two snapshot handles, checker fingerprint, counts by verdict and a stable ID-ordered `definitions` array. Each entry has a role (`edited` or `dependent`) and a `result` with the ordinary comparison or an explanation of missing coverage. The adapter [collects dependencies](dependencies.awk) and [finds the affected definitions](impact.awk) in the compiler-checked streams. It runs the same Apace checker as `scalar` on each selected pair.
+
 ## Supported source
 
 The selected function and each helper can take zero to eight `bool`, `u8` or `u32` arguments totaling at most 96 bits and return one scalar result. Both versions of the selected function must have identical argument types in order and the same result type. The argument names may change.

@@ -125,6 +125,8 @@ END {
     after = scalar(sig, word[13])
     if (n != 59 || bad || error > 5 || failure > (both ? 15 : 5) || (!error && (!sig || sig > 3 || totals[0] == "0"))) error = 6
     if (helper_side && !error && !failure) exit 0
+    # The batch adapter removes this private line before publishing a report.
+    if (annotate) print (error || helper_side ? "unknown" : (failure ? "refuted" : "established"))
     if (json) {
         if (helper_side)
             printf "{\"version\":1,\"target\":\"%s\",\"status\":\"unknown\",\"reason\":\"helper\",\"side\":\"%s\",\"helper\":", caller, helper_side

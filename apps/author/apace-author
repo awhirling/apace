@@ -23,6 +23,7 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   propose  Check a change from stdin against TASK and print a draft
   diff     Compare FILE with a draft or a scoped change, without publishing
   scalar   Verify a scalar function or compare its behavior with a draft
+  impact   Compare edited definitions and their callers across two programs
   adopt    Approve a reviewed planner diff under an issued task
   rebase   Apply a scoped change to a newer planner and recheck the result
   verify   Print a draft only if it also passes TASK's behavioral checks
@@ -36,6 +37,7 @@ Usage: apace-author bytes LENGTH < INPUT
        apace-author verify FILE TASK --adopt ADOPTION < CHANGE
        apace-author rebase BASE HEAD TASK < CHANGE
        apace-author scalar FILE TARGET [DRAFT] [--json]
+       apace-author impact FILE DRAFT [--json]
        apace-author build FILE OUTPUT
 
 Use - for one input file when stdin is free.
@@ -105,6 +107,7 @@ case ${1:-} in
         esac ;;
     change) mode=e ;;
     scalar) shift; exec "$here/../../verification/scalar/check.sh" "$@" ;;
+    impact) shift; exec "$here/../../verification/scalar/impact.sh" "$@" ;;
     diff)
         case ${3:-} in
             --task) mode=r; version=${4:-}; required=4; option=${5:-} ;;

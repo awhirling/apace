@@ -1,0 +1,41 @@
+(apace 0)
+
+(fn @1c174f9ef7fee62adbc0163bd092883f
+  (label unused)
+  (export)
+  (contract (in (n u8)) (out u8) (require true) (ensure true))
+  (body (use mask @205505bee55b2e52c782e54d7bf383bb) n))
+
+(fn @205505bee55b2e52c782e54d7bf383bb
+  (label low_bits)
+  (export)
+  (contract (in (n u8)) (out u8) (require true) (ensure true))
+  (body (band n 15)))
+
+(fn @596f5f2804db3359a93e0d7c1f349e97
+  (label enabled)
+  (export)
+  (contract (in (n u8) (active bool)) (out bool) (require true) (ensure true))
+  (body (use selected @ca750f4df62ea6ca7515157805193788) (and active (call selected n))))
+
+(fn @ba7d797768d11b51c32f23c1a47a97d3
+  (label main)
+  (export run)
+  (contract
+    (in (data (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body (pair 0 (pair data (u32 0)))))
+
+(fn @ca750f4df62ea6ca7515157805193788
+  (label selected)
+  (export)
+  (contract (in (n u8)) (out bool) (require true) (ensure true))
+  (body (use mask @205505bee55b2e52c782e54d7bf383bb) (gt (call mask n) 0)))
+
+(fn @de082833b8877af5e3f2eabd2bd688b1
+  (label odd)
+  (export)
+  (contract (in (n u8)) (out bool) (require true) (ensure true))
+  (body (use low_bits @205505bee55b2e52c782e54d7bf383bb) (eq (band (call low_bits n) 1) 1)))
