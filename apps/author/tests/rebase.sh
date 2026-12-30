@@ -97,11 +97,17 @@ fix='(set plan_write (contract (in (size u8) (sent u8) (count u8)) (out (option 
    (require (le sent size))
    (ensure (eq result (if (le (sum sent count) size) (some (add sent count)) none)))))'
 issue verification/tests/changed.apace '(write plan_write contract body)' "$repair"
+edit '(set plan_write (body (if (ge count (sub size sent)) none (call step size sent count))))'
+check "$src" 1 'expected some(0) but got none'
 edit "$fix $a_body"
 rename "$src" > "$work/moved"
 rename "$p/a.apace" > "$work/expected"
 check "$work/moved" 0 'established repair 32896 0 32896' "$work/expected"
+{ cat "$src"; printf '%32100s' ' '; } > "$work/padded"
+check "$work/padded" 1 'unknown'
+if grep -Fq 'Conflict' "$work/log"; then exit 1; fi
 check "$work/expected" 0 unchanged "$work/expected"
+test "$(cat "$work/log")" = unchanged
 # With an open guarantee the helper alone can change the starting answer.
 # Neither of the export parts was touched, so conflict comes from replay.
 issue verification/tests/open.apace '(write plan_write contract body)' "$repair"

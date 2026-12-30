@@ -295,7 +295,13 @@ verify_task() {
         printf '\n' >> "$work/comparison"
         cat "$work/output" >> "$work/comparison"
     fi
-    "$checker" < "$work/comparison" > "$work/verdict" || fail_native "$?"
+    # Keep the task decision available to diff even for inputs larger
+    # than the native stream adapter can receive.
+    if [ "$(wc -c < "$work/comparison")" -gt 32768 ]; then
+        echo 'unknown input_limit 32768' > "$work/verdict"
+    else
+        "$checker" < "$work/comparison" > "$work/verdict" || fail_native "$?"
+    fi
     # Negative and unfinished checks also exit successfully. Accept only
     # the complete verdict for this specific operation.
     if ! awk -v expected="$expected" '
@@ -331,7 +337,9 @@ verify_task() {
         ' "$work/verdict" >&2
         exit 1
     fi
-    if [ "$command" = verify ] || [ "$command" = rebase ]; then cat "$work/verdict" >&2; fi
+    if [ "${2:-}" != quiet ] && { [ "$command" = verify ] || [ "$command" = rebase ]; }; then
+        cat "$work/verdict" >&2
+    fi
 }
 if [ "$mode" = d ]; then
     if [ "$3" = - ]; then cat > "$work/output"; else cat < "$3" > "$work/output"; fi
@@ -437,12 +445,20 @@ if [ "$command" = rebase ]; then
             END { exit !(NR == 1 && ok) }
         ' "$work/verdict"; then
             cat "$work/verdict" >&2
-            if [ "$2" = exact ]; then echo 'Conflict. Could not confirm the starting behavior.' >&2; fi
+            if [ "$2" = exact ] && grep -q '^refuted ' "$work/verdict"; then
+                echo 'Conflict. The starting behavior changed.' >&2
+            fi
             exit 1
         fi
     }
     if cmp -s "$work/head" "$work/candidate"; then
-        check_start "$work/current" single
+        # No writes remain. An unchanged bug is still an unmet repair.
+        if [ "$merge" = k ]; then
+            cp "$work/current" "$work/output"
+            verify_task "$work/task" quiet
+        else
+            check_start "$work/current" single
+        fi
         echo 'unchanged' >&2
         cat "$work/head"
         exit 0

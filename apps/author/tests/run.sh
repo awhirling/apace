@@ -309,6 +309,18 @@ status=0
 printf '%50000s' ' ' | "$tool" diff "$planner" - --json > "$work/report" || status=$?
 test "$status" = 1
 grep -Fq '"coverage":"unknown","diagnostic":"unknown input_limit 32767"' "$work/report"
+# Scoped comparisons still need both machine-readable outcomes even when
+# the submitted program will not fit through the native stream adapter.
+{ cat "$planner"; printf '%50000s' ' '; } > "$work/padded"
+prior=$rev
+rev=$(snapshot "$work/padded")
+padded_task=$(task '(write plan_write body)' | "$tool" issue "$work/padded")
+status=0
+proposal "$padded_task" "$a" | "$tool" diff "$work/padded" --task "$padded_task" --json > "$work/report" || status=$?
+test "$status" = 1
+grep -Fq '"decision":"unknown input_limit 32768","diagnostic":"unknown input_limit 32767"' "$work/report"
+proposal "$padded_task" "$a" | reject 'unknown input_limit' verify "$work/padded" "$padded_task"
+rev=$prior
 awk 'NR == 2 {
     e = "(le sent size)"
     for (i = 0; i < 200; i++) e = "(not " e ")"
