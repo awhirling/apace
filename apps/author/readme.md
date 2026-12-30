@@ -50,6 +50,7 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `focus FILE TARGET [TASK]` | Show one definition, its dependencies' contracts and relevant record shapes. Include the task's grants and preservation rule when supplied. |
 | `change FILE` | Read an unscoped edit from stdin and print a canonical draft. |
 | `scalar FILE TARGET [DRAFT] [--json]` | Check a scalar function on all inputs, optionally comparing it with the same ID in a second program. |
+| `scalar FILE --all [--json]` | [Check every scalar signature](../../verification/scalar/readme.md#check-all-scalar-functions) and list failures and incomplete checks by ID. |
 | `impact FILE DRAFT [--json]` | Compare the changed definitions and their callers by ID across two programs. |
 | `issue FILE [--request PATH]` | Read an issuer's task from stdin, resolve the grants and save the task. Print its version. Optionally retain the original request and clarifications from a file. |
 | `propose FILE TASK` | Read a change from stdin, check every write against the issued version and print a canonical draft. |

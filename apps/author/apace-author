@@ -26,7 +26,7 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   issue    Read a task from stdin and print its version. Optional --request PATH
   propose  Check a change from stdin against TASK and print a draft
   diff     Compare FILE with a draft or a scoped change, without publishing
-  scalar   Verify a scalar function or compare its behavior with a draft
+  scalar   Verify scalar functions or compare one with a draft
   impact   Compare edited definitions and their callers across two programs
   adopt    Approve a reviewed planner diff under an issued task
   reconcile  Recheck a scalar refactor against a newer program
@@ -43,6 +43,7 @@ Usage: apace-author bytes LENGTH < INPUT
        apace-author reconcile BASE HEAD DRAFT
        apace-author rebase BASE HEAD TASK < CHANGE
        apace-author scalar FILE TARGET [DRAFT] [--json]
+       apace-author scalar FILE --all [--json]
        apace-author impact FILE DRAFT [--json]
        apace-author build FILE OUTPUT
 

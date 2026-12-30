@@ -15,7 +15,7 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 - Build on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source).
 - [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
 - [Build a native CLI](compiler/process/readme.md) that reads arguments and files using the experimental process target.
-- [Check a function](verification/scalar/readme.md) on every input, including the inspector’s 32-bit range check.
+- [Check a function](verification/scalar/readme.md) on every input or [check all scalar functions](verification/scalar/readme.md#check-all-scalar-functions) in a program.
 - [Compare two drafts](apps/author/readme.md#see-what-changed) to see which inputs, guarantees and answers changed.
 - [Combine concurrent edits](verification/scalar/readme.md#reconcile-a-refactor-with-a-newer-program) and verify a refactor against the latest callers.
 - [Verify a bug fix](apps/author/readme.md#verify-a-bug-fix) that lets exact-fit writes succeed and preserves every other case.

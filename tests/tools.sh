@@ -49,6 +49,8 @@ grep -q '^APX 0' inspection
 
 apace-author scalar helpers low_bits > result
 grep -Fq '256 admitted inputs' result
+apace-author scalar helpers --all > result
+grep -Fq '5 established, 0 refuted, 0 unknown' result
 apace-author focus helpers low_bits > focus
 rev=$(awk 'NR == 1 {print $2}' focus)
 printf '(change %s (set low_bits (body (rem n 16))))\n' "$rev" |

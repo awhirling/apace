@@ -1,4 +1,4 @@
-# Check one scalar function
+# Check scalar functions
 
 `apace-author scalar` checks a function in a complete Apace program, including private helpers. With a second program it also checks that the function accepts the same inputs, permits the same results and returns the same answers.
 
@@ -20,7 +20,22 @@ inspect=apps/inspect/inspect.apace
 
 These three functions have `(ensure true)`. A single check establishes that their bodies run without faults on all admitted inputs. It cannot establish that the returned answers implement the intended policy. For that, write a stronger guarantee or compare with a trusted implementation.
 
-### Compare real helpers with reference answers
+## Check all scalar functions
+
+```sh
+apps/author/apace-author scalar apps/author/author.apace --all
+apps/author/apace-author scalar verification/scalar/tests/calls.apace --all --json
+```
+
+`--all` compiles the whole source once. It selects every function whose arguments and result use only `bool`, `u8` and `u32`, including functions without arguments. It reports each one by stable ID. A failure in one function leaves the other results available. To see a successful check's input counts, run `scalar FILE @ID` or use the JSON report.
+
+The summary counts established, refuted and unknown verdicts separately. Functions with structured arguments or results are counted as non-scalar and excluded. A scalar signature with too many arguments, an unsupported body or a helper the checker cannot verify stays in the report as unknown. Record declarations have no verdict.
+
+Success requires at least one selected function and an established verdict for every selection. Any refutation, unknown or empty selection returns status 1. A passing batch establishes only the selected contracts. It says nothing about the rest of the program or any file operations.
+
+The JSON object includes the source and checker identifiers, `excluded`, `established`, `refuted`, `unknown` and a `definitions` array in ID order. Each entry has a target ID, label, role `scalar` and the same `result` as an individual JSON check. The [batch tests](tests/batch.sh) compare those results byte for byte.
+
+## Compare real helpers with reference answers
 
 Run [`verification/scalar/tests/references.sh`](tests/references.sh) to compare application, compiler and checker helpers against alternative definitions. The script checks that every input is still admitted. It inspects temporary drafts and leaves the original programs untouched.
 

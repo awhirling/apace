@@ -1,0 +1,77 @@
+#!/bin/sh
+# Check selection and compare each nested verdict with an individual run.
+set -eu
+umask 077
+export LC_ALL=C
+cd "$(dirname "$0")/../../.."
+work=$(mktemp -d "${TMPDIR:-/tmp}/apace-batch.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+a=apps/author/apace-author
+cases=verification/scalar/tests
+check() {
+    rc=0
+    "$a" scalar "$1" --all --json > "$work/report" || rc=$?
+    test "$rc" = "$2"
+    grep -Fq "\"excluded\":$3,\"established\":$4,\"refuted\":$5,\"unknown\":$6," "$work/report"
+    test "$(wc -l < "$work/report")" -eq 1
+}
+match() {
+    rc=0
+    "$a" scalar "$1" "$2" --json > "$work/single" || rc=$?
+    test "$rc" = "$3"
+    grep -Fq "\"result\":$(cat "$work/single")}" "$work/report"
+}
+
+src=$cases/calls.apace
+check "$src" 0 1 6 0 0
+for label in choose keep predecessor successor zero restore; do match "$src" "$label" 0; done
+"$a" scalar - --all --json < "$src" > "$work/stdin"
+cmp "$work/report" "$work/stdin"
+# Keep failures inside the report. A broken helper gets its own witness
+# and also blocks its otherwise checkable callers.
+"$a" focus "$src" predecessor > "$work/focus"
+base=$(awk 'NR==1 {print $2}' "$work/focus")
+printf '(change %s (set predecessor (body n)))\n' "$base" |
+    "$a" change "$src" > "$work/broken"
+check "$work/broken" 1 1 4 1 1
+match "$work/broken" choose 1
+match "$work/broken" predecessor 1
+match "$work/broken" zero 0
+grep -Fq '"reason":"helper"' "$work/report"
+grep -Fq '"reason":"ensure"' "$work/report"
+
+# A refutation alone must give a failing exit status. The repeated
+# label is deliberate. Targets in a batch are selected by stable ID.
+src=$cases/impact.apace
+"$a" focus "$src" unused > "$work/focus"
+base=$(awk 'NR==1 {print $2}' "$work/focus")
+printf '(change %s (set unused (label odd)) (set unused (body (add n 1))))\n' "$base" |
+    "$a" change "$src" > "$work/duplicate"
+check "$work/duplicate" 1 1 4 1 0
+grep -Fq '"example":{"input":[255]}' "$work/report"
+if "$a" scalar "$work/duplicate" --all > "$work/out"; then exit 1; fi
+grep -Fq 'odd  refuted  @1c174f9ef7fee62adbc0163bd092883f' "$work/out"
+grep -Fq 'odd  established  @de082833b8877af5e3f2eabd2bd688b1' "$work/out"
+grep -Fq 'The body fails to evaluate at (255).' "$work/out"
+
+check "$cases/loops.apace" 1 1 1 0 1
+match "$cases/loops.apace" reference 1
+# Width is a limit of the checker. It must not hide a scalar candidate.
+"$a" change "$src" > "$work/wide" <<EOF
+(change $base
+  (add (fn beyond (export)
+    (contract (in (x u32) (y u32) (z u32) (flag bool)) (out bool)
+      (require true) (ensure true))
+    (body flag))))
+EOF
+check "$work/wide" 1 1 5 0 1
+match "$work/wide" beyond 1
+grep -Fq '"reason":"signature"' "$work/report"
+check docs/fixtures/reverse.apace 1 2 0 0 0
+grep -Fq '"definitions":[]' "$work/report"
+rc=0
+"$a" scalar "$src" --all "$src" > "$work/out" 2> "$work/err" || rc=$?
+test "$rc" = 2
+test ! -s "$work/out"
+echo 'Scalar batches matched individual checks, including helper failures, duplicate labels and empty selections.'
