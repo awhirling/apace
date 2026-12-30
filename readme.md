@@ -32,6 +32,6 @@ tests/run.sh "$b/b2"            # Linux x86-64
 
 To run individual suites, add one or more of `author`, `inspect`, `apx`, `verification`, `examples` and [`conformance`](compiler/conformance/readme.md). The APX and inspector tests need `xxd`. The inspector also needs `truncate`. The release and service examples need `xxd` and OpenSSL 3 or later on your path. They use local fixtures and do not deploy a service.
 
-Run `tests/run.sh PATH_TO_COMPILER_B process` separately for the native process target. It also needs the platform assembler and linker.
+Run `tests/run.sh PATH_TO_COMPILER_B process` separately for the native process target, including the [file-based inspector](apps/inspect/readme.md#open-a-file-by-name). It needs the platform assembler and linker, `xxd` and `truncate`.
 
 [Apache License 2.0 with a runtime library exception](license.md)

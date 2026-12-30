@@ -42,6 +42,7 @@ for suite do
             tools=$(mktemp -d "$work/process.XXXXXXXX")/tools
             compiler/process/build.sh "$compiler" "$tools"
             compiler/process/tests/run.sh "$compiler" "$tools"
+            apps/inspect/tests/process.sh "$tools"
             case $(uname -s)-$(uname -m) in
                 Darwin-arm64) compiler/process/macos/tests/run.sh "$compiler" ;;
                 Linux-x86_64) compiler/process/linux/tests/run.sh "$tools/lib/compiler" ;;

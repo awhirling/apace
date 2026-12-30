@@ -1,6 +1,6 @@
 # apace-inspect
 
-Read a binary from stdin without loading it or running its instructions. The inspector lists sections in Apple silicon Mach-O objects and executables, and loadable segments in Linux x86-64 ELF files. For [APX](../../docs/apx.md) images it shows the storage and interfaces the program asks a host to provide.
+Read a binary from stdin or, with the [file build](#open-a-file-by-name), from a path. The inspector lists sections in Apple silicon Mach-O objects and executables, and loadable segments in Linux x86-64 ELF files. For [APX](../../docs/apx.md) images it shows the storage and interfaces the program asks a host to provide. It never runs the input.
 
 ## Build with apace-author
 
@@ -81,6 +81,23 @@ APX sizes and offsets are decimal. Service entries give half-open byte ranges re
 ELF numbers are hexadecimal. Each row gives read, write and execute permissions, file offset, virtual address, bytes in the file and bytes in memory. The second segment starts zero-filled.
 
 The stream adapter accepts up to 16 MiB. Success exits 0. Invalid, truncated or unsupported input exits 1 with a diagnostic on stderr and no summary. The [adapter](../../docs/bootstrap-target.md#exit-routines) exits 64 for oversized input and 65 on I/O failure.
+
+## Open a file by name
+
+For an executable that accepts a path, build with the [native process target](../../compiler/process/readme.md). Set `b` to a trusted native compiler B. Run from the repository root.
+
+```sh
+set -eu
+tmp=$(mktemp -d)
+compiler/process/build.sh "$b" "$tmp/tools"
+apps/inspect/build.sh --process "$tmp/tools" "$tmp/apace-inspect"
+"$tmp/apace-inspect" bootstrap/seed/0/expander.elf
+"$tmp/apace-inspect" "$tmp/apace-inspect"
+```
+
+Omit the argument or pass `-` to read stdin. Use `./-` for a file named `-`. A path must name a regular file of at most 16 MiB. The command rejects a final symlink. Too many arguments or oversized input exit 64. File access and transfer errors exit 65. Discard partial output after a failed write.
+
+The [process entry](process.apace) reads the complete input, closes any file it opened and calls the same `inspect_image` reader as the stream build. Use `apps/inspect/build.sh --process "$tmp/tools" --source` to print the assembled program for editing.
 
 ## Individual readers
 

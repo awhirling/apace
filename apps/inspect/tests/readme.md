@@ -4,6 +4,8 @@ With [apace-author](../../author/readme.md#build) built, run `apps/inspect/tests
 
 The [Mach-O cases](macho/run.sh) use [synthetic data](macho/fixtures.awk) including a relocatable object, an executable with a high virtual address and a table at both count limits. Run `apps/inspect/tests/macho/run.sh PATH_TO_INSPECTOR --all-prefixes` to check each shorter input with an identifiable header. On the Mac, the [native comparison](macho/native.sh) checks each reported row against `otool` on real compiler outputs.
 
+After the [file build](../readme.md#open-a-file-by-name), run `apps/inspect/tests/process.sh "$tmp/tools"` with the ordinary authoring tool still available. The [suite](process.sh) compares status, stdout and stderr across file and stream input. It also checks multi-block reports, closed descriptors, missing files, directories, symlinks, named pipes and the 16 MiB boundary.
+
 ## APX checks
 
 The [APX suite](apx/run.sh) compares both summaries byte for byte, widens a slot, tests malformed tables and checks input and output limits. To check every proper prefix of each fixture too, use the standalone reader so even an empty input reaches it.
