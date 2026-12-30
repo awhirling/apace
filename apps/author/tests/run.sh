@@ -124,7 +124,8 @@ cmp "$work/expected" "$work/actual"
 
 # The binding from the old body wins even after a rename and the addition of a namesake.
 src=docs/fixtures/reverse.apace
-old=$(snapshot "$src")
+"$tool" callers "$src" exchange > "$work/callers"
+old=$(awk 'NR == 1 { print $2 }' "$work/callers")
 cat > "$work/change" <<EOF
 (change $old
   (set exchange (label swapped))
@@ -140,6 +141,49 @@ printf '(change %s (set exchange (label reverse_input)))' "$old" | "$tool" chang
 reject 'Ambiguous label' focus "$work/dup" reverse_input
 "$tool" focus "$work/dup" @be55317a27744f08a522b08f10bb2f76 > "$work/focus"
 grep -Fq '(use flip @10c2a6fd09ac47038126bd6856af5c77)' "$work/focus"
+
+# Follow actual calls through local aliases. Multiple paths to the same caller
+# count once. An unused binding does not make its owner or callers reachable.
+unit='(export) (contract (in (src (array u8 2))) (out (array u8 2)) (require true) (ensure true))'
+"$tool" change "$src" > "$work/graph" <<EOF
+(change $old
+  (add (fn twice $unit
+    (body (use go exchange) (use spare exchange) (call go (call go src)))))
+  (add (fn bridge $unit (body (call twice src))))
+  (add (fn mixed $unit
+    (body (use route bridge) (use near exchange) (call route (call near src)))))
+  (add (fn skipped $unit (body (use idle exchange) src)))
+  (add (fn detached $unit (body (use exchange skipped) (call exchange src)))))
+EOF
+"$tool" check "$work/graph"
+"$tool" callers "$work/graph" exchange > "$work/callers"
+"$tool" callers - @10c2a6fd09ac47038126bd6856af5c77 < "$work/graph" > "$work/by-id"
+cmp "$work/callers" "$work/by-id"
+grep -Fxq "(callers $(snapshot "$work/graph")" "$work/callers"
+grep -Fq '(target exchange @10c2a6fd09ac47038126bd6856af5c77)' "$work/callers"
+grep -Fq '(direct reverse_input @be55317a27744f08a522b08f10bb2f76)' "$work/callers"
+grep -Fq '(direct twice @' "$work/callers"
+grep -Fq '(direct mixed @' "$work/callers"
+grep -Fq '(transitive bridge @' "$work/callers"
+grep -q '(unused twice @.* spare)' "$work/callers"
+grep -q '(unused skipped @.* idle)' "$work/callers"
+test "$(wc -l < "$work/callers")" -eq 8
+"$tool" callers "$work/graph" reverse_input > "$work/callers"
+test "$(wc -l < "$work/callers")" -eq 2
+reject 'must be a function' callers "$work/source" cell
+reject 'Unknown definition' callers "$src" absent
+reject 'Ambiguous label' callers "$work/dup" reverse_input
+"$tool" callers "$work/dup" @10c2a6fd09ac47038126bd6856af5c77 > "$work/callers"
+grep -Fq '(direct reverse_input @be55317a27744f08a522b08f10bb2f76)' "$work/callers"
+
+# Read cyclic drafts without reporting the queried function as its own caller.
+cycle=compiler/fixtures/cycle.apace
+"$tool" change "$cycle" > "$work/cycle" <<EOF
+(change $(snapshot "$cycle") (set left (body (call right))) (set right (body (call left))))
+EOF
+"$tool" callers "$work/cycle" left > "$work/callers"
+grep -Fq '(direct right @' "$work/callers"
+test "$(wc -l < "$work/callers")" -eq 3
 
 # Both documented edits are ordinary whole-part replacements.
 plans=verification/fixtures

@@ -16,6 +16,7 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   format   Print readable source
   canon    Print compiler input
   list     Show the snapshot, labels and IDs
+  callers  List direct and transitive callers of TARGET and unused aliases
   focus    Show TARGET and its dependencies, optionally under TASK
   change   Read a change from stdin and print the proposed source
   issue    Read a task from stdin and print its version. Optional --request PATH
@@ -91,10 +92,11 @@ case ${1:-} in
             exit 1
         fi ;;
     list) mode=l ;;
-    focus)
-        case $# in
-            3) mode=f ;;
-            4) mode=g; version=$4 ;;
+    focus|callers)
+        case $command:$# in
+            callers:3) mode=a ;;
+            focus:3) mode=f ;;
+            focus:4) mode=g; version=$4 ;;
             *) usage >&2; exit 2 ;;
         esac
         target=$3
@@ -134,7 +136,7 @@ case ${1:-} in
     *) usage >&2; exit 2 ;;
 esac
 case $command in
-    focus|propose|verify|rebase|issue|diff|build) ;;
+    callers|focus|propose|verify|rebase|issue|diff|build) ;;
     *) [ "$#" = 2 ] || { usage >&2; exit 2; } ;;
 esac
 if [ "$2" = - ]; then
@@ -199,7 +201,10 @@ if [ "$command" = diff ]; then
     : > "$work/verdict"
 fi
 start_request() {
-    printf '(%s %s %s label use body focus index (' "$1" "$snapshot" "$2" > "$work/header"
+    # Tokens 5 through 9 supply the words used to render this mode.
+    words='label use body focus index'
+    if [ "$1" = a ]; then words='callers target direct transitive unused'; fi
+    printf '(%s %s %s %s (' "$1" "$snapshot" "$2" "$words" > "$work/header"
 }
 if [ "$mode" != d ]; then start_request "$mode" "$target"; fi
 if [ -f "$work/task" ]; then

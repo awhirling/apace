@@ -80,6 +80,120 @@
                   (used (if swap (u32 1) (field c used)))))))))))))))))
       (finish (call fault_at 2 (u32 0))))))
 
+(fn @2ea6f99beb05039a2f120164680a629f
+  (label caller_roles)
+  (export)
+  (contract
+    (in
+      (edges (array @a17e0000000000000000000000000005 32768))
+      (total u32)
+      (count u32)
+      (target u32))
+    (out (array u8 1025))
+    (require
+      (and
+        (le count (u32 1024))
+      (and (le total (len edges)) (and (gt target (u32 0)) (le target count)))))
+    (ensure (eq (at result target) 1)))
+  (body
+    (loop
+      (roles (put (fill u8 1025 0) target 1))
+      (pass (range count))
+      (let step
+        (loop
+          (state (pair roles false))
+          (i (range total))
+          (let edge (at edges i)
+          (let owner (field edge owner)
+          (let dest (field edge target)
+          (let old (at (first state) owner)
+          (let direct (eq dest target)
+            (if
+              (and
+                (field edge called)
+              (and (gt (at (first state) dest) 0) (or (eq old 0) (and direct (eq old 3)))))
+              (next (pair (put (first state) owner (if direct 2 3)) true))
+              (next state)))))))
+          (finish state))
+        (if (second step) (next (first step)) (stop (first step))))
+      (finish roles))))
+
+(fn @448f61f35d201f06a0f0c9f67dcc9e2e
+  (label caller_report)
+  (export)
+  (contract
+    (in
+      (defs (array @a17e0000000000000000000000000004 1025))
+      (count u32)
+      (order (array u32 1025))
+      (edges (array @a17e0000000000000000000000000005 32768))
+      (total u32)
+      (target u32))
+    (out (pair (array u32 262144) u32))
+    (require
+      (and
+        (le count (u32 1024))
+      (and (le total (len edges)) (and (gt target (u32 0)) (le target count)))))
+    (ensure true))
+  (body
+    (use caller_roles @2ea6f99beb05039a2f120164680a629f)
+    (let roles (call caller_roles edges total count target)
+    (let prefix (put (put (fill u32 262144 (u32 0)) (u32 1) (u32 5)) (u32 2) (u32 3))
+    (let callers
+      (loop
+        (state (pair prefix (u32 3)))
+        (rank (range (add count (u32 1))))
+        (let owner (if (eq rank (u32 0)) target (at order rank))
+        (let role (at roles owner)
+        (let d (at defs owner)
+        (let n (second state)
+          (if (and (gt rank (u32 0)) (le role 1))
+            (next state)
+            (next
+              (pair
+                (put
+                  (put
+                    (put
+                      (put
+                        (put (first state) n (u32 0))
+                        (add n (u32 1))
+                        (add (u32 5) (convert u32 role)))
+                      (add n (u32 2))
+                      (field d title))
+                    (add n (u32 3))
+                    (field d ident))
+                  (add n (u32 4))
+                  (u32 1))
+                (add n (u32 5)))))))))
+        (finish state))
+    (let rows
+      (loop
+        (state callers)
+        (i (range total))
+        (let edge (at edges i)
+        (let d (at defs (field edge owner))
+        (let n (second state)
+          (if (and (eq (field edge target) target) (not (field edge called)))
+            (next
+              (pair
+                (put
+                  (put
+                    (put
+                      (put
+                        (put (put (first state) n (u32 0)) (add n (u32 1)) (u32 9))
+                        (add n (u32 2))
+                        (field d title))
+                      (add n (u32 3))
+                      (field d ident))
+                    (add n (u32 4))
+                    (field edge alias))
+                  (add n (u32 5))
+                  (u32 1))
+                (add n (u32 6))))
+            (next state)))))
+        (finish state))
+      (pair (put (first rows) (second rows) (u32 1)) (add (second rows) (u32 1)))))))))
+
 (fn @5533473ce748162edfddd529e293c400
   (label preserve_exports)
   (export)
@@ -362,7 +476,7 @@
 
 (type @a17e0000000000000000000000000005
   (label binding)
-  (shape (record (alias u32) (target u32))))
+  (shape (record (alias u32) (target u32) (owner u32) (called bool))))
 
 (fn @a17e0000000000000000000000000006
   (label space)
@@ -1285,16 +1399,16 @@
       (limit u32)
       (name u32))
     (out u32)
-    (require true)
-    (ensure true))
+    (require (and (le start limit) (le limit (len edges))))
+    (ensure (and (le start result) (le result limit))))
   (body
     (use compare @a17e000000000000000000000000000e)
     (loop
-      (found (u32 0))
+      (found limit)
       (k (range (sub limit start)))
       (let edge (at edges (add start k))
         (if (eq (call compare data ts (field edge alias) name) 0)
-          (stop (field edge target))
+          (stop (add start k))
           (next found)))
       (finish found))))
 
@@ -1354,7 +1468,11 @@
       (state
         (pair
           (fill @a17e0000000000000000000000000005 32768
-            (make @a17e0000000000000000000000000005 (alias (u32 0)) (target (u32 0))))
+            (make @a17e0000000000000000000000000005
+              (alias (u32 0))
+              (target (u32 0))
+              (owner (u32 0))
+              (called false)))
           (pair
             (fill u32 1025 (u32 0))
             (pair
@@ -1484,7 +1602,7 @@
             (if (or explicit call_site)
               (let name (add i (u32 2))
               (let to (if explicit (add name (u32 1)) name)
-              (let old (call lookup_alias data ts (first state) start used name)
+              (let slot (call lookup_alias data ts (first state) start used name)
                 (if
                   (not
                     (and
@@ -1511,7 +1629,7 @@
                               (phase phase)
                               (used used)
                               (err 14)))))))
-                (if (not (eq old (u32 0)))
+                (if (gt used slot)
                   (if explicit
                     (next
                       (pair
@@ -1530,7 +1648,14 @@
                                 (err 15)))))))
                     (next
                       (pair
-                        (first state)
+                        (put
+                          (first state)
+                          slot
+                          (make @a17e0000000000000000000000000005
+                            (alias (field (at (first state) slot) alias))
+                            (target (field (at (first state) slot) target))
+                            (owner owner)
+                            (called true)))
                         (pair
                           (first (second state))
                           (pair
@@ -1633,7 +1758,11 @@
                           (put
                             (first state)
                             used
-                            (make @a17e0000000000000000000000000005 (alias name) (target dest)))
+                            (make @a17e0000000000000000000000000005
+                              (alias name)
+                              (target dest)
+                              (owner owner)
+                              (called call_site)))
                           (pair
                             (first (second state))
                             (pair
@@ -2425,6 +2554,7 @@
     (use in_focus @a17e000000000000000000000000001d)
     (use sorted @a17e0000000000000000000000000017)
     (use assemble @a17e000000000000000000000000001f)
+    (use caller_report @448f61f35d201f06a0f0c9f67dcc9e2e)
     (let init (eq mode 105)
     (let issuing (eq mode 117)
     (let scoped (call task_mode mode)
@@ -2432,6 +2562,8 @@
     (let edit (or proposing (eq mode 101))
     (let focusing (or (eq mode 103) (eq mode 102))
     (let listing (eq mode 108)
+    (let querying (eq mode 97)
+    (let targeted (or focusing querying)
     (let header (field (at ts (u32 1)) after)
     (let first_def (field (at ts header) after)
     (let boundary
@@ -2500,15 +2632,17 @@
             (let defs (first indexed)
             (let catalog_result (second indexed)
             (let count (field catalog_result count)
-            (let target (if focusing (call locate data ts defs count (u32 4)) (u32 0))
+            (let target (if targeted (call locate data ts defs count (u32 4)) (u32 0))
               (if (not (eq (field catalog_result err) 0))
                 (call fault_at
                   (field catalog_result err)
                   (field (at ts (field catalog_result cursor)) pos))
-              (if (and focusing (eq target (u32 0)))
+              (if (and targeted (eq target (u32 0)))
                 (call fault_at 10 (field (at ts (u32 4)) pos))
               (if (gt target count)
                 (call fault_at 11 (field (at ts (u32 4)) pos))
+              (if (and querying (eq (field (at defs target) code) (u32 0)))
+                (call fault_at 17 (field (at ts (u32 4)) pos))
                 (let scope
                   (if scoped
                     (call task_scope data ts defs count task_at issuing)
@@ -2547,17 +2681,19 @@
                             (fill u32 1025 (u32 0)))
                         (let order (call sorted data ts defs count)
                         (let formed
-                          (call assemble data
-                            (field issue_error offset)
-                            ts defs count order edges starts exprs total refs target
-                            names visible listing header
-                            (if (and scoped (not proposing)) (add task_at (u32 2)) (u32 0))
-                            (first scope))
+                          (if querying
+                            (call caller_report defs count order edges total target)
+                            (call assemble data
+                              (field issue_error offset)
+                              ts defs count order edges starts exprs total refs
+                              target names visible listing header
+                              (if (and scoped (not proposing)) (add task_at (u32 2)) (u32 0))
+                              (first scope)))
                           (pair
                             (first formed)
                             (make @a17e0000000000000000000000000002
                               (code (if (eq (second formed) (u32 0)) 2 0))
-                              (offset (second formed))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                              (offset (second formed)))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 (fn @a17e000000000000000000000000002d
   (label author)
@@ -2608,7 +2744,10 @@
     (let size (field info offset)
       (if (not (eq (field info code) 0))
         (call report (field info code) size)
-        (let pretty (or (eq mode 103) (or (eq mode 112) (or (eq mode 102) (eq mode 108))))
+        (let pretty
+          (or
+            (eq mode 103)
+          (or (eq mode 112) (or (eq mode 102) (or (eq mode 108) (eq mode 97)))))
         (let pages (call paginate ts tape size pretty)
           (if (gt (u32 4194304) (second pages))
             (if (eq mode 109)

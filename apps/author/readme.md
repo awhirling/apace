@@ -46,6 +46,7 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `bytes LENGTH` | Read up to 252 bytes from stdin and print a zero-padded byte array expression. |
 | `init FILE` | Assign fresh IDs where omitted, resolve named references and print canonical source. Existing IDs stay intact. |
 | `list FILE` | Show the snapshot and every definition's kind, label and ID. |
+| `callers FILE TARGET` | List direct and transitive callers of a function and identify unused aliases. |
 | `focus FILE TARGET [TASK]` | Show one definition, its dependencies' contracts and relevant record shapes. Include the task's grants and preservation rule when supplied. |
 | `change FILE` | Read an unscoped edit from stdin and print a canonical draft. |
 | `scalar FILE TARGET [DRAFT] [--json]` | Check a scalar function on all inputs, optionally comparing it with the same ID in a second program. |
@@ -79,6 +80,18 @@ printf 'Hi\n' | apps/author/apace-author bytes 6
 The command reads raw bytes, including zeros and trailing newlines. Use `printf` for escapes or redirect a file. Write the array length in decimal, from 0 to 4294967295, without leading zeros. Unused positions stay zero. Input longer than the array or longer than 252 bytes fails without printing an expression.
 
 Each nonzero byte adds one nested `put`. The 252-byte limit leaves room for `change`, `set`, `body` and `fill` within the 256-list limit. A deeper expression may need a shorter prefix. Run `check` on the complete program to validate types and compiler limits.
+
+## Find callers
+
+Before tightening a helper’s contract, check which functions depend on it.
+
+```sh
+apps/author/apace-author callers compiler/b.apace digit_value
+```
+
+In this example `atom` calls `digit_value` directly and `compile` calls it through `atom`. Each caller appears once, with `direct` taking precedence over `transitive`. The report resolves aliases by ID and counts calls in every branch. An `unused` row names a function and the alias it declares for the target but never calls.
+
+Use a full `@ID` for ambiguous labels. The first line carries the same snapshot as `focus`, ready for `change`.
 
 ## Check a function
 
