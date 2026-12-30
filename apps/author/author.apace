@@ -30,6 +30,56 @@
           (next ok))))))))
       (finish ok))))
 
+(fn @1311bc0a1a1ec05c8c44e72c926e83b4
+  (label splice_parts)
+  (export)
+  (contract
+    (in
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (replacement (array u32 131072))
+      (start u32)
+      (limit u32)
+      (premise @a17e0000000000000000000000000002))
+    (out (pair (array u32 262144) @a17e0000000000000000000000000002))
+    (require true)
+    (ensure true))
+  (body
+    (use fault_at @a17e000000000000000000000000002b)
+    (loop
+      (s
+        (pair
+          (fill u32 262144 (u32 0))
+          (make @cb6446cb5d6e09c43a1c03e36245d039
+            (at_token start)
+            (return_at (u32 0))
+            (until (u32 0))
+            (used (u32 0)))))
+      (i (range limit))
+      (let c (second s)
+      (let p (field c at_token)
+        (if (eq p limit)
+          (stop
+            (if (and (gt (field c used) (u32 0)) (not (eq (field premise code) 0)))
+              (pair (first s) premise)
+              (pair (first s) (make @a17e0000000000000000000000000002 (code 0) (offset i)))))
+          (let to (at replacement p)
+          (let swap (gt to (u32 0))
+          (let t (if swap to p)
+          (let kind (field (at ts t) kind)
+          (let item (if (eq kind 1) (u32 0) (if (eq kind 2) (u32 1) t))
+          (let return_to (if swap (field (at ts p) after) (field c return_at))
+          (let end_at (if swap (field (at ts t) after) (field c until))
+          (let j (add t (u32 1))
+            (next
+              (pair
+                (put (first s) i item)
+                (make @cb6446cb5d6e09c43a1c03e36245d039
+                  (at_token (if (eq j end_at) return_to j))
+                  (return_at return_to)
+                  (until end_at)
+                  (used (if swap (u32 1) (field c used)))))))))))))))))
+      (finish (call fault_at 2 (u32 0))))))
+
 (fn @5533473ce748162edfddd529e293c400
   (label preserve_exports)
   (export)
@@ -98,6 +148,75 @@
   (contract (in (mode u8)) (out bool) (require true) (ensure true))
   (body (or (eq mode 117) (or (eq mode 103) (eq mode 114)))))
 
+(fn @65e6fcf7ebe15103dcb8b798aca6f464
+  (label rebase)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (limit u32)
+      (repair bool))
+    (out (pair (array u32 262144) @a17e0000000000000000000000000002))
+    (require true)
+    (ensure true))
+  (body
+    (use separator @ff010b42fc63c7996d423df0d53da12d)
+    (use form @a17e000000000000000000000000000d)
+    (use fault_at @a17e000000000000000000000000002b)
+    (use catalog_source @a17e0000000000000000000000000016)
+    (use reconcile_writes @e232648222e191cc6ef80734697ceb97)
+    (use splice_parts @1311bc0a1a1ec05c8c44e72c926e83b4)
+    (let base (field (at ts (u32 1)) after)
+    (let boundary (call separator ts base limit)
+    (let change_at (add boundary (u32 1))
+    (let end_change (call separator ts change_at limit)
+    (let draft (add end_change (u32 1))
+    (let end_draft (call separator ts draft limit)
+    (let head (add end_draft (u32 1))
+      (if
+        (or
+          (le limit head)
+        (or
+          (not (eq (field (at ts change_at) after) end_change))
+          (not (call form ts change_at 24))))
+        (call fault_at 5 (u32 0))
+        (let writes
+          (call catalog_source data ts
+            (add base (u32 4))
+            boundary end_change false
+            (add change_at (u32 7))
+            true)
+        (let proposed
+          (call catalog_source data ts
+            (add draft (u32 4))
+            end_draft end_draft false
+            (u32 0)
+            false)
+        (let current
+          (call catalog_source data ts (add head (u32 4)) limit limit false (u32 0) false)
+        (let n (field (second writes) count)
+          (if
+            (not
+              (and
+                (eq (field (second writes) err) 0)
+              (and
+                (eq (field (second proposed) err) 0)
+              (and (eq (field (second current) err) 0) (eq n (field (second proposed) count))))))
+            (call fault_at 5 (u32 0))
+            (let resolved
+              (call reconcile_writes data ts
+                (first writes)
+                n boundary
+                (first proposed)
+                (first current)
+                (field (second current) count)
+                repair)
+            (let premise (second resolved)
+              (if (or (eq (field premise code) 0) (eq (field premise code) 27))
+                (call splice_parts ts (first resolved) head limit premise)
+                (call fault_at (field premise code) (field premise offset))))))))))))))))))))
+
 (fn @72bbc63170f527a97c4dc054fe9ff5e6
   (label task_scope)
   (export)
@@ -164,6 +283,19 @@
                     (next (pair (put (first s) slot bits) after)))))))))))
         (finish
           (pair empty (make @a17e0000000000000000000000000002 (code 19) (offset task_at))))))))))
+
+(fn @8d68d5f820c7a63097882810446e0b0b
+  (label part_index)
+  (export)
+  (contract
+    (in (d @a17e0000000000000000000000000004) (which u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (if (eq which (u32 0))
+      (field d title)
+    (if (eq which (u32 1)) (field d signature) (field d code)))))
 
 (fn @8fea57da238b434193a68602d698f888
   (label task_pair)
@@ -2444,6 +2576,7 @@
     (use paginate @a17e0000000000000000000000000026)
     (use source_position @a17e0000000000000000000000000029)
     (use render @a17e0000000000000000000000000028)
+    (use rebase @65e6fcf7ebe15103dcb8b798aca6f464)
     (let scanned (call scan data used)
     (let ts (first scanned)
     (let c (second scanned)
@@ -2467,7 +2600,9 @@
               (if (call task_mode mode) (u32 26) (u32 12))))
             (eq (field (at ts (u32 1)) after) (add (field (at ts (u32 10)) after) (u32 1)))))))
         (call fault_at 5 (u32 0))
-        (call prepare data ts (field c total) mode))))
+      (if (or (eq mode 106) (eq mode 107))
+        (call rebase data ts (field c total) (eq mode 107))
+        (call prepare data ts (field c total) mode)))))
     (let tape (first planned)
     (let info (second planned)
     (let size (field info offset)
@@ -2480,6 +2615,10 @@
               (call report 0 (call source_position data ts tape size (first pages) used))
               (call render data ts tape (first pages) (second pages)))
             (call report 2 (u32 0))))))))))))))))
+
+(type @cb6446cb5d6e09c43a1c03e36245d039
+  (label splice_cursor)
+  (shape (record (at_token u32) (return_at u32) (until u32) (used u32))))
 
 (fn @ce83d597b926625c90ba4ef65ffb1e3e
   (label grant_parts)
@@ -2563,6 +2702,97 @@
                     (stop (make @a17e0000000000000000000000000002 (code 25) (offset target)))
                     (next after))))))))))))
       (finish (make @a17e0000000000000000000000000002 (code 0) (offset start))))))
+
+(fn @e232648222e191cc6ef80734697ceb97
+  (label reconcile_writes)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (writes (array @a17e0000000000000000000000000004 1025))
+      (count u32)
+      (boundary u32)
+      (draft (array @a17e0000000000000000000000000004 1025))
+      (head (array @a17e0000000000000000000000000004 1025))
+      (total u32)
+      (repair bool))
+    (out (pair (array u32 131072) @a17e0000000000000000000000000002))
+    (require true)
+    (ensure true))
+  (body
+    (use part_index @8d68d5f820c7a63097882810446e0b0b)
+    (use locate @a17e0000000000000000000000000013)
+    (use compare @a17e000000000000000000000000000e)
+    (use same_part @fca850ac28c98d4ddbc59b8aec434b82)
+    (use read_def @a17e0000000000000000000000000012)
+    (let empty (make @a17e0000000000000000000000000002 (code 0) (offset (u32 0)))
+      (loop
+        (s (pair (fill u32 131072 (u32 0)) empty))
+        (k (range (mul (u32 3) count)))
+        (let i (add (div k (u32 3)) (u32 1))
+        (let which (rem k (u32 3))
+        (let write (at writes i)
+        (let changed (call part_index write which)
+        (let ident (field write ident)
+        (let proposed (at draft i)
+        (let slot (call locate data ts head total ident)
+        (let current (at head slot)
+        (let public
+          (gt
+            (field (at ts (field write public_name)) after)
+            (add (field write public_name) (u32 3)))
+        (let error_pos (field (at ts ident) pos)
+          (if (not (eq (call compare data ts ident (field proposed ident)) 0))
+            (stop
+              (pair
+                (first s)
+                (make @a17e0000000000000000000000000002 (code 5) (offset error_pos))))
+          (if
+            (and public
+              (or
+                (eq slot (u32 0))
+                (not
+                  (call same_part data ts (field write public_name) (field current public_name)))))
+            (stop
+              (pair
+                (first s)
+                (make @a17e0000000000000000000000000002 (code 28) (offset error_pos))))
+          (if (and (eq slot (u32 0)) (gt changed boundary))
+            (stop
+              (pair
+                (first s)
+                (make @a17e0000000000000000000000000002 (code 26) (offset error_pos))))
+            (match
+              (call read_def ts (field write root) (u32 0))
+              (none
+                (stop
+                  (pair
+                    (first s)
+                    (make @a17e0000000000000000000000000002 (code 6) (offset error_pos)))))
+              ((some original)
+                (let before (call part_index original which)
+                (let now (call part_index current which)
+                (let wanted (call part_index proposed which)
+                  (if
+                    (and repair
+                    (and public
+                    (and (eq which (u32 1)) (not (call same_part data ts before now)))))
+                    (next
+                      (pair
+                        (first s)
+                        (make @a17e0000000000000000000000000002 (code 27) (offset error_pos))))
+                  (if (or (le changed boundary) (call same_part data ts now wanted))
+                    (next s)
+                  (if (not (call same_part data ts now before))
+                    (stop
+                      (pair
+                        (first s)
+                        (make @a17e0000000000000000000000000002
+                          (code 26)
+                          (offset (field (at ts changed) pos)))))
+                    (next (pair (put (first s) now wanted) (second s))))))))))))))))))))))))
+        (finish s)))))
 
 (fn @e436bf451aba51d6f4bd80ed4ac0c0ba
   (label task_header)
@@ -2731,3 +2961,48 @@
             (add (second s) (u32 4))
             (u32 1))
           (add (second s) (u32 5)))))))
+
+(fn @fca850ac28c98d4ddbc59b8aec434b82
+  (label same_part)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 131072))
+      (left u32)
+      (right u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (use compare @a17e000000000000000000000000000e)
+    (let n (sub (field (at ts left) after) left)
+      (and
+        (eq n (sub (field (at ts right) after) right))
+        (loop
+          (matching true)
+          (j (range n))
+          (let x (add left j)
+          (let y (add right j)
+            (if
+              (and
+                (eq (field (at ts x) kind) (field (at ts y) kind))
+                (eq (call compare data ts x y) 0))
+              (next true)
+              (stop false))))
+          (finish matching))))))
+
+(fn @ff010b42fc63c7996d423df0d53da12d
+  (label separator)
+  (export)
+  (contract
+    (in (ts (array @a17e0000000000000000000000000001 131072)) (start u32) (limit u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (loop
+      (p start)
+      (k (range limit))
+      (if (or (le limit p) (eq (field (at ts p) kind) 6)) (stop p) (next (add p (u32 1))))
+      (finish p))))

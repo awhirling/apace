@@ -37,7 +37,7 @@ EOF
 "$a" format "$out/draft.apace"
 ```
 
-If the original file has changed, even just its whitespace, the proposal fails. Read the new focus and reconsider the edit. This first version compares the exact file bytes. It does not merge concurrent edits or publish a result.
+If the original file has changed, even just its whitespace, `change` fails. Read the new focus and reconsider the edit. For a planner task with a saved base, you can [recheck concurrent edits](#recheck-concurrent-edits). Neither command publishes a result.
 
 ## Commands
 
@@ -54,6 +54,7 @@ If the original file has changed, even just its whitespace, the proposal fails. 
 | `adopt FILE REVIEWED TASK REPORT` | Record the issuer’s approval of a complete planner comparison under an existing task. |
 | `verify FILE TASK` | Check the same proposal against the issued writes and behavior. Print the draft only on success. Supports the [planner profile](../../verification/readme.md#accepted-source). |
 | `verify FILE TASK --adopt ADOPTION` | Recheck the proposal against the approved behavior and original write scope. |
+| `rebase BASE HEAD TASK` | Read the original scoped change, reconcile its writes with the current planner, and check the combined draft. |
 | `format FILE` | Print indented source. |
 | `canon FILE` | Print the single ID-sorted stream that compiler B reads. |
 | `check FILE` | Compile that stream with B, discard the product and report any error against the original source. |
@@ -125,9 +126,38 @@ cmp "$out/draft.apace" verification/fixtures/a.apace
 
 The first [task profile](../../docs/changes.md#scope-and-intent) supports Develop mode with exact preservation of exports. Use the clause order above with one or more `(write TARGET PART ...)` clauses. Grant `label`, `contract` or `body` on existing functions. For edit B, a separate issuer grant of `(write advance contract body)` covers both replacements. Each part may appear only once per target, even when one clause uses the label and another uses the ID.
 
-The tool resolves grants to IDs at issuance. References, renames and visible dependencies never expand them. A redundant write still needs permission. A single forbidden write rejects the entire proposal without printing a draft. Export edits, record edits, additions and removals are outside this profile. A changed base requires a newly issued task.
+The tool resolves grants to IDs at issuance. References, renames and visible dependencies never expand them. A redundant write still needs permission. A single forbidden write rejects the entire proposal without printing a draft. Export edits, record edits, additions and removals are outside this profile. Keep the original base with the task.
 
 Use `propose` to inspect a draft after checking write permissions alone. A task can allow both A and B as writes even though the combined draft fails `verify`. Without repair cases, `verify` requires exact preservation of the export.
+
+### Recheck concurrent edits
+
+Continue with the base and task above. While the author removes the guard, someone else renames the helper. The two edits can coexist.
+
+```sh
+cat > "$out/remove.change" <<EOF
+(change $base
+  (task $task)
+  (set plan_write (body (call step size sent count))))
+EOF
+"$a" change "$src" > "$out/head.apace" <<EOF
+(change $base (set advance (label add_bytes)))
+EOF
+"$a" rebase "$src" "$out/head.apace" "$task" < "$out/remove.change" > "$out/combined.apace"
+"$a" list "$out/combined.apace"
+```
+
+The result keeps `add_bytes` and removes the guard. Try the same proposal on [edit B](../../verification/fixtures/b.apace), which tightens the helper’s precondition.
+
+```sh
+"$a" rebase "$src" verification/fixtures/b.apace "$task" < "$out/remove.change"
+```
+
+This command fails. The first invalid call occurs at `(0, 0, 1)` and 5,592,320 inputs fail. Neither change alone has that problem.
+
+The author resolves every write and call against the saved base. For each written part it keeps a matching head value, replaces an unchanged part or reports a conflict. It checks the candidate against the head, including new callers. An already applied proposal prints the canonical head and reports `unchanged` on stderr. A conflict or incomplete check returns nonzero with no draft.
+
+The [planner profile](../../verification/readme.md#accepted-source) supports exact tasks and the repair cases below. Repairs currently require an unchanged public contract and exact agreement on **all** starting inputs, even outside the repair. Adopted decisions need a fresh review on a new base. Keep the head fixed when using the result. If another edit lands, rerun the comparison.
 
 ### Verify a bug fix
 

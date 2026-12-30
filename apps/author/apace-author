@@ -21,6 +21,7 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   propose  Check a change from stdin against TASK and print a draft
   diff     Compare FILE with a draft or a scoped change, without publishing
   adopt    Approve a reviewed planner diff under an issued task
+  rebase   Apply a scoped change to a newer planner and recheck the result
   verify   Print a draft only if it also passes TASK's behavioral checks
   check    Compile the source without running it
   build    Create a native executable at a new path
@@ -29,6 +30,7 @@ Usage: apace-author diff FILE DRAFT [--json]
        apace-author diff FILE --task TASK [--json] < CHANGE
        apace-author adopt FILE REVIEWED TASK REPORT
        apace-author verify FILE TASK --adopt ADOPTION < CHANGE
+       apace-author rebase BASE HEAD TASK < CHANGE
        apace-author build FILE OUTPUT
 
 Use - for one input file when stdin is free.
@@ -85,6 +87,10 @@ case ${1:-} in
         fi
         mode=u ;;
     adopt) exec "$here/../../verification/adoption/adopt.sh" "$@" ;;
+    rebase)
+        [ "$#" = 4 ] && [ "$3" != - ] || { usage >&2; exit 2; }
+        mode=r
+        version=$4 ;;
     propose|verify)
         if [ "$command" = verify ] && [ "${4:-}" = --adopt ]; then
             exec "$here/../../verification/adoption/adopt.sh" "$@"
@@ -95,7 +101,7 @@ case ${1:-} in
     *) usage >&2; exit 2 ;;
 esac
 case $command in
-    focus|propose|verify|issue|diff|build) ;;
+    focus|propose|verify|rebase|issue|diff|build) ;;
     *) [ "$#" = 2 ] || { usage >&2; exit 2; } ;;
 esac
 if [ "$2" = - ]; then
@@ -146,6 +152,13 @@ esac
 # Hash and parse the very same bytes, even if the file changes during focus.
 if [ "$2" = - ]; then cat > "$work/source"; else cat < "$2" > "$work/source"; fi
 snapshot=s$(fingerprint "$work/source")
+if [ "$command" = rebase ]; then
+    # Use the same author and checker for the entire comparison.
+    cp "$bin/author" "$bin/check" "$work"
+    bin=$work
+    checker=$work/check
+    cat < "$3" > "$work/current"
+fi
 if [ "$command" = diff ]; then
     # Pin the checker too, including when checking a task separately.
     cp "$checker" "$work/check"
@@ -293,8 +306,12 @@ verify_task() {
         ' "$work/verdict"; then
             return 0
         fi
-        awk '
+        awk -v op="$command" '
             function option(n) { return n == 256 ? "none" : "some(" n ")" }
+            $1 == "refuted" && $2 == "call_require" && NF == 8 && op == "rebase" {
+                printf "A call violates its precondition for input (%s, %s, %s). %s inputs fail.\n", $3, $4, $5, $8
+                next
+            }
             $1 == "refuted" && $2 == "expected" && NF == 8 {
                 printf "For input (%s, %s, %s), expected %s but got %s.\n", $3, $4, $5, option($7), option($8)
                 next
@@ -311,7 +328,7 @@ verify_task() {
         ' "$work/verdict" >&2
         exit 1
     fi
-    if [ "$command" = verify ]; then cat "$work/verdict" >&2; fi
+    if [ "$command" = verify ] || [ "$command" = rebase ]; then cat "$work/verdict" >&2; fi
 }
 if [ "$mode" = d ]; then
     if [ "$3" = - ]; then cat > "$work/output"; else cat < "$3" > "$work/output"; fi
@@ -365,6 +382,82 @@ if [ "$mode" = u ]; then
     exit 0
 fi
 if [ "$1" = verify ]; then verify_task "$work/task"; fi
+if [ "$command" = rebase ]; then
+    # The ordinary proposal above checked the task and every explicit set
+    # against the original bytes. Resolve conflicts using expanded parts.
+    export APACE_AUTHOR_BUILD="$bin"
+    "$here/apace-author" canon "$work/source" > "$work/base"
+    "$here/apace-author" canon "$work/current" > "$work/head"
+    IFS= read -r task < "$work/task"
+    case $task in
+        *' (preserve exports exact))') merge=j ;;
+        *) merge=k ;;
+    esac
+    start_request "$merge" _
+    printf '))\n' >> "$work/header"
+    {
+        cat "$work/header" "$work/base"
+        printf '\000'
+        cat "$work/change"
+        printf '\000'
+        cat "$work/output"
+        printf '\000'
+        cat "$work/head"
+    } > "$work/join"
+    "$bin/author" < "$work/join" > "$work/candidate" 2> "$work/error" || {
+        status=$?
+        [ "$status" = 1 ] || fail_native "$status"
+        set -- $(od -An -v -tu1 "$work/error")
+        [ "$#" = 4 ] || fail_native "$status"
+        case $1 in
+            26)
+                at=$(( $2 + 256 * $3 + 65536 * $4 ))
+                start=$(( $(wc -c < "$work/header") + $(wc -c < "$work/base") + 1 ))
+                if [ "$at" -lt "$start" ]; then
+                    report_at base "$((at - $(wc -c < "$work/header")))" 'Conflict. The target was removed.' "$work/base"
+                else
+                    report_at change "$((at - start))" 'Conflict. This part changed at the head.' "$work/change"
+                fi ;;
+            27) echo 'Conflict. The starting contract changed.' >&2 ;;
+            28) echo 'Conflict. The export changed.' >&2 ;;
+            2) echo 'Authoring capacity exceeded.' >&2 ;;
+            *) fail_native "$status" ;;
+        esac
+        exit 1
+    }
+    # Match a single complete verdict, including the kind of comparison.
+    check_start() {
+        "$checker" < "$1" > "$work/verdict" || fail_native "$?"
+        if ! awk -v kind="$2" '
+            kind == "exact" { ok = /^established exact [1-9][0-9]* [0-9]+$/; next }
+            { ok = /^established [1-9][0-9]* [0-9]+$/ }
+            END { exit !(NR == 1 && ok) }
+        ' "$work/verdict"; then
+            cat "$work/verdict" >&2
+            if [ "$2" = exact ]; then echo 'Conflict. Could not confirm the starting behavior.' >&2; fi
+            exit 1
+        fi
+    }
+    if cmp -s "$work/head" "$work/candidate"; then
+        check_start "$work/current" single
+        echo 'unchanged' >&2
+        cat "$work/head"
+        exit 0
+    fi
+    # For repairs require the head to agree with the starting behavior
+    # before reusing any exception. Check ordinary bases independently.
+    if [ "$merge" = k ]; then
+        { cat "$work/source"; printf '\n'; cat "$work/current"; } > "$work/start"
+        check_start "$work/start" exact
+    else
+        check_start "$work/source" single
+    fi
+    mv "$work/current" "$work/source"
+    mv "$work/candidate" "$work/output"
+    verify_task "$work/task"
+    cat "$work/output"
+    exit 0
+fi
 case $command in
     check) product=/dev/null ;;
     build) product=$work/program ;;

@@ -35,6 +35,7 @@ for suite do
     case $suite in
         author)
             apps/author/tests/run.sh
+            apps/author/tests/rebase.sh
             verification/adoption/tests.sh ;;
         inspect) apps/inspect/tests/run.sh ;;
         conformance) compiler/conformance/run.sh "$compiler" ;;
