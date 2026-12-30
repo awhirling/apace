@@ -36,8 +36,8 @@ worker history f1b3984d9b5b7a97da275cba70b5ce058ab53f7fdc64e5f1bc10b8972a593a36
     "$here/store.sh" "$work/store"
     sed '1d;s/(export run)/(export)/' "$work/graph"
     sed '1d;s/(export run)/(export)/' "$work/history"
-    # Each index has a 512 KiB half. Row grammar and merge rules stay intact.
-    sed '1d;s/(export run)/(export)/;s/16777216/1048576/g' "$work/compare"
+    # Each index has a 4 MiB half. Row grammar and merge rules stay intact.
+    sed '1d;s/(export run)/(export)/;s/16777216/8388608/g' "$work/compare"
     for part in objects common paths construct recover diff diff-report events catalog history cli; do
         cat "$here/$part.apace"
     done

@@ -39,6 +39,7 @@ sh "$app/tests/run.sh"
 "$here/tests/recovery.sh" "$target" "$work/complete.apace" "$app/accord"
 "$here/build.sh" "$src" "$target" "$work/second"
 "$here/tests/incremental.sh" "$app" "$work/second" "$app/tests/flip.apace"
+"$here/tests/projects.sh" "$app/accord" "$work/complete.apace" "$target"
 
 # Selecting a directory inside objects must fail even several levels down.
 mkdir "$work/store" "$work/project"
@@ -56,7 +57,7 @@ test ! -e "$within/checkout"
 
 # An ordinary file may fill the entire preview buffer. Reject the next byte
 # without changing the previous snapshot or returning a partial checkout.
-dd if=/dev/zero of="$work/project/file" bs=65536 count=1 2>/dev/null
+dd if=/dev/zero of="$work/project/file" bs=1048576 count=1 2>/dev/null
 key=$("$app/accord" snapshot "$work/store" "$work/project" --file file)
 "$app/accord" checkout "$work/store" "$key" "$work/complete"
 cmp "$work/project/file" "$work/complete/file"

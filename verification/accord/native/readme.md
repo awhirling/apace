@@ -43,10 +43,11 @@ Keep full keys quoted, including their space. A successful object write returns 
 | Item | Preview limit |
 |---|---|
 | Standalone object commands | 16 MiB per object |
-| Selected files and source definitions | 128 files and 64 definitions |
-| File, note or combined canonical program | 65,536 bytes each |
-| Combined path and file bytes | 259,580 bytes |
-| File map, graph, individual source part or catalog | 8,192 bytes each |
+| Selected files and source definitions | 1,024 files and 1,024 definitions |
+| Source input, canonical program, ordinary file or note | 1 MiB each. The combined source input includes one separator per source file. |
+| Combined path and file bytes | 2,076,668 bytes |
+| File map, graph or individual source part | 1 MiB each |
+| Checkpoint catalog and historical identities | 8,192 bytes per catalog and 8,192 distinct definition IDs per project history |
 | Project-relative path | 4,095 bytes, at most 255 bytes per component |
 
 All limits apply together. A catalog fills after roughly 115 events depending on key lengths. Reads reject larger records. Save only named files under a stable project root. Use a private local filesystem with ordinary hard links, directory locking, sync and exclusive rename support. The preview requires access to inspect ancestors of selected roots to keep project data separate from the store. These tests do not simulate a power loss or a hostile local owner.
@@ -67,4 +68,6 @@ The [test runner](tests/run.sh) copies the reference project's black-box tests a
 
 The [interruption tests](tests/recovery.sh) add checked faults to a disposable Apace build and recover with the ordinary executable. The [cache tests](tests/incremental.sh) compare two private installations, change unchanged-event receipts and damage referenced objects after a verified replay.
 
-The [small-object bindings](store.sh) specialize five worker definitions for short arrays, retaining the existing key grammar and computation. Comparison uses two 512 KiB index regions. The [project buffer](common.apace) starts with a little-endian file count followed by 128 entries of five words each. Each entry records path offset and length, content offset and length, then a kind for plain file, executable or source. Paths are sorted by their exact bytes. No private buffer or cache layout is part of the stored format.
+The [project tests](tests/projects.sh) save and recover compiler B, the authoring tool, the assembled Accord program and a source with 1,024 definitions. Each checkout must preserve the original bytes and each exported program must match the author's canonical stream.
+
+The [object bindings](store.sh) specialize worker definitions for 8 KiB and 1 MiB arrays, retaining the existing key grammar and computation. Comparison uses two 4 MiB index regions. The [project buffer](common.apace) starts with a little-endian file count followed by 1,024 entries of five words each. Each entry records path offset and length, content offset and length, then a kind for plain file, executable or source. Paths are sorted by their exact bytes. No private buffer or cache layout is part of the stored format.
