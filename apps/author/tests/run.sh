@@ -48,6 +48,38 @@ reject 'types' check compiler/fixtures/nominal.apace
 } > "$work/reordered"
 reject ':3:3:' check "$work/reordered"
 
+# A zero in the middle still occupies an index. Keep high bytes and the final LF.
+expr=$(printf 'A\000\377\n' | "$tool" bytes 6)
+test "$expr" = '(put (put (put (fill u8 6 0) 0 65) 2 255) 3 10)'
+test "$("$tool" bytes 0 < /dev/null)" = '(fill u8 0 0)'
+test "$("$tool" bytes 4294967295 < /dev/null)" = '(fill u8 4294967295 0)'
+for n in '' 01 -1 '1 2' 4294967296 100000000000000000000; do
+    reject 'Expected a length' bytes "$n" < /dev/null
+done
+printf 'A\000' | reject 'exceeds the array length' bytes 1
+printf '%253s' A | reject 'at most 252' bytes 300
+
+# A full prefix fits in a body replacement. Repeated rows must survive od.
+"$tool" init - > "$work/template" <<'EOF'
+(apace 0)
+(fn text (export)
+  (contract (in) (out (array u8 254)) (require true) (ensure true))
+  (body (fill u8 254 0)))
+(fn main (export run)
+  (contract (in (data (array u8 1)) (used u32))
+    (out (pair u8 (pair (array u8 254) u32))) (require true) (ensure true))
+  (body (pair 0 (pair (call text) (u32 254)))))
+EOF
+rev=$(snapshot "$work/template")
+expr=$(printf '%250s\377\n' A | "$tool" bytes 254)
+"$tool" change "$work/template" > "$work/filled" <<EOF
+(change $rev (set text (body $expr)))
+EOF
+"$tool" build "$work/filled" "$work/emit"
+"$work/emit" < /dev/null > "$work/actual"
+printf '%250s\377\n\000\000' A > "$work/expected"
+cmp "$work/expected" "$work/actual"
+
 # Bind forward references, reuse persistent IDs and keep bodies out of other functions' focus.
 "$tool" init apps/author/tests/flip.draft > "$work/source"
 "$tool" init "$work/source" > "$work/repeated"

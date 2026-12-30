@@ -11,6 +11,7 @@ usage() {
     cat <<'EOF'
 Usage: apace-author COMMAND FILE [TARGET] [TASK]
 
+  bytes    Turn a short input into a zero-padded byte array expression
   init     Give new definitions IDs and bind calls by name
   format   Print readable source
   canon    Print compiler input
@@ -27,7 +28,8 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   check    Compile the source without running it
   build    Create a native executable at a new path
 
-Usage: apace-author diff FILE DRAFT [--json]
+Usage: apace-author bytes LENGTH < INPUT
+       apace-author diff FILE DRAFT [--json]
        apace-author diff FILE --task TASK [--json] < CHANGE
        apace-author adopt FILE REVIEWED TASK REPORT
        apace-author verify FILE TASK --adopt ADOPTION < CHANGE
@@ -46,6 +48,34 @@ json=0
 command=${1:-}
 case ${1:-} in
     -h|--help|help) usage; exit 0 ;;
+    bytes)
+        [ "$#" = 2 ] || { usage >&2; exit 2; }
+        length=$2
+        case $length in ''|0?*|*[!0-9]*) length= ;; esac
+        if [ -z "$length" ] || [ "${#length}" -gt 10 ] || [ "$length" -gt 4294967295 ]; then
+            echo 'Expected a length from 0 to 4294967295 without leading zeros.' >&2
+            exit 1
+        fi
+        # Allow room for change, set, body and fill within 256 nested lists.
+        # Read one byte past the limit so oversized input cannot be truncated.
+        octets=$(od -An -v -tu1 -N 253)
+        set -- $octets  # Only decimal numbers separated by whitespace.
+        if [ "$#" -gt "$length" ]; then
+            echo 'Input exceeds the array length.' >&2
+            exit 1
+        fi
+        if [ "$#" -gt 252 ]; then
+            echo 'Supply at most 252 input bytes.' >&2
+            exit 1
+        fi
+        expression="(fill u8 $length 0)"
+        i=0
+        for byte do
+            if [ "$byte" -ne 0 ]; then expression="(put $expression $i $byte)"; fi
+            i=$((i + 1))
+        done
+        printf '%s\n' "$expression"
+        exit 0 ;;
     init) mode=i ;;
     format) mode=p ;;
     canon|check) mode=c ;;

@@ -43,6 +43,7 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 
 | Command | Result |
 |---|---|
+| `bytes LENGTH` | Read up to 252 bytes from stdin and print a zero-padded byte array expression. |
 | `init FILE` | Assign fresh IDs where omitted, resolve named references and print canonical source. Existing IDs stay intact. |
 | `list FILE` | Show the snapshot and every definition's kind, label and ID. |
 | `focus FILE TARGET [TASK]` | Show one definition, its dependencies' contracts and relevant record shapes. Include the task's grants and preservation rule when supplied. |
@@ -62,6 +63,22 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `build FILE OUTPUT` | Compile and save a native executable without running it. Fails if the output already exists. |
 
 Use `-` for one file when the command doesn't already read a task or change from stdin. A target can be a unique label or a full `@ID`. When two definitions share a label, use `list` to find the right ID. The name after `use` is local to that body. For example, `(use flip exchange)` binds `(call flip input)` to the definition whose handle is `exchange`.
+
+## Prepare a short byte array
+
+Turn text or binary data into an expression you can paste into a body or a change. For example, start a six-byte buffer with `Hi` and a newline.
+
+```sh
+printf 'Hi\n' | apps/author/apace-author bytes 6
+```
+
+```lisp
+(put (put (put (fill u8 6 0) 0 72) 1 105) 2 10)
+```
+
+The command reads raw bytes, including zeros and trailing newlines. Use `printf` for escapes or redirect a file. Write the array length in decimal, from 0 to 4294967295, without leading zeros. Unused positions stay zero. Input longer than the array or longer than 252 bytes fails without printing an expression.
+
+Each nonzero byte adds one nested `put`. The 252-byte limit leaves room for `change`, `set`, `body` and `fill` within the 256-list limit. A deeper expression may need a shorter prefix. Run `check` on the complete program to validate types and compiler limits.
 
 ## Check a function
 
