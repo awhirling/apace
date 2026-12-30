@@ -1,0 +1,129 @@
+# 59 little-endian words: status, failure, signature, witness, nine counts.
+# Each count is five base-100,000,000 limbs. Never round-trip it through a float.
+{
+    for (i = 1; i <= NF; i++) {
+        if ($i !~ /^[0-9]+$/) bad = 1
+        word[n++] = $i
+    }
+}
+function count(k,    i, part, s) {
+    for (i = 4; i >= 0; i--) {
+        part = word[14 + 5*k + i]
+        if (part >= 100000000) bad = 1
+        s = s sprintf("%08d", part)
+    }
+    sub(/^0+/, "", s)
+    return length(s) ? s : "0"
+}
+function commas(s,    suffix) {
+    while (length(s) > 3) {
+        suffix = "," substr(s, length(s)-2) suffix
+        s = substr(s, 1, length(s)-3)
+    }
+    return s suffix
+}
+function scalar(type, v) {
+    return type == 1 ? (v ? "true" : "false") : sprintf("%.0f", v)
+}
+function witness(    s) {
+    s = "\"input\":[" input "]"
+    if (failure == 3 || failure == 8 || failure >= 14)
+        s = s ",\"result\":" possible
+    if (failure == 5 || failure == 10)
+        s = s ",\"returned\":" (failure == 5 ? before : after)
+    if (failure >= 11) {
+        if (failure != 12) s = s ",\"before\":" before
+        if (failure != 11) s = s ",\"after\":" after
+    }
+    return s
+}
+function machine() {
+    printf "{\"version\":1,\"target\":\"%s\",\"label\":\"%s\",\"base\":\"%s\",\"checker\":\"%s\"", target, label, base, checker
+    if (both) printf ",\"draft\":\"%s\"", draft
+    if (error) {
+        printf ",\"status\":\"unknown\",\"reason\":\"%s\"}\n", unavailable[error]
+        return
+    }
+    printf ",\"status\":\"%s\",\"checked\":%s", failure ? "refuted" : "established", totals[0]
+    if (valid) {
+        printf ",\"admitted\":%s", totals[1]
+        if (both) {
+            printf ",\"admitted_after\":%s,\"lost\":%s,\"gained\":%s", totals[2], totals[3], totals[4]
+            printf ",\"returned\":%s,\"added_pairs\":%s,\"removed_pairs\":%s", totals[5], totals[6], totals[7]
+        }
+    }
+    if (failure) {
+        printf ",\"reason\":\"%s\"", reasons[failure]
+        if (!valid) printf ",\"side\":\"%s\"", side
+        if (!empty) {
+            printf ",\"%s\":%s", pair_case ? "failing_pairs" : "failing_inputs", totals[8]
+            printf ",\"example\":{%s}", witness()
+        }
+    }
+    print "}"
+}
+function human(    example, reason, k) {
+    if (error) {
+        print "No verdict. " messages[error]
+        return
+    }
+    printf "%s · %s %s checked\n", label, commas(totals[0]), (totals[0] == "1" ? "input" : "inputs")
+    if (!failure) {
+        if (both) print "Admission, allowed results and answers are unchanged."
+        else printf "Contract and body verified for %s admitted %s.\n", commas(totals[1]), (totals[1] == "1" ? "input" : "inputs")
+        return
+    }
+    example = "(" input ")"
+    if (!valid) {
+        reason = reasons[failure]
+        if (both) printf "%s  ", (side == "draft" ? "Draft" : "Base")
+        if (empty) print "No input satisfies the requirement."
+        if (reason == "require_fault") print "The requirement fails to evaluate at " example "."
+        if (reason == "post_fault") print "The guarantee fails to evaluate at " example " for result " possible "."
+        if (reason == "body_fault") print "The body fails to evaluate at " example "."
+        if (reason == "ensure") print "The guarantee rejects the returned value " (side == "base" ? before : after) " at " example "."
+        return
+    }
+    for (k = 3; k <= 7; k++) if (totals[k] != "0")
+        printf "%s  %s\n", descriptions[k], commas(totals[k])
+    if (failure == 11) print "Example  " example "  " before " -> outside"
+    if (failure == 12) print "Example  " example "  outside -> " after
+    if (failure == 13) print "Example  " example "  " before " -> " after
+    if (failure >= 14) print "Example  " example "  " possible (failure == 14 ? " newly permitted" : " no longer permitted")
+}
+END {
+    split("signature interface expression work_limit token_limit checker_error", unavailable)
+    messages[1] = "Select a scalar function with at most eight arguments and 96 input bits."
+    messages[2] = "The draft has a different signature."
+    messages[3] = "An expression is unsupported or exceeds the checker’s capacity."
+    messages[4] = "The checker reached its work limit."
+    messages[5] = "The selected source exceeds the checker’s input limit."
+    messages[6] = "The checker returned an invalid response."
+    split("require_fault empty_domain post_fault body_fault ensure require_fault empty_domain post_fault body_fault ensure lost gained returned added removed", reasons)
+    descriptions[3] = "Inputs lost"
+    descriptions[4] = "Inputs gained"
+    descriptions[5] = "Answers changed"
+    descriptions[6] = "Newly allowed input and result pairs"
+    descriptions[7] = "No longer allowed input and result pairs"
+    both = length(draft) != 0
+    error = word[0] + 0
+    failure = word[1] + 0
+    sig = word[2] + 0
+    valid = !failure || failure >= 11
+    side = failure <= 5 ? "base" : "draft"
+    empty = failure == 2 || failure == 7
+    pair_case = failure == 3 || failure == 8 || failure >= 14
+    for (i = 0; i < 9; i++) totals[i] = count(i)
+    for (i = 0; i < 8; i++) {
+        kind = sig % 4
+        if (kind) input = input (i ? ", " : "") scalar(kind, word[3+i])
+        sig = int(sig/4)
+    }
+    possible = scalar(sig, word[11])
+    before = scalar(sig, word[12])
+    after = scalar(sig, word[13])
+    if (n != 59 || bad || error > 5 || failure > (both ? 15 : 5) || (!error && (!sig || sig > 3 || totals[0] == "0"))) error = 6
+    if (json) machine()
+    else human()
+    exit (error || failure) ? 1 : 0
+}

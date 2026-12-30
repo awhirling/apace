@@ -4,7 +4,7 @@ Write a program with short names, inspect one function and its dependencies, or 
 
 ## Build
 
-From the repository root, use the native compiler for your host. On [Apple silicon](../../compiler/macos/readme.md#rebuild-from-linux-b2) run `apps/author/build.sh "$work/mac0"`. On [Linux x86-64](../../compiler/readme.md#rebuild-from-source) run `apps/author/build.sh "$b/b2"`. This places the tool, the planner checker and a copy of that compiler in the ignored `apps/author/.build` directory. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep them elsewhere.
+From the repository root, use the native compiler for your host. On [Apple silicon](../../compiler/macos/readme.md#rebuild-from-linux-b2) run `apps/author/build.sh "$work/mac0"`. On [Linux x86-64](../../compiler/readme.md#rebuild-from-source) run `apps/author/build.sh "$b/b2"`. This places the tool, both checkers and a copy of that compiler in the ignored `apps/author/.build` directory. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep them elsewhere.
 
 ## Try an edit
 
@@ -47,6 +47,7 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `list FILE` | Show the snapshot and every definition's kind, label and ID. |
 | `focus FILE TARGET [TASK]` | Show one definition, its dependencies' contracts and relevant record shapes. Include the task's grants and preservation rule when supplied. |
 | `change FILE` | Read an unscoped edit from stdin and print a canonical draft. |
+| `scalar FILE TARGET [DRAFT] [--json]` | Check a scalar function on all inputs, optionally comparing it with the same ID in a second program. |
 | `issue FILE [--request PATH]` | Read an issuer's task from stdin, resolve the grants and save the task. Print its version. Optionally retain the original request and clarifications from a file. |
 | `propose FILE TASK` | Read a change from stdin, check every write against the issued version and print a canonical draft. |
 | `diff FILE DRAFT [--json]` | Compare two [planner programs](../../verification/readme.md#accepted-source) and explain the verified changes. |
@@ -61,6 +62,16 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `build FILE OUTPUT` | Compile and save a native executable without running it. Fails if the output already exists. |
 
 Use `-` for one file when the command doesn't already read a task or change from stdin. A target can be a unique label or a full `@ID`. When two definitions share a label, use `list` to find the right ID. The name after `use` is local to that body. For example, `(use flip exchange)` binds `(call flip input)` to the definition whose handle is `exchange`.
+
+## Check a function
+
+The inspector checks whether a byte range fits within a file. Verify the subtraction in `fits` for every possible combination of file length, offset and size.
+
+```sh
+apps/author/apace-author scalar apps/inspect/inspect.apace fits
+```
+
+This proves that the function cannot fault on any of its inputs. Its guarantee is `true`, so it leaves the answer open. [Compare it with a draft](../../verification/scalar/readme.md#compare-two-versions) to see which answers would change if an empty range at the end stopped fitting. The scalar checker covers individual functions without calls. The following planner commands check a graph of callers and helpers.
 
 ## See what changed
 

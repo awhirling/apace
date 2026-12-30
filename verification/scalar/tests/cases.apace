@@ -1,0 +1,54 @@
+(apace 0)
+
+(fn @3b00e5af7a8874f6116529980c92a4b9
+  (label wide)
+  (export)
+  (contract (in (x u32) (y u32) (z u32)) (out u32) (require true) (ensure (eq result x)))
+  (body x))
+
+(fn @ac088b392772b232857eaf3efebaf0c7
+  (label mix)
+  (export)
+  (contract (in (x u8) (distance u8)) (out u8) (require true) (ensure true))
+  (body
+    (let shl (band distance 7)
+    (let left (shl x shl)
+    (let y (if (eq (band x 1) 0) (bor left (shr x (convert u32 shl))) (bxor left (bnot x)))
+      (if (gt y x) (sub y x) (sub x y)))))))
+
+(fn @c9368f10182e1287374e3d1dfe8993bb
+  (label main)
+  (export run)
+  (contract
+    (in (data (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 4) u32)))
+    (require (eq used (u32 0)))
+    (ensure true))
+  (body
+    (use mix @ac088b392772b232857eaf3efebaf0c7)
+    (let hits
+      (loop
+        (n (u32 0))
+        (i (range (u32 65536)))
+        (let x (convert u8 (shr i 8))
+        (let y (convert u8 (band i (u32 255)))
+          (next (if (eq (call mix x y) 0) n (add n (u32 1))))))
+        (finish n))
+      (pair 0
+        (pair
+          (loop
+            (bytes (fill u8 4 0))
+            (i (range (u32 4)))
+            (next (put bytes i (convert u8 (band (shr hits (mul i (u32 8))) (u32 255)))))
+            (finish bytes))
+          (u32 4))))))
+
+(fn @e5b14bf7df37c94403de18957f080854
+  (label total)
+  (export)
+  (contract
+    (in (x u8) (y u8))
+    (out u8)
+    (require (le y (bnot x)))
+    (ensure (eq result (add x y))))
+  (body (bnot (sub (bnot x) y))))

@@ -47,7 +47,11 @@ verify="$here/../../verification"
 cat "$verify/core.apace" "$verify/check.apace" > "$tmp/check.apace"
 "$tmp/compiler" < "$tmp/check.apace" > "$tmp/product"
 link_tool check
+APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$verify/scalar/checker.apace" > "$tmp/scalar.apace"
+"$tmp/compiler" < "$tmp/scalar.apace" > "$tmp/product"
+link_tool scalar
 mv "$tmp/compiler" "$out/compiler"
 mv "$tmp/check" "$out/check"
+mv "$tmp/scalar" "$out/scalar"
 mv "$tmp/author" "$out/author"
 echo "Built $here/apace-author"

@@ -14,6 +14,7 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 
 - Start with the [Linux x86-64 build](compiler/readme.md#rebuild-from-source). For Apple silicon, continue with the [macOS build](compiler/macos/readme.md#rebuild-from-linux-b2).
 - [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
+- [Check a function](verification/scalar/readme.md) on every input, including the inspector’s 32-bit range check.
 - [Compare two drafts](apps/author/readme.md#see-what-changed) to see which inputs, guarantees and answers changed.
 - [Verify a bug fix](apps/author/readme.md#verify-a-bug-fix) that lets exact-fit writes succeed and preserves every other case.
 - [Try `apace-inspect`](apps/inspect/readme.md), an Apace program that reads Linux executables and lists their loadable segments.

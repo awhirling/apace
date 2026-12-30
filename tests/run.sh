@@ -47,7 +47,8 @@ for suite do
                 cat verification/core.apace "verification/$tool.apace" > "$work/$name.apace"
                 apps/author/apace-author build "$work/$name.apace" "$verify/$name"
             done
-            sh verification/tests/run.sh "$verify" ;;
+            sh verification/tests/run.sh "$verify"
+            verification/scalar/tests/run.sh ;;
         examples)
             for example in trust release service service-build service-evidence service-release \
                 installer host provider provider-evidence adapter-evidence; do
