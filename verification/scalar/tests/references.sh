@@ -30,6 +30,19 @@ compare() {
     printf '%s matched the reference on %s inputs.\n' "$2" "$3"
 }
 
+# Count the bits in a packed scalar signature without calling bit_width
+# or using a loop. Every two-bit field encodes absent, bool, u8 or u32.
+awk 'BEGIN {
+    sum = "(u32 0)"
+    for (i=0; i<16; i+=2) {
+        field = "(let code (band (shr sig " i ") (u32 3)) " \
+            "(if (le code (u32 1)) code (if (eq code (u32 2)) (u32 8) (u32 32))))"
+        sum = "(add " sum " " field ")"
+    }
+    print sum
+}' > "$work/widths"
+compare verification/scalar/checker.apace input_bits 4294967296 < "$work/widths"
+
 # Decimal bytes start with nibble 3. Lowercase letters are the first
 # 26 nonzero offsets within the block starting at 96. Also allow underscore.
 compare "$reader" digit 256 <<'END'

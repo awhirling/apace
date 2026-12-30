@@ -22,7 +22,7 @@ These three functions have `(ensure true)`. A single check establishes that thei
 
 ### Compare real helpers with reference answers
 
-Run [`verification/scalar/tests/references.sh`](tests/references.sh) to compare five application functions and a compiler helper against alternative definitions. The script checks that every input is still admitted. It inspects temporary drafts and leaves the original programs untouched.
+Run [`verification/scalar/tests/references.sh`](tests/references.sh) to compare application, compiler and checker helpers against alternative definitions. The script checks that every input is still admitted. It inspects temporary drafts and leaves the original programs untouched.
 
 - `digit` and `letter` use the bit patterns for ASCII digits, lowercase letters and underscore.
 - `permission` tests whether the flags change the complement of the permission mask.
@@ -50,6 +50,17 @@ The Apple silicon compiler's `address_words` calls `immediate_words` directly an
 Each call uses its enclosing function's local `use` binding. All arguments must evaluate successfully, even when the callee ignores a parameter. A skipped call evaluates no arguments. If the caller passes a value outside a valid helper's domain, `body_fault` gives the caller's inputs.
 
 Every referenced helper must also pass on its **own** domain, including helpers called only in skipped branches. A failed or unsupported helper leaves the selected function `unknown` with reason `helper`. The JSON report names the affected side and includes the helper's own result and any counterexample. An unused `use` declaration adds no behavioral obligation.
+
+### Check a loop
+
+```sh
+apps/author/apace-author scalar verification/scalar/tests/loops.apace prefix
+apps/author/apace-author scalar verification/scalar/checker.apace input_bits
+```
+
+The [prefix counter](tests/loops.apace) checks eight bits in a byte. It stops before the specified cutoff and counts the set bits it visits. Its contract bounds the result at eight. The [tests](tests/run.sh) also compare the compiled program with a division-and-remainder implementation for all 65,536 input pairs. When a draft counts the cutoff bit as well, the native comparison and the scalar checker both find 1,024 changed answers.
+
+The checker’s own `input_bits` adds up the widths of eight argument slots. Each iteration calls `bit_width`, which calls `kind_width`. The [reference check](tests/references.sh) extracts all eight two-bit fields directly and compares the sums over all 4,294,967,296 signatures.
 
 ## Compare two versions
 
@@ -137,7 +148,9 @@ The selected function and each helper can take zero to eight `bool`, `u8` or `u3
 - Checked `add`, `sub`, `mul`, `div`, `rem`, `convert` and exact scalar `as`. Overflow, underflow, division by zero and remainder by zero are faults on executed paths.
 - `band`, `bor`, `bxor`, `bnot`, `shl`, `shr`. The full shift count must be less than the width of the shifted value.
 
-Bodies may call other functions in this profile. Compiler B forbids cycles and calls in contracts. Loops and structured values remain unsupported even in a skipped branch. The rest of the program can use the [full compiler B profile](../../compiler/readme.md#whats-implemented).
+Bodies may call other functions in this profile and use nested loops with scalar states. The range must be a literal such as `8`, `(u8 8)` or `(u32 8)`. The item has the literal’s type. A step can use `if` and `let` before `next` or `stop`. The initial state is evaluated even for an empty range. A stop returns its value immediately and skips the remaining iterations and `finish`. The result type can differ from the state type.
+
+Compiler B forbids cycles and excludes calls and loops from contracts. Dynamic bounds and structured values remain unsupported even in a skipped branch. The rest of the program can use the [full compiler B profile](../../compiler/readme.md#whats-implemented).
 
 Try `apps/author/apace-author scalar compiler/conformance/packets.apace marker`. The packet marker tests divisibility and takes a quotient. When the second byte is zero, the first condition skips both operations. The check covers all 65,536 byte pairs.
 
@@ -152,7 +165,7 @@ The [host adapter](check.sh) uses the authoring reader and compiler B to validat
 3. `solve` computes a reduced ordered binary decision diagram for each circuit output. Input and result bits are interleaved from least significant to most significant. A node tests one bit. Equal children collapse. Identical rank and child triples share a node. The cache checks all three operands on every hit.
 4. `populations` counts satisfying assignments from children upward, accounting for every skipped rank. Unused bits in the 128-bit space and unused result dimensions contribute exact powers of two, removed by `cardinality`. `witness` follows a satisfying path and assigns zero to skipped bits.
 
-Each snapshot can contribute up to 32 distinct functions, including the selected one. The worker accepts 65,536 request bytes including the keyword row, up to 2,039 indexed tokens and 998 expression slots shared across both sides and both readings of their guarantees. Each call site expands the callee's expressions with its own argument bindings. A small shared helper can exceed the expression budget when used repeatedly.
+Each snapshot can contribute up to 32 distinct functions, including the selected one. The worker accepts 65,536 request bytes including the keyword row, up to 2,039 indexed tokens and 998 expression slots shared across both sides and both readings of their guarantees. Each call site expands the callee's expressions with its own argument bindings. Each unrolled iteration also consumes slots. A small helper can exceed the expression budget when called repeatedly, including in a loop. Exhausting this budget gives `unknown` with reason `expression`.
 
 The worker has 65,536 diagram slots including constants and variables, a 64-entry collision search bound and four million solver steps. A limit yields `unknown`. Some short expressions can exhaust the diagram even when all inputs have a simple answer.
 
@@ -162,9 +175,20 @@ Use `apps/author/apace-author focus verification/scalar/checker.apace solve` to 
 
 - `keyword` uses positions 2 through 26 directly and maps 27–29 to expression codes 32–34 for `mul`, `div` and `rem`. Codes 27–31 mean input, constant, alias, fault flag and conjunction with a negated second operand.
 - For calls the adapter adds keyword 30, which maps to code 35. `expressions` visits each argument once, then walks the helper's requirement, body and guarantee using the actual result. It folds argument faults into the guarantee's fault flag with the same strict rule as `let`. `callee_fault` also rejects a false requirement or guarantee.
+- When a group contains a loop, the keyword row includes `call` followed by `loop`, `range`, `next`, `stop` and `finish` at positions 31–35. These last five map to codes 36–40 during traversal. The solver sees only the existing scalar operations.
 - `goal` uses rows 0–6 for original validity and 7–13 for draft validity. Rows 14–16 test lost, gained and common inputs. Rows 17–18 compare answers. Rows 19–22 compare allowed results. `test_row` selects the predicates used for counts and witnesses.
 - Each expression reserves 256 wire addresses. Offsets 0–219 hold temporary values, 223 holds the final fault flag and 224–255 hold result bits. Addresses 0 and 1 are constants and 2–129 hold input and prospective result bits. The high bits of the program counter select the expression. The low 13 bits select an operation in its circuit.
 - `solve` evaluates each gate as a choice between two diagrams under a third. Job phases 0, 1 and 2 start a choice, resume after its low branch and combine both branches. The node table reserves indices 0–129 for the same constants and variables as the wire table.
+
+### How loops expand
+
+The walker revisits the same source tokens with a new state and a constant item at each iteration. `loop_start` reserves the two slots of the state clause for the cumulative stop flag and current state. The item clause holds the index expression, accumulated answer and literal bound. The first pass checks even a zero-trip step for unsupported syntax, then discards its values and faults for an empty range.
+
+`step_result` records up to three expression IDs in the first three token slots of a completed step. They represent the possible next state, whether to stop and the possible stop answer. Zero marks an absent value. The stop flag is always present, distinguishing a step from an ordinary expression. `step_arm` merges the values from the two arms of an `if` when both arms can supply them.
+
+`advance_loop` uses a strict `let` to carry state faults into the stop test, even when a step ignores its state. A short-circuit `or` preserves an earlier stop and skips later tests. The first selected stop answer wins. `loop_value` checks the last assignment before evaluating `finish` and masks both when a stop was selected.
+
+### Arithmetic
 
 `arithmetic_row` consumes one bit per round, most significant first. Two 32-bit buffers alternate, leaving the previous round's bits available until the new word is complete. Each round uses six operations per bit plus two for bookkeeping.
 

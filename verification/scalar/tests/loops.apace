@@ -1,0 +1,55 @@
+(apace 0)
+
+(fn @0e54e5f6c2058119ab67bf3fd61c6f39
+  (label main)
+  (export run)
+  (contract
+    (in (data (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 4) u32)))
+    (require (eq used (u32 0)))
+    (ensure (eq (second (second result)) (u32 4))))
+  (body
+    (use prefix @630dc040399f941b306367c363fc9fb5)
+    (use reference @610ec059c533af1b549c6fddd70d6801)
+    (let failures
+      (loop
+        (count (u32 0))
+        (i (range (u32 65536)))
+        (let x (convert u8 (shr i 8))
+        (let n (convert u8 (band i (u32 255)))
+          (if (eq (call prefix x n) (call reference x n))
+            (next count)
+            (next (add count (u32 1))))))
+        (finish count))
+      (pair 0
+        (pair
+          (loop
+            (bytes (fill u8 4 0))
+            (i (range (u32 4)))
+            (next (put bytes i (convert u8 (band (shr failures (mul i (u32 8))) (u32 255)))))
+            (finish bytes))
+          (u32 4))))))
+
+(fn @610ec059c533af1b549c6fddd70d6801
+  (label reference)
+  (export)
+  (contract (in (x u8) (n u8)) (out u8) (require true) (ensure (le result 8)))
+  (body
+    (loop
+      (s (pair x 0))
+      (i (range (if (gt n 8) 8 n)))
+      (next (pair (div (first s) 2) (add (second s) (rem (first s) 2))))
+      (finish (second s)))))
+
+(fn @630dc040399f941b306367c363fc9fb5
+  (label prefix)
+  (export)
+  (contract (in (x u8) (n u8)) (out u8) (require true) (ensure (le result 8)))
+  (body
+    (loop
+      (ones 0)
+      (i (range 8))
+      (if (le n i)
+        (stop ones)
+        (let mask (shl 1 i) (if (eq (band x mask) 0) (next ones) (next (add ones 1)))))
+      (finish ones))))

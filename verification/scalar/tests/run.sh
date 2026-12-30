@@ -155,12 +155,100 @@ reject refuted body_fault "$base" test
 has '"input":[4294967295]'
 subject "$base" '(x u8)' bool true true '(or (eq x 0) (and (le x 7) (gt (shr 255 x) (sub x 1))))'
 established "$base" test
-subject "$base" '(x u8)' u8 true true '(if true x (loop (v x) (i (range 1)) (next v) (finish v)))'
+subject "$base" '(x u8)' u8 true true '(if true x (loop (v x) (i (range x)) (next v) (finish v)))'
 reject unknown expression "$base" test
 subject "$base" '(x u32) (y u32) (z u32) (flag bool)' bool true true flag
 reject unknown signature "$base" test
 subject "$base" '(x u32) (y u32)' bool true true '(eq (shl x 16) y)'
 reject unknown work_limit "$base" test
+# The loop counts set bits below a cutoff. Independently divide by two
+# and take remainders in a native executable on every byte pair.
+loops=verification/scalar/tests/loops.apace
+"$author" format "$loops" > "$work/formatted"
+cmp "$loops" "$work/formatted"
+"$author" focus "$loops" prefix > "$work/focus"
+tag=$(awk 'NR == 1 { print $2 }' "$work/focus")
+"$author" change "$loops" > "$draft" <<CHANGE
+(change $tag
+  (set prefix
+    (body
+      (loop (ones 0) (i (range 8))
+        (if (gt i n)
+          (stop ones)
+          (let mask (shl 1 i)
+            (if (eq (band x mask) 0) (next ones) (next (add ones 1)))))
+        (finish ones)))))
+CHANGE
+"$author" build "$loops" "$work/original"
+"$author" build "$draft" "$work/changed"
+"$work/original" < /dev/null > "$work/count"
+test "$(od -An -tu4 "$work/count" | tr -d ' ')" = 0
+"$work/changed" < /dev/null > "$work/count"
+hits=$(od -An -tu4 "$work/count" | tr -d ' ')
+test "$hits" = 1024
+reject refuted returned "$loops" prefix "$draft"
+has '"checked":65536,"admitted":65536,'
+has "\"returned\":$hits,"
+
+# Ignore unreachable faults but keep strict initializers, tests, assignments
+# and local bindings even when the following expression ignores their value.
+subject "$base" '(x u8)' u8 true '(eq result x)' \
+    '(loop (v x) (i (range 0)) (next (div x 0)) (finish v))'
+established "$base" test
+subject "$base" '(x u8)' u8 true '(eq result x)' \
+    '(loop (v x) (i (range 3)) (if (eq i 0) (stop x) (next (add v 1))) (finish (div x 0)))'
+established "$base" test
+for body in \
+    '(loop (s (add x 1)) (i (range 0)) (next s) (finish 0))' \
+    '(loop (s x) (i (range 2)) (if (eq i 0) (next (add s 1)) (stop 0)) (finish 0))' \
+    '(loop (s x) (i (range 1)) (let unused (add x 1) (next s)) (finish 0))' \
+    '(loop (s x) (i (range 1)) (if (eq (add x 1) 0) (next 0) (next 0)) (finish 0))'
+do
+    subject "$base" '(x u8)' u8 true true "$body"
+    reject refuted body_fault "$base" test
+    has '"failing_inputs":1,"example":{"input":[255]}'
+done
+subject "$base" '(x u8)' u8 true true '(loop (s x) (i (range 3)) (next (add s 1)) (finish 0))'
+reject refuted body_fault "$base" test
+has '"failing_inputs":3,'
+
+# Nested loops keep the outer state and item visible. Operator spellings
+# allowed as binders must resolve as names, including in the state clause.
+subject "$base" '(x u8)' u8 true '(eq result (bxor x 4))' \
+    '(loop (shl x) (i (range (u32 4)))
+       (next (loop (inner shl) (convert (range (u8 3)))
+         (next (bxor inner (add (convert u8 i) convert))) (finish inner)))
+       (finish shl))'
+established "$base" test
+subject "$base" '(x u8)' bool true '(eq result (gt x 248))' \
+    '(loop (v x) (i (range 7)) (if (eq v 255) (stop true) (next (add v 1))) (finish false))'
+established "$base" test
+subject "$base" '(x u8)' u8 true '(eq result (if (gt x 3) 0 (if (eq (band x 1) 0) 1 2)))' \
+    '(loop (v true) (i (range 4)) (if (eq x i) (stop (if v 1 2)) (next (not v))) (finish 0))'
+established "$base" test
+subject "$base" '(x u8)' u8 true '(eq result x)' \
+    '(loop (v 0) (i (range (u32 4294967295))) (if (eq x 0) (stop v) (stop x)) (finish 0))'
+established "$base" test
+
+# A dynamic bound or an unsupported value in the skipped step is outside
+# the profile. An oversized unrolling must also fail without a verdict.
+for body in \
+    '(loop (s x) (i (range x)) (next s) (finish s))' \
+    '(loop (s x) (i (range 0)) (next (first (pair x x))) (finish s))' \
+    '(loop (s x) (i (range (u32 4294967295))) (next s) (finish s))'
+do
+    subject "$base" '(x u8)' u8 true true "$body"
+    reject unknown expression "$base" test
+done
+
+# This fixed loop leaves two slots in the expression table. Check that
+# the unrolled body and the surrounding expression share the same budget.
+repeat='(loop (v true) (i (range 198)) (next v) (finish v))'
+subject "$base" '' bool true true "(not (not $repeat))"
+established "$base" test
+subject "$base" '' bool true true "(not (not (not $repeat)))"
+reject unknown expression "$base" test
+
 # A 497-node guarantee is read twice. One require and three body nodes fill
 # all 998 expression slots. One more node must report an incomplete check.
 limit=$(awk 'BEGIN {
@@ -299,10 +387,12 @@ has '"side":"draft","helper":'
 has '"label":"predecessor"'
 has '"status":"refuted","checked":256,"reason":"ensure","failing_inputs":255'
 change_calls '(set predecessor (body (loop (v n) (i (range 1)) (next (sub v 1)) (finish v))))'
+established "$calls" choose "$draft"
+change_calls '(set predecessor (body (loop (v n) (i (range n)) (next (sub v 1)) (finish v))))'
 reject unknown helper "$draft" choose
 has '"status":"unknown","reason":"expression"'
 change_calls '(set choose (body (use extra predecessor) (if active x 0)))
-    (set predecessor (body (loop (v n) (i (range 1)) (next (sub v 1)) (finish v))))'
+    (set predecessor (body (loop (v n) (i (range n)) (next (sub v 1)) (finish v))))'
 established "$draft" choose
 # Rebinding a local name to a different ID can alter valid calls.
 change_calls '(set keep (body (use get predecessor) (if (eq x 0) 0 (call get x))))

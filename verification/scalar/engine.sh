@@ -78,7 +78,12 @@ emit_group() {
     ' "$1"
 }
 run_check() {
-    printf '(%s%s)\n' "$keywords" "$calls" > "$work/request"
+    extra=$calls
+    if grep -q '(loop ' "$work/$1.group" ||
+       { [ -n "$5" ] && grep -q '(loop ' "$work/draft.group"; }; then
+        extra=' call loop range next stop finish'
+    fi
+    printf '(%s%s)\n' "$keywords" "$extra" > "$work/request"
     emit_group "$work/$1.group" >> "$work/request"
     if [ -n "$5" ]; then emit_group "$work/draft.group" >> "$work/request"; fi
     if [ "$(wc -c < "$work/request")" -gt 65536 ]; then
