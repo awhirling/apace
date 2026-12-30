@@ -1,0 +1,57 @@
+#!/bin/sh
+# Exercise the applications, verification tools and executable examples
+# against the supplied compiler. Do not touch an installed author's tasks.
+set -eu
+umask 077
+export LC_ALL=C
+usage() {
+    echo "Usage: $0 PATH_TO_COMPILER_B [author|inspect|verification|examples] ..." >&2
+    exit 2
+}
+[ "$#" -ge 1 ] || usage
+case $1 in
+    /*) compiler=$1 ;;
+    *) compiler=$PWD/$1 ;;
+esac
+shift
+if [ "$#" = 0 ]; then set -- author inspect verification examples; fi
+for suite do
+    case $suite in
+        author|inspect|verification|examples) ;;
+        *) usage ;;
+    esac
+done
+TMPDIR=${TMPDIR:-/tmp}
+case $TMPDIR in /*) ;; *) TMPDIR=$PWD/$TMPDIR ;; esac
+export TMPDIR
+cd "$(dirname "$0")/.."
+work=$(mktemp -d "$TMPDIR/apace-tests.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+export APACE_AUTHOR_BUILD="$work/tools" APACE_TASK_DIR="$work/tasks"
+apps/author/build.sh "$compiler"
+for suite do
+    printf '\nRunning %s\n' "$suite"
+    case $suite in
+        author)
+            apps/author/tests/run.sh
+            verification/adoption/tests.sh ;;
+        inspect) apps/inspect/tests/run.sh ;;
+        verification)
+            verify=$(mktemp -d "$work/verification.XXXXXXXX")
+            cp "$work/tools/check" "$verify/check"
+            for tool in evaluate tests/oracle; do
+                name=${tool##*/}
+                cat verification/core.apace "verification/$tool.apace" > "$work/$name.apace"
+                apps/author/apace-author build "$work/$name.apace" "$verify/$name"
+            done
+            sh verification/tests/run.sh "$verify" ;;
+        examples)
+            for example in trust release service service-build service-evidence service-release \
+                installer host provider provider-evidence adapter-evidence; do
+                echo "Checking $example"
+                sh "docs/fixtures/$example/check.sh"
+            done ;;
+    esac
+done
+echo 'All requested suites passed.'

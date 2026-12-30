@@ -1,5 +1,7 @@
 # Verifying apace-inspect
 
+With [apace-author](../../author/readme.md#build) built, run `apps/inspect/tests/run.sh` from the repository root on Apple silicon or Linux x86-64. It builds a private copy and runs both sets of checks below. It requires `xxd` and `truncate`.
+
 ## Check the command
 
 Run from the repository root on an Apple silicon Mac. For a [private build](../readme.md#build-on-apple-silicon), keep `tmp` and `app` from the build and start with `inspect="$tmp/apace-inspect"` in place of the setup below.

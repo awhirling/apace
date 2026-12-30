@@ -18,4 +18,15 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 - [Verify a bug fix](apps/author/readme.md#verify-a-bug-fix) that lets exact-fit writes succeed and preserves every other case.
 - [Try `apace-inspect`](apps/inspect/readme.md), an Apace program that reads Linux executables and lists their loadable segments.
 
+## Running the tests
+
+From the repository root, pass your native compiler to [the test runner](tests/run.sh). It builds private copies of the tools and removes them when it finishes.
+
+```sh
+tests/run.sh "$work/mac0"       # Apple silicon
+tests/run.sh "$b/b2"            # Linux x86-64
+```
+
+To run individual suites, add one or more of `author`, `inspect`, `verification` and `examples`. The inspector needs `xxd` and `truncate`. The release and service examples need `xxd` and OpenSSL 3 or later on your path. They use local fixtures and do not deploy a service.
+
 [Apache License 2.0 with a runtime library exception](license.md)
