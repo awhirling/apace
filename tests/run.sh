@@ -59,7 +59,7 @@ for suite do
             verification/translation/run.sh ;;
         examples)
             # The release and host proofs rerun their own prerequisites.
-            for example in trust release service service-release installer host provider host-evidence; do
+            for example in trust release service service-release installer host provider host-evidence recovery; do
                 echo "Checking $example"
                 sh "docs/fixtures/$example/check.sh"
             done ;;

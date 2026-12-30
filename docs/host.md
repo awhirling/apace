@@ -128,4 +128,4 @@ The [host evidence model](host-evidence.md) checks this transition for two gener
 
 Removal or lost qualification closes affected new admissions. Revoking a resource blocks further submissions through it. Neither event cancels a submitted write. Settle it against the original binding. If the pinned code can no longer be trusted to finish safely, retain the recorded outcome and stop for recovery. Never send the answer to a replacement chosen after submission.
 
-This interface assumes a running host. Lost contact with a worker or provider cannot establish nonexecution. Keep uncertain work isolated. Recovery after host loss needs a separate agreement with the provider about durable identity, progress and release.
+This interface assumes a running host. Lost contact with a worker or provider cannot establish nonexecution. Keep uncertain work isolated. [Recovery after host loss](recovery-examples.md) needs a separate agreement with the provider about durable identity, progress and release.

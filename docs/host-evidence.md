@@ -112,3 +112,5 @@ Allow up to sixteen files of 4,096 bytes each. Reject malformed files, duplicate
 ## What remains with a deployment
 
 The argument covers a pure scheduler and accounting function under the serialized event model. A native host still has to implement that serialization, issue each authorized action once, provide stable callback memory, protect routing and lifetime, enforce reservations and verify every live right. Establish the actual build connections, isolation and storage limits for both generations. A transfer to different code or a different destination needs its own argument. Recovery after host loss, eventual delivery and admission authority remain separate questions.
+
+The [restart experiment](recovery-examples.md) shows two histories that leave the host with the same saved cursor and different obligations to the peer. It explores a stronger provider agreement separately from APV 4.
