@@ -1,0 +1,8 @@
+(change s4646a35df5d93adef20a3457ff9e048ed424a7d182ad492e21b177ac5acdafe5
+  (set publish
+    (body
+      (let disposition (at s 13)
+      (let completed (eq disposition 0)
+      (let head (at s 3)
+      (let updated (put (put s 3 head) 4 (at s 12))
+        (put (put (put updated 7 0) 8 0) 9 (if (eq disposition 2) 7 6)))))))))

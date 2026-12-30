@@ -1,0 +1,9 @@
+(change s4646a35df5d93adef20a3457ff9e048ed424a7d182ad492e21b177ac5acdafe5
+  (set transferable
+    (body
+      (let phase (at f 9)
+        (and
+          (eq (at f 0) 1)
+        (and
+          (eq (at f 1) 1)
+        (and (eq (at f 2) 0) (and (eq (at f 12) 1) (or (eq phase 0) (or (eq phase 5) (eq phase 9)))))))))))

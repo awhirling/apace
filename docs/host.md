@@ -124,6 +124,8 @@ Close the affected routes and pause new starts. A pending operation, recorded an
 
 In one transition move the [entire obligation](concurrency.md#cancellation-and-upgrades), including the ordered backlog, claim status, accepted meanings, readiness watches, resource restrictions and remaining quotas. Commit the new code hold and state, change owner and binding generations, invalidate old claims and publish the new routes. Do not lose a racing wakeup. Release the old hold only after its last user is gone. Failure leaves the previous owner responsible. A rollback has the same requirements.
 
+The [host evidence model](host-evidence.md) checks this transition for two generations of the same writer. In the [worked handover](host-evidence-examples.md#a-wakeup-crosses-the-transfer), the old owner parks with a wake already latched. Only the new owner may act on it after transfer.
+
 Removal or lost qualification closes affected new admissions. Revoking a resource blocks further submissions through it. Neither event cancels a submitted write. Settle it against the original binding. If the pinned code can no longer be trusted to finish safely, retain the recorded outcome and stop for recovery. Never send the answer to a replacement chosen after submission.
 
 This interface assumes a running host. Lost contact with a worker or provider cannot establish nonexecution. Keep uncertain work isolated. Recovery after host loss needs a separate agreement with the provider about durable identity, progress and release.

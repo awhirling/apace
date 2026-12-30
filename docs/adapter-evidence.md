@@ -131,4 +131,6 @@ For each deployment bind the actual entry points, frame construction, transport,
 
 For the [queue example](provider-evidence.md#from-the-queue-to-a-deployment), connect one send to one queue publication, keep the resulting answer stable across peer drains and deliver it under the same pending identity after release. A queue latch must survive until consumption, including a transfer. The controller cannot detect a provider that reports a legal count for the wrong bytes.
 
+[APV 4](host-evidence.md) checks the host's scheduling and accounting decisions with this adapter, queue and writer. The [worked case](host-evidence-examples.md) follows a blocked reply through an early drain, a change of owner and a wakeup.
+
 Keep these deployment arguments and their policy-authorized assumptions with the [service decision](service-releases.md#qualifying-the-writer). Missing native support leaves the use incomplete. A controller proof grants no live authority and makes no guarantee about eventual delivery or recovery after host loss.

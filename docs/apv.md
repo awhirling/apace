@@ -1,6 +1,6 @@
 # APV · Evidence for Apace executables
 
-Design draft for [APX](apx.md) and the [Apace checker](verification.md). The [APV 0 cases](apv-examples.md) cover a pure exchange. [APV 1](service-evidence.md) follows a service through an exact request, every legal reply and the resulting commit. [APV 2](provider-evidence.md) checks the queue behind those replies. [APV 3](adapter-evidence.md) checks how the adapter handles offers, callbacks and readiness.
+Design draft for [APX](apx.md) and the [Apace checker](verification.md). The [APV 0 cases](apv-examples.md) cover a pure exchange. [APV 1](service-evidence.md) follows a service through an exact request, every legal reply and the resulting commit. [APV 2](provider-evidence.md) checks the queue behind those replies. [APV 3](adapter-evidence.md) checks how the adapter handles offers, callbacks and readiness. [APV 4](host-evidence.md) checks how the host coordinates all three during a handover.
 
 **An APV file carries an argument. The checker produces the verdict.** A publisher can ship evidence with an application. Someone else can supply a shorter proof or a failing input later. Neither needs to rebuild the application.
 

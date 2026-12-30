@@ -1,0 +1,7 @@
+(change s4646a35df5d93adef20a3457ff9e048ed424a7d182ad492e21b177ac5acdafe5
+  (set start
+    (body
+      (let count (sub 6 (at s 4))
+        (if (gt (at s 6) (sub 12 count))
+          (put (put s 7 4) 9 2)
+          (put (put s 5 count) 9 1))))))

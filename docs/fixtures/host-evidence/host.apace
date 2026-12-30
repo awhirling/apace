@@ -1,0 +1,127 @@
+(apace 0)
+
+(fn @0d18b5c0dc15165e6e03572942176765
+  (label start)
+  (export)
+  (contract
+    (in (s (array u8 14)))
+    (out (array u8 14))
+    (require (and (le (at s 4) 5) (le (at s 5) 6)))
+    (ensure (le (at result 5) 6)))
+  (body
+    (let count (sub 6 (at s 4))
+      (if (or (eq (at s 2) 1) (gt (at s 6) (sub 12 count)))
+        (put (put s 7 4) 9 2)
+        (put (put s 5 count) 9 1)))))
+
+(fn @49dfedd9a98048f122f4a8d216a53257
+  (label decide)
+  (export)
+  (contract
+    (in (f (array u8 14)))
+    (out (array u8 14))
+    (require
+      (and
+        (or (le (at f 3) 1) (and (eq (at f 3) 2) (eq (at f 9) 0)))
+      (and
+        (le (at f 4) 5)
+      (and
+        (le (at f 5) 6)
+      (and (le (at f 6) (sub 12 (at f 5))) (or (not (eq (at f 10) 1)) (le (at f 13) (at f 5))))))))
+    (ensure (le (at result 9) 9)))
+  (body
+    (use settle @d9ddc1d8b73583cf489e7dea740ba556)
+    (use start @0d18b5c0dc15165e6e03572942176765)
+    (use publish @976f9ca68cc45b8d73827f230aec58ee)
+    (use transferable @bdae1116cff65a82fcc13d48c0ffd0c9)
+    (let phase (at f 9)
+    (let event (at f 10)
+    (let current (eq (at f 0) (at f 11))
+    (let stay (put f 9 0)
+      (if (eq event 1)
+        (if (gt (at f 12) 0) (call settle stay) stay)
+      (if (eq event 8)
+        (if (eq (at f 12) 1) (put stay 9 9) stay)
+      (if (not current)
+        stay
+      (if (eq event 0)
+        (if (and (eq phase 0) (and (eq (at f 1) 0) (le (at f 3) 1))) (call start stay) stay)
+      (if (eq event 2)
+        (if (or (eq phase 7) (eq phase 8)) (call publish stay) stay)
+      (if (eq event 3)
+        (put stay 1 1)
+      (if (eq event 4)
+        (put stay 1 0)
+      (if (eq event 5)
+        (if (call transferable f) (put (put (put stay 0 2) 1 0) 9 8) stay)
+      (if (eq event 6)
+        (put stay 2 1)
+      (if (and (eq event 7) (or (eq phase 5) (eq phase 6))) (put stay 9 5) stay))))))))))))))))
+
+(fn @7993dabc878d862ac6173ead173879ca
+  (label host)
+  (export run)
+  (contract
+    (in (frame (array u8 14)) (used u32))
+    (out (pair u8 (pair (array u8 14) u32)))
+    (require
+      (and
+        (eq used (len frame))
+      (and
+        (le (at frame 10) 8)
+      (and
+        (or (le (at frame 3) 1) (and (eq (at frame 3) 2) (eq (at frame 9) 0)))
+      (and
+        (le (at frame 4) 5)
+      (and
+        (le (at frame 5) 6)
+      (and
+        (le (at frame 6) (sub 12 (at frame 5)))
+        (or (not (eq (at frame 10) 1)) (le (at frame 13) (at frame 5))))))))))
+    (ensure (eq (second (second result)) (u32 10))))
+  (body
+    (use decide @49dfedd9a98048f122f4a8d216a53257)
+    (pair 0 (pair (call decide frame) (u32 10)))))
+
+(fn @976f9ca68cc45b8d73827f230aec58ee
+  (label publish)
+  (export)
+  (contract
+    (in (s (array u8 14)))
+    (out (array u8 14))
+    (require (le (at s 3) 1))
+    (ensure (and (le (at result 3) 2) (eq (at result 7) 0))))
+  (body
+    (let disposition (at s 13)
+    (let completed (eq disposition 0)
+    (let head (at s 3)
+    (let updated (put (put s 3 (if completed (add head 1) head)) 4 (at s 12))
+      (put (put (put updated 7 0) 8 0) 9 (if (eq disposition 2) 7 6))))))))
+
+(fn @bdae1116cff65a82fcc13d48c0ffd0c9
+  (label transferable)
+  (export)
+  (contract (in (f (array u8 14))) (out bool) (require true) (ensure true))
+  (body
+    (let phase (at f 9)
+      (and
+        (eq (at f 0) 1)
+      (and
+        (eq (at f 1) 1)
+      (and (eq (at f 2) 0) (and (eq (at f 12) 1) (or (eq phase 0) (eq phase 9)))))))))
+
+(fn @d9ddc1d8b73583cf489e7dea740ba556
+  (label settle)
+  (export)
+  (contract
+    (in (s (array u8 14)))
+    (out (array u8 14))
+    (require
+      (and (le (at s 5) 6) (and (le (at s 6) (sub 12 (at s 5))) (le (at s 13) (at s 5)))))
+    (ensure (and (eq (at result 5) 0) (le (at result 6) 12))))
+  (body
+    (let status (at s 12)
+    (let count (at s 13)
+    (let paid (add (at s 6) count)
+    (let answer (put (put s 7 status) 8 count)
+      (put (put (put answer 5 0) 6 paid) 9 (if (eq status 2) 4 3))))))))

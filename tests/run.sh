@@ -50,8 +50,8 @@ for suite do
             sh verification/tests/run.sh "$verify"
             verification/scalar/tests/run.sh ;;
         examples)
-            for example in trust release service service-build service-evidence service-release \
-                installer host provider provider-evidence adapter-evidence; do
+            # The release and host proofs rerun their own prerequisites.
+            for example in trust release service service-release installer host provider host-evidence; do
                 echo "Checking $example"
                 sh "docs/fixtures/$example/check.sh"
             done ;;

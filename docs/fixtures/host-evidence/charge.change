@@ -1,0 +1,8 @@
+(change s4646a35df5d93adef20a3457ff9e048ed424a7d182ad492e21b177ac5acdafe5
+  (set settle
+    (body
+      (let status (at s 12)
+      (let count (at s 13)
+      (let paid (add (at s 6) (at s 5))
+      (let answer (put (put s 7 status) 8 count)
+        (put (put (put answer 5 0) 6 paid) 9 (if (eq status 2) 4 3)))))))))
