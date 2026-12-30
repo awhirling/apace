@@ -91,3 +91,33 @@ reject "$ac" log db "$project"
 mv -f good "$catalog"
 test "$("$ac" head db "$project")" = "$head"
 echo '2,048 events, long cache prefixes, overflow rejection and exact retries passed.'
+
+# Revisions have their own identity-history counter. Advance it past 120
+# with a live definition in every revision, then append through the CLI.
+project=$("$ac" id)
+catalog=db/objects/.checkpoints-$project/catalog
+printf '(apace 0)\n(type @e6e35222ab534a86942d3b5b006d0262 (label cell) (shape (record (n u8))))\n' > tree/source
+left=$("$ac" snapshot db tree --source source)
+printf '\n' >> tree/source
+right=$("$ac" snapshot db tree --source source)
+test "$left" != "$right"
+note=$("$ac" key </dev/null)
+"$ac" checkpoint db "$project" "$left" --parent none --author "$author" --event "$("$ac" id)" > first
+head=$("$ac" head db "$project")
+tail -n +2 "$catalog" > payload
+i=2
+while [ "$i" -le 128 ]; do
+    if [ "$((i%2))" = 0 ]; then snap=$right; else snap=$left; fi
+    head=$(printf '(revision 0 (project %s) (event @%032d) (parent %s) (snapshot %s) (author %s) (edit) (checkpoint %s))\n' \
+        "$project" "$i" "$head" "$snap" "$author" "$note" | "$ac" put db)
+    printf '%s\n' "$head" >> payload
+    i=$((i+1))
+done
+{ "$ac" key payload; cat payload; } > next
+chmod 400 next
+mv -f next "$catalog"
+snap=$left
+submit 129 > last
+"$ac" verify-history db "$project" --full > report
+grep -Fq '"events":129,"revisions":129,"reused":0,"replayed":129' report
+echo '129 revisions with a continuing definition passed.'
