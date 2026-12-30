@@ -4,7 +4,7 @@ This optional exercise connects [Apace tasks](../../apps/author/readme.md#issue-
 
 ## Run the tests
 
-Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a separate copy of the Accord source. This exercise now uses the [native Apace implementation](native/readme.md). It builds a private executable from the four Apace workers and the process target, then removes the temporary store. The command below assumes the projects are siblings.
+Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a trusted checkout of [Accord](https://github.com/awhirling/accord) at revision `8882cd7` or a compatible later version. The exercise uses Accord's own build script with the [Apace process tools](../../compiler/process/readme.md). It builds a private executable, checks that the compiler, author and Accord sources survive a round trip, then runs the planner exercise. The command below assumes sibling checkouts.
 
 ```sh
 verification/accord/tests.sh ../accord
@@ -22,7 +22,7 @@ umask 077
 out=$(mktemp -d "${TMPDIR:-/tmp}/accord-example.XXXXXXXX")
 mkdir "$out/tree" "$out/store"
 compiler/process/build.sh "${APACE_AUTHOR_BUILD:-apps/author/.build}/compiler" "$out/target"
-verification/accord/native/build.sh ../accord "$out/target" "$out/accord"
+../accord/tools/compile.sh "$out/target" "$out/accord"
 export ACCORD="$out/accord/accord" APACE_TASK_DIR="$out/tasks"
 a=apps/author/apace-author
 bridge=verification/accord/demo.sh

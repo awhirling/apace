@@ -18,6 +18,7 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 - [Check a function](verification/scalar/readme.md) on every input, including the inspector’s 32-bit range check.
 - [Compare two drafts](apps/author/readme.md#see-what-changed) to see which inputs, guarantees and answers changed.
 - [Verify a bug fix](apps/author/readme.md#verify-a-bug-fix) that lets exact-fit writes succeed and preserves every other case.
+- [Replay a verified change with Accord](verification/accord/readme.md) from a local checkpoint.
 - [Compile a program to APX 0](compiler/apx/readme.md) and reproduce the reversal image byte for byte.
 - [Try `apace-inspect`](apps/inspect/readme.md) to read Mach-O sections, ELF segments and [APX](docs/apx.md) declarations without executing the input.
 

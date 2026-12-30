@@ -4,7 +4,7 @@
 set -eu
 umask 077
 export LC_ALL=C
-if [ "$#" != 1 ] || [ ! -f "$1/store.apace" ]; then
+if [ "$#" != 1 ] || [ ! -x "$1/tools/compile.sh" ]; then
     echo "Usage: $0 PATH_TO_ACCORD_SOURCE" >&2
     exit 2
 fi
@@ -17,9 +17,26 @@ trap 'exit 1' HUP INT TERM
 store="$work/project store"
 mkdir "$store" "$work/tree"
 compiler/process/build.sh "$bin/compiler" "$work/target"
-verification/accord/native/build.sh "$src" "$work/target" "$work/accord"
+"$src/tools/compile.sh" "$work/target" "$work/accord"
 export ACCORD="$work/accord/accord" APACE_TASK_DIR="$work/task records"
 app=apps/author/apace-author
+# The same executable should preserve editable layout and reproduce the
+# compiler input for the programs used to build it.
+round_trip() {
+    mkdir "$work/$2"
+    cp "$1" "$work/$2/source"
+    "$app" canon "$1" > "$work/expected"
+    key=$("$ACCORD" snapshot "$store" "$work/$2" --source source)
+    "$ACCORD" program "$store" "$key" > "$work/exported"
+    cmp "$work/expected" "$work/exported"
+    "$ACCORD" checkout "$store" "$key" "$work/$2-copy"
+    cmp "$1" "$work/$2-copy/source"
+}
+round_trip compiler/b.apace compiler
+round_trip apps/author/author.apace author
+"$src/tools/compile.sh" "$work/target" --source > "$work/full.apace"
+round_trip "$work/full.apace" native
+echo 'Compiler B, author and Accord source round trips passed.'
 bridge=verification/accord/demo.sh
 plans=verification/fixtures
 project=$("$ACCORD" id)
