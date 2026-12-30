@@ -1,0 +1,79 @@
+#!/bin/sh
+# Exercise a moved installation outside the checkout. Nothing should find
+# the calling test runner's compiler, workers or task records by accident.
+set -eu
+umask 077
+export LC_ALL=C
+if [ "$#" != 1 ] || [ ! -f "$1" ] || [ ! -x "$1" ]; then
+    echo "Usage: $0 PATH_TO_COMPILER_B" >&2
+    exit 2
+fi
+case $1 in /*) b=$1 ;; *) b=$PWD/$1 ;; esac
+root=$(CDPATH='' cd -P "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/apace-tools.XXXXXXXX")
+work=$(CDPATH='' cd -P "$work" && pwd)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+cd "$work"
+export APACE_AUTHOR_BUILD="$work/unrelated" APACE_TASK_DIR="$work/issuer records"
+mkdir "my project"
+if "$root/apps/build.sh" "$b" "my project" > out 2> err; then exit 1; fi
+test -d "my project"
+if "$root/apps/build.sh" /usr/bin/false broken > out 2> err; then exit 1; fi
+test ! -e broken
+test "$("$root/apps/build.sh" "$b" original)" = "$work/original"
+mv original "moved tools"
+export PATH="$work/moved tools/bin:$PATH"
+cmp "$b" "$work/moved tools/lib/process/b"
+cd "my project"
+cp "$root/docs/fixtures/reverse.apace" reverse
+cp "$root/compiler/process/show.draft" show.draft
+cp "$root/verification/scalar/tests/impact.apace" helpers
+cp "$root/verification/tests/changed.apace" bug
+cp "$root/verification/fixtures/a.apace" fixed
+
+apace-author check reverse
+apace-author build reverse "stream program"
+printf ab | "./stream program" > actual
+printf ba | cmp - actual
+apace-process --init show.draft > show.apace
+apace-process show.apace show
+./show reverse > actual
+cmp reverse actual
+apace-inspect show > inspection
+grep -Eq '^(Mach-O|ELF)' inspection
+apace-apx reverse image
+apace-apx --check reverse image
+apace-inspect image > inspection
+grep -q '^APX 0' inspection
+
+apace-author scalar helpers low_bits > result
+grep -Fq '256 admitted inputs' result
+apace-author focus helpers low_bits > focus
+rev=$(awk 'NR == 1 {print $2}' focus)
+printf '(change %s (set low_bits (body (rem n 16))))\n' "$rev" |
+    apace-author change helpers > draft
+apace-author reconcile helpers helpers draft > candidate
+cmp candidate draft
+
+# Include the separate adoption driver and both of its report readers.
+apace-author list bug > index
+rev=$(awk 'NR == 1 {print $2}' index)
+task=$(apace-author issue bug <<EOF
+(task repair (base $rev) (mode develop)
+  (write plan_write contract body) (preserve exports))
+EOF
+)
+test -f "$APACE_TASK_DIR/$task"
+apace-author diff bug fixed --json > report
+decision=$(apace-author adopt bug fixed "$task" "$(cut -d '"' -f 6 report)")
+apace-author verify bug "$task" --adopt "$decision" > verdict <<EOF
+(change $rev (task $task)
+  (set plan_write
+    (contract (in (size u8) (sent u8) (count u8)) (out (option u8))
+      (require (le sent size))
+      (ensure (eq result (if (le (sum sent count) size) (some (add sent count)) none)))))
+  (set plan_write (body (call step size sent count))))
+EOF
+test ! -e "$APACE_AUTHOR_BUILD"
+echo 'Relocated author, verification, process, APX and inspector tools passed.'

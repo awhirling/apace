@@ -23,6 +23,23 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 - [Compile a program to APX 0](compiler/apx/readme.md) and reproduce the reversal image byte for byte.
 - [Try `apace-inspect`](apps/inspect/readme.md) to read Mach-O sections, ELF segments and [APX](docs/apx.md) declarations without executing the input.
 
+## Use Apace in another project
+
+From the repository root, set `b` to the path of your native compiler B. The [tools build](apps/build.sh) needs Apple's command line tools on Apple silicon or a native assembler and linker through `cc` with glibc on Linux x86-64. Choose a new directory.
+
+```sh
+set -eu
+kit=$(apps/build.sh "$b" "$HOME/apace-tools")
+export PATH="$kit/bin:$PATH"
+example=$(mktemp -d)
+apace-author build docs/fixtures/reverse.apace "$example/reverse"
+printf ab | "$example/reverse"
+```
+
+The example prints `ba`. The four commands in `bin` are `apace-author`, `apace-process`, `apace-apx` and `apace-inspect`. Move the entire directory together. The commands work outside the checkout and use the matching compiler and verification tools in `lib`. They still need the host's command-line utilities and native linker for builds.
+
+Keep [issued tasks](apps/author/readme.md#issue-a-task-and-check-a-proposal) private. By default they live inside this installation. Set `APACE_TASK_DIR` to a private directory outside it before issuing tasks if you plan to replace or share the tools.
+
 ## Running the tests
 
 From the repository root, pass your native compiler to [the test runner](tests/run.sh). It builds private copies of the tools and removes them when it finishes.
@@ -35,5 +52,7 @@ tests/run.sh "$b/b2"            # Linux x86-64
 To run individual suites, add one or more of `author`, `inspect`, `apx`, `verification`, `examples` and [`conformance`](compiler/conformance/readme.md). The APX and inspector tests need `xxd`. The inspector also needs `truncate`. The release and service examples need `xxd` and OpenSSL 3 or later on your path. They use local fixtures and do not deploy a service.
 
 Run `tests/run.sh PATH_TO_COMPILER_B process` separately for the native process target, including the [file-based inspector](apps/inspect/readme.md#open-a-file-by-name). It needs the platform assembler and linker, `xxd` and `truncate`.
+
+Run `tests/run.sh PATH_TO_COMPILER_B tools` to exercise the four commands from a [moved installation](tests/tools.sh).
 
 [Apache License 2.0 with a runtime library exception](license.md)
