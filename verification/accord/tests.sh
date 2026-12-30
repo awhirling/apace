@@ -4,7 +4,7 @@
 set -eu
 umask 077
 export LC_ALL=C
-if [ "$#" != 1 ] || [ ! -x "$1/accord" ]; then
+if [ "$#" != 1 ] || [ ! -f "$1/store.apace" ]; then
     echo "Usage: $0 PATH_TO_ACCORD_SOURCE" >&2
     exit 2
 fi
@@ -15,9 +15,9 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/accord-test.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 store="$work/project store"
-mkdir "$work/accord" "$store" "$work/tree"
-cp "$src/accord" "$src/build.sh" "$src"/*.apace "$src"/*.h "$src"/*.c "$work/accord"
-"$work/accord/build.sh" "$bin/compiler"
+mkdir "$store" "$work/tree"
+compiler/process/build.sh "$bin/compiler" "$work/target"
+verification/accord/native/build.sh "$src" "$work/target" "$work/accord"
 export ACCORD="$work/accord/accord" APACE_TASK_DIR="$work/task records"
 app=apps/author/apace-author
 bridge=verification/accord/demo.sh

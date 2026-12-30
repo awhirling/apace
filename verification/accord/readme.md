@@ -4,7 +4,7 @@ This optional exercise connects [Apace tasks](../../apps/author/readme.md#issue-
 
 ## Run the tests
 
-Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a separate copy of the Accord source. The tests use a C11 compiler and the Apace compiler from that build. The command below assumes the two projects are siblings. It builds a private copy of Accord and removes its temporary store afterwards.
+Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a separate copy of the Accord source. This exercise now uses the [native Apace implementation](native/readme.md). It builds a private executable from the four Apace workers and the process target, then removes the temporary store. The command below assumes the projects are siblings.
 
 ```sh
 verification/accord/tests.sh ../accord
@@ -20,9 +20,9 @@ Use this example only with your own test data. The store keeps the **entire** ta
 set -eu
 umask 077
 out=$(mktemp -d "${TMPDIR:-/tmp}/accord-example.XXXXXXXX")
-mkdir "$out/accord" "$out/tree" "$out/store"
-cp ../accord/accord ../accord/build.sh ../accord/*.apace ../accord/*.c ../accord/*.h "$out/accord"
-"$out/accord/build.sh" "${APACE_AUTHOR_BUILD:-apps/author/.build}/compiler"
+mkdir "$out/tree" "$out/store"
+compiler/process/build.sh "${APACE_AUTHOR_BUILD:-apps/author/.build}/compiler" "$out/target"
+verification/accord/native/build.sh ../accord "$out/target" "$out/accord"
 export ACCORD="$out/accord/accord" APACE_TASK_DIR="$out/tasks"
 a=apps/author/apace-author
 bridge=verification/accord/demo.sh
