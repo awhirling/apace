@@ -6,7 +6,7 @@ Design fixture for [APX 0](apx.md). Decode each pair of hex digits in [reverse.a
 
 To see the consequence, give the changed image `abc` in an isolated model. The host now lets three bytes reach `run`. Its unchanged `used ≤ 2` check stops the call at the first trap site.
 
-Follow the [APX compiler walkthrough](../compiler/apx/readme.md) to rebuild this image from source, list its declarations and compare it byte for byte with the fixture.
+Follow the [APX compiler walkthrough](../compiler/apx/readme.md) to rebuild this image from source, list its declarations and compare it byte for byte with the fixture. [Compare the changed image](../compiler/apx/readme.md#catch-a-change-the-inspector-accepts) with a reconstruction from the Linux expansion to see the mismatch at byte 36.
 
 ## Deriving the bytes
 

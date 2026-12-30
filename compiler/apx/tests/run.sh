@@ -40,6 +40,8 @@ workspace $7 bytes   return stack $8 bytes
 declared effects none
 EOF
     diff -u expected actual || fail "Wrong declaration for $1"
+    "$bin/apace-apx" --check "$2" "$1.apx" > result
+    grep -q '^APX 0 matches the source' result || fail "Could not reproduce $1"
 }
 rejected=0
 reject() {
@@ -57,6 +59,32 @@ boot=$root/bootstrap/fixtures
 check reverse "$docs/reverse.apace" be55317a27744f08a522b08f10bb2f76 485 2 2 60 16
 xxd -r -p "$docs/reverse.apx.hex" > reference
 cmp reference reverse.apx
+
+# Changes at these offsets leave the file parseable. Reproduction needs
+# both the header and the instructions to match the selected source.
+different() {
+    cp reference altered
+    printf '%s' "$2" | xxd -r -p > edit
+    dd if=edit of=altered bs=1 seek="$1" conv=notrunc 2>/dev/null
+    "$bin/apace-inspect" < altered > summary
+    cp altered before
+    reject --check "$docs/reverse.apace" altered
+    grep -Fq "byte $1 ($3)" err || fail "Wrong location for byte $1"
+    cmp before altered
+}
+different 20 e6 entry
+different 24 2c workspace
+different 28 08 stack
+different 36 03 input
+different 48 00 ID
+different 104 02 instructions
+different 689 00 instructions
+head -c 1344 reference > altered
+reject --check "$docs/reverse.apace" altered
+grep -Fq '1345 bytes' err
+cat reference edit > altered
+reject --check "$docs/reverse.apace" altered
+reject --check "$boot/bump.apace" reference
 check staged "$docs/staged.apace" bb82787140804710bade6e9d7d4787cd 10 2 2 52 8
 check bump "$boot/bump.apace" bab5d9f6563149aea3c528a250a64ec0 10 1 1 40 8
 check rotate "$boot/rotate.apace" 492b0a39179a4b7d85bc770ae4c034ac 10 3 3 80 8
@@ -92,6 +120,7 @@ bad_source "$root/compiler/fixtures/faults.apace"
 cp "$docs/reverse.apace" 'source file'
 compile 'source file' 'first image'
 cmp reference 'first image'
+"$bin/apace-apx" --check 'source file' 'first image' > result
 reject 'source file'
 reject 'source file' 'source file'
 cmp "$docs/reverse.apace" 'source file'

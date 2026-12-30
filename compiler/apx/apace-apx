@@ -3,12 +3,18 @@
 set -eu
 umask 077
 export LC_ALL=C
+check=no
+if [ "${1:-}" = --check ]; then
+    check=yes
+    shift
+fi
 if [ "$#" != 2 ] || [ -z "$2" ]; then
     echo 'Usage: apace-apx SOURCE NEW_IMAGE' >&2
+    echo '       apace-apx --check SOURCE IMAGE' >&2
     exit 2
 fi
 case $2 in /*) output=$2 ;; *) output=$PWD/$2 ;; esac
-if [ -e "$output" ] || [ -L "$output" ]; then
+if [ "$check" = no ] && { [ -e "$output" ] || [ -L "$output" ]; }; then
     echo 'Choose a new path for the APX image.' >&2
     exit 1
 fi
@@ -36,6 +42,39 @@ fi
 awk '$1 == "(fn" && $5 == "(export" && $6 == "run)" {
     print substr($2, 2); found++
 } END { exit found != 1 }' "$work/source" > "$work/id"
+if [ "$check" = yes ]; then
+    # Reconstruct through the original ELF emitter. Do not invoke the APX
+    # emitter under test or pass the candidate to either compiler.
+    head -c 16777217 < "$output" > "$work/candidate"
+    "$lib/elf" < "$work/plan" > "$work/linux"
+    xxd -p -c 64 "$work/linux" > "$work/hex"
+    if ! awk -v id="$(cat "$work/id")" -v elf="$work/hex" -v body="$work/body" \
+        -f "$lib/compare.awk" "$work/plan" > "$work/header"; then
+        echo 'Could not derive the expected APX image from the Linux expansion.' >&2
+        exit 1
+    fi
+    cat "$work/header" "$work/body" > "$work/replay"
+    xxd -r -p "$work/replay" > "$work/expected"
+    size=$(wc -c < "$work/expected")
+    if [ "$(wc -c < "$work/candidate")" -ne "$size" ]; then
+        printf 'Wrong image length. Expected %d bytes.\n' "$size" >&2
+        exit 1
+    fi
+    if ! cmp -s "$work/expected" "$work/candidate"; then
+        cmp -l "$work/expected" "$work/candidate" | awk '
+            NR == 1 {
+                p = $1-1
+                split("magic format machine interface length entry workspace stack frame input output flags", names)
+                label = p < 48 ? names[int(p/4)+1] : p < 64 ? "ID" : p < 74 ? "traps" : "instructions"
+                printf "Image differs at byte %d (%s).\n", p, label
+                exit
+            }
+        ' >&2
+        exit 1
+    fi
+    printf 'APX 0 matches the source and the Linux expansion (%d bytes).\n' "$size"
+    exit 0
+fi
 xxd -r -p "$work/id" > "$work/request"
 test "$(wc -c < "$work/request")" -eq 16
 cat "$work/plan" >> "$work/request"

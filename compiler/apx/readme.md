@@ -14,12 +14,31 @@ compiler/apx/build.sh "$bin"
 apps/inspect/build.sh "$bin/apace-inspect"
 "$bin/apace-apx" docs/fixtures/reverse.apace "$tmp/reverse.apx"
 "$bin/apace-inspect" < "$tmp/reverse.apx"
+"$bin/apace-apx" --check docs/fixtures/reverse.apace "$tmp/reverse.apx"
 xxd -r -p docs/fixtures/reverse.apx.hex | cmp - "$tmp/reverse.apx"
 ```
 
 The [published image](../../docs/apx-examples.md) and this build should match in all 1,345 bytes. The output file must be new. A failed build leaves no partial image at that path.
 
 `apace-apx` takes a complete program with IDs. It accepts both readable and canonical source. Use the [revision 0 profile](../../docs/bootstrap-profile.md), including the rule that callees precede callers in ID order. A program using compiler B's records, options or forward calls will be rejected. Planner diagnostics count bytes in the canonical stream, which you can print with `apps/author/apace-author canon FILE`.
+
+## Catch a change the inspector accepts
+
+Change the declared input capacity from two bytes to three. The extra byte fits in the existing padding, so the file layout still passes inspection.
+
+```sh
+cp "$tmp/reverse.apx" "$tmp/edited.apx"
+printf '\003' | dd of="$tmp/edited.apx" bs=1 seek=36 conv=notrunc 2>/dev/null
+"$bin/apace-inspect" < "$tmp/edited.apx"
+if "$bin/apace-apx" --check docs/fixtures/reverse.apace "$tmp/edited.apx"; then
+    echo 'Unexpected match' >&2
+    exit 1
+fi
+```
+
+The comparison reports `Image differs at byte 36 (input).` Offsets start at zero. A length mismatch reports the expected file size.
+
+The [comparison](compare.awk) uses the original [Linux expander](../../bootstrap/expander.apace) in place of the APX emitter. It walks the plan in parallel with the ELF bytes, verifies each fault displacement before redirecting it, checks the adapter call target and reconstructs the header. It compares the resulting bytes with the candidate. Both builds use the same source reader, planner and instruction templates. This check can catch a change in the APX layout or a stale image. It cannot rule out a shared compiler error or prove which source produced an image.
 
 ## Where the declarations come from
 
