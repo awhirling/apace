@@ -548,4 +548,5 @@ HERE
 grep -Fq '(in (x $row))' "$work/focus"
 "$tool" callers "$work/draft" item1 > "$work/callers"
 grep -Fq '(direct item250 @' "$work/callers"
+apps/author/tests/bytes.sh
 echo "Authoring tests passed."

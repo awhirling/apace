@@ -53,6 +53,19 @@ link_tool author-small
 # The new reader must agree with the whitespace-only bootstrap.
 APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$here/author.apace" > "$tmp/rebuilt"
 cmp "$tmp/source" "$tmp/rebuilt"
+# Both transformations are ordinary Apace stream programs. A second
+# entry on the expander maps diagnostics back to the original input.
+for unit in expand compact; do
+    APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$here/$unit.apace" > "$tmp/$unit.source"
+    "$tmp/compiler" < "$tmp/$unit.source" > "$tmp/product"
+    link_tool "byte-$unit"
+done
+sed '
+    /(label expand_literals)/s/(export run)/(export)/
+    /(label literal_origin)/s/(export)/(export run)/
+' "$tmp/expand.source" > "$tmp/origin.source"
+"$tmp/compiler" < "$tmp/origin.source" > "$tmp/product"
+link_tool byte-origin
 verify="$here/../../verification"
 cat "$verify/core.apace" "$verify/check.apace" > "$tmp/check.apace"
 "$tmp/compiler" < "$tmp/check.apace" > "$tmp/product"
@@ -60,6 +73,7 @@ link_tool check
 APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$verify/scalar/checker.apace" > "$tmp/scalar.apace"
 "$tmp/compiler" < "$tmp/scalar.apace" > "$tmp/product"
 link_tool scalar
+mv "$tmp/byte-expand" "$tmp/byte-compact" "$tmp/byte-origin" "$out/"
 mv "$tmp/compiler" "$out/compiler"
 mv "$tmp/check" "$out/check"
 mv "$tmp/scalar" "$out/scalar"

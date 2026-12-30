@@ -43,7 +43,7 @@ cat > "$work/count.draft" <<'EOF'
 (fn count_arguments (export run)
   (contract (in (input (array u8 0)) (used u32))
     (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
-  (body (pair (convert u8 (call io_argc)) (pair (fill u8 0 0) (u32 0)))))
+  (body (pair (convert u8 (call io_argc)) (pair (bytes 0 "") (u32 0)))))
 EOF
 "$build" --init "$work/count.draft" > "$work/count.apace"
 "$build" "$work/count.apace" "$work/count"

@@ -17,6 +17,7 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   bytes    Turn a short input into a zero-padded byte array expression
   init     Give new definitions IDs and bind calls by name
   format   Print readable source
+  compact  Print short byte arrays as quoted text
   canon    Print compiler input
   list     Show the snapshot, labels and IDs
   callers  List direct and transitive callers of TARGET and unused aliases
@@ -83,7 +84,7 @@ case ${1:-} in
         printf '%s\n' "$expression"
         exit 0 ;;
     init) mode=i ;;
-    format) mode=p ;;
+    format|compact) mode=p ;;
     canon|check) mode=c ;;
     build)
         [ "$#" = 3 ] && [ -n "$3" ] || { usage >&2; exit 2; }
@@ -228,16 +229,13 @@ append_source() {
     cat "$work/header" "$work/source" > "$work/request"
     printf '\000' >> "$work/request"
 }
-if [ "$mode" != d ]; then append_source; fi
-if [ -f "$work/task" ]; then cat "$work/task" >> "$work/request"; fi
-if [ "$mode" = e ] || [ "$mode" = r ]; then
-    cat > "$work/change"
-    cat "$work/change" >> "$work/request"
-fi
-
 # Both native tools report zero-based byte offsets. Keep excerpts short even
 # for records that span an entire compiler pass.
 report_at() {
+    if [ -f "$4.quoted" ]; then
+        raw_offset=$(source_offset "$2" "$4.quoted")
+        set -- "$1" "$raw_offset" "$3" "$4.quoted"
+    fi
     printf '%s' "$1" >&2
     awk -v p="$2" -v msg="$3" '
         p <= length($0) {
@@ -318,6 +316,60 @@ diagnose() {
     fi
     exit 1
 }
+# Snapshot handles always identify the original bytes. Only the private
+# reader input changes, and diagnostics are mapped back on demand.
+expand_bytes() {
+    if ! grep -q '"' "$1"; then return; fi
+    if [ ! -x "$bin/byte-expand" ]; then
+        echo 'Rebuild the authoring tool to use quoted byte arrays.' >&2
+        exit 1
+    fi
+    if "$bin/byte-expand" < "$1" > "$work/expanded" 2> "$work/error"; then
+        mv "$1" "$1.quoted"
+        mv "$work/expanded" "$1"
+        return
+    else
+        status=$?
+    fi
+    [ "$status" = 1 ] || fail_native "$status"
+    file=$1
+    label=$2
+    set -- $(od -An -v -tu1 "$work/error")
+    [ "$#" = 4 ] || fail_native 1
+    case $1 in
+        2) msg='Expanded source exceeds 4 MiB.' ;;
+        26) msg='Expected (bytes LENGTH "text").' ;;
+        27) msg='Invalid byte escape.' ;;
+        28) msg='Expected a decimal array length from 0 to 4294967295.' ;;
+        29) msg='Text exceeds the array length.' ;;
+        30) msg='Use at most 252 bytes in a quoted array.' ;;
+        *) fail_native 1 ;;
+    esac
+    report_at "$label" "$(( $2 + 256 * $3 + 65536 * $4 ))" "$msg" "$file"
+    exit 1
+}
+source_offset() {
+    # A 32-bit little-endian position followed by the original text.
+    escapes=$(printf '\\0%03o\\0%03o\\0%03o\\0000' \
+        "$(($1 % 256))" "$(($1 / 256 % 256))" "$(($1 / 65536 % 256))")
+    { printf '%b' "$escapes"; cat "$2"; } > "$work/map-input"
+    "$bin/byte-origin" < "$work/map-input" > "$work/mapped" || exit 1
+    set -- $(od -An -v -tu1 "$work/mapped")
+    [ "$#" = 4 ] || exit 1
+    printf '%d\n' "$(( $1 + 256 * $2 + 65536 * $3 + 16777216 * $4 ))"
+}
+
+case $mode in
+    i|c|p|a|l|f|e) expand_bytes "$work/source" "$2" ;;
+esac
+if [ "$mode" != d ]; then append_source; fi
+if [ -f "$work/task" ]; then cat "$work/task" >> "$work/request"; fi
+if [ "$mode" = e ] || [ "$mode" = r ]; then
+    cat > "$work/change"
+    if [ "$mode" = e ]; then expand_bytes "$work/change" change; fi
+    cat "$work/change" >> "$work/request"
+fi
+
 # The native author has already checked the task structure and replaced
 # targets with IDs. Only use its canonical task line, without the request
 # attachment. The final parenthesis closes the checker header too.
@@ -530,6 +582,17 @@ fi
 case $command in
     check) product=/dev/null ;;
     build) product=$work/program ;;
+    compact|format|focus)
+        if [ "$command" = compact ] || [ -f "$work/source.quoted" ]; then
+            if [ ! -x "$bin/byte-compact" ]; then
+                echo 'Rebuild the authoring tool to compact byte arrays.' >&2
+                exit 1
+            fi
+            "$bin/byte-compact" < "$work/output" || fail_native "$?"
+        else
+            cat "$work/output"
+        fi
+        exit 0 ;;
     *) cat "$work/output"; exit 0 ;;
 esac
 

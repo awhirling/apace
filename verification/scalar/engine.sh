@@ -11,6 +11,7 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 # Use the same tools for both sides even if another build finishes meanwhile.
 cp "$bin/author" "$bin/compiler" "$bin/scalar" "$work/"
+if [ -x "$bin/byte-expand" ]; then cp "$bin/byte-expand" "$bin/byte-origin" "$work/"; fi
 export APACE_AUTHOR_BUILD="$work"
 
 annotate=0

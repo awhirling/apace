@@ -93,6 +93,13 @@ check rotate "$boot/rotate.apace" 492b0a39179a4b7d85bc770ae4c034ac 10 3 3 80 8
 # branch and the later length call are shorter. Neither an unused binding to
 # unused nor the private five-deep path starting at after contributes.
 check mixed "$suite/mixed.apace" 5ab1c1e7be3d4a64a4821d203371b30c 855 1 3 132 32
+# The same application as readable source and as expanded source.
+sed 's/(fill u8 3 (call select (at data 0)))/(bytes 3 "Hi")/' "$suite/mixed.apace" > readable
+sed 's/(bytes 3 "Hi")/(put (put (fill u8 3 0) 0 72) 1 105)/' readable > expanded
+compile readable quoted.apx
+compile expanded expanded.apx
+cmp quoted.apx expanded.apx
+"$bin/apace-apx" --check readable expanded.apx > result
 awk -v depth=1024 -f "$suite/chain.awk" > chain.apace
 check chain chain.apace 00000000000000000000000000000400 67521 0 0 8204 8192
 

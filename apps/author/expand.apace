@@ -1,0 +1,603 @@
+(apace 0)
+
+(fn @016b43e55b4f7295081b44d42c800f84
+  (label prefix_byte)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (start u32) (width u32) (nz u32) (i u32))
+    (out u8)
+    (require
+      (and (le nz (u32 252)) (and (le width (u32 10)) (le start (sub (len data) width)))))
+    (ensure true))
+  (body
+    (let opening (put (put (put (put (put (fill u8 5 0) 0 40) 1 112) 2 117) 3 116) 4 32)
+    (let init_fill
+      (put
+        (put
+          (put
+            (put (put (put (put (put (put (fill u8 9 0) 0 40) 1 102) 2 105) 3 108) 4 108) 5 32)
+            6 117)
+          7 56)
+        8 32)
+    (let close (put (put (put (fill u8 3 0) 0 32) 1 48) 2 41)
+    (let offset (mul nz (u32 5))
+    (let length_start (add offset (u32 9))
+    (let final (add length_start width)
+      (if (gt offset i)
+        (at opening (rem i (u32 5)))
+      (if (gt length_start i)
+        (at init_fill (sub i offset))
+      (if (gt final i) (at data (add start (sub i length_start))) (at close (sub i final)))))))))))))
+
+(fn @0390e0e4bab803c65847548733860324
+  (label literal_origin)
+  (export)
+  (contract
+    (in (request (array u8 4194308)) (used u32))
+    (out (pair u8 (pair (array u8 4) u32)))
+    (require (le used (len request)))
+    (ensure (le (second (second result)) (u32 4))))
+  (body
+    (use scan @27c95f82712e04fdd84e5829576bdb00)
+    (let bad (pair 1 (pair (fill u8 4 0) (u32 0)))
+      (if (gt (u32 4) used)
+        bad
+        (let target
+          (bor
+            (bor (convert u32 (at request 0)) (shl (convert u32 (at request 1)) 8))
+            (bor (shl (convert u32 (at request 2)) 16) (shl (convert u32 (at request 3)) 24)))
+        (let n (sub used (u32 4))
+        (let data
+          (loop
+            (buf (fill u8 4194304 0))
+            (i (range n))
+            (next (put buf i (at request (add i (u32 4)))))
+            (finish buf))
+        (let info (second (call scan data n target))
+          (if (or (gt (field info code) 0) (gt target (field info size)))
+            bad
+            (let p (field info origin)
+              (pair 0
+                (pair
+                  (put
+                    (put
+                      (put (fill u8 4 0) 0 (convert u8 (band p (u32 255))))
+                      1
+                      (convert u8 (band (shr p 8) (u32 255))))
+                    2
+                    (convert u8 (shr p 16)))
+                  (u32 4)))))))))))))
+
+(type @1666f1b98f7f4d33f2a6400dd3b365dc
+  (label decoded)
+  (shape (record (end u32) (byte u8) (closed bool) (err u8))))
+
+(type @1d246ec221dd12ab3ce4dd6cbdb36f96
+  (label progress)
+  (shape (record (p u32) (q u32) (origin u32))))
+
+(fn @1e571b2dfefd1e73c01aefd02fec883e
+  (label digits)
+  (export)
+  (contract
+    (in (v u8))
+    (out u32)
+    (require true)
+    (ensure (and (gt result (u32 0)) (le result (u32 3)))))
+  (body (if (le v 9) (u32 1) (if (le v 99) (u32 2) (u32 3)))))
+
+(fn @23e174d0802baa575ac08e93df91c066
+  (label failure)
+  (export)
+  (contract
+    (in (err u8) (p u32))
+    (out @ba93cf324e11a2ae5f693c24927c6f59)
+    (require (and (gt err 0) (le p (u32 4194304))))
+    (ensure (eq (field result code) err)))
+  (body (make @ba93cf324e11a2ae5f693c24927c6f59 (code err) (size p) (origin (u32 0)))))
+
+(fn @23f923e9e2f8b7992ea3036091921559
+  (label skip_spaces)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (start u32))
+    (out u32)
+    (require (and (le start used) (le used (len data))))
+    (ensure (and (le start result) (le result used))))
+  (body
+    (use space @6fbb249dd603e61b5a33f8118ea27e07)
+    (loop
+      (p start)
+      (i (range (sub used start)))
+      (if (call space (at data p)) (next (add p (u32 1))) (stop p))
+      (finish p))))
+
+(fn @25c007315eb43e3c1fdad0b6fa808646
+  (label fresh)
+  (export)
+  (contract
+    (in (p u32))
+    (out @f54c9e367c0a3179a07504bd1efb5dc7)
+    (require true)
+    (ensure (field result reading)))
+  (body
+    (make @f54c9e367c0a3179a07504bd1efb5dc7
+      (original p)
+      (index (u32 0))
+      (nz (u32 0))
+      (reading true)
+      (opening false)
+      (off (u32 0)))))
+
+(fn @27c95f82712e04fdd84e5829576bdb00
+  (label scan)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (target u32))
+    (out (pair (array u8 4194304) @ba93cf324e11a2ae5f693c24927c6f59))
+    (require (le used (len data)))
+    (ensure
+      (and
+        (le (field (second result) size) (u32 4194304))
+        (le (field (second result) origin) used))))
+  (body
+    (use ordinary @afcb810041e4bd16d31b79c3fea0dc20)
+    (use fresh @25c007315eb43e3c1fdad0b6fa808646)
+    (use failure @23e174d0802baa575ac08e93df91c066)
+    (use header @a8768b5752138b43e7117c61ab27f4e2)
+    (use decode @41e2f715ae67e15f6d1c74159802b019)
+    (use fragment @9ec094bb1f6269529a292b459aa29eae)
+    (let idle (call ordinary)
+    (let empty (call fresh (u32 0))
+    (let initial
+      (make @1d246ec221dd12ab3ce4dd6cbdb36f96 (p (u32 0)) (q (u32 0)) (origin (u32 0)))
+      (loop
+        (s
+          (pair
+            (fill u8 4194304 0)
+            (pair
+              (fill @931cbb443f0a785accf28b6047036614 252
+                (make @931cbb443f0a785accf28b6047036614 (index 0) (value 0)))
+              (pair initial (pair idle empty)))))
+        (step (range (add (add used (len data)) (u32 1))))
+        (let cursor (first (second (second s)))
+        (let h (first (second (second (second s))))
+        (let part (second (second (second (second s))))
+        (let p (field cursor p)
+        (let q (field cursor q)
+        (let saved (field cursor origin)
+          (if (eq (field h width) (u32 0))
+            (if (eq p used)
+              (stop
+                (pair
+                  (first s)
+                  (make @ba93cf324e11a2ae5f693c24927c6f59
+                    (code 0)
+                    (size q)
+                    (origin (if (eq target q) p saved)))))
+            (if (eq q (len data))
+              (stop (pair (first s) (call failure 2 p)))
+              (let ch (at data p)
+                (if (eq ch 34)
+                  (stop (pair (first s) (call failure 26 p)))
+                  (let candidate (if (eq ch 40) (call header data used p) idle)
+                    (if (gt (field candidate err) 0)
+                      (stop
+                        (pair
+                          (first s)
+                          (call failure (field candidate err) (field candidate text))))
+                    (if (eq (field candidate width) (u32 0))
+                      (next
+                        (pair
+                          (put (first s) q ch)
+                          (pair
+                            (first (second s))
+                            (pair
+                              (make @1d246ec221dd12ab3ce4dd6cbdb36f96
+                                (p (add p (u32 1)))
+                                (q (add q (u32 1)))
+                                (origin (if (eq target q) p saved)))
+                              (pair idle empty)))))
+                      (next
+                        (pair
+                          (first s)
+                          (pair
+                            (first (second s))
+                            (pair
+                              (make @1d246ec221dd12ab3ce4dd6cbdb36f96
+                                (p (field candidate text))
+                                (q q)
+                                (origin saved))
+                              (pair candidate (call fresh p)))))))))))))
+          (if (field part reading)
+            (let i (field part index)
+            (let n (field part nz)
+            (let item (call decode data used p i (field h size))
+              (if (gt (field item err) 0)
+                (stop (pair (first s) (call failure (field item err) (field item end))))
+                (let advanced
+                  (make @1d246ec221dd12ab3ce4dd6cbdb36f96
+                    (p (field item end))
+                    (q q)
+                    (origin saved))
+                  (if (field item closed)
+                    (next
+                      (pair
+                        (first s)
+                        (pair
+                          (first (second s))
+                          (pair advanced
+                            (pair h
+                              (make @f54c9e367c0a3179a07504bd1efb5dc7
+                                (original (field part original))
+                                (index (u32 0))
+                                (nz n)
+                                (reading false)
+                                (opening true)
+                                (off (u32 0))))))))
+                    (let v (field item byte)
+                      (next
+                        (pair
+                          (first s)
+                          (pair
+                            (put
+                              (first (second s))
+                              n
+                              (make @931cbb443f0a785accf28b6047036614
+                                (index (convert u8 i))
+                                (value v)))
+                            (pair advanced
+                              (pair h
+                                (make @f54c9e367c0a3179a07504bd1efb5dc7
+                                  (original (field part original))
+                                  (index (add i (u32 1)))
+                                  (nz (if (eq v 0) n (add n (u32 1))))
+                                  (reading true)
+                                  (opening false)
+                                  (off (u32 0)))))))))))))))
+          (if (eq q (len data))
+            (stop (pair (first s) (call failure 2 (field part original))))
+            (let rendered (call fragment data h (first (second s)) part)
+            (let updated (second rendered)
+            (let ended
+              (and (not (field updated opening)) (eq (field updated index) (field updated nz)))
+              (next
+                (pair
+                  (put (first s) q (first rendered))
+                  (pair
+                    (first (second s))
+                    (pair
+                      (make @1d246ec221dd12ab3ce4dd6cbdb36f96
+                        (p p)
+                        (q (add q (u32 1)))
+                        (origin (if (eq target q) (field part original) saved)))
+                      (pair (if ended idle h) updated)))))))))))))))))
+        (finish (pair (first s) (call failure 2 used)))))))))
+
+(fn @41e2f715ae67e15f6d1c74159802b019
+  (label decode)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32) (index u32) (size u32))
+    (out @1666f1b98f7f4d33f2a6400dd3b365dc)
+    (require (and (le p used) (le used (len data))))
+    (ensure (le (field result end) used)))
+  (body
+    (use decoded_end @6462230fe35bedac05f800d944868900)
+    (use escape @c3490b5dee39ba682ed091c3c4cbec10)
+    (let bad (make @1666f1b98f7f4d33f2a6400dd3b365dc (end p) (byte 0) (closed false) (err 26))
+      (if (eq p used)
+        bad
+        (let ch (at data p)
+          (if (eq ch 34)
+            (call decoded_end data used p)
+          (if (or (gt 32 ch) (gt ch 126))
+            bad
+          (if (eq index (u32 252))
+            (make @1666f1b98f7f4d33f2a6400dd3b365dc (end p) (byte 0) (closed false) (err 30))
+          (if (eq index size)
+            (make @1666f1b98f7f4d33f2a6400dd3b365dc (end p) (byte 0) (closed false) (err 29))
+            (let v (if (eq ch 92) (call escape data used p) (pair ch (add p (u32 1))))
+              (if (eq (second v) (u32 0))
+                (make @1666f1b98f7f4d33f2a6400dd3b365dc
+                  (end p)
+                  (byte 0)
+                  (closed false)
+                  (err 27))
+                (make @1666f1b98f7f4d33f2a6400dd3b365dc
+                  (end (second v))
+                  (byte (first v))
+                  (closed false)
+                  (err 0)))))))))))))
+
+(fn @4b01341d4ac1d3b8efa1f631287313c4
+  (label hex_digit)
+  (export)
+  (contract (in (ch u8)) (out u8) (require true) (ensure (or (le result 15) (eq result 255))))
+  (body
+    (if (and (le 48 ch) (le ch 57))
+      (sub ch 48)
+    (if (and (le 65 ch) (le ch 70))
+      (sub ch 55)
+    (if (and (le 97 ch) (le ch 102)) (sub ch 87) 255)))))
+
+(fn @5dc5a4a35c95c72cc6b17eb6ec158bff
+  (label payload_byte)
+  (export)
+  (contract
+    (in (index u8) (byte u8) (off u32))
+    (out u8)
+    (require (le off (u32 8)))
+    (ensure true))
+  (body
+    (use digits @1e571b2dfefd1e73c01aefd02fec883e)
+    (use digit_at @81bf0fe0a842ff6ff10b84a201633cce)
+    (let a (call digits index)
+    (let b (add a (u32 1))
+    (let c (add b (call digits byte))
+      (if (or (eq off (u32 0)) (eq off b))
+        32
+      (if (le off a)
+        (call digit_at index (sub a off))
+      (if (le off c) (call digit_at byte (sub c off)) 41))))))))
+
+(fn @6462230fe35bedac05f800d944868900
+  (label decoded_end)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32))
+    (out @1666f1b98f7f4d33f2a6400dd3b365dc)
+    (require (and (gt used p) (le used (len data))))
+    (ensure (and (le (field result end) used) (field result closed))))
+  (body
+    (use skip_spaces @23f923e9e2f8b7992ea3036091921559)
+    (let end (call skip_spaces data used (add p (u32 1)))
+      (if (and (gt used end) (eq (at data end) 41))
+        (make @1666f1b98f7f4d33f2a6400dd3b365dc
+          (end (add end (u32 1)))
+          (byte 0)
+          (closed true)
+          (err 0))
+        (make @1666f1b98f7f4d33f2a6400dd3b365dc (end end) (byte 0) (closed true) (err 26))))))
+
+(fn @6bd0a0aa8b3058c71b13f978a32d2deb
+  (label read_size)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (start u32) (end u32) (quote u32))
+    (out @da1298b9f78f0651e7fd661cb9567d38)
+    (require (and (le start end) (and (le end quote) (gt (len data) quote))))
+    (ensure true))
+  (body
+    (let width (sub end start)
+    (let invalid
+      (make @da1298b9f78f0651e7fd661cb9567d38
+        (start start)
+        (width (u32 0))
+        (size (u32 0))
+        (text start)
+        (err 28))
+      (if (or (eq width (u32 0)) (and (gt width (u32 1)) (eq (at data start) 48)))
+        invalid
+        (loop
+          (n (u32 0))
+          (i (range width))
+          (let p (add start i)
+          (let ch (at data p)
+            (if
+              (or
+                (or (gt 48 ch) (gt ch 57))
+              (or (gt n (u32 429496729)) (and (eq n (u32 429496729)) (gt ch 53))))
+              (stop
+                (make @da1298b9f78f0651e7fd661cb9567d38
+                  (start start)
+                  (width (u32 0))
+                  (size (u32 0))
+                  (text p)
+                  (err 28)))
+              (next (add (mul n (u32 10)) (convert u32 (sub ch 48)))))))
+          (finish
+            (make @da1298b9f78f0651e7fd661cb9567d38
+              (start start)
+              (width width)
+              (size n)
+              (text (add quote (u32 1)))
+              (err 0)))))))))
+
+(fn @6fbb249dd603e61b5a33f8118ea27e07
+  (label space)
+  (export)
+  (contract (in (ch u8)) (out bool) (require true) (ensure true))
+  (body (or (eq ch 32) (or (eq ch 9) (or (eq ch 10) (eq ch 13))))))
+
+(fn @81bf0fe0a842ff6ff10b84a201633cce
+  (label digit_at)
+  (export)
+  (contract
+    (in (v u8) (places u32))
+    (out u8)
+    (require (le places (u32 2)))
+    (ensure (and (le 48 result) (le result 57))))
+  (body
+    (let unit (if (eq places (u32 2)) 100 (if (eq places (u32 1)) 10 1))
+      (add 48 (rem (div v unit) 10)))))
+
+(fn @8e6822ba3184e1d03660233d42486337
+  (label bytes_head)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (start u32))
+    (out bool)
+    (require (and (le start used) (le used (len data))))
+    (ensure true))
+  (body
+    (use space @6fbb249dd603e61b5a33f8118ea27e07)
+    (and
+      (le (u32 6) (sub used start))
+    (and
+      (eq (at data start) 98)
+    (and
+      (eq (at data (add start (u32 1))) 121)
+    (and
+      (eq (at data (add start (u32 2))) 116)
+    (and
+      (eq (at data (add start (u32 3))) 101)
+    (and (eq (at data (add start (u32 4))) 115) (call space (at data (add start (u32 5))))))))))))
+
+(fn @8f2f15fee55e2ada438573d93bd33daa
+  (label expand_literals)
+  (export run)
+  (contract
+    (in (data (array u8 4194304)) (used u32))
+    (out (pair u8 (pair (array u8 4194304) u32)))
+    (require (le used (len data)))
+    (ensure (le (second (second result)) (u32 4194304))))
+  (body
+    (use scan @27c95f82712e04fdd84e5829576bdb00)
+    (let answer (call scan data used (u32 4294967295))
+    (let err (field (second answer) code)
+    (let n (field (second answer) size)
+      (if (eq err 0)
+        (pair 0 (pair (first answer) n))
+        (pair 1
+          (pair
+            (put
+              (put
+                (put (put (fill u8 4194304 0) 0 err) 1 (convert u8 (band n (u32 255))))
+                2
+                (convert u8 (band (shr n 8) (u32 255))))
+              3
+              (convert u8 (shr n 16)))
+            (u32 4)))))))))
+
+(type @931cbb443f0a785accf28b6047036614
+  (label assignment)
+  (shape (record (index u8) (value u8))))
+
+(fn @9ec094bb1f6269529a292b459aa29eae
+  (label render_byte)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (h @da1298b9f78f0651e7fd661cb9567d38)
+      (writes (array @931cbb443f0a785accf28b6047036614 252))
+      (part @f54c9e367c0a3179a07504bd1efb5dc7))
+    (out (pair u8 @f54c9e367c0a3179a07504bd1efb5dc7))
+    (require (and (not (field part reading)) (le (field part nz) (len writes))))
+    (ensure (not (field (second result) reading))))
+  (body
+    (use prefix_bytes @016b43e55b4f7295081b44d42c800f84)
+    (use payload_byte @5dc5a4a35c95c72cc6b17eb6ec158bff)
+    (let index (field part index)
+    (let nz (field part nz)
+    (let off (field part off)
+    (let opening (field part opening)
+    (let ch
+      (if opening
+        (call prefix_bytes data (field h start) (field h width) nz off)
+        (let item (at writes index)
+          (call payload_byte (field item index) (field item value) off)))
+    (let close (eq ch 41)
+      (pair ch
+        (make @f54c9e367c0a3179a07504bd1efb5dc7
+          (original (field part original))
+          (index (if (and close (not opening)) (add index (u32 1)) index))
+          (nz nz)
+          (reading false)
+          (opening (and opening (not close)))
+          (off (if close (u32 0) (add off (u32 1))))))))))))))
+
+(fn @a8768b5752138b43e7117c61ab27f4e2
+  (label header)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (pos u32))
+    (out @da1298b9f78f0651e7fd661cb9567d38)
+    (require (and (gt used pos) (le used (len data))))
+    (ensure true))
+  (body
+    (use skip_spaces @23f923e9e2f8b7992ea3036091921559)
+    (use bytes_head @8e6822ba3184e1d03660233d42486337)
+    (use ordinary @afcb810041e4bd16d31b79c3fea0dc20)
+    (use space @6fbb249dd603e61b5a33f8118ea27e07)
+    (use read_size @6bd0a0aa8b3058c71b13f978a32d2deb)
+    (let head (call skip_spaces data used (add pos (u32 1)))
+      (if (not (call bytes_head data used head))
+        (call ordinary)
+        (let start (call skip_spaces data used (add head (u32 6)))
+        (let end
+          (loop
+            (p start)
+            (i (range (sub used start)))
+            (let ch (at data p)
+              (if (or (call space ch) (or (eq ch 40) (or (eq ch 41) (eq ch 34))))
+                (stop p)
+                (next (add p (u32 1)))))
+            (finish p))
+        (let quote (call skip_spaces data used end)
+          (if
+            (and
+              (and (gt used quote) (eq (at data quote) 34))
+              (or (gt quote end) (eq start end)))
+            (call read_size data start end quote)
+            (call ordinary)))))))))
+
+(fn @afcb810041e4bd16d31b79c3fea0dc20
+  (label ordinary)
+  (export)
+  (contract
+    (in)
+    (out @da1298b9f78f0651e7fd661cb9567d38)
+    (require true)
+    (ensure (eq (field result width) (u32 0))))
+  (body
+    (make @da1298b9f78f0651e7fd661cb9567d38
+      (start (u32 0))
+      (width (u32 0))
+      (size (u32 0))
+      (text (u32 0))
+      (err 0))))
+
+(type @ba93cf324e11a2ae5f693c24927c6f59
+  (label outcome)
+  (shape (record (code u8) (size u32) (origin u32))))
+
+(fn @c3490b5dee39ba682ed091c3c4cbec10
+  (label escape)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32))
+    (out (pair u8 u32))
+    (require (and (gt used p) (le used (len data))))
+    (ensure (le (second result) used)))
+  (body
+    (use hex_digit @4b01341d4ac1d3b8efa1f631287313c4)
+    (let bad (pair 0 (u32 0))
+      (if (gt (u32 2) (sub used p))
+        bad
+        (let ch (at data (add p (u32 1)))
+        (let after (add p (u32 2))
+          (if (or (eq ch 92) (eq ch 34))
+            (pair ch after)
+          (if (eq ch 110)
+            (pair 10 after)
+          (if (eq ch 114)
+            (pair 13 after)
+          (if (eq ch 116)
+            (pair 9 after)
+          (if (or (not (eq ch 120)) (gt (u32 2) (sub used after)))
+            bad
+            (let hi (call hex_digit (at data after))
+            (let lo (call hex_digit (at data (add after (u32 1))))
+              (if (or (eq hi 255) (eq lo 255))
+                bad
+                (pair (add (mul hi 16) lo) (add after (u32 2)))))))))))))))))
+
+(type @da1298b9f78f0651e7fd661cb9567d38
+  (label prefix)
+  (shape (record (start u32) (width u32) (size u32) (text u32) (err u8))))
+
+(type @f54c9e367c0a3179a07504bd1efb5dc7
+  (label pending)
+  (shape (record (original u32) (index u32) (nz u32) (reading bool) (opening bool) (off u32))))

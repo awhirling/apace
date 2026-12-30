@@ -1,0 +1,583 @@
+(apace 0)
+
+(fn @04be355c8211315aea4129cbde1234a8
+  (label read_write)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32))
+    (out @079159a33a5e1d42ea948e7bf033d70d)
+    (require (and (le p used) (le used (len data))))
+    (ensure (le (field result end) used)))
+  (body
+    (use decimal @08d24986bbb2e284a0776cf3d2b60e29)
+    (use skip @baac27b53a032ea98845f8c6d7a5de05)
+    (use bad_write @ba50d42f900e0d9ae027fa677b930e2d)
+    (let index (call decimal data used (call skip data used p))
+      (if (or (eq (second index) (u32 0)) (gt (first index) (u32 251)))
+        (call bad_write)
+        (let start (call skip data used (second index))
+        (let value (call decimal data used start)
+          (if
+            (or
+              (eq start (second index))
+            (or (eq (first value) (u32 0)) (gt (first value) (u32 255))))
+            (call bad_write)
+            (let k (call skip data used (second value))
+              (if (and (gt used k) (eq (at data k) 41))
+                (make @079159a33a5e1d42ea948e7bf033d70d
+                  (index (first index))
+                  (byte (convert u8 (first value)))
+                  (end (add k (u32 1))))
+                (call bad_write))))))))))
+
+(type @079159a33a5e1d42ea948e7bf033d70d
+  (label write)
+  (shape (record (index u32) (byte u8) (end u32))))
+
+(fn @08d24986bbb2e284a0776cf3d2b60e29
+  (label decimal)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (start u32))
+    (out (pair u32 u32))
+    (require (and (le start used) (le used (len data))))
+    (ensure (le (second result) used)))
+  (body
+    (let bad (pair (u32 0) (u32 0))
+      (loop
+        (value (u32 0))
+        (i (range (u32 10)))
+        (let p (add start i)
+          (if (or (eq p used) (or (gt 48 (at data p)) (gt (at data p) 57)))
+            (stop (if (eq i (u32 0)) bad (pair value p)))
+            (let ch (at data p)
+              (if
+                (or
+                  (and (gt i (u32 0)) (eq value (u32 0)))
+                (or (gt value (u32 429496729)) (and (eq value (u32 429496729)) (gt ch 53))))
+                (stop bad)
+                (next (add (mul value (u32 10)) (convert u32 (sub ch 48))))))))
+        (finish (pair value (add start (u32 10))))))))
+
+(fn @2250b8a922ff1f854eb407aa15be09cf
+  (label recognize)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32))
+    (out @b73c6e17e532cfff1755d53801068991)
+    (require (and (gt used p) (le used (len data))))
+    (ensure (le (field result end) used)))
+  (body
+    (use prefix @fac1f0008bd58425e56afba2888f15e0)
+    (use plain @ebd2a11351ead576e882baa8206f104d)
+    (use fill_length @2ff018df9805859828686091db5c1714)
+    (use decimal @08d24986bbb2e284a0776cf3d2b60e29)
+    (use after_zero @e81b54fd348eccaa79d25fb9022e194a)
+    (use check_writes @4ad3392c4ee0cf9c5fe96beed0f95a8e)
+    (let chain (call prefix data used p)
+    (let count (second chain)
+    (let start (first chain)
+    (let miss (call plain start)
+      (if (or (eq count (u32 0)) (gt count (u32 252)))
+        miss
+        (let digits (call fill_length data used start)
+          (if (eq digits (u32 0))
+            miss
+            (let size (call decimal data used digits)
+              (if (eq (second size) (u32 0))
+                miss
+                (let rows (call after_zero data used (second size))
+                  (if (eq rows (u32 0))
+                    miss
+                    (let end (call check_writes data used rows count (first size))
+                      (if (eq end (u32 0))
+                        miss
+                        (make @b73c6e17e532cfff1755d53801068991
+                          (digits digits)
+                          (width (sub (second size) digits))
+                          (rows rows)
+                          (end end)))))))))))))))))
+
+(fn @2b9fdc905844bfd0cc49dd9563ad9ffd
+  (label space)
+  (export)
+  (contract (in (ch u8)) (out bool) (require true) (ensure true))
+  (body (or (eq ch 32) (or (eq ch 9) (or (eq ch 10) (eq ch 13))))))
+
+(fn @2ff018df9805859828686091db5c1714
+  (label fill_length)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32))
+    (out u32)
+    (require (and (le p used) (le used (len data))))
+    (ensure (le result used)))
+  (body
+    (use skip @baac27b53a032ea98845f8c6d7a5de05)
+    (use space @2b9fdc905844bfd0cc49dd9563ad9ffd)
+    (if (or (eq p used) (not (eq (at data p) 40)))
+      (u32 0)
+      (let j (call skip data used (add p (u32 1)))
+        (if
+          (and
+            (gt used (add j (u32 4)))
+          (and
+            (eq (at data j) 102)
+          (and
+            (eq (at data (add j (u32 1))) 105)
+          (and
+            (eq (at data (add j (u32 2))) 108)
+          (and (eq (at data (add j (u32 3))) 108) (call space (at data (add j (u32 4)))))))))
+          (let k (call skip data used (add j (u32 5)))
+            (if
+              (and
+                (gt used (add k (u32 2)))
+              (and
+                (eq (at data k) 117)
+              (and (eq (at data (add k (u32 1))) 56) (call space (at data (add k (u32 2)))))))
+              (call skip data used (add k (u32 3)))
+              (u32 0)))
+          (u32 0))))))
+
+(fn @40d186bef27706460e08174b6e9755c3
+  (label advance)
+  (export)
+  (contract
+    (in
+      (c @b5bf740bc281fb023a1f1f03acb32bcb)
+      (header u32)
+      (row @079159a33a5e1d42ea948e7bf033d70d)
+      (index u32)
+      (part u8))
+    (out @b5bf740bc281fb023a1f1f03acb32bcb)
+    (require true)
+    (ensure true))
+  (body
+    (make @b5bf740bc281fb023a1f1f03acb32bcb
+      (pos (field c pos))
+      (until (field c until))
+      (digits (field c digits))
+      (width (field c width))
+      (header header)
+      (target (field row index))
+      (byte (field row byte))
+      (after (field row end))
+      (index index)
+      (part part))))
+
+(fn @4ad3392c4ee0cf9c5fe96beed0f95a8e
+  (label check_writes)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (start u32) (count u32) (size u32))
+    (out u32)
+    (require (and (le start used) (and (le used (len data)) (le count (u32 252)))))
+    (ensure (le result used)))
+  (body
+    (use read_write @04be355c8211315aea4129cbde1234a8)
+    (use encoding @d5a0a95c020cbd6817ac7c305b887a3c)
+    (use decimal_width @fe18060920a092ac2f7aa97202e18d47)
+    (loop
+      (s
+        (make @5750c83b05a1aed531143836df7b34e8
+          (pos start)
+          (index (u32 0))
+          (literal (u32 11))
+          (expression (u32 12))))
+      (i (range count))
+      (let row (call read_write data used (field s pos))
+      (let index (field row index)
+      (let byte (field row byte)
+        (if (or (eq (field row end) (u32 0)) (or (gt (field s index) index) (le size index)))
+          (stop (u32 0))
+          (let holes (mul (u32 4) (sub index (field s index)))
+          (let chars (add holes (second (call encoding byte)))
+          (let digits (add (call decimal_width index) (call decimal_width (convert u32 byte)))
+            (next
+              (make @5750c83b05a1aed531143836df7b34e8
+                (pos (field row end))
+                (index (add index (u32 1)))
+                (literal (add (field s literal) chars))
+                (expression (add (field s expression) (add (u32 8) digits))))))))))))
+      (finish (if (gt (field s expression) (field s literal)) (field s pos) (u32 0))))))
+
+(type @5750c83b05a1aed531143836df7b34e8
+  (label sizes)
+  (shape (record (pos u32) (index u32) (literal u32) (expression u32))))
+
+(fn @68bb06e8d50803a54853bbce902cb11b
+  (label hex)
+  (export)
+  (contract (in (digit u8)) (out u8) (require (le digit 15)) (ensure true))
+  (body (if (le digit 9) (add 48 digit) (add 87 digit))))
+
+(fn @6b68553271f0526429995fdc4ee2da5c
+  (label after_quote)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32))
+    (out u32)
+    (require (and (gt used p) (le used (len data))))
+    (ensure (le result used)))
+  (body
+    (let start (add p (u32 1))
+      (loop
+        (escaped false)
+        (i (range (sub used start)))
+        (let j (add start i)
+        (let ch (at data j)
+          (if (and (not escaped) (eq ch 34))
+            (stop (add j (u32 1)))
+            (next (and (not escaped) (eq ch 92))))))
+        (finish used)))))
+
+(fn @738bd64584df57164e7936a5a3d5a675
+  (label copying)
+  (export)
+  (contract
+    (in (p u32) (until u32))
+    (out @b5bf740bc281fb023a1f1f03acb32bcb)
+    (require true)
+    (ensure true))
+  (body
+    (make @b5bf740bc281fb023a1f1f03acb32bcb
+      (pos p)
+      (until until)
+      (digits (u32 0))
+      (width (u32 0))
+      (header (u32 0))
+      (target (u32 0))
+      (byte 0)
+      (after (u32 0))
+      (index (u32 0))
+      (part 0))))
+
+(fn @74478b4907a49e5c4f8262a851fffb39
+  (label begin_literal)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (lit @b73c6e17e532cfff1755d53801068991))
+    (out @b5bf740bc281fb023a1f1f03acb32bcb)
+    (require (and (le (field lit rows) used) (le used (len data))))
+    (ensure true))
+  (body
+    (use read_write @04be355c8211315aea4129cbde1234a8)
+    (let row (call read_write data used (field lit rows))
+      (make @b5bf740bc281fb023a1f1f03acb32bcb
+        (pos (field lit end))
+        (until (field lit end))
+        (digits (field lit digits))
+        (width (field lit width))
+        (header (u32 1))
+        (target (field row index))
+        (byte (field row byte))
+        (after (field row end))
+        (index (u32 0))
+        (part 0)))))
+
+(fn @759da9c3ad1316ae2584b3c1382f8a60
+  (label escaped)
+  (export)
+  (contract (in (ch u8) (part u8)) (out (pair u8 bool)) (require (le part 3)) (ensure true))
+  (body
+    (use encoding @d5a0a95c020cbd6817ac7c305b887a3c)
+    (use hex @68bb06e8d50803a54853bbce902cb11b)
+    (let code (call encoding ch)
+      (if (eq (second code) (u32 1))
+        (pair ch true)
+      (if (eq part 0)
+        (pair 92 false)
+      (if (eq part 1)
+        (pair (first code) (eq (second code) (u32 2)))
+      (if (eq part 2) (pair (call hex (div ch 16)) false) (pair (call hex (rem ch 16)) true))))))))
+
+(fn @816a7d65a033b0ead9c21b16a480c478
+  (label emit_write)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (c @b5bf740bc281fb023a1f1f03acb32bcb))
+    (out (pair u8 @b5bf740bc281fb023a1f1f03acb32bcb))
+    (require (and (le (field c pos) used) (le used (len data))))
+    (ensure true))
+  (body
+    (use current_write @d0160c12383d4152d50525dcd750a342)
+    (use escaped @759da9c3ad1316ae2584b3c1382f8a60)
+    (use bad_write @ba50d42f900e0d9ae027fa677b930e2d)
+    (use read_write @04be355c8211315aea4129cbde1234a8)
+    (use advance @40d186bef27706460e08174b6e9755c3)
+    (let row (call current_write c)
+    (let index (field c index)
+    (let at_row (eq index (field row index))
+    (let piece (call escaped (if at_row (field row byte) 0) (field c part))
+    (let last (second piece)
+    (let pos (field c pos)
+    (let after (field row end)
+    (let later
+      (if (and at_row last)
+        (if (eq after pos) (call bad_write) (call read_write data used after))
+        row)
+      (pair
+        (first piece)
+        (call advance c
+          (u32 0)
+          later
+          (if last (add index (u32 1)) index)
+          (if last 0 (add (field c part) 1))))))))))))))
+
+(fn @8b37be27cda1174dcf75d1431f00654d
+  (label put_operand)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32))
+    (out u32)
+    (require (and (le p used) (le used (len data))))
+    (ensure (le result used)))
+  (body
+    (use skip @baac27b53a032ea98845f8c6d7a5de05)
+    (if (or (eq p used) (not (eq (at data p) 40)))
+      (u32 0)
+      (let j (call skip data used (add p (u32 1)))
+        (if
+          (and
+            (gt used (add j (u32 3)))
+          (and
+            (eq (at data j) 112)
+          (and (eq (at data (add j (u32 1))) 117) (eq (at data (add j (u32 2))) 116))))
+          (let arg (call skip data used (add j (u32 3)))
+            (if (and (gt used arg) (eq (at data arg) 40)) arg (u32 0)))
+          (u32 0))))))
+
+(fn @aabb9987beba09360fd287bb2d2d1a2d
+  (label header_byte)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (c @b5bf740bc281fb023a1f1f03acb32bcb) (i u32))
+    (out u8)
+    (require (and (gt i (u32 0)) (le i (add (field c width) (u32 8)))))
+    (ensure true))
+  (body
+    (if (eq i (u32 1))
+      98
+    (if (eq i (u32 2))
+      121
+    (if (eq i (u32 3))
+      116
+    (if (eq i (u32 4))
+      101
+    (if (eq i (u32 5))
+      115
+    (if (or (eq i (u32 6)) (eq i (add (field c width) (u32 7))))
+      32
+    (if (eq i (add (field c width) (u32 8)))
+      34
+      (at data (add (field c digits) (sub i (u32 7)))))))))))))
+
+(fn @b52cb89f39bec3ef12535a07cc702aed
+  (label compact)
+  (export run)
+  (contract
+    (in (data (array u8 4194304)) (used u32))
+    (out (pair u8 (pair (array u8 4194304) u32)))
+    (require (le used (len data)))
+    (ensure (le (second (second result)) (u32 4194304))))
+  (body
+    (use copying @738bd64584df57164e7936a5a3d5a675)
+    (use copy_or_begin @cf34afa2f5ef1929db6c7c102ccb144b)
+    (use emit_literal @f523e211d2467200afea48b9cdf1ecfb)
+    (loop
+      (s (pair (fill u8 4194304 0) (call copying (u32 0) (u32 0))))
+      (i (range (u32 4194305)))
+      (let c (second s)
+      (let p (field c pos)
+      (let until (field c until)
+      (let raw (eq (field c digits) (u32 0))
+        (if (and raw (eq p used))
+          (stop (pair 0 (pair (first s) i)))
+        (if (eq i (u32 4194304))
+          (stop (pair 1 (pair (first s) (u32 0))))
+          (let piece
+            (if raw (call copy_or_begin data used p until) (call emit_literal data used c))
+            (next (pair (put (first s) i (first piece)) (second piece))))))))))
+      (finish (pair 1 (pair (first s) (u32 0)))))))
+
+(type @b5bf740bc281fb023a1f1f03acb32bcb
+  (label cursor)
+  (shape
+    (record
+      (pos u32)
+      (until u32)
+      (digits u32)
+      (width u32)
+      (header u32)
+      (target u32)
+      (byte u8)
+      (after u32)
+      (index u32)
+      (part u8))))
+
+(type @b73c6e17e532cfff1755d53801068991
+  (label literal)
+  (shape (record (digits u32) (width u32) (rows u32) (end u32))))
+
+(fn @ba50d42f900e0d9ae027fa677b930e2d
+  (label bad_write)
+  (export)
+  (contract (in) (out @079159a33a5e1d42ea948e7bf033d70d) (require true) (ensure true))
+  (body (make @079159a33a5e1d42ea948e7bf033d70d (index (u32 0)) (byte 0) (end (u32 0)))))
+
+(fn @baac27b53a032ea98845f8c6d7a5de05
+  (label skip)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (start u32))
+    (out u32)
+    (require (and (le start used) (le used (len data))))
+    (ensure (and (le start result) (le result used))))
+  (body
+    (use space @2b9fdc905844bfd0cc49dd9563ad9ffd)
+    (loop
+      (pos start)
+      (i (range (sub used start)))
+      (if (call space (at data pos)) (next (add pos (u32 1))) (stop pos))
+      (finish pos))))
+
+(fn @cf34afa2f5ef1929db6c7c102ccb144b
+  (label copy_or_begin)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32) (until u32))
+    (out (pair u8 @b5bf740bc281fb023a1f1f03acb32bcb))
+    (require (and (gt used p) (le used (len data))))
+    (ensure true))
+  (body
+    (use copying @738bd64584df57164e7936a5a3d5a675)
+    (use recognize @2250b8a922ff1f854eb407aa15be09cf)
+    (use begin_literal @74478b4907a49e5c4f8262a851fffb39)
+    (use after_quote @6b68553271f0526429995fdc4ee2da5c)
+    (let ch (at data p)
+    (let after (add p (u32 1))
+      (if (gt until p)
+        (pair ch (call copying after until))
+      (if (eq ch 40)
+        (let lit (call recognize data used p)
+          (pair ch
+            (if (eq (field lit rows) (u32 0))
+              (call copying after (field lit end))
+              (call begin_literal data used lit))))
+      (if (eq ch 34)
+        (pair ch (call copying after (call after_quote data used p)))
+        (pair ch (call copying after after)))))))))
+
+(fn @d0160c12383d4152d50525dcd750a342
+  (label current_write)
+  (export)
+  (contract
+    (in (c @b5bf740bc281fb023a1f1f03acb32bcb))
+    (out @079159a33a5e1d42ea948e7bf033d70d)
+    (require true)
+    (ensure true))
+  (body
+    (make @079159a33a5e1d42ea948e7bf033d70d
+      (index (field c target))
+      (byte (field c byte))
+      (end (field c after)))))
+
+(fn @d5a0a95c020cbd6817ac7c305b887a3c
+  (label encoding)
+  (export)
+  (contract
+    (in (ch u8))
+    (out (pair u8 u32))
+    (require true)
+    (ensure (le (second result) (u32 4))))
+  (body
+    (if (eq ch 10)
+      (pair 110 (u32 2))
+    (if (eq ch 9)
+      (pair 116 (u32 2))
+    (if (eq ch 13)
+      (pair 114 (u32 2))
+    (if (or (eq ch 34) (eq ch 92))
+      (pair ch (u32 2))
+    (if (and (le 32 ch) (le ch 126)) (pair ch (u32 1)) (pair 120 (u32 4)))))))))
+
+(fn @e81b54fd348eccaa79d25fb9022e194a
+  (label after_zero)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32))
+    (out u32)
+    (require (and (le p used) (le used (len data))))
+    (ensure (le result used)))
+  (body
+    (use skip @baac27b53a032ea98845f8c6d7a5de05)
+    (let j (call skip data used p)
+      (if (and (and (gt j p) (gt used j)) (eq (at data j) 48))
+        (let k (call skip data used (add j (u32 1)))
+          (if (and (gt used k) (eq (at data k) 41)) (add k (u32 1)) (u32 0)))
+        (u32 0)))))
+
+(fn @ebd2a11351ead576e882baa8206f104d
+  (label plain)
+  (export)
+  (contract (in (end u32)) (out @b73c6e17e532cfff1755d53801068991) (require true) (ensure true))
+  (body
+    (make @b73c6e17e532cfff1755d53801068991
+      (digits (u32 0))
+      (width (u32 0))
+      (rows (u32 0))
+      (end end))))
+
+(fn @f523e211d2467200afea48b9cdf1ecfb
+  (label emit_literal)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (c @b5bf740bc281fb023a1f1f03acb32bcb))
+    (out (pair u8 @b5bf740bc281fb023a1f1f03acb32bcb))
+    (require (and (le (field c pos) used) (le used (len data))))
+    (ensure true))
+  (body
+    (use current_write @d0160c12383d4152d50525dcd750a342)
+    (use header_byte @aabb9987beba09360fd287bb2d2d1a2d)
+    (use advance @40d186bef27706460e08174b6e9755c3)
+    (use emit_write @816a7d65a033b0ead9c21b16a480c478)
+    (use copying @738bd64584df57164e7936a5a3d5a675)
+    (let header (field c header)
+    (let pos (field c pos)
+    (let row (call current_write c)
+      (if (gt header (u32 0))
+        (pair
+          (call header_byte data c header)
+          (call advance c
+            (if (eq header (add (field c width) (u32 8))) (u32 0) (add header (u32 1)))
+            row
+            (u32 0)
+            0))
+      (if (gt (field row end) (u32 0))
+        (call emit_write data used c)
+      (if (eq (field c part) 0)
+        (pair 34 (call advance c (u32 0) row (u32 0) 1))
+        (pair 41 (call copying pos pos))))))))))
+
+(fn @fac1f0008bd58425e56afba2888f15e0
+  (label prefix)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (p u32))
+    (out (pair u32 u32))
+    (require (and (gt used p) (le used (len data))))
+    (ensure (and (le p (first result)) (le (first result) used))))
+  (body
+    (use put_operand @8b37be27cda1174dcf75d1431f00654d)
+    (loop
+      (pos p)
+      (i (range (sub used p)))
+      (let arg (call put_operand data used pos)
+        (if (eq arg (u32 0)) (stop (pair pos i)) (next arg)))
+      (finish (pair pos (u32 0))))))
+
+(fn @fe18060920a092ac2f7aa97202e18d47
+  (label decimal_width)
+  (export)
+  (contract (in (n u32)) (out u32) (require (le n (u32 255))) (ensure (le result (u32 3))))
+  (body (if (le n (u32 9)) (u32 1) (if (le n (u32 99)) (u32 2) (u32 3)))))
