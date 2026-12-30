@@ -1,0 +1,70 @@
+#!/bin/sh
+# A single managed file and a binary attachment. Only the private test
+# project is advanced. Apace checks the source, Accord checks the parent.
+set -eu
+umask 077
+export LC_ALL=C
+cd "$(dirname "$0")/../.."
+ac=${ACCORD:?Set ACCORD to the path of a native Accord build}
+a=apps/author/apace-author
+work=$(mktemp -d "${TMPDIR:-/tmp}/accord-refactor.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+store=$work/store
+mkdir "$store" "$work/tree"
+project=$("$ac" id)
+author=$("$ac" id)
+tip() { "$ac" head "$store" "$project"; }
+save() {
+    "$ac" checkpoint "$store" "$project" "$1" --parent "$2" \
+        --author "$author" --event "$("$ac" id)"
+}
+snapshot() { "$ac" snapshot "$store" "$work/tree" --source code --file asset; }
+edit() {
+    printf '(change %s %s)\n' "$base" "$1" | "$a" change "$work/original" > "$work/tree/code"
+    snapshot
+}
+
+cp verification/scalar/tests/impact.apace "$work/tree/code"
+printf 'base\000' > "$work/tree/asset"
+original=$(snapshot)
+save "$original" none > "$work/start"
+first=$(tip)
+"$ac" program "$store" "$original" > "$work/original"
+"$a" focus "$work/original" low_bits > "$work/focus"
+base=$(awk 'NR == 1 {print $2}' "$work/focus")
+proposed=$(edit '(set low_bits (body (rem n 16)))')
+inline=$(edit '(set selected (body (gt (band n 15) 0)))')
+printf 'later\000\377' > "$work/tree/asset"
+chmod 700 "$work/tree/asset"
+renamed=$(edit '(set low_bits (label nibble))')
+save "$renamed" "$first" > "$work/rename"
+parent=$(tip)
+current=$("$ac" resolve "$store" "$project" "$parent")
+"$ac" program "$store" "$current" > "$work/current"
+"$ac" program "$store" "$proposed" > "$work/draft"
+"$ac" checkout "$store" "$current" "$work/candidate"
+"$a" reconcile "$work/original" "$work/current" "$work/draft" > "$work/merged" 2> "$work/report"
+grep -Fq 'Combined draft.  4 established' "$work/report"
+cp "$work/merged" "$work/candidate/code"
+merged=$("$ac" snapshot "$store" "$work/candidate" --source code --file asset)
+expected=$(edit '(set low_bits (label nibble)) (set low_bits (body (rem n 16)))')
+test "$merged" = "$expected"
+test "$(tip)" = "$parent"
+
+# A concurrent width change moves the head. Check the parent again on
+# save, then show why the inlining proposal fails on the newer revision.
+wider=$(edit '(set low_bits (label nibble)) (set low_bits (body (band n 31)))')
+save "$wider" "$parent" > "$work/winner"
+latest=$(tip)
+if save "$merged" "$parent" > "$work/out" 2> "$work/err"; then exit 1; fi
+test ! -s "$work/out"
+grep -Fq 'stale parent' "$work/err"
+"$ac" program "$store" "$("$ac" resolve "$store" "$project" "$latest")" > "$work/later"
+"$ac" program "$store" "$inline" > "$work/inline"
+if "$a" reconcile "$work/original" "$work/later" "$work/inline" > "$work/out" 2> "$work/err"; then exit 1; fi
+test ! -s "$work/out"
+grep -Fq 'Original proposal.  2 established' "$work/err"
+grep -Fq 'Example  (16, true)  true -> false' "$work/err"
+test "$(tip)" = "$latest"
+echo 'Accord snapshots preserved the newer attachment and rejected a stale save and an unsafe refactor.'

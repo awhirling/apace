@@ -192,3 +192,4 @@ cmp "$plans/a.apace" "$work/result"
 test "$(head)" = "$base"
 "$ACCORD" verify-history "$store" "$project" --full > "$work/history"
 echo 'Accord planner checkpoint and evidence replay passed.'
+verification/accord/refactor.sh
