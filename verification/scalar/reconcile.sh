@@ -1,0 +1,78 @@
+#!/bin/sh
+# Try a refactor on the current source. The proposal and the result must
+# separately preserve all the functions each one affects.
+set -eu
+umask 077
+export LC_ALL=C
+here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+usage() { echo 'Usage: apace-author reconcile BASE HEAD DRAFT' >&2; exit 2; }
+[ "$#" = 3 ] || usage
+stdin=0
+for path do
+    if [ "$path" = - ]; then
+        [ "$stdin" = 0 ] || usage
+        stdin=1
+    fi
+done
+a=$here/../../apps/author/apace-author
+bin=${APACE_AUTHOR_BUILD:-"$here/../../apps/author/.build"}
+work=$(mktemp -d "${TMPDIR:-/tmp}/apace-reconcile.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+cp "$bin/author" "$bin/compiler" "$bin/scalar" "$work/"
+if [ -x "$bin/byte-expand" ]; then cp "$bin/byte-expand" "$bin/byte-origin" "$work/"; fi
+export APACE_AUTHOR_BUILD="$work"
+copy_source() {
+    if [ "$1" = - ]; then cat; else cat < "$1"; fi > "$work/$2"
+    "$a" canon "$work/$2" > "$work/$2.canon"
+}
+copy_source "$1" base
+copy_source "$2" head
+copy_source "$3" draft
+compare() {
+    if "$here/impact.sh" "$work/$1.canon" "$work/$2.canon" > "$work/report"; then
+        printf '%s  ' "$3" >&2
+        head -n 1 "$work/report" >&2
+    else
+        echo "$3  Cannot establish preservation." >&2
+        cat "$work/report" >&2
+        exit 1
+    fi
+}
+compare base draft 'Original proposal.'
+# The author reads three complete canonical programs. Its token positions
+# name parts of the same source, even if the order of declarations changed.
+printf '(q _ _ label use body focus index ())\n' > "$work/header"
+{
+    cat "$work/header" "$work/base.canon"
+    printf '\000'
+    cat "$work/draft.canon"
+    printf '\000'
+    cat "$work/head.canon"
+} > "$work/join"
+"$work/author" < "$work/join" > "$work/result.canon" 2> "$work/error" || {
+    rc=$?
+    if [ "$rc" = 64 ]; then echo 'The combined sources exceed 4 MiB.' >&2; exit 1; fi
+    set -- $(od -An -v -tu1 "$work/error")
+    if [ "$rc" != 1 ] || [ "$#" != 4 ]; then echo 'Could not reconcile the sources.' >&2; exit 1; fi
+    case $1 in
+        2) echo 'Authoring capacity exceeded.' >&2 ;;
+        26|28)
+            offset=$(( $2 + 256 * $3 + 65536 * $4 - $(wc -c < "$work/header") ))
+            awk -v p="$offset" -v code="$1" '
+                p > length($0) { p -= length($0) + 1; next }
+                {
+                    label=substr($4, 1, length($4)-1)
+                    if (code == 28) reason="The target was removed or its kind or export changed."
+                    else reason="The same part was edited differently."
+                    printf "Conflict in %s %s. %s\n", label, $2, reason
+                    exit
+                }
+            ' "$work/base.canon" >&2 ;;
+        *) echo 'Could not reconcile the sources.' >&2 ;;
+    esac
+    exit 1
+}
+# Compare with the actual head. This includes callers absent from the base.
+compare head result 'Combined draft.'
+cat "$work/result.canon"

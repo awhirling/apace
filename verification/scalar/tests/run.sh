@@ -426,4 +426,5 @@ established "$worker" bit_width
 has '"admitted":38654705664}'
 verification/scalar/tests/references.sh
 verification/scalar/tests/impact.sh
+verification/scalar/tests/reconcile.sh
 echo 'Scalar checks passed.'

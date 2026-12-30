@@ -80,6 +80,80 @@
                   (used (if swap (u32 1) (field c used)))))))))))))))))
       (finish (call fault_at 2 (u32 0))))))
 
+(fn @1e6189ff4efd92bc2fab798b18bf2853
+  (label refactor_parts)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 524288))
+      (base (array @a17e0000000000000000000000000004 1025))
+      (proposal (array @a17e0000000000000000000000000004 1025))
+      (count u32)
+      (current (array @a17e0000000000000000000000000004 1025))
+      (total u32))
+    (out (pair (array u32 524288) @a17e0000000000000000000000000002))
+    (require (and (le count (u32 1024)) (le total (u32 1024))))
+    (ensure true))
+  (body
+    (use compare @a17e000000000000000000000000000e)
+    (use same_part @fca850ac28c98d4ddbc59b8aec434b82)
+    (use part_index @8d68d5f820c7a63097882810446e0b0b)
+    (use locate @a17e0000000000000000000000000013)
+    (loop
+      (s
+        (pair
+          (fill u32 524288 (u32 0))
+          (make @a17e0000000000000000000000000002 (code 0) (offset (u32 0)))))
+      (k (range (mul (u32 3) count)))
+      (let i (add (div k (u32 3)) (u32 1))
+      (let which (rem k (u32 3))
+      (let old (at base i)
+      (let wanted (at proposal i)
+      (let ident (field old ident)
+      (let pos (field (at ts ident) pos)
+      (let disallowed (make @a17e0000000000000000000000000002 (code 28) (offset pos))
+        (if (not (eq (call compare data ts ident (field wanted ident)) 0))
+          (stop (pair (first s) disallowed))
+        (if (eq (field old public_name) (u32 0))
+          (if
+            (or
+              (gt which (u32 0))
+              (call same_part data ts (field old root) (field wanted root)))
+            (next s)
+            (stop (pair (first s) disallowed)))
+        (if
+          (or
+            (eq (field wanted public_name) (u32 0))
+            (not (call same_part data ts (field old public_name) (field wanted public_name))))
+          (stop (pair (first s) disallowed))
+          (let before (call part_index old which)
+          (let after (call part_index wanted which)
+            (if (call same_part data ts before after)
+              (next s)
+              (let slot (call locate data ts current total ident)
+              (let head (at current slot)
+                (if
+                  (or
+                    (eq slot (u32 0))
+                  (or
+                    (eq (field head public_name) (u32 0))
+                    (not
+                      (call same_part data ts (field old public_name) (field head public_name)))))
+                  (stop (pair (first s) disallowed))
+                  (let now (call part_index head which)
+                    (if (call same_part data ts now after)
+                      (next s)
+                    (if (call same_part data ts now before)
+                      (next (pair (put (first s) now after) (second s)))
+                      (stop
+                        (pair
+                          (first s)
+                          (make @a17e0000000000000000000000000002
+                            (code 26)
+                            (offset (field (at ts before) pos))))))))))))))))))))))))
+      (finish s))))
+
 (fn @2ea6f99beb05039a2f120164680a629f
   (label caller_roles)
   (export)
@@ -2713,6 +2787,7 @@
     (use source_position @a17e0000000000000000000000000029)
     (use render @a17e0000000000000000000000000028)
     (use rebase @65e6fcf7ebe15103dcb8b798aca6f464)
+    (use refactor @eb5de2b1d87a16eb5254255fa0c6bfb9)
     (let scanned (call scan data used)
     (let ts (first scanned)
     (let c (second scanned)
@@ -2738,7 +2813,9 @@
         (call fault_at 5 (u32 0))
       (if (or (eq mode 106) (eq mode 107))
         (call rebase data ts (field c total) (eq mode 107))
-        (call prepare data ts (field c total) mode)))))
+      (if (eq mode 113)
+        (call refactor data ts (field c total))
+        (call prepare data ts (field c total) mode))))))
     (let tape (first planned)
     (let info (second planned)
     (let size (field info offset)
@@ -2968,6 +3045,64 @@
       (if (not (call task_word data ts (add task_at (u32 5)) (u32 3)))
         8
       (if (call task_pair data ts (add task_at (u32 7)) (u32 14) (u32 15)) 0 20))))))
+
+(fn @eb5de2b1d87a16eb5254255fa0c6bfb9
+  (label refactor)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 524288))
+      (limit u32))
+    (out (pair (array u32 720896) @a17e0000000000000000000000000002))
+    (require true)
+    (ensure true))
+  (body
+    (use separator @ff010b42fc63c7996d423df0d53da12d)
+    (use fault_at @a17e000000000000000000000000002b)
+    (use catalog_source @a17e0000000000000000000000000016)
+    (use refactor_parts @1e6189ff4efd92bc2fab798b18bf2853)
+    (use splice_parts @1311bc0a1a1ec05c8c44e72c926e83b4)
+    (let base (field (at ts (u32 1)) after)
+    (let boundary (call separator ts base limit)
+    (let draft (add boundary (u32 1))
+    (let end_draft (call separator ts draft limit)
+    (let head (add end_draft (u32 1))
+      (if
+        (or
+          (le boundary (add base (u32 4)))
+        (or (le end_draft (add draft (u32 4))) (le limit (add head (u32 4)))))
+        (call fault_at 5 (u32 0))
+        (let original
+          (call catalog_source data ts (add base (u32 4)) boundary boundary false (u32 0) false)
+        (let proposed
+          (call catalog_source data ts
+            (add draft (u32 4))
+            end_draft end_draft false
+            (u32 0)
+            false)
+        (let current
+          (call catalog_source data ts (add head (u32 4)) limit limit false (u32 0) false)
+        (let n (field (second original) count)
+          (if
+            (not
+              (and
+                (eq (field (second original) err) 0)
+              (and
+                (eq (field (second proposed) err) 0)
+              (and (eq (field (second current) err) 0) (eq n (field (second proposed) count))))))
+            (call fault_at 5 (u32 0))
+            (let resolved
+              (call refactor_parts data ts
+                (first original)
+                (first proposed)
+                n
+                (first current)
+                (field (second current) count))
+            (let premise (second resolved)
+              (if (eq (field premise code) 0)
+                (call splice_parts ts (first resolved) head limit premise)
+                (call fault_at (field premise code) (field premise offset))))))))))))))))))
 
 (fn @f204d9a01baee426bdd50a4380931f6a
   (label task_prefix)

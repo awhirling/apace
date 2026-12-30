@@ -140,6 +140,32 @@ A difference or an incomplete comparison returns status 1. Each affected functio
 
 Add `--json` to get the two snapshot handles, checker fingerprint, counts by verdict and a stable ID-ordered `definitions` array. Each entry has a role (`edited` or `dependent`) and a `result` with the ordinary comparison or an explanation of missing coverage. The adapter [collects dependencies](dependencies.awk) and [finds the affected definitions](impact.awk) in the compiler-checked streams. It runs the same Apace checker as `scalar` on each selected pair.
 
+## Reconcile a refactor with a newer program
+
+Two people can start from the same file. One renames a helper and the other rewrites its body. Use `apace-author reconcile BASE HEAD DRAFT` to try the rewrite on the renamed version.
+
+```sh
+set -eu
+a=apps/author/apace-author
+src=verification/scalar/tests/impact.apace
+out=$(mktemp -d)
+"$a" focus "$src" low_bits > "$out/focus"
+cat "$out/focus"
+base=$(awk 'NR==1 {print $2}' "$out/focus")
+echo "(change $base (set low_bits (label nibble)))" | "$a" change "$src" > "$out/head"
+echo "(change $base (set low_bits (body (rem n 16))))" | "$a" change "$src" > "$out/draft"
+"$a" reconcile "$src" "$out/head" "$out/draft" > "$out/combined"
+"$a" focus "$out/combined" nibble
+```
+
+The result keeps the original ID, the name `nibble` and the remainder operation. The checker establishes preservation for the helper and three callers twice. First it compares the proposed draft to its base. Then it compares the combined program to the current head, including new callers.
+
+The [author](../../apps/author/author.apace) matches IDs and treats a label, contract and body as separate parts. Identical edits agree. Different edits to the same part conflict. A refactor can replace existing parts only. Other edits at the head survive. Use `impact` separately to review the head itself.
+
+Even independent edits can disagree about behavior. Suppose a draft replaces `selected`'s call to `low_bits` with its original mask of 15, while the current version widens the helper's mask to 31. Both edits fit together structurally. The [second check](tests/reconcile.sh) finds eight changed answers in `selected` and eight in `enabled`. The command reports an example and emits no program.
+
+A conflict, failed compilation, changed behavior or unknown verdict stops the operation. All three canonical programs together must fit one author request. Success prints a canonical draft and leaves every file untouched. This is an unscoped check for scalar refactors. No permission or approval follows from it. For an issued planner task use [rebase](../../apps/author/readme.md#recheck-concurrent-edits).
+
 ## Supported source
 
 The selected function and each helper can take zero to eight `bool`, `u8` or `u32` arguments totaling at most 96 bits and return one scalar result. Both versions of the selected function must have identical argument types in order and the same result type. The argument names may change.

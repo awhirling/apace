@@ -29,6 +29,7 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   scalar   Verify a scalar function or compare its behavior with a draft
   impact   Compare edited definitions and their callers across two programs
   adopt    Approve a reviewed planner diff under an issued task
+  reconcile  Recheck a scalar refactor against a newer program
   rebase   Apply a scoped change to a newer planner and recheck the result
   verify   Print a draft only if it also passes TASK's behavioral checks
   check    Compile the source without running it
@@ -39,6 +40,7 @@ Usage: apace-author bytes LENGTH < INPUT
        apace-author diff FILE --task TASK [--json] < CHANGE
        apace-author adopt FILE REVIEWED TASK REPORT
        apace-author verify FILE TASK --adopt ADOPTION < CHANGE
+       apace-author reconcile BASE HEAD DRAFT
        apace-author rebase BASE HEAD TASK < CHANGE
        apace-author scalar FILE TARGET [DRAFT] [--json]
        apace-author impact FILE DRAFT [--json]
@@ -111,6 +113,7 @@ case ${1:-} in
         esac ;;
     change) mode=e ;;
     scalar) shift; exec "$here/../../verification/scalar/check.sh" "$@" ;;
+    reconcile) shift; exec "$here/../../verification/scalar/reconcile.sh" "$@" ;;
     impact) shift; exec "$here/../../verification/scalar/impact.sh" "$@" ;;
     diff)
         case ${3:-} in
