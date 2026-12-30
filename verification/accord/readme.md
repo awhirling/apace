@@ -1,0 +1,85 @@
+# Replay a planner change with Accord
+
+This optional exercise connects [Apace tasks](../../apps/author/readme.md#issue-a-task-and-check-a-proposal) to a local Accord checkpoint. A reviewer can recover the original task, proposal and compared snapshots, rerun the verification and check that the saved candidate matches. **A checkpoint is still a private draft.** Accord has no protected acceptance history in the tested version.
+
+## Run the tests
+
+Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a separate copy of the Accord source. The tests use a C11 compiler and the Apace compiler from that build. The command below assumes the two projects are siblings. It builds a private copy of Accord and removes its temporary store afterwards.
+
+```sh
+verification/accord/tests.sh ../accord
+```
+
+The [tests](tests.sh) exercise the concurrent helper rename, the [conflicting edits](../../docs/change-examples.md#acceptance-under-concurrent-edits), an exact-fit repair, a stale parent after a restore, altered replay records and a retry after another save. The exercise targets Accord revision `7a02f71` with its local checkpoint commands.
+
+## Try it in a disposable store
+
+Use this example only with your own test data. The store keeps the **entire** task, including any attached request, and the proposal. The commands use a private Accord build and a new project containing just one source file.
+
+```sh
+set -eu
+umask 077
+out=$(mktemp -d "${TMPDIR:-/tmp}/accord-example.XXXXXXXX")
+mkdir "$out/accord" "$out/tree" "$out/store"
+cp ../accord/accord ../accord/build.sh ../accord/*.apace ../accord/*.c ../accord/*.h "$out/accord"
+"$out/accord/build.sh" "${APACE_AUTHOR_BUILD:-apps/author/.build}/compiler"
+export ACCORD="$out/accord/accord" APACE_TASK_DIR="$out/tasks"
+a=apps/author/apace-author
+bridge=verification/accord/demo.sh
+store=$out/store
+project=$("$ACCORD" id)
+author=$("$ACCORD" id)
+cp verification/fixtures/base.apace "$out/tree/planner.apace"
+snapshot=$("$ACCORD" snapshot "$store" "$out/tree" --source planner.apace)
+"$ACCORD" checkpoint "$store" "$project" "$snapshot" \
+    --parent none --author "$author" --event "$("$ACCORD" id)"
+base=$("$ACCORD" head "$store" "$project")
+```
+
+Issue a task against the canonical program recovered from the base revision. Accord keys contain a space. Quote each key as one argument. The Apace snapshot handle in the focus identifies the exact program bytes.
+
+```sh
+"$ACCORD" program "$store" "$snapshot" > "$out/base"
+"$a" focus "$out/base" plan_write > "$out/focus"
+rev=$(awk 'NR == 1 {print $2}' "$out/focus")
+task=$("$a" issue "$out/base" <<EOF
+(task remove_guard (base $rev) (mode develop)
+  (write plan_write body) (preserve exports))
+EOF
+)
+cat > "$out/change" <<EOF
+(change $rev (task $task)
+  (set plan_write (body (call step size sent count))))
+EOF
+```
+
+The issuer chooses the project, original base, current parent, task, author and event. Only the change on stdin comes from the implementation author. Preparing stores a replay record and candidate without advancing the head. Inspect the record, then replay it and compare the saved program with [edit A](../fixtures/a.apace).
+
+```sh
+parent=$("$ACCORD" head "$store" "$project")
+event=$("$ACCORD" id)
+record=$("$bridge" prepare "$store" "$project" "$base" "$parent" "$task" \
+    "$author" "$event" < "$out/change")
+"$ACCORD" get "$store" "$record"
+candidate=$("$bridge" replay "$store" "$record")
+"$ACCORD" program "$store" "$candidate" > "$out/verified"
+cmp "$out/verified" verification/fixtures/a.apace
+test "$("$ACCORD" head "$store" "$project")" = "$parent"
+```
+
+If every proposed part already matches, `prepare` reports `Unchanged` on stderr, returns success and prints no key. Skip the remaining commands for an empty key. To save this verified example, pass the **exact record key you reviewed**. Keep that key and the event ID to recover the receipt.
+
+```sh
+"$bridge" checkpoint "$store" "$project" "$task" "$record"
+"$ACCORD" receipt "$store" "$project" "$event"
+"$ACCORD" log "$store" "$project"
+```
+
+## What replay establishes
+
+- [The bridge](demo.sh) resolves both revision keys within this project and checks that the base is the parent or its ancestor. Each snapshot must reproduce from just the canonical source at `planner.apace`. Extra files, other paths, split programs and formatting changes are outside this profile.
+- `apace-author rebase` checks every write against the issued task at the original base. It resolves concurrent edits and verifies the resulting program against the parent. Exact preservation and issued repair cases are supported. A failed or incomplete check produces no record.
+- `replay` loads the retained assignment and proposal, reruns the comparison, reconstructs the whole candidate in a separate store and checks the saved program and record byte for byte. Retain the store and the same author driver, native author and checker binaries. A different tool build can require a new record. Replay can check an old comparison after the current head moves.
+- `checkpoint` requires the original task to remain available to the issuer. It repeats replay and submits the record as an Accord note with the exact parent and event. A stale parent blocks a new save even if a restore brought back identical source. Prepare again with the new parent and a fresh event. For a lost reply, retry the original record or retrieve the event receipt.
+
+Keep the assignment, record key, software and local account under issuer control. Keys identify bytes and cannot authenticate a reviewer. Successful replay alone establishes neither approval nor publication. Other writers can still save unverified checkpoints directly with Accord. No command here runs a service or changes a deployment.

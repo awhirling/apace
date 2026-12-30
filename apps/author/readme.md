@@ -170,6 +170,8 @@ The author resolves every write and call against the saved base. For each writte
 
 The [planner profile](../../verification/readme.md#accepted-source) supports exact tasks and the repair cases below. Repairs currently require an unchanged public contract and exact agreement on **all** starting inputs, even outside the repair. Adopted decisions need a fresh review on a new base. Keep the head fixed when using the result. If another edit lands, rerun the comparison.
 
+With a separate Accord checkout you can [save a local checkpoint and replay the comparison](../../verification/accord/readme.md). That exercise checks the parent again when saving. It supports one canonical planner file.
+
 ### Verify a bug fix
 
 The [buggy planner](../../verification/tests/changed.apace) refuses writes that exactly fill a buffer. Its contract makes the same mistake. Ask for the [exact-fit repair](../../docs/change-examples.md#authorizing-an-exact-fit-repair) and keep every other input protected.
