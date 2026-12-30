@@ -48,10 +48,12 @@ Keep full keys quoted, including their space. A successful object write returns 
 | Source input and canonical program | 1 MiB each. The combined input includes one separator per source file. |
 | Combined paths, ordinary file keys and source bytes | 2,076,668 bytes |
 | File map, graph or individual source part | 1 MiB each |
-| Checkpoint catalog and historical identities | 8,192 bytes per catalog and 8,192 distinct definition IDs per project history |
+| Project history | 2,048 checkpoint events and 8,192 distinct definition IDs over the entire history |
 | Project-relative path | 4,095 bytes, at most 255 bytes per component |
 
-All limits apply together. A catalog fills after roughly 115 events depending on key lengths. Reads reject larger records. Save only named files under a stable project root. Use a private local filesystem with ordinary hard links, directory locking, sync and exclusive rename support. The preview requires access to inspect ancestors of selected roots to keep project data separate from the store. These tests do not simulate a power loss or a hostile local owner.
+All limits apply together. An unchanged checkpoint uses one event. At the limit, existing receipts and exact retries still work. A new event fails and the catalog stays unchanged. Reads reject larger histories.
+
+Save only named files under a stable project root. Use a private local filesystem with ordinary hard links, directory locking, sync and exclusive rename support. The preview requires access to inspect ancestors of selected roots to keep project data separate from the store. These tests do not simulate a power loss or a hostile local owner.
 
 The build binds a fresh private directory under the installation for verification markers. Keep that directory as trusted as the executable and outside projects and stores. Rebuild when moving the installation. A marker names an exact ordered catalog prefix, including unchanged events. Reuse skips the corresponding transition decisions. It still checks every record, note and snapshot dependency and rebuilds identity history. Use `--full` to replay decisions too. A missing or unusable cache falls back to replay.
 
@@ -64,6 +66,7 @@ verification/accord/native/build.sh ../accord "$work/target" --source > "$work/a
 apps/author/apace-author focus "$work/accord.apace" ac_commit
 verification/accord/native/tests/run.sh "$b" ../accord
 verification/accord/native/tests/assets.sh "$ac"
+verification/accord/native/tests/long.sh "$ac"
 ```
 
 The [test runner](tests/run.sh) copies the reference project's black-box tests and fixtures to a private directory. Run it only with a trusted checkout. It checks object limits and races, four exact planner revision keys, snapshot recovery, comparison and concurrent checkpoints. The [planner exercise](../readme.md) adds verified change replay.
@@ -73,6 +76,8 @@ The [interruption tests](tests/recovery.sh) add checked faults to a disposable A
 The [project tests](tests/projects.sh) save and recover compiler B, the authoring tool, the assembled Accord program and a source with 1,024 definitions. Each checkout must preserve the original bytes and each exported program must match the author's canonical stream.
 
 The separate [large file tests](tests/assets.sh) exercise the exact file, note and project limits. They check the expected snapshot key, retry a binary note through standard input and reject a stored map over the limit.
+
+The [long history tests](tests/long.sh) construct an ordered series of unchanged receipts, check reuse across growing catalogs and append the final checkpoint through the CLI. They require a working private cache and either `sha256sum` or `shasum`.
 
 Ordinary files stay in the object store. The project buffer holds their verified keys and the original text of source files. Checkout verifies each object before writing its contents to the staging directory.
 
