@@ -63,3 +63,23 @@ awk 'BEGIN {
     print ""
 }' > "$work/alignment"
 compare "$inspector" aligned "$words" < "$work/alignment"
+
+# Compare the two B implementations on actual child positions. The
+# frozen bootstrap planner has an older grammar and a separate identity.
+compiler/macos/build.sh assemble --draft > "$work/mac.apace"
+for file in compiler/b.apace bootstrap/planner.apace "$work/mac.apace"; do
+    "$a" focus "$file" child_role > "$work/focus"
+    base=$(awk 'NR == 1 { print $2 }' "$work/focus")
+    copy=$work/${file##*/}.bounded
+    "$a" change "$file" > "$copy" <<END
+(change $base (set child_role
+  (contract (in (owner u8) (op u8) (index u32) (total u32))
+    (out u8) (require (gt total index)) (ensure true))))
+END
+done
+"$a" scalar "$work/planner.apace.bounded" child_role --json > "$work/decision"
+grep -Fq '"admitted":604462909666577098997760}' "$work/decision"
+"$a" scalar "$work/b.apace.bounded" child_role "$work/mac.apace.bounded" --json > "$work/decision"
+grep -Fq '"admitted":604462909666577098997760,"admitted_after":604462909666577098997760,' "$work/decision"
+grep -Fq '"returned":0,' "$work/decision"
+echo 'The compiler targets agree on child_role at every valid child position.'

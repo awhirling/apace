@@ -31,6 +31,12 @@ Run [`verification/scalar/tests/references.sh`](tests/references.sh) to compare 
 
 Each of the last two comparisons covers 2⁹⁶ inputs. In a trial that removed the power-of-two test from `aligned`, the checker found 7,958,624,216,458,257,760,256,000 changed answers. One example is an alignment of `0xc0000000` with an address and offset of zero.
 
+### Check the same helper across compiler targets
+
+The Linux and Apple silicon compilers use the same ID for `child_role`. The [Linux source](../../compiler/b.apace) and the [original planner](../../bootstrap/planner.apace) admit arbitrary input words for this private helper. At `(14, 0, 4294967295, 0)`, computing the next position overflows. The Apple silicon version checks the upper bound first.
+
+An actual child has a zero-based position below its parent's child count. The reference script makes temporary copies with that condition, checks the older planner separately and compares both B implementations on all 604,462,909,666,577,098,997,760 such inputs. Their answers agree. This check assumes the caller supplies a valid position. It leaves the frozen seed and Linux reproduction inputs unchanged.
+
 ## Compare two versions
 
 Try changing the inspector's test for whether a range fits. The draft disallows a range starting at the end of the file, even when the range is empty.
