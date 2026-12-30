@@ -1,0 +1,224 @@
+// Darwin arm64 process target. All pointers stay on this side of the ABI.
+// One process owns argc, argv, one DIR* and an aligned 8192-byte result.
+.zerofill __DATA,__bss,Lstate,8216,3
+.text
+.p2align 2
+.globl _main
+_main:
+    adrp x9, Lstate@PAGE
+    add x9, x9, Lstate@PAGEOFF
+    str w0, [x9]
+    str x1, [x9, #8]
+    b _body
+
+.macro enter
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+.endm
+
+// system(op, a, b, c, d, data). The borrowed data starts at x5.
+// Tail calls to libSystem preserve its errno for the next request.
+.globl _host
+_host:
+    cmp w0, #24
+    b.hi Linvalid
+    adrp x9, Lstate@PAGE
+    add x9, x9, Lstate@PAGEOFF
+    add x10, x9, #24
+    adr x8, Ldispatch
+    add x8, x8, w0, uxtw #2
+    mov w6, w0
+    mov w0, w1
+    br x8
+Ldispatch:
+    b Largc
+    b Larg
+    b Lword
+    b Lerrno
+    b Lread
+    b Lwrite
+    b Lpath             // openat
+    b _close
+    b Lpath             // mkdirat
+    b Lpath             // unlinkat
+    b Lpaths            // linkat
+    b Lpaths            // renameat
+    b Lpaths            // renameatx_np
+    b _fsync
+    b Lchmod
+    b Llock
+    b Lstat
+    b Lpath             // fstatat
+    b Lentropy
+    b _geteuid
+    b _getpid
+    b Lopendir
+    b Lnext
+    b Lclosedir
+    b Lplatform
+
+Largc:
+    ldr w0, [x9]
+    ret
+Larg:
+    ldr w8, [x9]
+    cmp w0, w8
+    b.hs Linvalid
+    ldr x8, [x9, #8]
+    ldr x1, [x8, w0, uxtw #3]
+    enter
+Lcopy:
+    mov x0, x10
+    mov x2, #8192
+    bl _strlcpy
+    cmp x0, #8192
+    b.hs Lbad
+    b Lreturn
+Lword:
+    mov w8, #8188
+    cmp w0, w8
+    b.hi Linvalid
+    ldr w0, [x10, w0, uxtw]
+    ret
+Lerrno:
+    enter
+    bl ___error
+    ldr w0, [x0]
+    b Lreturn
+Lread:
+    cmp w2, #8192
+    b.hi Linvalid
+    mov x1, x10
+    mov w2, w2          // size_t
+    b _read
+Lwrite:
+    mov w2, w2
+    add x8, x2, w3, uxtw
+    cmp x8, #8192
+    b.hi Linvalid
+    add x1, x5, w3, uxtw
+    b _write
+
+// A one-name request owns the full payload. A two-name request gives
+// each path 4096 bytes. Check both terminators before calling libSystem.
+.macro check_name ptr, capacity
+    mov x8, \ptr
+    add x11, x8, #\capacity
+1:
+    ldrb w12, [x8], #1
+    cbz w12, 2f
+    cmp x8, x11
+    b.lo 1b
+    b Linvalid
+2:
+.endm
+Lpath:
+    mov x1, x5
+    check_name x1, 8192
+    cmp w6, #6
+    b.eq Lopen
+    cmp w6, #8
+    b.eq Lmkdir
+    cmp w6, #9
+    b.eq Lunlink
+    mov w3, w2
+    mov x2, x10
+    b _fstatat
+Lopen:
+    enter
+    // Darwin variadic arguments are stack-passed, including openat's mode.
+    sub sp, sp, #16
+    uxth w3, w3
+    str x3, [sp]
+    bl _openat
+    add sp, sp, #16
+    b Lreturn
+Lmkdir:
+    uxth w2, w2
+    b _mkdirat
+Lunlink:
+    b _unlinkat
+Lpaths:
+    mov x1, x5
+    add x3, x5, #4096
+    check_name x1, 4096
+    check_name x3, 4096
+    cmp w6, #10
+    b.eq Llink
+    cmp w6, #11
+    b.eq Lrename
+    mov w4, #4          // RENAME_EXCL
+    b _renameatx_np
+Llink:
+    mov w4, wzr
+    b _linkat
+Lrename:
+    b _renameat
+Lchmod:
+    uxth w1, w2
+    b _fchmod
+Llock:
+    mov w1, w2
+    b _flock
+Lstat:
+    mov x1, x10
+    b _fstat
+Lentropy:
+    cmp w0, #256
+    b.hi Linvalid
+    mov w1, w0
+    mov x0, x10
+    b _getentropy
+
+Lopendir:
+    ldr x8, [x9, #16]
+    cbnz x8, Linvalid
+    enter
+    bl _fdopendir
+    cbz x0, Lfailed
+    adrp x9, Lstate@PAGE
+    add x9, x9, Lstate@PAGEOFF
+    str x0, [x9, #16]
+    mov w0, wzr
+    b Lreturn
+Lnext:
+    enter
+    // readdir returns NULL for both EOF and error.
+    bl ___error
+    str wzr, [x0]
+    adrp x9, Lstate@PAGE
+    add x9, x9, Lstate@PAGEOFF
+    ldr x0, [x9, #16]
+    cbz x0, Lbad
+    bl _readdir
+    cbz x0, Lend
+    add x1, x0, #21     // arm64 struct dirent.d_name
+    adrp x9, Lstate@PAGE
+    add x9, x9, Lstate@PAGEOFF
+    add x10, x9, #24
+    b Lcopy
+Lend:
+    bl ___error
+    ldr w0, [x0]
+    cbnz w0, Lfailed
+    b Lreturn
+Lclosedir:
+    ldr x0, [x9, #16]
+    cbz x0, Linvalid
+    str xzr, [x9, #16]
+    b _closedir
+Lplatform:
+    mov w0, #1
+    ret
+
+Linvalid:
+    enter
+Lbad:
+    bl ___error
+    mov w8, #22         // EINVAL for a rejected ABI request
+    str w8, [x0]
+Lfailed:
+    mov w0, #-1
+Lreturn:
+    ldp x29, x30, [sp], #16
+    ret

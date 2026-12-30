@@ -1,0 +1,1 @@
+(fn @00000000000000000000000000000001 (label system) (export) (contract (in (op u32) (a u32) (b u32) (c u32) (d u32) (data (array u8 8192))) (out u32) (require true) (ensure true)) (body (u32 4294967295)))

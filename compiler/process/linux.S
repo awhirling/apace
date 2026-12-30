@@ -1,0 +1,245 @@
+/* Linux x86-64, glibc. The process owns one return buffer and one DIR *.
+ * Only host sees native pointers. Apace supplies a borrowed, read-only
+ * 8192-byte array and receives a u32 (UINT_MAX for a failed operation).
+ */
+.bss
+.balign 16
+.Lscratch: .skip 8192
+.Ldir:     .quad 0
+.Largv:    .quad 0
+.Largc:    .long 0
+
+.text
+.globl main
+.type main, @function
+main:
+    movl %edi, .Largc(%rip)
+    movq %rsi, .Largv(%rip)
+    jmp body
+.size main, .-main
+
+/* Reject unterminated names before passing the borrowed array to libc.
+ * Two-path requests use separate 4096-byte slots. Clobbers rdi, rcx, rax.
+ */
+.macro path offset=0, limit=8192
+    leaq \offset(%r9), %rdi
+    movl $\limit, %ecx
+    xorl %eax, %eax
+    repne scasb
+    jne .Linvalid
+.endm
+
+.section .rodata
+.balign 4
+.Lops:
+    .long .Lcount-.Lops, .Larg-.Lops, .Lword-.Lops, .Lerrno-.Lops
+    .long .Lread-.Lops, .Lwrite-.Lops, .Lopenat-.Lops, .Lclose-.Lops
+    .long .Lmkdirat-.Lops, .Lunlinkat-.Lops, .Llinkat-.Lops, .Lrenameat-.Lops
+    .long .Lexclusive-.Lops, .Lfsync-.Lops, .Lfchmod-.Lops, .Lflock-.Lops
+    .long .Lfstat-.Lops, .Lfstatat-.Lops, .Lentropy-.Lops, .Luid-.Lops
+    .long .Lpid-.Lops, .Lfdopendir-.Lops, .Lreaddir-.Lops, .Lclosedir-.Lops
+    .long .Lplatform-.Lops
+.set op_count, (. - .Lops) / 4
+
+.text
+.globl host
+.type host, @function
+host:
+    /* edi=op, esi=a, edx=b, ecx=c, r8d=d (reserved), r9=data */
+    cmpl $op_count, %edi
+    jae .Linvalid
+    movl %edi, %edi
+    leaq .Lops(%rip), %rax
+    movslq (%rax,%rdi,4), %rdi
+    addq %rax, %rdi
+    jmp *%rdi
+
+.Lcount:
+    movl .Largc(%rip), %eax
+    ret
+.Larg:
+    cmpl .Largc(%rip), %esi
+    jae .Linvalid
+    movl %esi, %esi
+    movq .Largv(%rip), %rax
+    movq (%rax,%rsi,8), %rsi
+    movl $8192, %ecx
+.Lcopy:
+    /* Scan at most ecx bytes. Copy through the NUL and exclude it from
+       the reported length. No truncation, including for long arguments. */
+    movq %rsi, %rdi
+    xorl %eax, %eax
+    repne scasb
+    jne .Linvalid
+    subq %rsi, %rdi
+    movq %rdi, %rcx
+    leal -1(%rcx), %eax
+    leaq .Lscratch(%rip), %rdi
+    rep movsb
+    ret
+.Lword:
+    cmpl $8188, %esi
+    ja .Linvalid
+    movl %esi, %esi
+    leaq .Lscratch(%rip), %rax
+    movl (%rax,%rsi), %eax
+    ret
+.Lerrno:
+    subq $8, %rsp
+    call __errno_location@PLT
+    addq $8, %rsp
+    movl (%rax), %eax
+    ret
+.Lread:
+    cmpl $8192, %edx
+    ja .Linvalid
+    movl %edx, %edx
+    movl %esi, %edi
+    leaq .Lscratch(%rip), %rsi
+    jmp read@PLT
+.Lwrite:
+    /* Widen before adding so wrapping lengths cannot pass the check. */
+    movl %edx, %edx
+    movl %ecx, %ecx
+    leaq (%rdx,%rcx), %rax
+    cmpq $8192, %rax
+    ja .Linvalid
+    movl %esi, %edi
+    leaq (%r9,%rcx), %rsi
+    jmp write@PLT
+.Lopenat:
+    movl %ecx, %r10d
+    path
+    movl %r10d, %ecx
+    movl %esi, %edi
+    movq %r9, %rsi
+    xorl %eax, %eax                 /* no vector args to variadic openat */
+    jmp openat@PLT
+.Lclose:
+    movl %esi, %edi
+    jmp close@PLT
+.Lmkdirat:
+    path
+    movl %esi, %edi
+    movq %r9, %rsi
+    jmp mkdirat@PLT
+.Lunlinkat:
+    path
+    movl %esi, %edi
+    movq %r9, %rsi
+    jmp unlinkat@PLT
+.Llinkat:
+    leaq linkat@GOTPCREL(%rip), %r10
+    xorl %r8d, %r8d
+    jmp .Ltwo
+.Lrenameat:
+    leaq renameat@GOTPCREL(%rip), %r10
+    jmp .Ltwo
+.Lexclusive:
+    leaq renameat2@GOTPCREL(%rip), %r10
+    movl $1, %r8d                   /* RENAME_NOREPLACE */
+.Ltwo:
+    path 0, 4096
+    path 4096, 4096
+    movl %esi, %edi
+    movq %r9, %rsi
+    leaq 4096(%r9), %rcx
+    jmp *(%r10)
+.Lfsync:
+    movl %esi, %edi
+    jmp fsync@PLT
+.Lfchmod:
+    movl %esi, %edi
+    movl %edx, %esi
+    jmp fchmod@PLT
+.Lflock:
+    movl %esi, %edi
+    movl %edx, %esi
+    jmp flock@PLT
+.Lfstat:
+    movl %esi, %edi
+    leaq .Lscratch(%rip), %rsi
+    jmp fstat@PLT
+.Lfstatat:
+    path
+    movl %esi, %edi
+    movq %r9, %rsi
+    movl %edx, %ecx
+    leaq .Lscratch(%rip), %rdx
+    jmp fstatat@PLT
+.Lentropy:
+    cmpl $256, %esi
+    ja .Linvalid
+    movl %esi, %esi
+    leaq .Lscratch(%rip), %rdi
+    jmp getentropy@PLT
+.Luid:
+    jmp geteuid@PLT
+.Lpid:
+    jmp getpid@PLT
+.Lfdopendir:
+    cmpq $0, .Ldir(%rip)
+    jne .Linvalid
+    movl %esi, %edi
+    subq $8, %rsp
+    call fdopendir@PLT
+    testq %rax, %rax
+    jz .Ldir_failed
+    /* Start a fresh enumeration even when the caller opened the directory
+       before changing its contents (an overlay may cache the old listing). */
+    movq %rax, .Ldir(%rip)
+    movq %rax, %rdi
+    call rewinddir@PLT
+    addq $8, %rsp
+    xorl %eax, %eax
+    ret
+.Ldir_failed:
+    addq $8, %rsp
+    jmp .Lfailed
+.Lreaddir:
+    cmpq $0, .Ldir(%rip)
+    je .Linvalid
+    /* A null result is EOF only when readdir leaves errno zero. */
+    subq $8, %rsp
+    call __errno_location@PLT
+    movq %rax, (%rsp)
+    movl $0, (%rax)
+    movq .Ldir(%rip), %rdi
+    call readdir@PLT
+    popq %rcx
+    testq %rax, %rax
+    jnz .Lentry
+    cmpl $0, (%rcx)
+    jne .Lfailed
+    ret
+.Lentry:
+    /* x86-64 struct dirent has d_reclen at 16 and d_name at 19. */
+    movzwl 16(%rax), %ecx
+    subl $19, %ecx
+    jbe .Linvalid
+    cmpl $8192, %ecx
+    jbe .Lname
+    movl $8192, %ecx
+.Lname:
+    leaq 19(%rax), %rsi
+    jmp .Lcopy
+.Lclosedir:
+    movq .Ldir(%rip), %rdi
+    testq %rdi, %rdi
+    jz .Linvalid
+    movq $0, .Ldir(%rip)
+    jmp closedir@PLT
+.Lplatform:
+    movl $2, %eax
+    ret
+.Linvalid:
+    subq $8, %rsp
+    call __errno_location@PLT
+    addq $8, %rsp
+    movl $22, (%rax)                /* EINVAL */
+.Lfailed:
+    movl $-1, %eax
+    ret
+.size host, .-host
+
+.section .note.GNU-stack,"",@progbits

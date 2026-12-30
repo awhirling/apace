@@ -1,0 +1,29 @@
+# Process objects for Apple silicon
+
+Use a trusted [native B compiler](../../macos/readme.md) as `b`. From the repository root, build the process compiler and try the [bridge fixture](tests/bridge.apace).
+
+```sh
+set -eu
+umask 077
+out=$(mktemp -d /tmp/apace-process.XXXXXXXX)
+compiler/process/macos/build.sh "$b" "$out/compiler"
+LC_ALL=C sort compiler/process/import.apace compiler/process/macos/tests/bridge.apace > "$out/test.apace"
+"$out/compiler" < "$out/test.apace" > "$out/test.o"
+xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign \
+    "$out/test.o" compiler/process/darwin.S -o "$out/test"
+codesign --verify --strict "$out/test"
+status=0
+"$out/test" one two <&- || status=$?
+test "$status" = 3
+```
+
+The fixture writes `OK` and returns the argument count including the program name. Run `compiler/process/macos/tests/run.sh "$b"` to check reproducibility, symbols, the adapter and rejection of ordinary programs that violate this ABI.
+
+## What changes
+
+The [build](build.sh) starts with the pinned Mac compiler source. It [connects](assemble.sed) four [Apace helpers](process.apace), checks the assembled source and the resulting compiler object, then links a new executable. The standard build stays independent.
+
+- `process_entry` requires zero input and output capacity on `run`. The source must start with the canonical header followed by the exact [system import](../import.apace). The build inserts these 216 bytes into the prefix comparison.
+- `process_adapter` replaces the stdin loop in template words 6–24. It sets the input length to zero and branches over the seven instructions of the host bridge. The compactor removes unused words. Slots 42–43 preserve the application's full byte status.
+- `process_word` replaces just the first instruction of row zero with a branch from the end of the compacted adapter to template word 11. This is the reserved import. The bridge saves the frame and return address, leaves the five scalar arguments in `w0`–`w4`, and adds the zero-extended offset in `w5` to `x19` for the borrowed 8 KiB buffer. It calls `_host` at template word 14 and transfers the result from `w0` to `w9` before returning.
+- `process_tail` substitutes the equal-length names `_body` and `_host` for `_main` and `_read`. The [Darwin link template](../darwin.S) supplies the new entry and host call. Relocation counts and symbol indices stay the same.
