@@ -62,8 +62,8 @@ Start each case with the original file. Count numbered bytes from the start of t
 
 ## What has been checked
 
-During design, a temporary expansion of the plan matched the saved ELF function bytes under the old layout. Under the new layout it matched the complete APX function range reconstructed by redirecting the fault branches in the saved code. A temporary reader rejected every proper prefix, a trailing byte and the invalid header cases above.
+During design, a temporary expansion of the plan matched the saved ELF function bytes under the old layout. Under the new layout it matched the complete APX function range reconstructed by redirecting the fault branches in the saved code. The [inspector tests](../apps/inspect/tests/readme.md#apx-checks) check every proper prefix, a trailing byte and the invalid header cases above.
 
 An x86-64 emulator ran all 65,793 input prefixes at each of two placements. Text began at `0x400000` and `0x200000000` respectively, with workspaces at `0x10000fc4` and `0xffffffc4`. Both runs checked the input, status, result, lengths, padding and return stack. The three trap cases reached the expected sites at both placements.
 
-These checks cover this fixture under a model host. An Apace emitter, a reader in [apace-inspect](../apps/inspect/readme.md), native host enforcement and independent release qualification remain open.
+These checks cover this fixture under a model host. An Apace emitter, native host enforcement and independent release qualification remain open.

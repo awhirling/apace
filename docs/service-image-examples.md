@@ -2,7 +2,7 @@
 
 Design fixture for the [service image format](service-image.md). Decode the hex pairs in [writer.apx.hex](fixtures/service/writer.apx.hex), ignoring whitespace. The 331 resulting bytes describe the writer from the [host cases](host-examples.md#one-deployed-writer). The x86-64 bodies were assembled by hand for the experiment. The [APB 1 reference build](service-build-examples.md) reproduces those bytes from the source forms. The [APV 1 cases](service-evidence-examples.md) check the interaction. This fixture has no signed build.
 
-**Change file byte 44 from `06` to `08`.** The writer now requests an eight-byte slot. The message is still six bytes, the single site still offers at most six and every instruction is unchanged. A reader should report the wider declaration before the candidate runs. A host with a six-byte grant should decline the candidate before disturbing the old writer.
+**Change file byte 44 from `06` to `08`.** The writer now requests an eight-byte slot. The message is still six bytes, the single site still offers at most six and every instruction is unchanged. The [inspector walkthrough](../apps/inspect/readme.md#what-changes-if-the-writer-asks-for-more) shows the wider declaration before the candidate runs. A host with a six-byte grant should decline the candidate before disturbing the old writer.
 
 ## Reading the image
 

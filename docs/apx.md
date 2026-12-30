@@ -4,7 +4,7 @@ Design draft. [APX 0](apx-examples.md) runs a two-byte reversal under an emulate
 
 **Before executing a single instruction, a host should be able to tell what it would have to provide.** A checker can then ask whether the native code honors that interface. The host decides whether it can make those commitments here and now.
 
-For example, a proposed APX reader could show this much from the reversal image alone.
+The [Apace inspector](../apps/inspect/readme.md) reads these declarations directly from the reversal image.
 
 ```text
 APX 0   x86-64   exchange/0

@@ -1,0 +1,8 @@
+APX 1   x86-64   service/0   prefix/0
+message 6 bytes   text 191 bytes
+slot 0   write/0   up to 6 bytes per request
+site 0   slot 0   up to 6 bytes   resume row 2
+
+turn     @be1846a3ca87418fb34ed07cef5ed514   text[10,52)   workspace 32   stack 8
+commit   @8a8c2c5849bd4b688d9cd2aa03a8c697   text[52,160)   workspace 20   stack 8
+resume   @70a3d476cf704d909f3546336d13a7cb   text[160,191)   workspace 20   stack 8

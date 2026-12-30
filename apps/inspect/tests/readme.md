@@ -1,8 +1,19 @@
 # Verifying apace-inspect
 
-With [apace-author](../../author/readme.md#build) built, run `apps/inspect/tests/run.sh` from the repository root on Apple silicon or Linux x86-64. It builds a private copy and runs both sets of checks below. It requires `xxd` and `truncate`.
+With [apace-author](../../author/readme.md#build) built, run `apps/inspect/tests/run.sh` from the repository root on Apple silicon or Linux x86-64. It builds the combined command, tests format selection, runs the APX checks and verifies the ELF cases below. It requires `xxd` and `truncate`.
 
-## Check the command
+## APX checks
+
+The [APX suite](apx/run.sh) compares both summaries byte for byte, widens a slot, tests malformed tables and checks input and output limits. To check every proper prefix of each fixture too, use the standalone reader so even an empty input reaches it.
+
+```sh
+set -eu
+tmp=$(mktemp -d)
+apps/author/apace-author build apps/inspect/apx.apace "$tmp/apx"
+apps/inspect/tests/apx/run.sh "$tmp/apx" --all-prefixes
+```
+
+## Check the ELF command
 
 Run from the repository root on an Apple silicon Mac. For a [private build](../readme.md#build-on-apple-silicon), keep `tmp` and `app` from the build and start with `inspect="$tmp/apace-inspect"` in place of the setup below.
 

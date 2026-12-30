@@ -1,0 +1,5 @@
+APX 0   x86-64   exchange/0
+run @be55317a27744f08a522b08f10bb2f76   text+485
+input up to 2 bytes   output up to 2 bytes
+workspace 60 bytes   return stack 16 bytes
+declared effects none

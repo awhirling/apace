@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 author=apps/author/apace-author
 app=apps/inspect
-"$author" build "$app/inspect.apace" "$work/inspect"
+"$app/build.sh" "$work/inspect"
 
 xxd -r -p < docs/fixtures/reverse.hex > "$work/reverse"
 inspect() {
@@ -35,6 +35,22 @@ truncate -s 16777216 "$work/full"
 inspect "$work/full" 0 "$app/tests/reverse.txt" "$work/empty"
 printf x >> "$work/full"
 inspect "$work/full" 64 "$work/empty" "$work/empty"
+
+# Verify dispatch and both kinds of rejection in the combined command.
+for image in reverse service/writer; do
+    xxd -r -p "docs/fixtures/$image.apx.hex" > "$work/image"
+    inspect "$work/image" 0 "$app/tests/apx/${image##*/}.txt" "$work/empty"
+done
+printf 'APX' > "$work/short"
+printf 'Invalid APX image\n' > "$work/rejected"
+inspect "$work/short" 1 "$work/empty" "$work/rejected"
+printf 'APX\000\002\000\000\000' > "$work/short"
+printf 'Unsupported APX image\n' > "$work/rejected"
+inspect "$work/short" 1 "$work/empty" "$work/rejected"
+
+# Test the standalone APX reader even for prefixes too short to identify.
+"$author" build "$app/apx.apace" "$work/apx"
+"$app/tests/apx/run.sh" "$work/apx"
 
 # Give the Apace test its own entry point. The author sorts the combined stream.
 sed 's/(export run)/(export)/' "$app/inspect.apace" > "$work/test.apace"
