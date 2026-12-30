@@ -101,7 +101,9 @@ The inspector checks whether a byte range fits within a file. Verify the subtrac
 apps/author/apace-author scalar apps/inspect/inspect.apace fits
 ```
 
-This proves that the function cannot fault on any of its inputs. Its guarantee is `true`, so it leaves the answer open. [Compare it with a draft](../../verification/scalar/readme.md#compare-two-versions) to see which answers would change if an empty range at the end stopped fitting. The scalar checker covers individual functions without calls. The following planner commands check a graph of callers and helpers.
+This proves that the function cannot fault on any of its inputs. Its guarantee is `true`, so it leaves the answer open. [Compare it with a draft](../../verification/scalar/readme.md#compare-two-versions) to see which answers would change if an empty range at the end stopped fitting.
+
+The scalar checker also [follows calls to other scalar functions](../../verification/scalar/readme.md#follow-calls-through-the-compiler). It checks each helper on its own inputs before checking how the caller uses it. If a helper cannot be verified, the report identifies that helper and leaves the caller's verdict open.
 
 ## See what changed
 

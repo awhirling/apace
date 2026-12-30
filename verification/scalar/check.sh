@@ -70,11 +70,55 @@ select_function() {
     awk '{ print $1, $2, $4 }' "$work/selected" > "$work/heading"
     read -r kind id name < "$work/heading"
     [ "$kind" = '(fn' ] || unknown not_function "Select a function."
-    cat "$work/selected" >> "$work/request"
+    if grep -q '(call ' "$work/selected"; then
+        awk -v target="$id" -f "$here/closure.awk" "$work/canon" > "$work/$2.group" ||
+            unknown call_limit "Cannot collect the selected calls within 32 functions."
+        calls=' call'
+    else
+        cp "$work/selected" "$work/$2.group"
+    fi
+}
+
+# A group encloses one selected function followed by its reachable helpers.
+# A single leaf keeps its original one-record request.
+emit_group() {
+    awk '
+        NR == 1 { head = $0; next }
+        NR == 2 { print "("; print head }
+        { print }
+        END { if (NR == 1) print head; else print ")" }
+    ' "$1"
+}
+run_check() {
+    printf '(%s%s)\n' "$keywords" "$calls" > "$work/request"
+    emit_group "$work/$1.group" >> "$work/request"
+    if [ -n "$5" ]; then emit_group "$work/draft.group" >> "$work/request"; fi
+    if [ "$(wc -c < "$work/request")" -gt 65536 ]; then
+        unknown input_limit "The selected source exceeds the checker’s input limit."
+    fi
+    "$work/scalar" < "$work/request" > "$work/result" ||
+        unknown checker_error "The checker stopped without a result."
+    [ "$(wc -c < "$work/result")" -eq 236 ] ||
+        unknown checker_error "The checker returned an incomplete response."
+    # Both supported hosts are little-endian. Preserve every word and all count digits.
+    od -An -v -tu4 "$work/result" > "$work/words"
+    awk -v json="$json" -v target="$2" -v label="$3" -v base="$4" -v draft="$5" \
+        -v checker="$checker" -v caller="$target" -v helper_side="$6" \
+        -f "$here/report.awk" "$work/words"
+}
+# Validate each dependency over its own domain before checking call instances.
+# The group lists dependencies before their callers, apart from the root.
+check_helpers() {
+    awk 'NR > 1 { print $2, $4 }' "$work/$1.group" > "$work/helpers"
+    while read -r dependency named; do
+        awk -v target="$dependency" -f "$here/closure.awk" "$work/$1.group" > "$work/helper.group"
+        run_check helper "$dependency" "${named%)}" "$2" '' "$1"
+    done < "$work/helpers"
 }
 
 # Keyword atoms start at token 2. Keep this in sync with checker.apace.
-printf '%s\n' '(bool u8 u32 true false result let if not and or eq le gt add sub band bor bxor bnot shl shr convert as use mul div rem)' > "$work/request"
+keywords='bool u8 u32 true false result let if not and or eq le gt add sub band bor bxor bnot shl shr convert as use mul div rem'
+calls=
 select_function "$1" base "$2"
 target=$id
 label=${name%)}
@@ -84,15 +128,9 @@ if [ "$both" = 1 ]; then
     select_function "$3" draft "$target"
     draft=s$(fingerprint "$work/draft")
 fi
-if [ "$(wc -c < "$work/request")" -gt 65536 ]; then
-    unknown input_limit "The selected source exceeds the checker’s input limit."
-fi
 checker=$(fingerprint "$work/scalar")
-"$work/scalar" < "$work/request" > "$work/result" ||
-    unknown checker_error "The checker stopped without a result."
-[ "$(wc -c < "$work/result")" -eq 236 ] ||
-    unknown checker_error "The checker returned an incomplete response."
-# Both supported hosts are little-endian. Preserve every word and all count digits.
-od -An -v -tu4 "$work/result" > "$work/words"
-awk -v json="$json" -v target="$target" -v label="$label" -v base="$base" \
-    -v draft="$draft" -v checker="$checker" -f "$here/report.awk" "$work/words"
+if [ -n "$calls" ]; then
+    check_helpers base "$base"
+    if [ "$both" = 1 ]; then check_helpers draft "$draft"; fi
+fi
+run_check base "$target" "$label" "$base" "$draft" ''

@@ -89,6 +89,18 @@
     (ensure true))
   (body (make @f4575427a78e9c95bf7597abbd255c38 (x x) (y y) (z z) (value value))))
 
+(fn @14355c41cf5c8390ebed94b2b238640b
+  (label entry_head)
+  (export)
+  (contract
+    (in (tokens (array @7a1c9e3be06ef31d7b83e9675de6dd98 2048)) (head u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (let first_child (add head (u32 1))
+      (if (eq (field (at tokens first_child) width) (u32 0)) first_child head))))
+
 (fn @153408f71570c7df4138db8d4d9995da
   (label variable)
   (export)
@@ -251,6 +263,23 @@
     (ensure (and (le result (u32 262143)) (eq (band result (u32 31)) bit))))
   (body (bor (shl id 8) (bor (u32 224) bit))))
 
+(fn @20ae42db97c7bc78175b3e092dbea6a5
+  (label call_value)
+  (export)
+  (contract
+    (in (slots (array u32 2048)) (frame @99e46e604e66aa53ff418530fd29f797) (idx u32))
+    (out @0c8b26cc9c54d39908667ef39599252d)
+    (require true)
+    (ensure true))
+  (body
+    (use instruction @f0dd4c4f9d10322f04274d73285bc84f)
+    (use bit_width @7055f15150545b2c8dd5d4b842b89e69)
+    (call instruction 35
+      (call bit_width (field frame sig) (u32 8))
+      (at slots (field frame pre))
+      (at slots (field frame code))
+      (sub idx (u32 1)))))
+
 (fn @23f89949bf1515604e4fcdeef90f228e
   (label invert)
   (export)
@@ -278,6 +307,48 @@
       (i (range (u32 128)))
       (next (put s (add i (u32 2)) (call new_node i (u32 0) (u32 1) (u32 0))))
       (finish s))))
+
+(fn @2f22db1dfcd02ae51d9833f362a0a90d
+  (label after_node)
+  (export)
+  (contract
+    (in
+      (tokens (array @7a1c9e3be06ef31d7b83e9675de6dd98 2048))
+      (cursor @c779d64ca2cf06bfe0c3f1dce7c4cc08)
+      (info @93caadbabb610645d6033635185716c5)
+      (lhs @93caadbabb610645d6033635185716c5)
+      (rhs @93caadbabb610645d6033635185716c5)
+      (stage u32)
+      (site u32))
+    (out @c779d64ca2cf06bfe0c3f1dce7c4cc08)
+    (require true)
+    (ensure true))
+  (body
+    (use stage_root @a73722db0e5af5bb64a48f8022f4a31a)
+    (use position_at @a609bc84523c46e4f477c110a0e8ae71)
+    (let p (field cursor p)
+    (let phase (field cursor phase)
+    (let depth (field cursor depth)
+    (let idx (add (field cursor idx) (u32 1))
+    (let outer (field (at tokens p) parent)
+    (let more (gt (field (at tokens outer) past) (field (at tokens p) past))
+    (let up (add phase (u32 1))
+      (if (not (eq p (call stage_root info stage)))
+        (call position_at phase
+          (if more (field (at tokens p) past) outer)
+          (not more)
+          idx depth
+          (u32 0))
+      (if (eq depth (u32 0))
+        (call position_at up
+          (call stage_root (if (le up (u32 3)) lhs rhs) (band up (u32 3)))
+          false idx depth
+          (u32 0))
+      (if (eq stage (u32 0))
+        (call position_at phase (field info code) false idx depth (u32 0))
+      (if (eq stage (u32 1))
+        (call position_at phase (field info post) false idx depth (u32 0))
+        (call position_at phase site true idx (sub depth (u32 1)) (add site (u32 3))))))))))))))))
 
 (fn @30535d3cc5f5c269d816affcc6c1892d
   (label initial_wires)
@@ -474,6 +545,33 @@
               (call weighted nodes s (field n hi) rank)))))))
       (finish s))))
 
+(fn @45bbf5ebf457c9f001bccb63b4b887e6
+  (label apply_argument)
+  (export)
+  (contract
+    (in
+      (tokens (array @7a1c9e3be06ef31d7b83e9675de6dd98 2048))
+      (slots (array u32 2048))
+      (site u32)
+      (expr @0c8b26cc9c54d39908667ef39599252d))
+    (out @0c8b26cc9c54d39908667ef39599252d)
+    (require true)
+    (ensure true))
+  (body
+    (use unsupported @4df750afe416cc26b237fd94c2b2d88f)
+    (use instruction @f0dd4c4f9d10322f04274d73285bc84f)
+    (if (and (gt site (u32 0)) (eq (field expr op) 27))
+      (let arg_at
+        (loop
+          (q (add site (u32 3)))
+          (i (range (field expr a)))
+          (next (field (at tokens q) past))
+          (finish q))
+        (if (or (le (field (at tokens site) past) arg_at) (eq (at slots arg_at) (u32 0)))
+          (call unsupported)
+          (call instruction 29 (field expr width) (at slots arg_at) (u32 0) (u32 0))))
+      expr)))
+
 (fn @4c0312150227d9f515c8e92f39bb5f26
   (label decode)
   (export)
@@ -525,6 +623,16 @@
       (let ch (at data (add at_pos i))
         (if (or (le ch 32) (or (eq ch 40) (eq ch 41))) (stop i) (next (add n (u32 1)))))
       (finish n))))
+
+(fn @4d8d6870e5d3969eb29640044267ef75
+  (label stage_in)
+  (export)
+  (contract
+    (in (info @93caadbabb610645d6033635185716c5) (p u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body (if (le (field info code) p) (u32 1) (if (le (field info post) p) (u32 3) (u32 0)))))
 
 (fn @4df750afe416cc26b237fd94c2b2d88f
   (label unsupported)
@@ -636,6 +744,7 @@
     (use arithmetic_gate @f350d8ae02f4740cfc8737e9d459ccf1)
     (use scratch_size @a52e55df47460b656904a745ae263e84)
     (use scratch_gate @af7b75c57b9550541c0daaa1d42353d5)
+    (use callee_fault @9d89afa5494dd51c6a2b52b63960468c)
     (use wire @f539fc2167950cc6a27c08e279d8f1d2)
     (use fault_gate @b7965de9bcec1709f4d57aa3df27096c)
     (use value_gate @f4bb41b2befd88d0436bcf77d6ed5d08)
@@ -649,7 +758,7 @@
     (let a (field expr a)
     (let b (field expr b)
     (let c (field expr c)
-      (if (le 32 op)
+      (if (and (le 32 op) (le op 34))
         (call arithmetic_gate op pc start offset a b width)
         (let wa (if (or (eq op 28) (eq op 27)) (u32 0) (field (at exprs a) width))
         (let wb (field (at exprs b) width)
@@ -662,7 +771,9 @@
           (if (gt scratch k)
             (call scratch_gate op start k a b width)
           (if (gt (u32 224) k)
-            (if (le 27 op) (call wire (u32 0)) (call fault_gate op start k a b c scratch))
+            (if (eq op 35)
+              (call callee_fault start k a b c)
+            (if (le 27 op) (call wire (u32 0)) (call fault_gate op start k a b c scratch)))
             (call value_gate sig op start (sub k (u32 224)) a b c width wa scratch)))
           (call place_gate (add start k) (add (sub pc offset) following) gate))))))))))))))))))))
 
@@ -678,7 +789,7 @@
     (use spelling @f26de471a0a5b2f664b60910b8dfa63d)
     (loop
       (kind 0)
-      (k (range 28))
+      (k (range (if (eq (field (at tokens 1) past) (u32 31)) 29 28)))
       (let idx (add k 2)
         (if (call spelling data tokens p (convert u32 idx))
           (stop (if (gt idx 26) (add idx 5) idx))
@@ -1203,6 +1314,36 @@
           (call choice different negated prev))
         (call place_gate borrow_bit following (call choice different y prev)))))))))))))))))
 
+(fn @992c0c1af4b34cef9568cb856775ceab
+  (label binding_id)
+  (export)
+  (contract
+    (in
+      (data (array u8 65536))
+      (tokens (array @7a1c9e3be06ef31d7b83e9675de6dd98 2048))
+      (info @93caadbabb610645d6033635185716c5)
+      (p u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (use spelling @f26de471a0a5b2f664b60910b8dfa63d)
+    (let code (field info code)
+    (let body_at (field (at tokens code) parent)
+      (loop
+        (q (add body_at (u32 2)))
+        (i (range (u32 256)))
+        (if (le code q)
+          (stop (u32 0))
+        (if (call spelling data tokens (add q (u32 2)) (add p (u32 2)))
+          (stop (add q (u32 3)))
+          (next (field (at tokens q) past))))
+        (finish (u32 0)))))))
+
+(type @99e46e604e66aa53ff418530fd29f797
+  (label activation)
+  (shape (record (site u32) (sig u32) (args u32) (pre u32) (post u32) (code u32))))
+
 (fn @9acea26e3002aeecd11a15fb3fd96019
   (label bucket)
   (export)
@@ -1212,6 +1353,27 @@
     (require (and (le x (u32 65535)) (and (le y (u32 65535)) (le z (u32 65535)))))
     (ensure true))
   (body (band (bxor (bxor (mul x (u32 523)) (mul y (u32 769))) (mul z (u32 271))) (u32 65535))))
+
+(fn @9d89afa5494dd51c6a2b52b63960468c
+  (label callee_fault)
+  (export)
+  (contract
+    (in (start u32) (k u32) (a u32) (b u32) (c u32))
+    (out @3ff9c4de5000f4706434fe3d5f31d7d3)
+    (require true)
+    (ensure true))
+  (body
+    (use choice @6cab1eb45e6d11f5fb7314b12bc7e694)
+    (use number_at @1b71e81c7461d80064448de1d79f154f)
+    (use fault_at @76aaee1b3135c36be13af0f30e651536)
+    (use either @62fddd5d9594d8fbc73d4277636eddfa)
+    (if (eq k (u32 220))
+      (call choice (call number_at a (u32 0)) (call fault_at a) (u32 1))
+    (if (eq k (u32 221))
+      (call choice (call number_at c (u32 0)) (call fault_at c) (u32 1))
+    (if (eq k (u32 222))
+      (call either (add start (u32 220)) (add start (u32 221)))
+      (call either (add start (u32 222)) (call fault_at b)))))))
 
 (fn @a1e815155dd37e28f06319208658718a
   (label truth)
@@ -1276,12 +1438,18 @@
   (label position_at)
   (export)
   (contract
-    (in (phase u32) (p u32) (leaving bool) (idx u32))
+    (in (phase u32) (p u32) (leaving bool) (idx u32) (depth u32) (wrap u32))
     (out @c779d64ca2cf06bfe0c3f1dce7c4cc08)
     (require true)
     (ensure true))
   (body
-    (make @c779d64ca2cf06bfe0c3f1dce7c4cc08 (phase phase) (p p) (leaving leaving) (idx idx))))
+    (make @c779d64ca2cf06bfe0c3f1dce7c4cc08
+      (phase phase)
+      (p p)
+      (leaving leaving)
+      (idx idx)
+      (depth depth)
+      (wrap wrap))))
 
 (fn @a73722db0e5af5bb64a48f8022f4a31a
   (label stage_root)
@@ -1557,7 +1725,7 @@
 
 (type @c779d64ca2cf06bfe0c3f1dce7c4cc08
   (label path)
-  (shape (record (phase u32) (p u32) (leaving bool) (idx u32))))
+  (shape (record (phase u32) (p u32) (leaving bool) (idx u32) (depth u32) (wrap u32))))
 
 (fn @ca50d3c0203b7efb7d60b7c92afcf8e6
   (label local_init)
@@ -1584,6 +1752,37 @@
         (stop (add owner (u32 3)))
         (next (field (at tokens owner) parent))))
       (finish (u32 0)))))
+
+(fn @cb3c88b36c7c81b4c760f70e2a9f9543
+  (label bound_head)
+  (export)
+  (contract
+    (in
+      (data (array u8 65536))
+      (tokens (array @7a1c9e3be06ef31d7b83e9675de6dd98 2048))
+      (info @93caadbabb610645d6033635185716c5)
+      (p u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (use binding_id @992c0c1af4b34cef9568cb856775ceab)
+    (use spelling @f26de471a0a5b2f664b60910b8dfa63d)
+    (let id (call binding_id data tokens info p)
+    (let contract_at (field (at tokens (field info args)) parent)
+    (let caller (field (at tokens contract_at) parent)
+    (let group (field (at tokens caller) parent)
+      (if (or (eq id (u32 0)) (eq group (u32 0)))
+        (u32 0)
+        (loop
+          (q (add group (u32 1)))
+          (i (range (u32 32)))
+          (if (le (field (at tokens group) past) q)
+            (stop (u32 0))
+          (if (call spelling data tokens id (add q (u32 2)))
+            (stop q)
+            (next (field (at tokens q) past))))
+          (finish (u32 0))))))))))
 
 (fn @cea3e6c63a3be5bd6b0eb4e7452078ce
   (label barrel_gate)
@@ -1712,13 +1911,30 @@
     (ensure true))
   (body
     (use definition @d5a9628079478dd849731d6bcc06ebc0)
+    (use entry_head @14355c41cf5c8390ebed94b2b238640b)
     (use check_parts @e0fc19a8328a7978eb5da6f6e9d43286)
     (let a (field (at tokens (u32 1)) past)
     (let b (field (at tokens a) past)
     (let both (gt used b)
-    (let lhs (call definition data tokens a)
-    (let rhs (if both (call definition data tokens b) lhs)
+    (let lhs (call definition data tokens (call entry_head tokens a))
+    (let rhs (if both (call definition data tokens (call entry_head tokens b)) lhs)
       (call check_parts data tokens lhs rhs both))))))))
+
+(fn @d914b2cdf0f34cf42c307ba0c1ed26b7
+  (label current_body)
+  (export)
+  (contract
+    (in (frame @99e46e604e66aa53ff418530fd29f797))
+    (out @93caadbabb610645d6033635185716c5)
+    (require true)
+    (ensure true))
+  (body
+    (make @93caadbabb610645d6033635185716c5
+      (sig (field frame sig))
+      (args (field frame args))
+      (pre (field frame pre))
+      (post (field frame post))
+      (code (field frame code)))))
 
 (type @dbfa22442698a306f45821356ec3b818
   (label count)
@@ -1793,6 +2009,23 @@
           (if (eq base (u32 0))
             (call unknown (u32 3))
             (call evaluate (first parsed) (first (second parsed)) sig base both)))))))))
+
+(fn @e3233346483d27b45c599010643f4212
+  (label activate)
+  (export)
+  (contract
+    (in (info @93caadbabb610645d6033635185716c5) (site u32))
+    (out @99e46e604e66aa53ff418530fd29f797)
+    (require true)
+    (ensure true))
+  (body
+    (make @99e46e604e66aa53ff418530fd29f797
+      (site site)
+      (sig (field info sig))
+      (args (field info args))
+      (pre (field info pre))
+      (post (field info post))
+      (code (field info code)))))
 
 (fn @e94ffa0c594ebde4d95f752f0933ac56
   (label immediate)
@@ -1922,12 +2155,20 @@
     (ensure true))
   (body
     (use unsupported @4df750afe416cc26b237fd94c2b2d88f)
+    (use activate @e3233346483d27b45c599010643f4212)
     (use position_at @a609bc84523c46e4f477c110a0e8ae71)
+    (use current_body @d914b2cdf0f34cf42c307ba0c1ed26b7)
+    (use stage_in @4d8d6870e5d3969eb29640044267ef75)
     (use keyword @58fda9eb91d59143d5a72e306cb11e7d)
     (use has_operands @b2c2a0aaeb43f32d258a6945f3f56ae4)
     (use operand @b0ca76bc4eda7967686419753c2cdcab)
+    (use bound_head @cb3c88b36c7c81b4c760f70e2a9f9543)
+    (use definition @d5a9628079478dd849731d6bcc06ebc0)
+    (use instruction @f0dd4c4f9d10322f04274d73285bc84f)
+    (use call_value @20ae42db97c7bc78175b3e092dbea6a5)
+    (use apply_argument @45bbf5ebf457c9f001bccb63b4b887e6)
     (use decode @4c0312150227d9f515c8e92f39bb5f26)
-    (use stage_root @a73722db0e5af5bb64a48f8022f4a31a)
+    (use after_node @2f22db1dfcd02ae51d9833f362a0a90d)
     (let final
       (loop
         (s
@@ -1937,21 +2178,33 @@
               (fill u32 2048 (u32 0))
               (pair
                 (fill u32 8 (u32 0))
-                (call position_at (u32 0) (field lhs pre) false (u32 1))))))
-        (i (range (u32 2048)))
-        (let cursor (second (second (second s)))
+                (pair
+                  (fill @99e46e604e66aa53ff418530fd29f797 32 (call activate lhs (u32 0)))
+                  (call position_at (u32 0) (field lhs pre) false (u32 1) (u32 0) (u32 0)))))))
+        (i (range (u32 4096)))
+        (let cursor (second (second (second (second s))))
         (let phase (field cursor phase)
         (let idx (field cursor idx)
         (let p (field cursor p)
-        (let stage (band phase (u32 3))
-        (let info (if (le phase (u32 3)) lhs rhs)
+        (let depth (field cursor depth)
+        (let wrap (field cursor wrap)
+        (let frame (at (first (second (second (second s)))) depth)
+        (let site (field frame site)
+        (let info
+          (if (eq depth (u32 0)) (if (le phase (u32 3)) lhs rhs) (call current_body frame))
+        (let stage (if (eq depth (u32 0)) (band phase (u32 3)) (call stage_in info p))
         (let op
           (if (eq (field (at tokens p) width) (u32 0))
             (call keyword data tokens (add p (u32 1)))
             0)
           (if (or (eq phase (if both (u32 8) (u32 4))) (gt idx (u32 998)))
             (stop s)
-          (if (and (not (field cursor leaving)) (call has_operands op))
+          (if
+            (and
+              (not (field cursor leaving))
+              (or
+                (call has_operands op)
+                (and (eq op 35) (gt (field (at tokens p) past) (add p (u32 3))))))
             (next
               (pair
                 (first s)
@@ -1959,26 +2212,74 @@
                   (first (second s))
                   (pair
                     (first (second (second s)))
-                    (call position_at phase (call operand p op) false idx)))))
+                    (pair
+                      (first (second (second (second s))))
+                      (call position_at phase
+                        (if (eq op 35) (add p (u32 3)) (call operand p op))
+                        false idx depth
+                        (u32 0)))))))
+          (if (and (eq op 35) (eq wrap (u32 0)))
+            (let target (call bound_head data tokens info p)
+              (if (or (eq target (u32 0)) (eq depth (u32 31)))
+                (stop s)
+                (let callee (call definition data tokens target)
+                  (if (eq (field callee sig) (u32 0))
+                    (stop s)
+                    (next
+                      (pair
+                        (first s)
+                        (pair
+                          (first (second s))
+                          (pair
+                            (first (second (second s)))
+                            (pair
+                              (put
+                                (first (second (second (second s))))
+                                (add depth (u32 1))
+                                (call activate callee p))
+                              (call position_at phase
+                                (field callee pre)
+                                false idx
+                                (add depth (u32 1))
+                                (u32 0)))))))))))
+          (if (and (gt wrap (u32 0)) (gt (field (at tokens p) past) wrap))
+            (next
+              (pair
+                (put
+                  (first s)
+                  idx
+                  (call instruction 8
+                    (u32 1)
+                    (at (first (second s)) wrap)
+                    (sub idx (u32 1))
+                    (u32 0)))
+                (pair
+                  (first (second s))
+                  (pair
+                    (first (second (second s)))
+                    (pair
+                      (first (second (second (second s))))
+                      (call position_at phase p true
+                        (add idx (u32 1))
+                        depth
+                        (field (at tokens wrap) past)))))))
             (let actual
               (if (eq stage (u32 3))
-                (at (first (second (second s))) (sub phase (u32 2)))
+                (if (eq depth (u32 0))
+                  (at (first (second (second s))) (sub phase (u32 2)))
+                  (at (first (second s)) (field info code)))
                 (u32 0))
-            (let expr (call decode data tokens (first (second s)) (first s) info p actual op)
-            (let complete (eq p (call stage_root info stage))
-            (let parent (field (at tokens p) parent)
-            (let more (gt (field (at tokens parent) past) (field (at tokens p) past))
-            (let up (add phase (u32 1))
-            (let after
-              (if complete
-                (call position_at up
-                  (call stage_root (if (le up (u32 3)) lhs rhs) (band up (u32 3)))
-                  false
-                  (add idx (u32 1)))
-                (call position_at phase
-                  (if more (field (at tokens p) past) parent)
-                  (not more)
-                  (add idx (u32 1))))
+            (let expr
+              (if (eq op 35)
+                (call call_value
+                  (first (second s))
+                  (at (first (second (second (second s)))) (add depth (u32 1)))
+                  idx)
+                (call apply_argument tokens
+                  (first (second s))
+                  site
+                  (call decode data tokens (first (second s)) (first s) info p actual op)))
+            (let after (call after_node tokens cursor info lhs rhs stage site)
               (if (eq (field expr width) (u32 0))
                 (stop s)
                 (next
@@ -1986,9 +2287,11 @@
                     (put (first s) idx expr)
                     (pair
                       (put (first (second s)) p idx)
-                      (pair (put (first (second (second s))) phase idx) after)))))))))))))))))))))
+                      (pair
+                        (put (first (second (second s))) phase idx)
+                        (pair (first (second (second (second s)))) after))))))))))))))))))))))))
         (finish s))
-    (let cursor (second (second (second final)))
+    (let cursor (second (second (second (second final))))
       (pair
         (first final)
         (pair
@@ -2029,7 +2332,7 @@
       (call wire (add (u32 2) (call rank_of sig a bit)))
       (let x (call number_at a bit)
       (let y (call number_at b bit)
-        (if (eq op 8)
+        (if (or (eq op 8) (eq op 35))
           (call wire y)
         (if (eq op 9)
           (call choice (call number_at a (u32 0)) y (call number_at c bit))

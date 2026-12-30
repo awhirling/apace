@@ -22,7 +22,7 @@ These three functions have `(ensure true)`. A single check establishes that thei
 
 ### Compare real helpers with reference answers
 
-Run [`verification/scalar/tests/references.sh`](tests/references.sh) to compare five application functions against alternative definitions. The script checks that every input is still admitted. It inspects a temporary draft and leaves the applications untouched.
+Run [`verification/scalar/tests/references.sh`](tests/references.sh) to compare five application functions and a compiler helper against alternative definitions. The script checks that every input is still admitted. It inspects temporary drafts and leaves the original programs untouched.
 
 - `digit` and `letter` use the bit patterns for ASCII digits, lowercase letters and underscore.
 - `permission` tests whether the flags change the complement of the permission mask.
@@ -36,6 +36,20 @@ Each of the last two comparisons covers 2⁹⁶ inputs. In a trial that removed 
 The Linux and Apple silicon compilers use the same ID for `child_role`. The [Linux source](../../compiler/b.apace) and the [original planner](../../bootstrap/planner.apace) admit arbitrary input words for this private helper. At `(14, 0, 4294967295, 0)`, computing the next position overflows. The Apple silicon version checks the upper bound first.
 
 An actual child has a zero-based position below its parent's child count. The reference script makes temporary copies with that condition, checks the older planner separately and compares both B implementations on all 604,462,909,666,577,098,997,760 such inputs. Their answers agree. This check assumes the caller supplies a valid position. It leaves the frozen seed and Linux reproduction inputs unchanged.
+
+### Follow calls through the compiler
+
+```sh
+work=$(mktemp -d)
+compiler/macos/build.sh assemble --draft > "$work/mac.apace"
+apps/author/apace-author scalar "$work/mac.apace" address_words
+```
+
+The Apple silicon compiler's `address_words` calls `immediate_words` directly and through `slot_words`. The checker validates both helpers, then checks the outer function over all 8,589,934,592 combinations of offset and addressing mode. The reference script also verifies that a single formula without calls gives the same answers.
+
+Each call uses its enclosing function's local `use` binding. All arguments must evaluate successfully, even when the callee ignores a parameter. A skipped call evaluates no arguments. If the caller passes a value outside a valid helper's domain, `body_fault` gives the caller's inputs.
+
+Every referenced helper must also pass on its **own** domain, including helpers called only in skipped branches. A failed or unsupported helper leaves the selected function `unknown` with reason `helper`. The JSON report names the affected side and includes the helper's own result and any counterexample. An unused `use` declaration adds no behavioral obligation.
 
 ## Compare two versions
 
@@ -88,17 +102,17 @@ For two valid functions, `admitted_after` counts the draft's domain. The other c
 
 The findings may overlap. The report gives one witness for the first difference in table order. `failing_inputs` or `failing_pairs` counts that finding. The example uses positional inputs and includes the relevant answers or prospective result. A witness need not be the smallest tuple.
 
-Both programs must compile. Only the selected function gets a behavioral check. This says nothing about other functions, callers, task permissions or native code generation. Source and checker fingerprints help identify a run. Recheck from those sources and the same tool to reproduce the decision.
+Both programs must compile. The comparison protects the selected function's behavior. The two programs can use different helpers and give them different contracts. No claim is made about unrelated functions, callers, task permissions or native code generation. Source and checker fingerprints help identify a run. Recheck from those sources and the same tool to reproduce the decision.
 
 ## Supported source
 
-Select a leaf function with zero to eight `bool`, `u8` or `u32` arguments totaling at most 96 bits and one scalar result. Both versions must have identical argument types in order and the same result type. The argument names may change.
+The selected function and each helper can take zero to eight `bool`, `u8` or `u32` arguments totaling at most 96 bits and return one scalar result. Both versions of the selected function must have identical argument types in order and the same result type. The argument names may change.
 
 - Literals, variables, `result`, `let`, `if`, `and`, `or`, `not`, `eq`, `le`, `gt`.
 - Checked `add`, `sub`, `mul`, `div`, `rem`, `convert` and exact scalar `as`. Overflow, underflow, division by zero and remainder by zero are faults on executed paths.
 - `band`, `bor`, `bxor`, `bnot`, `shl`, `shr`. The full shift count must be less than the width of the shifted value.
 
-Calls, loops and structured values are outside this profile, even in a skipped branch. The rest of the program can use the [full compiler B profile](../../compiler/readme.md#whats-implemented).
+Bodies may call other functions in this profile. Compiler B forbids cycles and calls in contracts. Loops and structured values remain unsupported even in a skipped branch. The rest of the program can use the [full compiler B profile](../../compiler/readme.md#whats-implemented).
 
 Try `apps/author/apace-author scalar compiler/conformance/packets.apace marker`. The packet marker tests divisibility and takes a quotient. When the second byte is zero, the first condition skips both operations. The check covers all 65,536 byte pairs.
 
@@ -106,20 +120,23 @@ The same arithmetic works on 32-bit words within the diagram limit. For example,
 
 ## How the checker works
 
-The [host adapter](check.sh) uses the authoring reader and compiler B to validate each complete canonical program. It extracts the selected canonical definition by ID. The private [Apace worker](checker.apace) assumes that validation and the fixed keyword row from the adapter. The worker uses the source expressions directly. Its trust assumptions include the reader, compiler, adapter, decision procedure and [report renderer](report.awk).
+The [host adapter](check.sh) uses the authoring reader and compiler B to validate each complete canonical program. It [collects calls](closure.awk) by ID for each snapshot separately and validates helpers in dependency order. The private [Apace worker](checker.apace) assumes that validation and the keyword row from the adapter. It resolves each call again from the source. Its trust assumptions include the reader, compiler, adapter, decision procedure and [report renderer](report.awk).
 
 1. `scan`, `definition` and `expressions` index the selected source and visit operands before their operators. The guarantee is interpreted twice, with a free result and with the actual answer.
 2. `claims` adds the predicates to test. `operation_at` produces a Boolean circuit for each expression. Each word has value bits and a separate fault flag. A conditional propagates only the selected arm's fault. Addition and subtraction propagate carry and borrow one bit at a time.
 3. `solve` computes a reduced ordered binary decision diagram for each circuit output. Input and result bits are interleaved from least significant to most significant. A node tests one bit. Equal children collapse. Identical rank and child triples share a node. The cache checks all three operands on every hit.
 4. `populations` counts satisfying assignments from children upward, accounting for every skipped rank. Unused bits in the 128-bit space and unused result dimensions contribute exact powers of two, removed by `cardinality`. `witness` follows a satisfying path and assigns zero to skipped bits.
 
-The worker accepts 65,536 request bytes including the keyword row, up to 2,039 indexed tokens and 998 expression slots shared across both functions and both readings of their guarantees. It has 65,536 diagram slots including constants and variables, a 64-entry collision search bound and four million solver steps. A limit yields `unknown`. Some short expressions can exhaust the diagram even when all inputs have a simple answer.
+Each snapshot can contribute up to 32 distinct functions, including the selected one. The worker accepts 65,536 request bytes including the keyword row, up to 2,039 indexed tokens and 998 expression slots shared across both sides and both readings of their guarantees. Each call site expands the callee's expressions with its own argument bindings. A small shared helper can exceed the expression budget when used repeatedly.
+
+The worker has 65,536 diagram slots including constants and variables, a 64-entry collision search bound and four million solver steps. A limit yields `unknown`. Some short expressions can exhaust the diagram even when all inputs have a simple answer.
 
 ### Reading the implementation
 
 Use `apps/author/apace-author focus verification/scalar/checker.apace solve` to inspect the diagram builder. The following indices are private to this worker.
 
 - `keyword` uses positions 2 through 26 directly and maps 27–29 to expression codes 32–34 for `mul`, `div` and `rem`. Codes 27–31 mean input, constant, alias, fault flag and conjunction with a negated second operand.
+- For calls the adapter adds keyword 30, which maps to code 35. `expressions` visits each argument once, then walks the helper's requirement, body and guarantee using the actual result. It folds argument faults into the guarantee's fault flag with the same strict rule as `let`. `callee_fault` also rejects a false requirement or guarantee.
 - `goal` uses rows 0–6 for original validity and 7–13 for draft validity. Rows 14–16 test lost, gained and common inputs. Rows 17–18 compare answers. Rows 19–22 compare allowed results. `test_row` selects the predicates used for counts and witnesses.
 - Each expression reserves 256 wire addresses. Offsets 0–219 hold temporary values, 223 holds the final fault flag and 224–255 hold result bits. Addresses 0 and 1 are constants and 2–129 hold input and prospective result bits. The high bits of the program counter select the expression. The low 13 bits select an operation in its circuit.
 - `solve` evaluates each gate as a choice between two diagrams under a third. Job phases 0, 1 and 2 start a choice, resume after its low branch and combine both branches. The node table reserves indices 0–129 for the same constants and variables as the wire table.

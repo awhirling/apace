@@ -263,5 +263,76 @@ subject "$base" '(x u32)' u32 true '(eq result (band x (u32 7)))' '(rem x (u32 8
 established "$base" test
 subject "$base" '(x u32) (y u32)' u32 true true '(mul x y)'
 reject unknown work_limit "$base" test
+# Calls bind aliases locally in each body. Two distinct functions in this
+# fixture use the same alias, and one call has no arguments.
+calls=verification/scalar/tests/calls.apace
+established "$calls" choose
+has '"checked":512,"admitted":512}'
+"$author" focus "$calls" choose > "$work/focus"
+call_base=$(awk 'NR == 1 { print $2 }' "$work/focus")
+change_calls() {
+    printf '(change %s %s)\n' "$call_base" "$1" > "$work/change"
+    "$author" change "$calls" < "$work/change" > "$draft"
+}
+change_calls '(set choose (body (if active x 0)))'
+established "$calls" choose "$draft"
+established "$draft" choose "$calls"
+change_calls '(set choose (body (if active (call restore (call predecessor x) (call predecessor x) 0) 0)))'
+reject refuted body_fault "$calls" choose "$draft"
+has '"side":"draft","failing_inputs":1,"example":{"input":[0, true]}'
+# An unused parameter still evaluates its argument once on the selected path.
+change_calls '(set choose (body (if active (call keep x (add x 1)) 0)))'
+reject refuted body_fault "$draft" choose
+has '"failing_inputs":1,"example":{"input":[255, true]}'
+change_calls '(set choose (body (if (and active (or true (eq (call predecessor 0) x))) x 0)))'
+established "$calls" choose "$draft"
+# Nested calls to the same ID need independent argument and local bindings.
+change_calls '(set choose (body (if active (if (gt x 1)
+    (call successor (call successor (call predecessor (call predecessor x)))) x) 0)))'
+established "$calls" choose "$draft"
+# The root stays unverified if a used helper is broken or outside the profile.
+# This counterexample belongs to predecessor, even though choose skips the call.
+change_calls '(set choose (body (if active x (if false (call predecessor 1) 0))))
+    (set predecessor (body n))'
+reject unknown helper "$calls" choose "$draft"
+has '"side":"draft","helper":'
+has '"label":"predecessor"'
+has '"status":"refuted","checked":256,"reason":"ensure","failing_inputs":255'
+change_calls '(set predecessor (body (loop (v n) (i (range 1)) (next (sub v 1)) (finish v))))'
+reject unknown helper "$draft" choose
+has '"status":"unknown","reason":"expression"'
+change_calls '(set choose (body (use extra predecessor) (if active x 0)))
+    (set predecessor (body (loop (v n) (i (range 1)) (next (sub v 1)) (finish v))))'
+established "$draft" choose
+# Rebinding a local name to a different ID can alter valid calls.
+change_calls '(set keep (body (use get predecessor) (if (eq x 0) 0 (call get x))))
+    (set keep (contract (in (x u8) (ignored u8)) (out u8) (require true) (ensure true)))'
+cp "$draft" "$base"
+change_calls '(set keep (body (use get successor) (if (eq x 255) 0 (call get x))))
+    (set keep (contract (in (x u8) (ignored u8)) (out u8) (require true) (ensure true)))'
+reject refuted returned "$base" keep "$draft"
+has '"returned":65536,'
+# Exercise the exact graph limit before rejecting one more reachable ID.
+for depth in 32 33; do
+    cat docs/fixtures/reverse.apace > "$work/chain"
+    awk -v n="$depth" 'BEGIN {
+        for (i=1; i<=n; i++) {
+            printf "(fn @71%030d (label node%d) (export) (contract (in) (out u8) (require true) (ensure true)) (body ", i, i
+            if (i<n) printf "(use proceed @71%030d) (call proceed)", i+1
+            else printf "0"
+            print "))"
+        }
+    }' >> "$work/chain"
+    if [ "$depth" = 32 ]; then established "$work/chain" node1
+    else reject unknown call_limit "$work/chain" node1; fi
+done
+# Reusing each helper twice keeps the graph small but doubles its expansion.
+sed 's/(call proceed)/(bor (call proceed) (call proceed))/' "$work/chain" > "$work/shared"
+established "$work/shared" node27
+reject unknown expression "$work/shared" node26
+established "$work/planner.apace" result_type
+has '"admitted":8589934592}'
+established "$worker" bit_width
+has '"admitted":38654705664}'
 verification/scalar/tests/references.sh
 echo 'Scalar checks passed.'

@@ -1,0 +1,63 @@
+(apace 0)
+
+(fn @30836ec2ae24d6eced041d08d932396a
+  (label choose)
+  (export)
+  (contract
+    (in (x u8) (active bool))
+    (out u8)
+    (require true)
+    (ensure (eq result (if active x 0))))
+  (body
+    (use reduce @68bb9c8ef9d22efaf023a2f581a11a28)
+    (use restore @ceee4c0ff3beb71a33eb0a3bce22dffb)
+    (use zero @ca51850b5809e5baae0da87a070d9466)
+    (if (and active (gt x 0))
+      (call restore (call reduce x) (call reduce x) (call zero))
+      (call zero))))
+
+(fn @35b4e801dff1a80c9d13eca70a8ed3e5
+  (label keep)
+  (export)
+  (contract (in (x u8) (ignored u8)) (out u8) (require true) (ensure (eq result x)))
+  (body x))
+
+(fn @68bb9c8ef9d22efaf023a2f581a11a28
+  (label predecessor)
+  (export)
+  (contract (in (n u8)) (out u8) (require (gt n 0)) (ensure (eq result (sub n 1))))
+  (body (let x n (sub x 1))))
+
+(fn @af35e654a396f539947ecaefaaac579c
+  (label successor)
+  (export)
+  (contract (in (n u8)) (out u8) (require (le n 254)) (ensure (eq result (add n 1))))
+  (body (add n 1)))
+
+(fn @b5a689cbdd841268c2c28a36f9735992
+  (label main)
+  (export run)
+  (contract
+    (in (data (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 1) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use choose @30836ec2ae24d6eced041d08d932396a)
+    (pair 0 (pair (fill u8 1 (call choose 10 true)) (u32 1)))))
+
+(fn @ca51850b5809e5baae0da87a070d9466
+  (label zero)
+  (export)
+  (contract (in) (out u8) (require true) (ensure (eq result 0)))
+  (body 0))
+
+(fn @ceee4c0ff3beb71a33eb0a3bce22dffb
+  (label restore)
+  (export)
+  (contract
+    (in (x u8) (other u8) (z u8))
+    (out u8)
+    (require (and (le x 254) (and (eq other x) (eq z 0))))
+    (ensure (eq result (add x 1))))
+  (body (use reduce @af35e654a396f539947ecaefaaac579c) (call reduce other)))

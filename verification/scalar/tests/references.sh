@@ -83,3 +83,15 @@ grep -Fq '"admitted":604462909666577098997760}' "$work/decision"
 grep -Fq '"admitted":604462909666577098997760,"admitted_after":604462909666577098997760,' "$work/decision"
 grep -Fq '"returned":0,' "$work/decision"
 echo 'The compiler targets agree on child_role at every valid child position.'
+
+# Inline a separate formula for both routes through the address-width helpers.
+# One branch calls immediate_words directly, the other through slot_words.
+compare "$work/mac.apace" address_words 8589934592 <<'END'
+(let halves
+  (if (or (eq (shr offset 16) (u32 0)) (eq (shl offset 16) (u32 0))) (u32 1) (u32 2))
+  (if indirect
+    (if (gt offset (u32 2147483647)) (u32 1)
+      (if (or (le offset (u32 16380)) (gt offset (u32 536870911)))
+        (u32 2) (add (u32 2) halves)))
+    (if (le offset (u32 4095)) (u32 1) (add halves (u32 1)))))
+END

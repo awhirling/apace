@@ -38,10 +38,11 @@ function witness(    s) {
     return s
 }
 function machine() {
-    printf "{\"version\":1,\"target\":\"%s\",\"label\":\"%s\",\"base\":\"%s\",\"checker\":\"%s\"", target, label, base, checker
+    if (helper_side) printf "{\"target\":\"%s\",\"label\":\"%s\",\"snapshot\":\"%s\",\"checker\":\"%s\"", target, label, base, checker
+    else printf "{\"version\":1,\"target\":\"%s\",\"label\":\"%s\",\"base\":\"%s\",\"checker\":\"%s\"", target, label, base, checker
     if (both) printf ",\"draft\":\"%s\"", draft
     if (error) {
-        printf ",\"status\":\"unknown\",\"reason\":\"%s\"}\n", unavailable[error]
+        printf ",\"status\":\"unknown\",\"reason\":\"%s\"}", unavailable[error]
         return
     }
     printf ",\"status\":\"%s\",\"checked\":%s", failure ? "refuted" : "established", totals[0]
@@ -54,13 +55,13 @@ function machine() {
     }
     if (failure) {
         printf ",\"reason\":\"%s\"", reasons[failure]
-        if (!valid) printf ",\"side\":\"%s\"", side
+        if (!valid && !helper_side) printf ",\"side\":\"%s\"", side
         if (!empty) {
             printf ",\"%s\":%s", pair_case ? "failing_pairs" : "failing_inputs", totals[8]
             printf ",\"example\":{%s}", witness()
         }
     }
-    print "}"
+    printf "}"
 }
 function human(    example, reason, k) {
     if (error) {
@@ -123,7 +124,15 @@ END {
     before = scalar(sig, word[12])
     after = scalar(sig, word[13])
     if (n != 59 || bad || error > 5 || failure > (both ? 15 : 5) || (!error && (!sig || sig > 3 || totals[0] == "0"))) error = 6
-    if (json) machine()
-    else human()
+    if (helper_side && !error && !failure) exit 0
+    if (json) {
+        if (helper_side)
+            printf "{\"version\":1,\"target\":\"%s\",\"status\":\"unknown\",\"reason\":\"helper\",\"side\":\"%s\",\"helper\":", caller, helper_side
+        machine()
+        print (helper_side ? "}" : "")
+    } else {
+        if (helper_side) printf "No verdict on %s. Check the %s helper %s (%s).\n", caller, helper_side, label, target
+        human()
+    }
     exit (error || failure) ? 1 : 0
 }
