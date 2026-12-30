@@ -20,6 +20,17 @@ inspect=apps/inspect/inspect.apace
 
 These three functions have `(ensure true)`. A single check establishes that their bodies run without faults on all admitted inputs. It cannot establish that the returned answers implement the intended policy. For that, write a stronger guarantee or compare with a trusted implementation.
 
+### Compare real helpers with reference answers
+
+Run [`verification/scalar/tests/references.sh`](tests/references.sh) to compare five application functions against alternative definitions. The script checks that every input is still admitted. It inspects a temporary draft and leaves the applications untouched.
+
+- `digit` and `letter` use the bit patterns for ASCII digits, lowercase letters and underscore.
+- `permission` tests whether the flags change the complement of the permission mask.
+- `fits` computes the end offset after ruling out overflow. The inspector uses a subtraction instead.
+- `aligned` lists zero and all 32 powers of two that fit in a word. For each permitted alignment, it checks whether the address and file offset have the same low bits.
+
+Each of the last two comparisons covers 2⁹⁶ inputs. In a trial that removed the power-of-two test from `aligned`, the checker found 7,958,624,216,458,257,760,256,000 changed answers. One example is an alignment of `0xc0000000` with an address and offset of zero.
+
 ## Compare two versions
 
 Try changing the inspector's test for whether a range fits. The draft disallows a range starting at the end of the file, even when the range is empty.

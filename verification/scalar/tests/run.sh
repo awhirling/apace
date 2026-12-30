@@ -263,4 +263,5 @@ subject "$base" '(x u32)' u32 true '(eq result (band x (u32 7)))' '(rem x (u32 8
 established "$base" test
 subject "$base" '(x u32) (y u32)' u32 true true '(mul x y)'
 reject unknown work_limit "$base" test
+verification/scalar/tests/references.sh
 echo 'Scalar checks passed.'
