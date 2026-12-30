@@ -50,7 +50,7 @@ sort "$work/base.apace" "$mac/frontend.apace" "$mac/arm64.apace" "$mac/macho.apa
     "$mac/optimize.apace" "$mac/layout.apace" "$mac/memory.apace" "$mac/words.apace" > "$work/mac.apace"
 rm "$work/base.apace"
 if test "$draft" = no; then
-    check_product 7e180a719d0e15047bc9933ea0e9f631cd33985c9d905c9bae38febe47c9610c mac.apace
+    check_product 04273d35f15204fc021bb651fbbcee57e8315c2ada2cc3667ef03912220739ca mac.apace
 fi
 if test "$mode" = assemble; then
     cat "$work/mac.apace"
@@ -64,7 +64,7 @@ case "$mode" in
         check_product "$b2_hash" b2
         chmod 700 "$work/b2"
         compile "$work/b2" "$work/mac.apace" "$work/cross"
-        check_product ac00bb1f6528d93801d3917aea8fe3c97bb492730da4c33740fe2d051300c2fd cross
+        check_product 731964215b01a33da0ad75b86e40cd491553074f3759edfa7040ac0a21b68ad5 cross
         chmod 700 "$work/cross"
         first="$work/cross" ;;
     native)
@@ -82,7 +82,7 @@ esac
 if test "$mode" != bootstrap; then
     compile "$first" "$work/mac.apace" "$work/mac0.o"
 fi
-check_product d7006580bdf04740a7d245d37a928f542121b5fe78636d7ad53a00a8c37a4ea5 mac0.o
+check_product 905d01d15f6a01b348650f2b04331cd2753ddc90e4659c7c49275f745ad6c642 mac0.o
 
 if test "$mode" = cross; then
     echo 'Checking diagnostics and compiling reference objects' >&2

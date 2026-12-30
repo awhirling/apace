@@ -35,12 +35,12 @@
  s/(let copy_state (and (eq op 44) (not (eq (at staged i) 1)))/(let copy_state (and (eq op 44) (not (or (eq (at staged i) 1) (call unchanged (add i (u32 2)) loop_id kinds link))))/
  s/(eq op 44)) base (at places loop_id)/(eq op 44)) (first storage) (at places loop_id)/
  s/(let places (first (second (first (second slotspass))))/(let placement (call relocate (first (second (first (second slotspass)))) (first (second (second (second slotspass)))) nodes roles defns defined (second (first (first (second slotspass)))) link ends) (let places (first placement)/
- s/(let write_here (or (gt tag 0)/(let write_here (or (or (gt tag 0) (call place_update owner operator col tag (at kinds (add i (u32 1)))))/
- s/(put (first (first (second slots))) i start)/(put (first (first (second slots))) i (call initial_count i start high dest entry nodes up roles kinds ends link val starts places))/
+ s/(let write_here (or (gt tag 0)/(let write_here (or (or (gt tag 0) (and (eq operator 32) (call place_update owner operator col tag (at kinds (add i (u32 1))))))/
+ s/(put (first (first (second slots))) i start)/(put (first (first (second slots))) i (let form (if (eq (at kinds i) 0) (at kinds (add i (u32 1))) 0) (if (eq form 41) high (if (eq form 30) (call initial_count i dest entry callers up roles kinds ends val starts places) start))))/
  s/(pair (at val b) (pair d (u32 0)))) 9)/(pair (at (first (first (second (second slotspass)))) i) (pair d (u32 0)))) 9)/
  s/(call transfer (mul (at places (add (at ends (add (at ends (add fn_target (u32 6))) (u32 2))) (u32 2))) (u32 4)) d words)/(let source (mul (at places (add (at ends (add (at ends (add fn_target (u32 6))) (u32 2))) (u32 2))) (u32 4)) (if (and (le (u32 1024) words) (call live_output i entry up roles kinds ends link)) (pair (pair 52 source) (pair d (pair (at rhs bytes_type) (u32 0)))) (call transfer source d words)))/
  s/(put (second (first (first slots))) update held)/(put (put (second (first (first slots))) update held) i shared)/
- s/(let limit (if (or write_here (gt alias_node (u32 0)))/(let shared (if write_here (u32 0) (call borrow_result i item_words alias_node nodes up roles kinds link progress)) (let limit (if (or (gt shared (u32 0)) (or write_here (gt alias_node (u32 0))))/
+ s/(let limit (if (or write_here (gt alias_node (u32 0)))/(let shared (if write_here (u32 0) (if (eq (at roles alias_node) 82) (at progress alias_node) (if (le (u32 1024) item_words) (call borrow_result i parent callers roles kinds link) (u32 0)))) (let limit (if (or (gt shared (u32 0)) (or write_here (gt alias_node (u32 0))))/
  s/ (next (pair (pair (pair (first (first (first slots))) (second (first (first slots)))) (pair (first (second (first slots))) (second (second (first slots)))))/) (next (pair (pair (pair (first (first (first slots))) (second (first (first slots)))) (pair (first (second (first slots))) (second (second (first slots)))))/
  s/(if (eq op 2) (pair (pair (pair (pair 5 d) (pair (at val i) (pair (u32 0) (u32 0)))) 9) (pair (u32 0) (u32 0)))/(if (eq op 2) (call lower_byte i d up roles kinds ends val places)/
  s/) event) (pair more (first (second cmd)))/) (if (eq code 49) (at rank rd) event)) (pair more (first (second cmd)))/
@@ -102,6 +102,12 @@
  s/(loop (unused (u32 0)) (j (range defined)).* (finish (u32 0))) (u32 0)) (if (and declaration /(call definition_index input here defns defined loc) (u32 0)) (if (and declaration /
  s/(next (pair (pair (if (or (eq role 83).* (at ends fun))))) (pair (put (first (second names)) /(if (and refname (and (eq role 82) (not opens))) (next (pair (pair (first (first names)) (second (first names))) (pair (put (first (second names)) i (if (eq (at roles found) 112) found (add found (u32 1)))) (pair fun part)))) (let publishes (or (eq role 83) (or (eq role 85) (eq role 112))) (let insert (if publishes i (if (eq role 98) (u32 0) binding)) (let bucket (if (eq insert (u32 0)) (u32 0) (call name_key insert input loc val)) (let second_key (if block (call name_key item_binding input loc val) (u32 0)) (let prior (if publishes pool (if (eq insert (u32 0)) (u32 0) (call live_head (at active bucket) i roles up ends previous))) (let prior_item (if block (if (eq bucket second_key) insert (call live_head (at active second_key) i roles up ends previous)) (u32 0)) (next (pair (pair (put (put (first (first names)) bucket insert) second_key item_binding) (put (put (second (first names)) insert prior) item_binding prior_item)) (pair (put (first (second names)) /
  s/ (finish (pair (pair 0 (pair (u32 0) 0)) names)/)))))) (finish (pair (pair 0 (pair (u32 0) 0)) names)/
+ # Role 86 identifies an actual call. Function nodes never hold a local name
+ # link, so use their 'previous' entries to index the sole call or a duplicate.
+ s/(if (and refname (and (eq role 82) (not opens)))/(if (eq role 86) (let callee (at link (add found (u32 1))) (next (pair (pair (first (first names)) (put (second (first names)) callee (if (eq (at previous callee) (u32 0)) parent (u32 4294967295)))) (pair (put (first (second names)) i callee) (pair fun part))))) &/
+ s/ (finish (pair (pair 0 (pair (u32 0) 0)) names)/)&/
+ s/(let link (first (second (second namespass)))/& (let callers (second (first (second namespass)))/
+ s/ (let message (call diagnostic (first namespass))/)&/
  # Skip metadata in type scheduling, staging and slot assignment.
  s/(call typed_role role)/(and (not (eq role 92)) (call typed_role role))/
  s/(let role (at roles i) (let op (if (eq (at kinds i) 0) /(let role (at roles i) (if (eq role 82) (let op (if (eq (at kinds i) 0) /

@@ -97,7 +97,12 @@ sample target/aliases 6 71
 sample target/accumulate 0 0 ABCDEFGH
 sample target/accumulate 1 71
 sample target/accumulate 2 70
-expect target/memory 0 ABCDEFGH < /dev/null
+expect target/memory 0 ABCDEFGHI < /dev/null
+# An extra binding to bundle adds a graph edge, but no second call site.
+sed 's/(use bundle \(@[a-f0-9]*\))/(use spare \1) &/' "$mac/tests/memory.apace" > "$work/unused.apace"
+grep -q '(use spare ' "$work/unused.apace"
+compile "$compiler" "$work/unused.apace" "$work/unused.o"
+cmp "$work/target/memory.o" "$work/unused.o"
 expect target/partial 0 'A\0\0' < /dev/null
 
 sample target/output 0 0 ABC

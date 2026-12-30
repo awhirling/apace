@@ -46,7 +46,7 @@ An older compiler can generate different instructions. This route trusts it to b
 
 Both routes leave the assembled source, fixture objects and three signed compilers in a fresh private directory under `TMPDIR` (default `/tmp`). The build prints the directory on success and removes its own partial output on failure. The tests use a separate temporary directory.
 
-The three compiler objects match in all 165,916 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
+The three compiler objects match in all 165,892 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
 
 ## Compile a program on the Mac
 
@@ -90,7 +90,7 @@ Run [tests/run.sh](tests/run.sh) with a native compiler path. It checks 15 exact
 
 [Layout](tests/layout.apace) checks frame order, equal sizes, an empty frame, an intervening type declaration and an offset inside a 16 MiB frame. [Accumulation](tests/accumulate.apace) checks unchanged iterations, repeated byte indices, word writes, reads of the original state, a loop that needs earlier writes and a `stop` that swaps two values. Input 1 fails the last byte index before a later division by zero. Input 2 reaches that division.
 
-[Memory](tests/memory.apace) checks a borrowed pair and its projection, separate results from two calls, fresh zeros on repeated loop entry, an exit using an alias of the state and a guarantee that reads beyond the reported prefix. [Partial clearing](tests/partial.apace) reuses dirty scratch space from a condition as the beginning of a larger zeroed array. [Output](tests/output.apace) exercises short, empty, oversized and full results with an unaligned capacity.
+[Memory](tests/memory.apace) checks a borrowed pair and its projection, separate results from three calls through two aliases, fresh zeros on repeated loop entry, an exit using an alias of the state and a guarantee that reads beyond the reported prefix. Adding an unused alias must leave the object unchanged. [Partial clearing](tests/partial.apace) reuses dirty scratch space from a condition as the beginning of a larger zeroed array. [Output](tests/output.apace) exercises short, empty, oversized and full results with an unaligned capacity.
 
 [Widths and registers](tests/speed.apace) compares the size calculation against all 63 row encodings. It also checks the exact encodings of a leaf return, a register addition and a branch on equality. It covers both branch widths, prologues, short copies, literal pools through 64 words, the 64-row lookahead limit and loops with and without calls or nesting. It checks frame selection, the first and last base registers, large immediates and the fallback for unselected regions. [Appends](tests/append.apace) checks nested writes, preserved input and tail words, a full buffer, a different precondition and a failing guarantee.
 
@@ -138,7 +138,42 @@ The inspector skips non-loadable headers without copying its accumulator. Each l
 
 Run the same inputs through each compiler. These measurements used a warm-up, then the median of 21 wall times per compiler, alternating the order of the two builds. They include process startup. Peak resident memory and retired instructions are medians from five separate runs with `/usr/bin/time -l`.
 
-### Name resolution, grammar checks and native word operations
+### Indexed call sites
+
+The compiler used to scan the whole program each time it had to decide whether a helper had exactly one call site. That decision lets the compiler [borrow a large result or skip a redundant clear](../../docs/macos.md#generated-code). Name resolution now records the first call expression at the callee’s function node. A second call marks it as shared, even if the calls use different aliases. A `use` declaration alone never counts. Function nodes have no local binding, so the [index](assemble.sed) reuses their entries in the name table. The slot pass also avoids setting up helper arguments for unrelated expressions.
+
+The previous compiler source was 197,414 bytes. The current source is 197,245 bytes. Each row uses identical input on both builds. All object bytes matched for each input.
+
+| Input | Prior time | Current time | Prior instructions | Current instructions | Current peak |
+|---|---:|---:|---:|---:|---:|
+| Reverse | 2.21 ms | 2.25 ms | 12.2 M | 12.2 M | 2.83 MiB |
+| Inspector | 2.74 ms | 2.79 ms | 19.6 M | 19.6 M | 3.20 MiB |
+| Author, 71,593 canonical bytes | 6.55 ms | 6.39 ms | 86.0 M | 81.9 M | 5.31 MiB |
+| Planner checker, 134,750 bytes | 9.77 ms | 9.42 ms | 146.7 M | 139.4 M | 7.17 MiB |
+| Prior compiler | 14.84 ms | 14.27 ms | 239.0 M | 222.6 M | 9.81 MiB |
+| Current compiler | 14.83 ms | 14.09 ms | 238.7 M | 222.3 M | 9.75 MiB |
+| Generated chain, 512 helpers | 12.92 ms | 6.32 ms | 265.7 M | 93.1 M | 5.61 MiB |
+| Generated chain, 1,023 helpers | 41.87 ms | 11.89 ms | 886.6 M | 197.7 M | 8.20 MiB |
+
+Compiling the current compiler took 5.0% less time and retired 6.9% fewer instructions. The compiler object shrank by 24 bytes. The two smallest inputs took up to 0.05 ms longer and peaked about 32 KiB higher on this run. The generated chain deliberately stresses call-site lookup at the 1,024-definition limit. Its speedup depends on the number of large results.
+
+To generate that input, build [apace-author](../../apps/author/readme.md#build) and run the following once. Change `n` to 512 for the shorter chain. Keep the same generated file for both compilers in the [timing loop](#repeat-the-measurements).
+
+```sh
+set -eu
+awk -v n=1023 'BEGIN {
+    print "(apace 0)"
+    for (i=0; i<n; i++) {
+        printf "(fn stage%d (export) (contract (in) (out (array u8 4096)) (require true) (ensure true)) (body ",i
+        if (i==0) print "(fill u8 4096 0)))"
+        else printf "(let data (call stage%d) (put data %d %d))))\n",i-1,i%256,i%256
+    }
+    printf "(fn run_chain (export run) (contract (in (data (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 4096) u32))) (require true) (ensure true)) (body (let final (call stage%d) (pair 0 (pair final (u32 256))))))\n",n-1
+}' > "$work/chain.draft"
+apps/author/apace-author init "$work/chain.draft" > "$work/chain.apace"
+```
+
+### Earlier name resolution, grammar checks and native word operations
 
 The prior build used the 190,005-byte source. Each row compares the same input on this Mac.
 
