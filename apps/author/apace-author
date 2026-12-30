@@ -20,12 +20,15 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   issue    Read a task from stdin and print its version. Optional --request PATH
   propose  Check a change from stdin against TASK and print a draft
   diff     Compare FILE with a draft or a scoped change, without publishing
+  adopt    Approve a reviewed planner diff under an issued task
   verify   Print a draft only if it also passes TASK's behavioral checks
   check    Compile the source without running it
   build    Create a native executable at a new path
 
 Usage: apace-author diff FILE DRAFT [--json]
        apace-author diff FILE --task TASK [--json] < CHANGE
+       apace-author adopt FILE REVIEWED TASK REPORT
+       apace-author verify FILE TASK --adopt ADOPTION < CHANGE
        apace-author build FILE OUTPUT
 
 Use - for one input file when stdin is free.
@@ -81,7 +84,11 @@ case ${1:-} in
             exit 2
         fi
         mode=u ;;
+    adopt) exec "$here/../../verification/adoption/adopt.sh" "$@" ;;
     propose|verify)
+        if [ "$command" = verify ] && [ "${4:-}" = --adopt ]; then
+            exec "$here/../../verification/adoption/adopt.sh" "$@"
+        fi
         [ "$#" = 3 ] || { usage >&2; exit 2; }
         mode=r
         version=$3 ;;

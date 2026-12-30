@@ -51,7 +51,9 @@ If the original file has changed, even just its whitespace, the proposal fails. 
 | `propose FILE TASK` | Read a change from stdin, check every write against the issued version and print a canonical draft. |
 | `diff FILE DRAFT [--json]` | Compare two [planner programs](../../verification/readme.md#accepted-source) and explain the verified changes. |
 | `diff FILE --task TASK [--json]` | Read a scoped change from stdin. Report its effects and whether they match the task. |
+| `adopt FILE REVIEWED TASK REPORT` | Record the issuer’s approval of a complete planner comparison under an existing task. |
 | `verify FILE TASK` | Check the same proposal against the issued writes and behavior. Print the draft only on success. Supports the [planner profile](../../verification/readme.md#accepted-source). |
+| `verify FILE TASK --adopt ADOPTION` | Recheck the proposal against the approved behavior and original write scope. |
 | `format FILE` | Print indented source. |
 | `canon FILE` | Print the single ID-sorted stream that compiler B reads. |
 | `check FILE` | Compile that stream with B, discard the product and report any error against the original source. |
@@ -83,6 +85,8 @@ The checker verifies the condition in both directions. Every exact fit changed, 
 Try `"$a" diff verification/fixtures/base.apace verification/tests/weaker.apace`. Every answer stays the same, but the draft allows 256 more results on each accepted input. The report gives an example of a newly allowed result. It also lists callers affected by helper edits, even when the export behaves identically.
 
 Add `--json` for [replayable findings](../../verification/readme.md#behavioral-diffs). A complete comparison returns zero even if the behavior changed. Incomplete comparisons and faults return nonzero. A report never publishes a draft.
+
+If a draft came first, the issuer can [approve its verified behavior](../../verification/adoption/readme.md) with `adopt`. An implementation author can then rewrite it within the same task. Each rewrite must preserve the reviewed inputs, permitted results and actual answers. A weaker guarantee counts as a change even when every answer agrees.
 
 ## Issue a task and check a proposal
 
