@@ -1,6 +1,8 @@
 // Darwin arm64 process target. All pointers stay on this side of the ABI.
 // One process owns argc, argv, one DIR* and an aligned 8192-byte result.
 .zerofill __DATA,__bss,Lstate,8216,3
+// Sixteen scratch vectors, each a pointer and record count.
+.zerofill __DATA,__bss,Lvectors,256,4
 .text
 .p2align 2
 .globl _main
@@ -20,7 +22,7 @@ _main:
 // Tail calls to libSystem preserve its errno for the next request.
 .globl _host
 _host:
-    cmp w0, #24
+    cmp w0, #29
     b.hi Linvalid
     adrp x9, Lstate@PAGE
     add x9, x9, Lstate@PAGEOFF
@@ -56,6 +58,11 @@ Ldispatch:
     b Lnext
     b Lclosedir
     b Lplatform
+    b Lvector           // resize
+    b Lvector           // fetch
+    b Lvector           // store
+    b Lvector           // peek
+    b Lvector           // poke
 
 Largc:
     ldr w0, [x9]
@@ -209,6 +216,87 @@ Lclosedir:
     b _closedir
 Lplatform:
     mov w0, #1
+    ret
+
+// Only the checked record number contributes to the 64-bit byte offset.
+Lvector:
+    cmp w0, #16
+    b.hs Linvalid
+    adrp x9, Lvectors@PAGE
+    add x9, x9, Lvectors@PAGEOFF
+    add x9, x9, w0, uxtw #4
+    ldr w8, [x9, #8]
+    cmp w6, #25
+    b.eq Lresize
+    cmp w2, w8
+    b.hs Linvalid
+    ldr x8, [x9]
+    ubfiz x2, x2, #9, #32
+    add x8, x8, x2
+    cmp w6, #27
+    b.ls Lrecord
+    cmp w3, #128
+    b.hs Linvalid
+    cmp w6, #28
+    b.eq Lpeek
+    str w4, [x8, w3, uxtw #2]
+    mov w0, wzr
+    ret
+Lpeek:
+    ldr w0, [x8, w3, uxtw #2]
+    ret
+Lrecord:
+    // fetch: vector to result buffer. store: borrowed array to vector.
+    csel x9, x10, x8, lo
+    csel x1, x8, x5, lo
+    mov w0, #512
+    csel w0, w0, wzr, lo
+    mov w2, #8
+1:
+    ldp q0, q1, [x1], #32
+    ldp q2, q3, [x1], #32
+    stp q0, q1, [x9], #32
+    stp q2, q3, [x9], #32
+    subs w2, w2, #1
+    b.ne 1b
+    ret
+
+// Prepare the replacement before changing the vector. calloc supplies
+// zeroes even when re-growing a previously shortened vector.
+Lresize:
+    cmp w2, w8
+    b.eq Lresized
+    enter
+    sub sp, sp, #16
+    stp x9, x2, [sp]
+    mov x0, xzr
+    cbz w2, Lreplace
+    mov w0, w2
+    mov x1, #512
+    bl _calloc
+    cbz x0, LnoMemory
+    ldp x9, x2, [sp]
+    ldr w8, [x9, #8]
+    cbz w8, Lreplace
+    cmp w2, w8
+    csel w2, w2, w8, lo
+    lsl x2, x2, #9
+    ldr x1, [x9]
+    bl _memcpy
+Lreplace:
+    ldp x9, x2, [sp], #16
+    ldr x8, [x9]
+    str x0, [x9]
+    str w2, [x9, #8]
+    mov x0, x8
+    bl _free
+    mov w0, wzr
+    b Lreturn
+LnoMemory:
+    add sp, sp, #16
+    b Lfailed
+Lresized:
+    mov w0, wzr
     ret
 
 Linvalid:

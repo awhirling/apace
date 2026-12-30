@@ -47,6 +47,9 @@ cat > "$work/count.draft" <<'EOF'
 EOF
 "$build" --init "$work/count.draft" > "$work/count.apace"
 "$build" "$work/count.apace" "$work/count"
+"$build" --init "$dir/tests/scratch.draft" > "$work/scratch.apace"
+"$build" "$work/scratch.apace" "$work/scratch"
+"$work/scratch"
 "$build" --init "$dir/show.draft" > "$work/show.apace"
 "$build" --canonical "$work/show.apace" "$work/show"
 "$work/show" "$work/test.apace" <&- > "$work/shown"
@@ -183,4 +186,4 @@ wait "$holder"
 holder=
 expect_status 0 l lock
 printf retained | cmp - lock
-echo "Process arguments, streams, bounds, files, directories and locks passed."
+echo "Process arguments, streams, scratch vectors, bounds, files, directories and locks passed."

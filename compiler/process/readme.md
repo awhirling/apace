@@ -45,6 +45,20 @@ A **block** is `(array u8 8192)`. Functions returning bytes give a pair of the b
 
 Open uses no-follow on the last component. For untrusted relative paths, validate all components and open each directory separately. When publishing a file, create a private staging file exclusively, finish writing, sync and close it, publish with an exclusive link or rename, then sync changed directories. A failure after publication can leave a complete file in place. The filesystem determines durability.
 
+## Grow a working set
+
+For a table whose size depends on its input, the process owns 16 scratch vectors numbered 0–15. Each starts empty and holds 512-byte records. The program chooses which IDs to use. Coordinate those IDs across helpers, since every caller shares the same vectors. Contents disappear at process exit.
+
+| Function | Behavior |
+|---|---|
+| `io_resize(id, count)` | Set the record count. Keep the common prefix and zero any new records. Zero releases the vector. Returns false on invalid ID or allocation failure, leaving the old contents intact. |
+| `io_store(id, index, data)` | Copy the first 512 bytes of a block into one record. Return false for an invalid ID or index. |
+| `io_fetch(id, index)` | Return the record in a zero-padded block with length 512. On failure return a zero block and length 4294967295. |
+| `io_poke(id, index, word, value)` | Write one little-endian `u32` at word position 0–127. Return false on invalid arguments. |
+| `io_peek(id, index, word)` | Read one word. An invalid address returns 4294967295, which is also a valid stored value. Check the address independently or use `io_fetch` when the distinction matters. |
+
+Indices start at zero and must be below the current record count. Check that a resize succeeded before using the new records. Resizing can temporarily require space for both sizes and copies the retained records. For repeated appends, reserve space in batches, for example by doubling the count when full. The [scratch tests](tests/scratch.draft) show how to keep records across growth and discard them on shrink.
+
 ## Implementation and tests
 
 The [Mac](macos/readme.md) and [Linux](linux/readme.md) Apace compilers both check the exact first definition and entry shape. They generate relocatable objects and bind that one declaration to a platform call. The small [Darwin](darwin.S) and [Linux](linux.S) assembly files handle native pointers, bounded transfers and the system library calling conventions. They implement no application commands. Only one thread and one shared result buffer are supported.

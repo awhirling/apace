@@ -1,0 +1,71 @@
+(apace 0)
+
+(fn check_records (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let data (put (fill u8 8192 255) (u32 511) 128)
+    (let id (u32 15)
+      (and (call io_resize id (u32 2))
+      (and (call io_store id (u32 0) data)
+      (and (eq (call io_peek id (u32 0) (u32 127)) (u32 2164260863))
+      (and (call io_poke id (u32 0) (u32 127) (u32 1684234849))
+      (and (eq (call io_peek id (u32 1) (u32 0)) (u32 0))
+        (let got (call io_fetch id (u32 0))
+          (and (eq (second got) (u32 512))
+            (loop (ok true) (i (range (u32 8192)))
+              (let byte (if (le i (u32 507)) 255
+                         (if (gt (u32 512) i) (convert u8 (sub i (u32 411))) 0))
+                (if (eq (at (first got) i) byte) (next ok) (stop false)))
+              (finish ok)))))))))))))
+
+(fn check_resize (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let last (u32 2048)
+    (let zero (u32 0)
+      (and (call io_resize zero (u32 2049))
+      (and (call io_poke zero last (u32 127) (u32 303))
+      (and (call io_poke zero zero zero (u32 505))
+      (and (call io_resize zero (u32 4096))
+      (and (eq (call io_peek zero last (u32 127)) (u32 303))
+      (and (eq (call io_peek zero (u32 4095) zero) zero)
+      (and (call io_resize zero last)
+      (and (eq (second (call io_fetch zero last)) (u32 4294967295))
+      (and (call io_resize zero (u32 2049))
+      (and (eq (call io_peek zero last (u32 127)) zero)
+      (and (eq (call io_peek zero zero zero) (u32 505))
+      (and (eq (call io_peek (u32 15) zero (u32 127)) (u32 1684234849))
+      (and (call io_resize zero zero)
+      (and (not (call io_poke zero zero zero zero))
+      (and (call io_resize zero (u32 1))
+        (eq (call io_peek zero zero zero) zero))))))))))))))))))))
+
+(fn check_limits (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let bad (u32 4294967295)
+    (let zero (u32 0)
+      (and (not (call io_resize (u32 16) zero))
+      (and (not (call io_resize bad zero))
+      (and (not (call io_store zero (u32 8388608) (fill u8 8192 9)))
+      (and (not (call io_poke zero zero (u32 128) bad))
+      (and (not (call io_poke zero zero (u32 1073741824) bad))
+      (and (not (call io_poke (u32 268435456) zero zero bad))
+      (and (eq (call io_peek zero zero (u32 128)) bad)
+      (and (eq (call io_peek zero bad zero) bad)
+      (and (eq (second (call io_fetch bad zero)) bad)
+      (and (eq (call io_peek zero zero zero) zero)
+      (and (call io_resize zero zero)
+        (call io_resize (u32 15) zero))))))))))))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let status
+      (if (not (call check_records)) 1
+      (if (not (call check_resize)) 2
+      (if (not (call check_limits)) 3 0)))
+      (pair status (pair input (u32 0))))))

@@ -5,6 +5,7 @@
 .bss
 .balign 16
 .Lscratch: .skip 8192
+.Lvectors: .skip 256                /* 16 pairs of pointer and record count */
 .Ldir:     .quad 0
 .Largv:    .quad 0
 .Largc:    .long 0
@@ -38,19 +39,20 @@ main:
     .long .Lexclusive-.Lops, .Lfsync-.Lops, .Lfchmod-.Lops, .Lflock-.Lops
     .long .Lfstat-.Lops, .Lfstatat-.Lops, .Lentropy-.Lops, .Luid-.Lops
     .long .Lpid-.Lops, .Lfdopendir-.Lops, .Lreaddir-.Lops, .Lclosedir-.Lops
-    .long .Lplatform-.Lops
+    .long .Lplatform-.Lops, .Lvector-.Lops, .Lvector-.Lops, .Lvector-.Lops
+    .long .Lvector-.Lops, .Lvector-.Lops
 .set op_count, (. - .Lops) / 4
 
 .text
 .globl host
 .type host, @function
 host:
-    /* edi=op, esi=a, edx=b, ecx=c, r8d=d (reserved), r9=data */
+    /* edi=op, esi=a, edx=b, ecx=c, r8d=d, r9=data */
     cmpl $op_count, %edi
     jae .Linvalid
-    movl %edi, %edi
+    movl %edi, %r10d
     leaq .Lops(%rip), %rax
-    movslq (%rax,%rdi,4), %rdi
+    movslq (%rax,%r10,4), %rdi
     addq %rax, %rdi
     jmp *%rdi
 
@@ -232,6 +234,91 @@ host:
 .Lplatform:
     movl $2, %eax
     ret
+
+/* Only the checked record number contributes to the 64-bit byte offset. */
+.Lvector:
+    cmpl $16, %esi
+    jae .Linvalid
+    shll $4, %esi
+    leaq .Lvectors(%rip), %r11
+    addq %rsi, %r11
+    movl %edx, %edx
+    cmpl $25, %r10d
+    je .Lresize
+    cmpl 8(%r11), %edx
+    jae .Linvalid
+    shlq $9, %rdx
+    addq (%r11), %rdx
+    cmpl $26, %r10d
+    je .Lfetch
+    cmpl $27, %r10d
+    je .Lstore
+    cmpl $128, %ecx
+    jae .Linvalid
+    movl %ecx, %ecx
+    cmpl $28, %r10d
+    je .Lpeek
+    movl %r8d, (%rdx,%rcx,4)
+    xorl %eax, %eax
+    ret
+.Lpeek:
+    movl (%rdx,%rcx,4), %eax
+    ret
+.Lfetch:
+    leaq .Lscratch(%rip), %rdi
+    movq %rdx, %rsi
+    movl $512, %eax
+    jmp .Lrecord
+.Lstore:
+    movq %rdx, %rdi
+    movq %r9, %rsi
+    xorl %eax, %eax
+.Lrecord:
+    movl $64, %ecx
+    rep movsq
+    ret
+
+/* Preserve the old vector until calloc succeeds. Copy only the common
+   prefix so re-growing a shortened vector also yields zeroed records. */
+.Lresize:
+    cmpl 8(%r11), %edx
+    je .Lresized
+    subq $24, %rsp
+    movq %r11, (%rsp)
+    movq %rdx, 8(%rsp)
+    xorl %eax, %eax
+    testl %edx, %edx
+    jz .Lreplace
+    movl %edx, %edi
+    movl $512, %esi
+    call calloc@PLT
+    testq %rax, %rax
+    jz .Lno_memory
+    movq (%rsp), %r11
+    movl 8(%r11), %edx
+    testl %edx, %edx
+    jz .Lreplace
+    cmpl 8(%rsp), %edx
+    cmoval 8(%rsp), %edx
+    shlq $9, %rdx
+    movq (%r11), %rsi
+    movq %rax, %rdi
+    call memcpy@PLT
+.Lreplace:
+    movq (%rsp), %r11
+    movq 8(%rsp), %rdx
+    movq (%r11), %rdi
+    movq %rax, (%r11)
+    movq %rdx, 8(%r11)
+    call free@PLT
+    addq $24, %rsp
+.Lresized:
+    xorl %eax, %eax
+    ret
+.Lno_memory:
+    addq $24, %rsp
+    jmp .Lfailed
+
 .Linvalid:
     subq $8, %rsp
     call __errno_location@PLT
