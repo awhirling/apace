@@ -253,16 +253,13 @@
          (call cv_run (u32 2560) (bytes 8192 "partial_space") (fill u8 8192 0)))))
 
 (fn cv_proposal (export)
-  (contract (in (focus (array u8 8192)) (growth bool)) (out (array u8 8192))
+  (contract (in (focus (array u8 8192))) (out (array u8 8192))
     (require true) (ensure true))
   (body
     (let prefix (bytes 8192 "(change ")
     (let base (copy prefix (call cli_len prefix) (view focus 7 65))
     (let change (bytes 8192 " (set io_copy_words (contract (in (dst u32) (to u32) (src u32) (from u32) (count u32)) (out bool) (require (or (not (eq dst src)) ")
-    (let allowed
-      (if growth
-        (bytes 8192 "(or (le count (u32 256)) (and (gt to from) (gt (sub to from) (u32 3))))")
-        (bytes 8192 "(le count (u32 256))"))
+    (let allowed (bytes 8192 "(le count (u32 256))")
       (call cli_cat (call cli_cat base change) (call cli_cat allowed (bytes 8192 ")) (ensure true))))\n")))))))))
 
 (fn cv_guard_moves (export)
@@ -277,14 +274,13 @@
     (let focus (call cli_add (call cli_add author (bytes 8192 "focus")) source)
     (let change (call cli_add (call cli_add author (bytes 8192 "change")) source)
     (let image (call cli_cat (bytes 8192 "guarded_") name)
-    (let growth (call cli_eq name (bytes 8192 "growth"))
       (and (call t_run (call cli_add (call cli_add lower (call cli_num budget)) source) (u32 0))
       (and (call t_check (call io_move cwd (call t_out) cwd source (u32 1)) source)
       (and (call t_run (call cli_add focus (bytes 8192 "io_copy_words")) (u32 0))
-      (and (call t_input change (call cv_proposal (call t_read (call t_out)) growth) (u32 0))
+      (and (call t_input change (call cv_proposal (call t_read (call t_out))) (u32 0))
       (and (call t_check (call io_move cwd (call t_out) cwd source (u32 1)) source)
       (and (call cv_link (call cli_add (call cv_cmd) (bytes 8192 "--canonical")) image)
-           (call t_run (call cli_cmd (call t_path image)) (u32 0))))))))))))))))))
+           (call t_run (call cli_cmd (call t_path image)) (u32 0)))))))))))))))))
 
 (fn cv_workload (export)
   (contract
@@ -307,7 +303,9 @@
       (and (call cv_workload lib (bytes 8192 "resize") (u32 139264))
       (and (call cv_workload lib (bytes 8192 "scatter") (u32 139264))
       (and (call cv_workload lib (bytes 8192 "nearby") (u32 49152))
-           (call cv_workload lib (bytes 8192 "growth") (u32 49152)))))))))
+      (and (call cv_workload lib (bytes 8192 "growth") (u32 49152))
+      (and (call cv_workload lib (bytes 8192 "distant") (u32 18432))
+           (call cv_workload lib (bytes 8192 "distributed") (u32 40960)))))))))))
 
 (fn suite (export)
   (contract (in) (out bool) (require true) (ensure true))

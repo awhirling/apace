@@ -123,7 +123,9 @@ Rows share one allocation. Each child keeps its length and limit, but only initi
 
 An index gives direct access to any row. Each row can reuse the space it frees when it shrinks. The [resize test](tests/resize.draft) alternates between 16 and 128 bytes in one row. The [scattered edit test](tests/scatter.draft) shrinks all 256 rows in a shuffled order and grows them back. Both fit the same budget and leave neighboring rows in place.
 
-When a row outgrows its space, the runtime looks for room on either side. In the [nearby growth test](tests/nearby.draft), shortening one row lets another grow without moving the rest of the table. If the runtime has to shift all later rows, it leaves some of the available space beside the growing row for [repeated edits](tests/growth.draft). Copies and nested tables include only live data and the index.
+When a row outgrows its space, the runtime can reuse space from a [nearby row](tests/nearby.draft) or combine space from [several rows farther away](tests/distant.draft). It moves only the data between the edit and those gaps. Copies and nested tables include only live data and the index.
+
+If the table starts packed, growth can still shift all later rows. During that shift the runtime can leave room beside the growing row for [repeated edits](tests/growth.draft) and at intervals for [growth elsewhere](tests/distributed.draft). Both use space already available within the heap budget.
 
 Choose how to read a row based on how long you need it.
 
@@ -193,9 +195,11 @@ Ordinary rows use a fixed stride. For owned rows, data grows from the front of t
 
 The owner tracks total padding, so the runtime can calculate the packed size without scanning the index. A range loan keeps the original index and shifts the starting row. On a padded table the loan uses `u32`'s maximum value for the unknown subtotal and counts padding only when it needs the packed size. Truncation counts the shorter of the retained and removed ranges.
 
-When a replacement needs more room, the runtime checks up to eight rows in each direction for a single row with enough padding. It checks the closest rows first. Space on the left lets the replacement start earlier. Space on the right lets it end later. Only the data between the replacement and the unused space moves. The last row can grow directly into free space at the end.
+The runtime checks the total padding outside the edited row before searching. If there is enough, it searches outward on both sides until the gaps together cover the increase. When the free space at the end would also suffice, the search stops at that distance. The last row can grow directly into free space at the end.
 
-If no nearby row can cover the increase, the runtime may still shift the entire suffix. In that case it reserves extra space beside the replacement, up to half the new row width or half the remaining free space, whichever is smaller. It calculates this allowance after fitting the live data and index, so the extra space never requires a larger allocation or heap budget.
+The runtime moves runs of rows from the outermost gaps toward the edit, using each gap to increase the space available for the next run. Each affected run moves once. The outermost row keeps any padding left over. The search and moves need a constant amount of temporary storage.
+
+When a shift of the entire suffix is necessary, the runtime first fits the live data and index. If the other rows are packed and more than 16 follow the edit, it can divide the remaining free space among groups of 16 rows. It shifts the groups from back to front, leaving space before each group. The first gap allows for repeated growth of the edited row. Later gaps use the size of the increase and the number of rows in the group. Padding never requires a larger allocation.
 
 The runtime compacts in place before padding would force growth or exceed the checked bound. The [native copy operation](../../process/readme.md#grow-a-working-set) moves each contiguous run of live words together, including overlapping ranges. The runtime rebuilds offsets as it goes. When copying a packed range whose offsets already match the destination, it can copy the index in bulk too.
 
