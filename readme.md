@@ -12,7 +12,7 @@ The goal is to catch changes you didn’t ask for, even when the code and its co
 
 The compiler is written in Apace and can compile itself. It supports a subset of the proposed language.
 
-- Build on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source).
+- Build on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source). For compiler work on Linux, [build D2](compiler/linux/readme.md) from B2.
 - [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
 - [Build a native CLI](compiler/process/readme.md) that reads arguments and files using the experimental process target.
 - [Check a function](verification/scalar/readme.md) on every input or [check all scalar functions](verification/scalar/readme.md#check-all-scalar-functions) in a program.

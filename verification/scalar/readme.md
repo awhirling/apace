@@ -52,6 +52,8 @@ The Linux and Apple silicon compilers use the same ID for `child_role`. The [Lin
 
 An actual child has a zero-based position below its parent's child count. The reference script makes temporary copies with that condition, checks the older planner separately and compares both B implementations on all 604,462,909,666,577,098,997,760 such inputs. Their answers agree. This check assumes the caller supplies a valid position. It leaves the frozen seed and Linux reproduction inputs unchanged.
 
+The [Linux development compiler](../../compiler/linux/readme.md#test-the-helper) applies the same guard as the Apple silicon compiler. Its regression test compares the two helpers on all 2⁸⁰ inputs, including out-of-range positions, and runs the original overflow case against both Linux versions.
+
 ### Follow calls through the compiler
 
 ```sh

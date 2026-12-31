@@ -4,6 +4,8 @@
 
 This development compiler implements the [revision B profile](../docs/bootstrap-stages.md#the-first-compiler-revision). It inherits the [development seed's trust assumptions](../bootstrap/seed/0/readme.md). A repeatable self-build alone cannot qualify a compiler for release.
 
+The [Linux development compiler](linux/readme.md) builds from a reproduced B2. Use it to develop and test compiler changes while keeping this bootstrap reproducible.
+
 ## Compiling a program
 
 After the [rebuild](#rebuild-from-source), use `"$b/b2" < compiler/fixtures/words.apace > "$b/example"` in the same shell. On success, stdout contains the whole ELF image. The compiler accepts up to 1,048,576 source bytes and emits at most 16,777,216 bytes. It uses the [bounded stream adapter](../docs/bootstrap-target.md#entry-adapter) with the original `run` signature and no flags.
