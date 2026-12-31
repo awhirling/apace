@@ -2,7 +2,7 @@
 
 Design draft extending [regions and loans](memory.md) for the general language. The [worked cases](environment-examples.md) use one growing sequence on two hosts. These forms are outside [revision B](bootstrap-stages.md#the-first-compiler-revision).
 
-The [process compiler implements a subset](../compiler/c/collections/readme.md) on both hosts. It checks vectors of scalars and [ordinary records](../compiler/c/collections/readme.md#nest-records-and-build-a-vector-of-rows), [records with owned fields](../compiler/c/collections/readme.md#own-collections-in-a-record), [private calls with multiple owners](../compiler/c/collections/readme.md#functions-and-control-flow), loans, frozen slices and a bound on live payload storage. The rest of this document describes the proposed general semantics.
+The [process compiler implements a subset](../compiler/c/collections/readme.md) on both hosts. It checks vectors of scalars, [rows with owned fields](../compiler/c/collections/readme.md#store-rows-that-own-collections) and [ordinary records](../compiler/c/collections/readme.md#nest-records-and-build-a-vector-of-rows), [records with owned fields](../compiler/c/collections/readme.md#own-collections-in-a-record), [private calls with multiple owners](../compiler/c/collections/readme.md#functions-and-control-flow), loans, frozen slices and a bound on live payload storage. The rest of this document describes the proposed general semantics.
 
 **Build with one writer. Publish an immutable value. Reclaim storage when nothing can observe it.**
 
@@ -10,7 +10,7 @@ A request can produce a variable number of rows. The caller supplies a page limi
 
 ## A growable owner
 
-Add one linear type, `(vector T)`, for any [ordinary element type](types.md#which-types-exist) `T`. A vector has a fresh local owner identity, an immutable `u32` limit and an initialized sequence of length at most that limit. Its length can change. Only the sequence and limit are visible to the program. Physical capacity, address, reference counts and the source of storage are private to the implementation.
+Add one linear type, `(vector T)`, for any [ordinary element type](types.md#which-types-exist) `T` or [owned record](#records-with-owned-fields). A vector has a fresh local owner identity, an immutable `u32` limit and an initialized sequence of length at most that limit. Its length can change. Only the sequence and limit are visible to the program. Physical capacity, address, reference counts and the source of storage are private to the implementation.
 
 | Use | Form | How it ends |
 |---|---|---|
@@ -19,11 +19,11 @@ Add one linear type, `(vector T)`, for any [ordinary element type](types.md#whic
 | Temporary read | `(view T)` | End the borrow or private call |
 | Persistent sequence | `(slice T)` | The last observation releases the need to retain its backing |
 
-Use a vector for construction or editing. A long-lived collection in service state is an ordinary immutable value. On a later turn a service can edit that value and publish a replacement at commit. The previous state remains observable until the commit decision. This works for a vector of records containing slices and for a vector of frozen rows. A vector cannot contain another live owner.
+Use a vector for construction or editing. A long-lived collection in service state is an ordinary immutable value. On a later turn a service can edit that value and publish a replacement at commit. The previous state remains observable until the commit decision. This works for a vector of records containing slices and for a vector of frozen rows. A vector may also hold [owned rows](#records-with-owned-fields). Inserting a row ends the independent ownership of its fields.
 
 ### Operations
 
-The new names are contextual. `T` is an ordinary type, `n` and `k` are `u32` values, `x` has exactly type `T` and `xs` is an ordinary array or slice of `T`. Infer the element type of `edit` from its input. Use the existing unsigned index rules for element access.
+The new names are contextual. `T` is the element type, `n` and `k` are `u32` values and `x` has exactly type `T`. Use an array or slice of `T` for `xs`. For an owned record element, only a slice or loan can supply `xs`. Infer the element type of `edit` from its input. Use the existing unsigned index rules for element access.
 
 | Expression | Result |
 |---|---|
@@ -77,7 +77,11 @@ Keep `split` and `join` on fixed buffers. Splitting a growing sequence would nee
 
 A record with a vector or owned record field moves as a unit. Construct it by moving each owner into its named position. Read fields through the live binding or consume the whole record with `unpack` to recover independent owners. A loan on a field keeps the containing record live. Discarding the record releases every owned allocation.
 
-The process profile also treats a direct frozen slice field as owned. Each collection has its own identity and budget charge, regardless of nesting depth. Unpack one level at a time. A vector can store ordinary records by value. Any record that owns storage, even indirectly, is excluded as a collection element. This profile does not share frozen storage.
+The process profile also treats a direct frozen slice field as owned. Each independently bound collection has its own identity and budget charge. Unpack one level at a time.
+
+For a vector of owned records, `push` and `store` consume the entire incoming record. A refusal releases it and preserves the destination. The table holds the payloads together under its own identity. Replacing or truncating rows releases the old values. The table can reuse their storage. The compiler accounts for both the table and incoming owners while the transfer is in progress.
+
+Use `(borrow (row rows i) body)` for a scoped read. No child may be moved from this loan. A `load` or `at` instead creates an independent record whose children have fresh identities. The checker charges the [additional storage](../compiler/c/collections/readme.md#what-the-budget-counts) alongside the source. Frozen rows can be copied with `edit` and `extend`. This profile does not share frozen storage.
 
 ### Private calls and guarantees
 

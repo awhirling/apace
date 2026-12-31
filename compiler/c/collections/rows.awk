@@ -1,8 +1,7 @@
-# A vector of ordinary records uses one allocation of words. Its runtime
+# A vector of records uses one allocation of words. Its runtime
 # descriptor counts words so growth, loans and bulk appends use the same
 # checked operations as a u32 vector. Source indices always count rows.
 function row_words(k,    r,i,n) {
-    if (record_layout[k]) fail("A vector or slice cannot contain an owned record.")
     if (stride[k]) return stride[k]
     r=record_shape[k]
     if (!r) fail("Expected a declared record element type.")
@@ -16,6 +15,19 @@ function row_words(k,    r,i,n) {
     return stride[k]
 }
 function words(x,    k,n) {
+    if (collection_field[x]) {
+        k=element(child[x,2])
+        field_element[x]=k
+        n=field_limit[x]+0
+        if (stride[k]) {
+            if (n>int(4294967295/stride[k])) error_at(x,"Nested row storage exceeds the word index range.")
+            n*=stride[k]
+        }
+        field_units[x]=sprintf("%.0f",n)
+        # Preserve the logical limit and initialized length. Payloads
+        # start on word boundaries, with bytes and booleans packed four per word.
+        return 2+(wide(k)=="true"?n:int((n+3)/4))
+    }
     if (atom[x] ~ /^@/) return row_words(atom[x])
     if (atom[x]=="u8" || atom[x]=="u32" || atom[x]=="bool") return 1
     k=head(x)
@@ -73,7 +85,14 @@ function row_call(mode,k,v,pos,value,    name,prior,id,r,i,f,x,n,body,args,out,p
 # Use loops for fixed arrays, so the generated code size depends on the
 # field types rather than the lengths. Options use a presence word.
 function field_io(mode,x,pos,value,    k,a,b,s,t,j,h,base,init,tag) {
+    if (collection_field[x]) {
+        if (mode=="zero") error_at(x,"An owned record cannot be a fixed array element.")
+        s=" (u32 " field_units[x] ") " wide(field_element[x])
+        if (mode=="write") return invoke("cv_pack","v " pos " " value s)
+        return invoke(mode=="lend"?"cv_lend":"cv_unpack","v " pos s)
+    }
     k=atom[x]
+    if (mode=="lend" && !record_layout[k]) mode="read"
     if (record_shape[k]) return row_call(mode,k,"v",pos,value)
     if (k) {
         if (mode=="zero") return k=="bool"?"false":"(" k " 0)"
@@ -106,15 +125,36 @@ function field_io(mode,x,pos,value,    k,a,b,s,t,j,h,base,init,tag) {
     if (mode=="read") s="(put " h " " j " " s ")"
     return "(loop (" h " " init ") (" j " (range (u32 " atom[b] "))) (next " s ") (finish " h "))"
 }
-function push_row(p,k,v,value,    x,item_name,y,grow,write) {
-    x="cv_old" p; item_name="cv_row" p; y="cv_new" p
-    grow=invoke("cv_grow",x " (u32 " stride[k] ") true")
-    write=row_call("write",k,y,"(field " x " size)",item_name)
-    return "(let " x " " v " (let " item_name " (as " k " " value ") (match " grow \
-        " (none (pair " x " false)) ((some " y ") (pair " y " " write ")))))"
-}
-function store_row(p,k,v,i,value,    x,write) {
-    x="cv_old" p
-    write=row_call("write",k,x,scaled(k,i),value)
-    return "(let " x " " v " (let cv_done" p " " write " " x "))"
+# Consume an owned row on both outcomes of push. The source stays live
+# until growth and the complete write finish. No runtime slot number is
+# copied into the table. A subsequent read creates fresh child owners.
+function write_row(p,k,v,i,b,    id,x,item_name,y,grow,write,pos,value,s,j,q,f,answer) {
+    x="cv_old" p; item_name="cv_row" p; y="cv_new" p; pos="cv_pos" p
+    id=row_id[k]?row_id[k]:k
+    if (row_id[k]) {
+        value=expression(b)
+        if (form[b]!="record" || type_of[b]!=id)
+            error_at(b,"Expected an owned " label[id] " record.")
+        for (j=1;j<=owned_count[id];j++) {
+            q=component[owner[b],j]; f=slot_node[id,j]
+            if (!(q in capacity)) error_at(b,"Cannot consume an input owner as a row field.")
+            if (capacity[q]>needed_limit[f]) needed_limit[f]=capacity[q]
+        }
+        transfer(6,id,owner[b],0,p)
+    } else value=scalar(b)
+    if (i=="") {
+        grow=invoke("cv_grow",x " (u32 " stride[k] ") true")
+        write=row_call("write",id,y,"(field " x " size)",item_name)
+        s="(match " grow " (none (pair " x " false)) ((some " y ") (pair " y " " write ")))"
+    } else {
+        write=row_call("write",id,x,scaled(k,pos),item_name)
+        s="(let cv_done" p " " write " " x ")"
+    }
+    if (row_id[k]) {
+        answer="cv_result" p
+        s="(let " answer " " s " " release_fields(p,id,item_name,answer) ")"
+    }
+    s="(let " item_name " (as " id " " value ") " s ")"
+    if (i!="") s="(let " pos " " i " " s ")"
+    return "(let " x " " v " " s ")"
 }

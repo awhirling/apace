@@ -34,13 +34,14 @@ A vector has one owner. Moving it, even into a call or an unsuccessful append, e
 
 | Expression | Effect |
 |---|---|
-| `(vector T n)` | Start empty. Choose `u8`, `u32`, `bool` or an ordinary record and an unsigned limit. Zero is valid. |
+| `(vector T n)` | Start empty. Choose `u8`, `u32`, `bool` or a record and an unsigned limit. Zero is valid. |
 | `(edit xs n)` | Copy a fixed array, view, slice or loan into a fresh vector. Its length must fit. For a computed array whose type cannot be inferred, supply the exact array type with `as`. |
 | `(len v)`, `(limit v)` | Read the initialized length or the logical limit without moving the owner. |
 | `(load v i)`, `(store v i x)` | Read or replace an initialized element. A store returns the successor. |
 | `(push v x)`, `(extend v xs)` | Append an element or a whole fixed array, view, slice or loan. Use `unpack` to bind the successor and a boolean. A refusal preserves the old contents. |
 | `(truncate v k)` | Return the same owner with its first `k` elements. This cannot increase length. |
 | `(borrow (r v start count) body)` | Run the body with a read-only view of an initialized subrange. The owner stays read-only until the body ends. |
+| `(borrow (row rows i) body)` | Read one [row with owned fields](#store-rows-that-own-collections) without allocating a copy. |
 | `(freeze v)` | Consume the owner and transfer its storage to an immutable slice. Bind it with `let`, move it into a record or return it from a private helper. |
 | `(len xs)`, `(at xs i)` | Read a slice or loan. Use `edit` to obtain an independent writer. |
 | `(discard v result)` | Release the backing storage before evaluating the result. |
@@ -107,6 +108,32 @@ A vector stores each ordinary row by value. For example, `(load (field (field bo
 
 Limits, lengths, indices and borrow ranges count **rows**. A frozen `(slice $entry)` or a loan from the vector supports `at`, `edit`, `extend` and `copy`. A matching fixed array works as the source of `edit` or `extend` and as the destination of `copy`. See the [process build instructions](../../process/readme.md#dynamic-collections).
 
+## Store rows that own collections
+
+A vector can own records that contain vectors, frozen slices or nested owned records. The [alphabet example](alphabet.draft) builds 26 rows of this type and reads them through a private helper.
+
+```lisp
+(type entry
+  (shape (record (name (slice u8)) (positions (vector u32)))))
+```
+
+Use `(vector $entry 26)` to start an empty table. Construct each entry with `make`. Both `push` and `store` **consume the incoming row**, including all of its collections. On a full vector, `push` returns the unchanged vector and `false` and releases the incoming row. Check `(gt (limit rows) (len rows))` before pushing if you need to retain it on refusal.
+
+Choose how to read a row based on how long you need it.
+
+- **Borrow** with `(borrow (item rows i) body)` to inspect a row of a vector, slice or loan. For example, `(borrow (item rows i) (at (field item name) 1))` reads one byte. The row and its collections cannot escape. The source stays live and read-only throughout the body. The borrow allocates no new collection storage.
+- **Load an independent row** with `(load rows i)` on a vector or `(at rows i)` on a slice or loan. Bind it with `let` or `unpack`. Each child has a fresh owner with the stored length, limit and contents. The new row can outlive the table. Transfer or discard it on every path.
+
+To change one field, load a row, unpack it and store a replacement. This expression returns the successor table. It requires a valid row and a nonempty positions vector.
+
+```lisp
+(unpack (name positions) (load rows i)
+  (store rows i
+    (make $entry (name name) (positions (store positions 0 offset)))))
+```
+
+`freeze` keeps all rows together. `edit` and `extend` copy a matching slice or loan into independent storage. Truncating the table makes removed rows inaccessible and their space reusable. Discarding the table releases the whole allocation. Fixed arrays cannot contain owned rows, and record definitions must be acyclic.
+
 ## Functions and control flow
 
 A private helper with one owned parameter must return that owner as `(same name)` or `(pair (same name) bool)`. Returning a newly created owner of the same type is an error. Contracts can compare lengths and limits on entry and return, and inspect the returned boolean. See [append](tests/grow.draft).
@@ -129,7 +156,7 @@ Use `(slice T)` parameters for nonescaping reads of a frozen binding or loan. A 
 
 Both arms of a conditional must leave the same live owners in the same positions. A loop can carry one vector or one owned record. Each `next` returns its successor. An early `stop` and the normal `finish` must agree on the returned owner and surrounding lifetimes. The checker considers an empty loop too.
 
-Keep owners out of options, array and vector elements, and the exported signature. The full [dynamic ownership design](../../../docs/dynamic-ownership.md) also describes shared slices and richer contracts that this target does not yet implement.
+Keep owners out of options, fixed arrays and the exported signature. To store a collection in another vector, give it a named record field. The full [dynamic ownership design](../../../docs/dynamic-ownership.md) also describes shared slices and richer contracts that this target does not yet implement.
 
 ## What the budget counts
 
@@ -137,6 +164,8 @@ The bound covers **live vector and slice payload allocations**, including unused
 
 - A block holds 512 bytes. A scalar vector uses one byte per byte or boolean and four per word. Empty vectors allocate lazily. The static check allows for the full declared limit rounded up to blocks.
 - In record vectors each scalar field occupies one four-byte word. Add field widths for records and pairs, multiply by the length for arrays and include a presence word for options. Each record occupies at least one word. All rows share one allocation. The maximum row count times its width in words must fit in `u32`. Use a guard or `min` to bound a dynamic limit.
+- A collection inside a row uses two words for its limit and length, followed by space for its payload rounded up to whole words. Byte and boolean payloads pack four per word. For each declared field the compiler uses the largest limit it can prove across all pushes and stores, including writes in helpers. One large limit can therefore increase the cost of every row of that type. Each row retains its own logical limit.
+- In the alphabet example each field needs three words. All 26 rows fit in two blocks. Growth can retain one old block and the incoming row owns two more blocks. The bound is five blocks, or 2,560 bytes. A table uses one of the 16 allocation slots. Constructing or loading an independent row also needs slots for its live children.
 - A catalog entry uses three words. A limit of 42 entries needs 504 bytes rounded up to one block. A limit of 43 needs two blocks plus one old block during growth, for a total of 1,536 bytes.
 - Growth doubles capacity or fits a larger append, capped by the rounded limit. The old allocation remains live until copying finishes. With a maximum of `B` blocks, the old allocation can occupy at most `B − 1` blocks during a replacement. A zero limit costs zero.
 - For each live set, sum the rounded maxima and add the largest possible old allocation. A 513-byte vector therefore costs up to three blocks. The reverse example has a limit of at most 16 blocks, so the compiler allows for 16 + 15 blocks. Storage released before the next allocation can be reused. Branches contribute their maximum. At a call, the checker adds the callee's peak for its own allocations while retaining the caller's live set.
@@ -146,7 +175,7 @@ The bound covers **live vector and slice payload allocations**, including unused
 
 ## Compiler implementation
 
-[The front end](lower.awk) reads canonical forms, resolves typed calls and emits ordinary Apace plus ownership events in evaluation order. The [record lowering code](records.awk) tracks the ordered allocation identities of each nested record. The [row helpers](rows.awk) generate typed reads and writes for ordinary elements and convert between row counts and checked word offsets. Each constructor and binding has a distinct identity. It processes callees before callers and checks all definitions, including unused ones. [The native checker](check.apace) verifies the transitions and computes the storage bound. [The driver](lower.sh) requires a successful report before passing the lowered code and [private runtime](runtime.apace) to the process compiler. The runtime uses the two hosts' existing record allocation operations. No compiler or shell runs alongside the application.
+[The front end](lower.awk) reads canonical forms, resolves typed calls and emits ordinary Apace plus ownership events in evaluation order. The [record lowering code](records.awk) tracks the ordered allocation identities of each nested record. The [row helpers](rows.awk) convert row indices to checked word offsets. They store child lengths, limits and contents inline. If a write raises a field bound, the compiler recalculates layouts and ownership events until the bounds stop changing. This handles rows loaded from one table and stored in another. Each constructor and binding has a distinct identity. It processes callees before callers and checks all definitions, including unused ones. [The native checker](check.apace) verifies the transitions and computes the storage bound. [The driver](lower.sh) requires a successful report before passing the lowered code and [private runtime](runtime.apace) to the process compiler. The runtime uses the two hosts' existing record allocation operations. No compiler or shell runs alongside the application.
 
 Each internal event is a line of three decimal integers. The first integer selects the operation. The remaining two give identities, binding tokens or counts. Binding zero represents an owner in transit.
 

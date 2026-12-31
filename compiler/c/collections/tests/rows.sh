@@ -56,9 +56,9 @@ program true '(type chain (shape (record (child $link) (values (vector u8)))))
     (type link (shape (record (rest $chain))))'
 reject 512 'Cyclic record layout'
 program '(discard (vector $bundle 0) true)' "$nested_types"
-reject 0 'cannot contain an owned record'
-program true "$nested_types "'(type invalid (shape (record (rows (slice $envelope)))))'
-reject 512 'cannot contain an owned record'
+check 0 0
+program true "$nested_types "'(type stored (shape (record (rows (slice $envelope)))))'
+check 0 0
 
 # 42 three-word rows fit in one block. The next row crosses the block
 # boundary. The budget includes the old block until growth completes.

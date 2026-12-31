@@ -1,0 +1,36 @@
+(apace 0)
+
+(type entry
+  (shape (record (name (slice u8)) (positions (vector u32)))))
+
+(fn append_letter (export)
+  (contract (in (rows (vector $entry)) (i u32)) (out (same rows))
+    (require (and (gt (limit rows) (len rows)) (gt (u32 26) i)))
+    (ensure (eq (len result) (add (len rows) (u32 1)))))
+  (body
+    (let name (put (bytes 3 "[ ]") 1 (add 97 (convert u8 i)))
+    (let item (make $entry
+      (name (freeze (edit name 3)))
+      (positions (edit (fill u32 1 i) 1)))
+    (unpack (after ok) (push rows item) after)))))
+
+(fn display (export)
+  (contract (in (rows (slice $entry))) (out (array u8 8192))
+    (require (eq (len rows) (u32 26))) (ensure true))
+  (body
+    (loop (text (fill u8 8192 0)) (i (range (len rows)))
+      (borrow (item rows i)
+        (next (put text (load (field item positions) 0) (at (field item name) 1))))
+      (finish (put text 26 10)))))
+
+(fn main (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let entries
+      (loop (rows (vector $entry 26)) (i (range (u32 26)))
+        (next (call append_letter rows i))
+        (finish (freeze rows)))
+      (let ok (call io_write (u32 1) (call display entries) (u32 27))
+        (pair (if ok 0 1) (pair src used))))))

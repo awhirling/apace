@@ -22,7 +22,8 @@ function layout(id,    p,r,i,f,name,x,k,j,q) {
                 owned_slot[id,name]=j
                 slot_path[id,j]=name
                 slot_form[id,j]=k
-                slot_type[id,j]=item(x,2)
+                slot_node[id,j]=x
+                collection_field[x]=1
             } else if (declaration[atom[x]]) {
                 k=atom[x]; layout(k)
                 if (!record_layout[k]) continue
@@ -33,7 +34,7 @@ function layout(id,    p,r,i,f,name,x,k,j,q) {
                     j=++owned_count[id]
                     slot_path[id,j]=name " " slot_path[k,q]
                     slot_form[id,j]=slot_form[k,q]
-                    slot_type[id,j]=slot_type[k,q]
+                    slot_node[id,j]=slot_node[k,q]
                 }
             }
             if (owned_count[id]>16) fail(label[id] ": At most 16 owned fields can be live.")
@@ -49,13 +50,14 @@ function record_decl(p,    id,r,i,f,name,j,s) {
     id=item(p,2); r=record_layout[id]
     if (!r) { print render(p); return }
     fn=id
+    for (j=1;j<=owned_count[id];j++)
+        slot_type[id,j]=element(child[slot_node[id,j],2])
     expect(p,4); expect(child[p,4],2)
     if (head(child[p,4])!="shape") error_at(p,"Expected a record shape.")
     s="(type " id " " render(child[p,3]) " (shape (record"
     for (i=2;i<=arity[r];i++) {
         f=child[r,i]; name=head(f); j=owned_slot[id,name]
         if (j && !nested[id,name]) {
-            element(slot_type[id,j])
             s=s " (" name " " runtime["cv_owner"] ")"
         } else s=s " " render(f)
     }
@@ -97,7 +99,8 @@ function new_record(p,k,factory,    i,x) {
     for (i=1;i<=owned_count[k];i++) {
         x=++last_identity
         component[p,i]=x
-        if (factory) capacity[x]=returned_limit[factory,i]
+        if (factory=="row") capacity[x]=field_limit[slot_node[k,i]]+0
+        else if (factory) capacity[x]=returned_limit[factory,i]
         event(2,x,factory?blocks(slot_type[k,i],capacity[x]):0,p)
     }
 }
@@ -129,15 +132,26 @@ function make_record(p,k,    r,i,q,name,j,v,s,t,inner,h) {
 }
 # Read a field through the enclosing binding. A projection never creates
 # another movable name. Only unpack can split the record into owners.
-function reference(p,    b,k,j) {
+function record_ref(p) { return form[p]=="record" || form[p]=="rowloan" }
+function reference(p,    b,k,j,inner) {
     if (!arity[p]) return active[atom[p]]
     if (head(p)!="field" || arity[p]!=3) return 0
     b=reference(child[p,2])
-    if (form[b]!="record") return 0
+    if (!record_ref(b)) return 0
     k=type_of[b]; j=owned_slot[k,item(p,3)]
     if (!j) return 0
-    field_owner(p,b,item(p,3))
-    enclosing[p]=binding_of(b)
+    if (form[b]=="rowloan") {
+        inner=nested[k,item(p,3)]
+        if (inner) mark(p,"rowloan",inner,0)
+        else {
+            mark(p,"loan",slot_type[k,j],0)
+            lent_vector[p]=(slot_form[k,j]=="vector")
+            extent[p]=field_limit[slot_node[k,j]]+0
+        }
+    } else {
+        field_owner(p,b,item(p,3))
+        enclosing[p]=binding_of(b)
+    }
     return p
 }
 function binding_of(p) { return enclosing[p]?enclosing[p]:p }
@@ -146,7 +160,7 @@ function read_field(p,b,    name) {
     name=item(p,3)
     if (!name || owned_slot[type_of[b],name])
         error_at(p,"Read an owned field with a collection operation or unpack the record.")
-    transfer(5,type_of[b],owner[b],binding_of(b),p)
+    if (form[b]=="record") transfer(5,type_of[b],owner[b],binding_of(b),p)
     return render(p)
 }
 function unpack_record(p,init,s,    names,k,r,n,i,b,j,name,body,tmp,open,t) {
@@ -173,12 +187,15 @@ function unpack_record(p,init,s,    names,k,r,n,i,b,j,name,body,tmp,open,t) {
     }
     return open t ")"
 }
-function discard_record(p,a,s,b,    tmp,k,i,t) {
+function release_fields(p,k,tmp,t,    i) {
+    for (i=owned_count[k];i>0;i--)
+        t="(let cv_drop" p "_" i " " invoke("cv_release",field_path(tmp,slot_path[k,i])) " " t ")"
+    return t
+}
+function discard_record(p,a,s,b,    tmp,k,t) {
     tmp="cv_record" p
     k=type_of[a]
     transfer(6,k,owner[a],0,p)
     t=expression(b); inherit(p,b)
-    for (i=owned_count[k];i>0;i--)
-        t="(let cv_drop" p "_" i " " invoke("cv_release",field_path(tmp,slot_path[k,i])) " " t ")"
-    return "(let " tmp " " s " " t ")"
+    return "(let " tmp " " s " " release_fields(p,k,tmp,t) ")"
 }

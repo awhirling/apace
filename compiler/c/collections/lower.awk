@@ -21,6 +21,8 @@ FILENAME==ARGV[2] {
     hidden[$2]=1
     next
 }
+# The source is canonical on each pass, so the field nodes are stable.
+FILENAME==ARGV[3] { field_limit[$1]=$2+0; next }
 {
     if ($2 in trusted) {
         if (trusted[$2]!=$0 || seen[$2]++) fail("Modified or duplicated process library definition.")
@@ -44,9 +46,23 @@ function invoke(name,args) {
     if (!imported[fn,name]++) imports[fn]=imports[fn] " (use " name " " runtime[name] ")"
     return "(call " name (args==""?"":" " args) ")"
 }
-function element(k) {
+# Owned records and vectors of those records have distinct linear types.
+# Only collection type positions may name a linear element.
+function element(x,    k,key) {
+    k=atom[x]
+    if (record_layout[k]) {
+        type_position[x]=1
+        key="rows:" k
+        row_id[key]=k
+        stride[key]=row_words(k)
+        return key
+    }
+    return ordinary_element(k)
+}
+function ordinary_element(k) {
+    if (record_layout[k]) fail("An owned record cannot be a fixed array element.")
     if (record_shape[k]) row_words(k)
-    else if (k!="u8" && k!="u32" && k!="bool") fail("Expected u8, u32, bool or an ordinary record element.")
+    else if (k!="u8" && k!="u32" && k!="bool") fail("Expected u8, u32, bool or a record element.")
     return k
 }
 function wide(k) { return (k=="u32" || stride[k])?"true":"false" }
@@ -75,7 +91,7 @@ function bind(p,kind,k,id,    name) {
     if (name !~ /^[a-z_][a-z_0-9]*$/ || active[name]) error_at(p,"Expected a fresh binding.")
     active[name]=p
     mark(p,kind,k,id)
-    if (kind=="record") shape[p]=record_type[k]
+    if (record_ref(p)) shape[p]=record_type[k]
     if (kind=="slice" && loop_id) local_slice[loop_id,++slice_count[loop_id]]=p
     if (linear(p) || kind=="slice") transfer(3,k,id,p,p)
 }
@@ -100,7 +116,7 @@ function encode(s,k) {
 }
 function read_binding(p,    b) {
     b=reference(p)
-    if (!form[b] || form[b]=="record") error_at(p,"Expected a collection binding or field.")
+    if (!form[b] || record_ref(b)) error_at(p,"Expected a collection binding or field.")
     if (form[b]!="loan") event(5,owner[b],binding_of(b),p)
     return b
 }
@@ -190,10 +206,10 @@ function construct(p,    n,k,s,b,init,a,src) {
         else {
             track_array(a,a)
             if (!sequence[a]) error_at(p,"Expected an array, view, slice or loan. Use as to specify a computed array's type.")
-            k=element(sequence[a])
+            k=ordinary_element(sequence[a])
             src=scalar(a)
         }
-    } else k=element(item(p,2))
+    } else k=element(child[p,2])
     s=index_arg(n)
     mark(p,"vector",k,p)
     capacity[p]=ceiling(n)
@@ -215,6 +231,7 @@ function append_sequence(p,v,b,k,    r) {
 function append_array(p,v,array_arg,k,editing,    src,x,j,y,ok,grow,write,left,right) {
     # Keep both operands single-evaluation. Grow once for the whole array,
     # so the refusal branch cannot leave a partial append.
+    if (row_id[k]) error_at(p,"Append owned rows with push or extend from a matching slice.")
     src="cv_src" p; x="cv_old" p; j="cv_i" p; y="cv_new" p; ok="cv_ok" p
     grow=invoke("cv_grow",x " " scaled(k,"(len " src ")") " " wide(k))
     if (stride[k])
@@ -229,14 +246,19 @@ function inspect(p,op,    a,b,k,s) {
     a=child[p,2]; b=read_binding(a); k=type_of[b]
     if (op=="len" || op=="limit") {
         expect(p,2)
-        if (op=="limit" && form[b]!="vector") error_at(a,"Only a vector has a limit.")
+        if (op=="limit" && form[b]!="vector" && !lent_vector[b]) error_at(a,"Only a vector has a limit.")
         return count_of(k,"(field " render(a) " " (op=="len"?"size":"limit") ")")
     }
     expect(p,3)
-    if ((op=="load")!=(form[b]=="vector")) error_at(p,"Use load on a vector and at on a read-only sequence.")
+    if (!lent_vector[b] && (op=="load")!=(form[b]=="vector")) error_at(p,"Use load on a vector and at on a read-only sequence.")
     if (form[b]!="loan") event(15,owner[b],binding_of(b),a)
     s=index_arg(child[p,3])
     if (form[b]!="loan") event(16,owner[b],binding_of(b),a)
+    if (row_id[k]) {
+        mark(p,"record",row_id[k],p)
+        new_record(p,row_id[k],"row")
+        return row_call("read",row_id[k],render(a),scaled(k,s),"")
+    }
     if (stride[k]) return row_call("read",k,render(a),scaled(k,s),"")
     s=invoke("cv_load",render(a) " " s " " wide(k))
     return k=="bool"?"(gt " s " (u32 0))":(k=="u8"?"(convert u8 " s ")":s)
@@ -256,13 +278,14 @@ function mutation(p,op,    a,b,v,k,s,t) {
     }
     if (op=="truncate") return invoke("cv_truncate",v " " scaled(k,index_arg(b)))
     if (op=="store") {
-        s=index_arg(b); t=scalar(child[p,4])
-        if (stride[k]) return store_row(p,k,v,s,t)
+        s=index_arg(b)
+        if (stride[k]) return write_row(p,k,v,s,child[p,4])
+        t=scalar(child[p,4])
         t=encode(t,k)
         return invoke("cv_store",v " " s " " t " " wide(k))
     }
     form[p]="pair"
-    if (op=="push" && stride[k]) return push_row(p,k,v,scalar(b))
+    if (op=="push" && stride[k]) return write_row(p,k,v,"",b)
     if (op=="push") return invoke("cv_push",v " " encode(scalar(b),k) " " wide(k))
     return append_sequence(p,v,b,k)
 }
@@ -312,6 +335,7 @@ function copy_slice(p,    dst,start,src,b,k,pos,span,j,x,load,n,check,count) {
     start=index_arg(child[p,3])
     b=read_binding(src); k=type_of[b]
     if (form[b]=="vector") error_at(src,"Borrow or freeze the vector before copying.")
+    if (row_id[k]) error_at(src,"Owned rows cannot be copied into a fixed array.")
     if (k=="bool") error_at(src,"Fixed arrays hold bytes, words or records.")
     pos="cv_pos" p; span="cv_span" p; j="cv_i" p; x="cv_out" p
     n=count_of(k,"(field " render(src) " size)")
@@ -383,18 +407,29 @@ function unpack(p,    names,init,c,s,t,tmp,g,n,i,b,path,open,close_lets) {
     for (i=n;i>0;i--) leave(child[names,i])
     return open t close_lets
 }
-function loan(p,    args,a,b,src,s,count,c,t) {
-    expect(p,3); args=child[p,2]; expect(args,4)
+function loan(p,    args,a,b,src,k,id,s,count,c,t,init) {
+    expect(p,3); args=child[p,2]
+    if (arity[args]!=3) expect(args,4)
     a=child[args,1]; b=child[args,2]; src=read_binding(b)
-    if (form[src]!="vector") error_at(b,"Borrow from an owned vector.")
-    event(15,owner[src],binding_of(src),b)
-    s=scaled(type_of[src],index_arg(child[args,3]))
-    count=scaled(type_of[src],index_arg(child[args,4]))
-    bind(a,"loan",type_of[src],owner[src])
-    extent[a]=ceiling(child[args,4])
+    k=type_of[src]
+    if (form[src]!="loan") event(15,owner[src],binding_of(src),b)
+    s=scaled(k,index_arg(child[args,3]))
+    if (arity[args]==3) {
+        id=row_id[k]
+        if (!id) error_at(args,"Borrow a single row from a collection of owned records.")
+        bind(a,"rowloan",id,0)
+        init=row_call("lend",id,render(b),s,"")
+    } else {
+        if (form[src]!="vector" && !lent_vector[src]) error_at(b,"Borrow from an owned vector.")
+        count=scaled(k,index_arg(child[args,4]))
+        bind(a,"loan",k,owner[src])
+        extent[a]=ceiling(child[args,4])
+        init=invoke("cv_borrow",render(b) " " s " " count)
+    }
     c=child[p,3]; t=expression(c); inherit(p,c)
-    leave(a); event(16,owner[src],binding_of(src),b)
-    return "(let " atom[a] " " invoke("cv_borrow",render(b) " " s " " count) " " t ")"
+    leave(a)
+    if (form[src]!="loan") event(16,owner[src],binding_of(src),b)
+    return "(let " atom[a] " " init " " t ")"
 }
 function agree(p,a,b) {
     if (!same_value(a,b))
@@ -529,6 +564,7 @@ function expression(p,    op,a,b,s,t,i,q,d) {
     if (!arity[p]) {
         d=active[atom[p]]
         if (form[d]) {
+            if (form[d]=="rowloan") error_at(p,"A borrowed row cannot escape its scope.")
             if (form[d]=="loan") error_at(p,"Read-only sequence cannot escape its scope.")
             moved[d]=1
             transfer(4,type_of[d],owner[d],d,p); inherit(p,d)
@@ -582,7 +618,7 @@ function expression(p,    op,a,b,s,t,i,q,d) {
         return s ")"
     }
     if (op=="field") {
-        if (form[d=reference(a)]=="record") return read_field(p,d)
+        if (record_ref(d=reference(a))) return read_field(p,d)
         expect(p,3); s=scalar(a)
         return "(field " s " " atom[b] ")"
     }
@@ -675,11 +711,11 @@ function signature(id,    p,c,ins,out,i,d,x,k,v,name,ret,use,body,alias,part) {
             expect(x,2)
             if (arity[child[p,4]]!=1) error_at(x,"Only a private helper can take vectors.")
             v=child[d,1]; input_owner[id,++inputs[id]]=v
-            param[id,i-1]=element(item(x,2))
+            param[id,i-1]=element(child[x,2])
         } else if (head(x)=="slice") {
             expect(x,2)
             if (arity[child[p,4]]!=1) error_at(x,"Only a private helper can take slices.")
-            reader[id,i-1]=element(item(x,2))
+            reader[id,i-1]=element(child[x,2])
         }
         if (param[id,i-1]) input_type[id,inputs[id]]=param[id,i-1]
     }
@@ -714,7 +750,7 @@ function signature(id,    p,c,ins,out,i,d,x,k,v,name,ret,use,body,alias,part) {
     } else if (head(ret)=="slice") {
         expect(ret,2)
         if (arity[child[p,4]]!=1) error_at(ret,"Only a private helper can return a slice.")
-        returns[id]="slice"; frozen[id]=element(item(ret,2))
+        returns[id]="slice"; frozen[id]=element(child[ret,2])
         result_type[id]=runtime["cv_owner"]
     }
     body=child[p,6]
@@ -824,6 +860,9 @@ END {
     fn=""; label[fn]="budget"
     event(0,int(budget/512),0,roots[1])
     for (i=2;i<=forms;i++) if (head(roots[i])=="fn") compile_fn(item(roots[i],2))
+    for (i in needed_limit)
+        if (needed_limit[i]>field_limit[i])
+            printf "%d %.0f\n",i,needed_limit[i] > updates
     # Forbid indirect storage (e.g. inside a pair or a fixed array) even
     # in declarations without constructors. Only marked positions move.
     for (i=library_nodes+1;i<=nodes;i++)

@@ -31,7 +31,7 @@ Each value can occupy up to 256 MiB. Both process compilers reserve up to 512 Mi
 
 ## Dynamic collections
 
-Use [vectors and immutable slices](../c/collections/readme.md) for a growing sequence of bytes, words, booleans or ordinary records. The compiler checks moves, loans and live storage on each path. With the tools built above, try reversing the bytes of an argument.
+Use [vectors and immutable slices](../c/collections/readme.md) for a growing sequence of bytes, words, booleans or records. The compiler checks moves, loans and live storage on each path. With the tools built above, try reversing the bytes of an argument.
 
 ```sh
 "$p" --init compiler/c/collections/reverse.draft > "$work/reverse.apace"
@@ -66,6 +66,14 @@ The [catalog example](../c/collections/catalog.draft) stores a [vector of entrie
 "$p" --init compiler/c/collections/catalog.draft > "$work/catalog.apace"
 "$p" --heap-bytes 1024 "$work/catalog.apace" "$work/catalog"
 "$work/catalog"
+```
+
+The [alphabet example](../c/collections/alphabet.draft) stores 26 [rows with owned fields](../c/collections/readme.md#store-rows-that-own-collections) in one vector. Each row contains a frozen name and a vector of positions. The program borrows each row and prints the lowercase alphabet.
+
+```sh
+"$p" --init compiler/c/collections/alphabet.draft > "$work/alphabet.apace"
+"$p" --heap-bytes 2560 "$work/alphabet.apace" "$work/alphabet"
+"$work/alphabet"
 ```
 
 See [array and vector transfers](../c/collections/readme.md#move-data-between-arrays-and-vectors) for the lifetime and bounds rules.

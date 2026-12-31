@@ -27,11 +27,12 @@ Add one definition kind to the [source snapshot](graph.md#text-in-git). In the g
 Definition = (type Id (label Name) (shape [ Parameters ] Shape))
 Shape      = (record Field { Field }) | Variant | (inductive Variant)
 Variant    = (variant Arm { Arm })
-Field      = (Name T) | (Name (vector T)) | (Name OwnedRecord)
+Field      = (Name T) | (Name (vector Element)) | (Name (slice OwnedRecord)) | (Name OwnedRecord)
+Element    = T | OwnedRecord
 Arm        = (Name [ T ])
 ```
 
-`OwnedRecord` names a linear record by ID. A vector or owned record field makes its enclosing record linear. The [budgeted process profile](../compiler/c/collections/readme.md#own-collections-in-a-record) also treats a direct frozen slice field as owned. It supports `u8`, `u32`, `bool` and ordinary record elements. Use `unpack` at each level to move individual fields.
+`OwnedRecord` names a linear record by ID. A vector or owned record field makes its enclosing record linear. The [budgeted process profile](../compiler/c/collections/readme.md#own-collections-in-a-record) also treats a direct frozen slice field as owned. It supports `u8`, `u32`, `bool`, ordinary records and [records with owned collections](../compiler/c/collections/readme.md#store-rows-that-own-collections) as vector and slice elements. Use `unpack` at each level to move individual fields.
 
 A type has two editable parts, `label` and `shape`. Types, functions and specifications share one ID namespace. An ID can never switch between `fn`, `type` and `spec`. Collect all declarations before checking references, including unused definitions. For [generic types](generics.md#declaring-and-using-parameters), `Parameters` binds ordinary types in the shape. Refer to a declared type by bare ID at arity zero or `(of Id T ...)` with all its arguments. A `use` target must be a function. A missing ID, a wrong kind or a repeated field or tag within a shape is an error.
 
@@ -116,7 +117,7 @@ For length `L`, first require `start ≤ L`, then `count ≤ L − start`. A rea
 
 Generalize [regions and loans](memory.md#opening-and-closing-a-region) element by element. `region` starts from `(array T N)` and closes to that same array type. Its owner is `(buffer T)`. `borrow` from a buffer, vector, view, array or slice of `T` produces `(view T)`. Bare `buffer` and `view` mean their `u8` forms. Keep the original spelling for source comparison.
 
-- `len` and `load` work on all five forms. `load` returns an ordinary `T`. `store` consumes a buffer or vector and requires exactly `T`. Offsets, lengths, cuts and extents count elements, including for records.
+- `len` and `load` work on all five forms. For ordinary elements, `load` returns an ordinary `T`. Loading a [row with owned fields](dynamic-ownership.md#records-with-owned-fields) creates fresh owners. A single-row borrow gives scoped read access instead. `store` consumes a buffer or vector and requires exactly `T`. Offsets, lengths, cuts and extents count elements, including for records.
 - Only buffers split. A split preserves the element type. A join still needs the ordered siblings of one split. For a buffer, `(same dst)` preserves identity, element type and extent. In specifications compare logical sequences of that type at entry and return.
 - An owner or view cannot be sliced directly into an escaping value. Return the region's completed array and slice that, freeze a vector, or explicitly copy elements into ordinary storage. A slice stored as an element remains an ordinary value when loaded. It cannot refer to writable storage through a loan.
 
