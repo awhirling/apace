@@ -117,8 +117,8 @@ for action in "(discard (store rows 1 $empty) true)" \
     rm "$work/packed_fault"
 done
 
-# Repeatedly reuse a hole, move it across other rows in both directions,
-# then append. Replacing a row next to a gap at equal width needs no move.
+# Reuse one row repeatedly, then resize rows on either side and append.
+# A replacement next to a shortened row must preserve its neighbors.
 filled="(loop (xs (vector \$packet 12)) (i (range (u32 9)))
     (unpack (ys ok) (push xs $small) (next ys)) (finish xs))"
 gapped="(loop (xs $filled) (j (range (u32 10)))
@@ -166,26 +166,50 @@ program "(let a $gapped
     (discard table (and before (call valid saved (u32 0))))))))" "$packet $batch"
 run 31232 gap_nested
 
-# A repeatable workload for comparing resize costs. Keep the same heap
-# ceiling for the table, its index and the incoming owner.
-case_name=resize
-"$p" --init "$dir/resize.draft" > "$work/input"
-check 139264 139264
-reject 139263 '139264 bytes'
-run 139264 resize
+# Eight rows of 16 words fill a block. Keep two separate holes across
+# truncation and copy a subrange that crosses both. Growing row 3 then
+# needs 28 words. Only 16 are free at the end, but the holes supply 23.
+program '(let initial (loop (rows (vector $packet 8)) (i (range (u32 8)))
+    (unpack (more ok) (push rows
+      (make $packet (data (edit (fill u8 48 (convert u8 i)) 160)) (number i)))
+      (next more))
+    (finish rows))
+  (let a (store initial 1 (make $packet (data (vector u8 160)) (number (u32 1))))
+  (let b (store a 5 (make $packet (data (edit (bytes 4 "five") 160)) (number (u32 5))))
+  (let c (truncate b 7)
+  (let copy (borrow (part c 1 6) (edit part 6))
+  (let changed (store c 3 (make $packet (data (edit (fill u8 160 77) 160)) (number (u32 3))))
+  (let old (borrow (r copy 2) (eq (load (field r data) 47) 3))
+  (let last (borrow (r copy 5) (eq (load (field r data) 47) 6))
+  (let empty_ok (borrow (r changed 1) (eq (len (field r data)) (u32 0)))
+  (let large (borrow (r changed 3) (eq (load (field r data) 159) 77))
+  (let small (borrow (r changed 5) (eq (load (field r data) 3) 101))
+  (let tail (borrow (r changed 6) (eq (load (field r data) 47) 6))
+    (discard changed (discard copy
+      (and (and old last) (and (and empty_ok large) (and small tail)))))))))))))))))' "$packet"
+check 4096 4096
+run 4096 scattered_copy
 
-# Guard the amount of work without a timing threshold. During initial growth
-# the index can move up to 256 words. Shifting the 252 later rows on a resize
-# would move 8,820 words in the same allocation and fail this contract.
+# Exercise repeated edits to one row and scattered edits across the table.
+# Both must fit the same budget, including the index and incoming owner.
+# Guard the work without a timing threshold. Moving the index during growth
+# needs at most 256 words. Shifting distant rows would exceed that limit.
 lib=$(dirname "$p")/lib
-"$lib/lower.sh" 139264 "$work/input" > "$work/resize.apace"
-APACE_AUTHOR_BUILD="$lib" "$lib/apace-author" focus "$work/resize.apace" io_copy_words > "$work/focus"
-base=$(awk 'NR == 1 { print $2 }' "$work/focus")
-APACE_AUTHOR_BUILD="$lib" "$lib/apace-author" change "$work/resize.apace" > "$work/guarded.apace" <<EOF_GUARD
+for case_name in resize scatter; do
+    "$p" --init "$dir/$case_name.draft" > "$work/input"
+    check 139264 139264
+    reject 139263 '139264 bytes'
+    run 139264 "$case_name"
+
+    "$lib/lower.sh" 139264 "$work/input" > "$work/lowered.apace"
+    APACE_AUTHOR_BUILD="$lib" "$lib/apace-author" focus "$work/lowered.apace" io_copy_words > "$work/focus"
+    base=$(awk 'NR == 1 { print $2 }' "$work/focus")
+    APACE_AUTHOR_BUILD="$lib" "$lib/apace-author" change "$work/lowered.apace" > "$work/guarded.apace" <<EOF_GUARD
 (change $base
   (set io_copy_words
     (contract (in (dst u32) (to u32) (src u32) (from u32) (count u32))
       (out bool) (require (or (not (eq dst src)) (le count (u32 256)))) (ensure true))))
 EOF_GUARD
-"$p" --canonical "$work/guarded.apace" "$work/guarded_resize"
-"$work/guarded_resize"
+    "$p" --canonical "$work/guarded.apace" "$work/guarded_$case_name"
+    "$work/guarded_$case_name"
+done

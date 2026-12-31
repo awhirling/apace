@@ -121,9 +121,9 @@ Use `(vector $entry 26)` to start an empty table. Construct each entry with `mak
 
 Rows share one allocation. Each child keeps its length and limit, but only initialized elements take up space in the row. In the [messages example](messages.draft) all 100 messages have a limit of 1,024 bytes. Only the last one fills it. The other 99 messages each use one word for their one byte of text.
 
-An index gives direct access to any row. Shrinking a row leaves reusable space immediately after it. Growing the same row into that space leaves the other rows in place. Replacements of equal width also stay in place. The [resize test](tests/resize.draft) alternates between 16 and 128 bytes in one row of a 256-row table.
+An index gives direct access to any row. Each row can reuse the space it frees when it shrinks. The [resize test](tests/resize.draft) alternates between 16 and 128 bytes in one row. The [scattered edit test](tests/scatter.draft) shrinks all 256 rows in a shuffled order and grows them back. Both fit the same budget and leave neighboring rows in place.
 
-Each table keeps one gap. When a different row changes size, the runtime moves the gap across the intervening rows. If a row needs more space than the gap provides, the runtime can shift all later rows. Edits close together usually move less data than edits that alternate between distant rows.
+Growing a row beyond its previous size can shift later rows. If the table runs out of room, the runtime first reclaims unused space across the table. Copies and nested tables include only live data and the index.
 
 Choose how to read a row based on how long you need it.
 
@@ -187,9 +187,11 @@ The bound covers **live vector and slice payload allocations**, including unused
 
 [The native checker](check.apace) verifies the transitions and computes the storage bound. [The driver](lower.sh) requires a successful report before passing the lowered code and [private runtime](runtime.apace) to the process compiler. No compiler or shell runs alongside the application.
 
-Ordinary rows use a fixed stride. For owned rows, data grows from the front of the allocation and an index of physical end offsets grows from the back. The owner tracks the first row after the gap and the number of unused words before it. These two fields live in the descriptor. The gap uses space already available within the checked allocation.
+Ordinary rows use a fixed stride. For owned rows, data grows from the front of the allocation and an index of physical end offsets grows from the back. In allocations of up to 2³¹ words, each end offset fits in 31 bits because the index takes at least one word. A set high bit marks a row with unused space. Its last unused word holds the padding count. Larger allocations use all 32 bits for offsets and keep rows packed.
 
-A range loan keeps the original index and shifts the starting row. When copying a range or packing a nested table, the runtime copies only the occupied words, in at most two runs, and rebases the offsets. The [native copy operation](../../process/readme.md#grow-a-working-set) also handles overlapping moves when relocating the gap. Only the index entries for moved rows need adjustment.
+The owner tracks total padding, so the runtime can calculate the packed size without scanning the index. A range loan keeps the original index and shifts the starting row. On a padded table the loan uses `u32`'s maximum value for the unknown subtotal and counts padding only when it needs the packed size. Truncation counts the shorter of the retained and removed ranges.
+
+The runtime compacts in place before padding would force growth or exceed the checked bound. The [native copy operation](../../process/readme.md#grow-a-working-set) moves each contiguous run of live words together, including overlapping ranges. The runtime rebuilds offsets as it goes. When copying a packed range whose offsets already match the destination, it can copy the index in bulk too.
 
 Each internal event is a line of three decimal integers. The first integer selects the operation. The remaining two give identities, binding tokens or counts. Binding zero represents an owner in transit.
 

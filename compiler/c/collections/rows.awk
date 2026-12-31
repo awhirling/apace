@@ -140,9 +140,9 @@ function packed_codec(mode,k,name,    args,out,pre,body) {
         args=args " (row " k ") (appending bool)"
         pre="(if appending (eq (field table size) i) " pre ")"
         out=runtime["cv_owner"]
-        # Moving the gap can also move the start of the row being replaced.
+        # Compaction may have changed the starting offset of this row.
         row_let("after",invoke("cv_resize_row","table i " cursor[fn]))
-        row_let("start",invoke("cv_row_start","after i"))
+        row_let("start",invoke("cv_position","after i"))
         row_let("v",invoke("cv_raw","after"))
         row_let("written",body)
         body="after"
