@@ -1,0 +1,58 @@
+(apace 0)
+
+(type catalog
+  (shape (record (items $table) (source (slice u8)))))
+
+(type table
+  (shape (record (rows (vector $entry)) (active bool))))
+
+(type entry
+  (shape (record (offset u32) (name u8) (visible bool))))
+
+(fn empty_catalog (export)
+  (contract (in) (out $catalog)
+    (require true)
+    (ensure (eq (len (field (field result items) rows)) (u32 0))))
+  (body
+    (make $catalog
+      (items (make $table (rows (vector $entry 3)) (active true)))
+      (source (freeze (edit (bytes 3 "abc") 3))))))
+
+(fn add_entry (export)
+  (contract (in (book $catalog) (i u32)) (out (same book))
+    (require (and (gt (len (field book source)) i)
+                  (gt (limit (field (field book items) rows))
+                      (len (field (field book items) rows)))))
+    (ensure (eq (len (field (field result items) rows))
+                (add (len (field (field book items) rows)) (u32 1)))))
+  (body
+    (unpack (items source) book
+    (unpack (rows active) items
+    (unpack (after ok)
+      (push rows (make $entry (offset i) (name (at source i)) (visible active)))
+      (make $catalog
+        (items (make $table (rows after) (active ok)))
+        (source source)))))))
+
+(fn show (export)
+  (contract (in (rows (slice $entry))) (out (array u8 8192))
+    (require (eq (len rows) (u32 3))) (ensure true))
+  (body
+    (loop (text (fill u8 8192 0)) (i (range (len rows)))
+      (let row (at rows i)
+        (next (put text (field row offset) (if (field row visible) (field row name) 63))))
+      (finish (put text 3 10)))))
+
+(fn main (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let book
+      (loop (state (call empty_catalog)) (i (range (u32 3)))
+        (next (call add_entry state i))
+        (finish state))
+      (let block
+        (borrow (rows (field (field book items) rows) 0 3) (call show rows))
+        (discard book
+          (pair (if (call io_write (u32 1) block (u32 4)) 0 1) (pair src used)))))))

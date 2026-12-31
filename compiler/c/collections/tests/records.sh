@@ -94,8 +94,8 @@ program "(let d $new_duo (loop (s d) (i (range (u32 1)))
     (unpack (n a b) s (next (make \$duo (tag n) (left b) (right a))))
     (finish (discard s true))))" "$duo"
 reject 1024 "loop's original owner"
-program true "$duo "'(type hidden (shape (record (inner $duo))))'
-reject 1024 'cannot be nested'
+program true "$duo "'(type hidden (shape (record (inner (option $duo)))))'
+reject 1024 'cannot be copied'
 program "(let d $new_duo (let bad (fill \$duo 2 d) true))" "$duo"
 reject 1024 'cannot be copied'
 

@@ -27,11 +27,11 @@ Add one definition kind to the [source snapshot](graph.md#text-in-git). In the g
 Definition = (type Id (label Name) (shape [ Parameters ] Shape))
 Shape      = (record Field { Field }) | Variant | (inductive Variant)
 Variant    = (variant Arm { Arm })
-Field      = (Name T) | (Name (vector T))
+Field      = (Name T) | (Name (vector T)) | (Name OwnedRecord)
 Arm        = (Name [ T ])
 ```
 
-A vector field makes the record linear. The [budgeted process profile](../compiler/c/collections/readme.md#own-collections-in-a-record) also treats a direct frozen slice field as owned. It supports `u8`, `u32` and `bool` elements and requires `unpack` to move the individual fields.
+`OwnedRecord` names a linear record by ID. A vector or owned record field makes its enclosing record linear. The [budgeted process profile](../compiler/c/collections/readme.md#own-collections-in-a-record) also treats a direct frozen slice field as owned. It supports `u8`, `u32`, `bool` and ordinary record elements. Use `unpack` at each level to move individual fields.
 
 A type has two editable parts, `label` and `shape`. Types, functions and specifications share one ID namespace. An ID can never switch between `fn`, `type` and `spec`. Collect all declarations before checking references, including unused definitions. For [generic types](generics.md#declaring-and-using-parameters), `Parameters` binds ordinary types in the shape. Refer to a declared type by bare ID at arity zero or `(of Id T ...)` with all its arguments. A `use` target must be a function. A missing ID, a wrong kind or a repeated field or tag within a shape is an error.
 

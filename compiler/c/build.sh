@@ -66,7 +66,7 @@ assemble() {
     if test "$draft" = no; then
         case $1 in
             linux) check_product 6308ec9b205e490a5cc35c8bb0b4fe473922318ebfcc1250715b8bfd22693d01 linux.apace ;;
-            macos) check_product 8b9a3247474eff6d2c1c06b6f8ad325e215dc625cf999ec4d6c6473ca6aab38e macos.apace ;;
+            macos) check_product ff652765f2974f57eb4f76432a264f7dcb7008448f8aec8cbe56ddd0b93a14f0 macos.apace ;;
         esac
     fi
 }
@@ -95,7 +95,7 @@ case "$host:$mode" in
         check_product de2a27e5eaab82e389d30070816cd5a3be98eef13d86dfc0574049e8b29ef7b0 c0 ;;
     Linux-x86_64:cross)
         compile "$work/bridge" "$source_c" "$work/cross"
-        check_product 2b21493cbd3f3d94b5cb24abed6f662d95d03ec5f735745a0f8ee3bb52e22235 cross
+        check_product e7cb8dcddb771aa5cd4070e789c47a039dff74f0a506c11d44c7043e0ff2e12b cross
         chmod 700 "$work/cross"
         "$mac/build.sh" assemble > "$work/reference.apace"
         compile "$input" "$work/reference.apace" "$work/reference"
@@ -114,7 +114,7 @@ esac
 ext=
 if test "$target" = macos; then
     if test "$mode" != develop; then
-        check_product 2c35bf0ed16d85d295984555a59548d683dea5e6ac9163ab83b599b8a14ede35 c0.o
+        check_product ab738288adf205c08669f577d98c75621eb9badf08bd6533427791a5d668a6cb c0.o
     fi
     ext=.o
 fi

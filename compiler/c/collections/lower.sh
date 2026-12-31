@@ -18,7 +18,7 @@ if [ "$1" -gt 511999999999 ]; then
 fi
 "$lib/apace-author" canon "$2" > "$work/source"
 awk -v trace="$work/events" -v locations="$work/sites" -v budget="$1" \
-    -f "$lib/forms.awk" -f "$lib/records.awk" -f "$lib/lower.awk" "$lib/library.apace" "$lib/runtime.apace" "$work/source" > "$work/definitions"
+    -f "$lib/forms.awk" -f "$lib/records.awk" -f "$lib/rows.awk" -f "$lib/lower.awk" "$lib/library.apace" "$lib/runtime.apace" "$work/source" > "$work/definitions"
 if [ "$(wc -c < "$work/events")" -gt 1048576 ]; then
     echo 'Collection check exceeds 1 MiB of ownership events.' >&2
     exit 1

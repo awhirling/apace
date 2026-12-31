@@ -2,7 +2,7 @@
 
 Design draft extending [regions and loans](memory.md) for the general language. The [worked cases](environment-examples.md) use one growing sequence on two hosts. These forms are outside [revision B](bootstrap-stages.md#the-first-compiler-revision).
 
-The [process compiler implements a subset](../compiler/c/collections/readme.md) on both hosts. It checks scalar vectors, [records with owned fields](../compiler/c/collections/readme.md#own-collections-in-a-record), [private calls with multiple owners](../compiler/c/collections/readme.md#functions-and-control-flow), loans, frozen slices and a bound on live payload storage. The rest of this document describes the proposed general semantics.
+The [process compiler implements a subset](../compiler/c/collections/readme.md) on both hosts. It checks vectors of scalars and [ordinary records](../compiler/c/collections/readme.md#nest-records-and-build-a-vector-of-rows), [records with owned fields](../compiler/c/collections/readme.md#own-collections-in-a-record), [private calls with multiple owners](../compiler/c/collections/readme.md#functions-and-control-flow), loans, frozen slices and a bound on live payload storage. The rest of this document describes the proposed general semantics.
 
 **Build with one writer. Publish an immutable value. Reclaim storage when nothing can observe it.**
 
@@ -75,9 +75,9 @@ Keep `split` and `join` on fixed buffers. Splitting a growing sequence would nee
 
 ### Records with owned fields
 
-A record with a direct vector field moves as a unit. Construct it by moving each owner into its named position. Read fields through the live binding or consume the whole record with `unpack` to recover independent owners. A loan on a field keeps the containing record live. Discarding the record releases every owned allocation.
+A record with a vector or owned record field moves as a unit. Construct it by moving each owner into its named position. Read fields through the live binding or consume the whole record with `unpack` to recover independent owners. A loan on a field keeps the containing record live. Discarding the record releases every owned allocation.
 
-The process profile also treats a direct frozen slice field as owned. Each field has a separate allocation identity and budget charge. This profile excludes nested owners and shared frozen storage.
+The process profile also treats a direct frozen slice field as owned. Each collection has its own identity and budget charge, regardless of nesting depth. Unpack one level at a time. A vector can store ordinary records by value. Any record that owns storage, even indirectly, is excluded as a collection element. This profile does not share frozen storage.
 
 ### Private calls and guarantees
 

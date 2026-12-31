@@ -87,7 +87,7 @@ Both stream and [process programs](../process/readme.md) support these forms on 
 
 ### Records
 
-Fields can use the ordinary value types, including fixed arrays, pairs, other records and supported options. A record can refer to one declared later. Give every field once, in order, when calling `make`. Budgeted process programs can also [own vectors and frozen slices in a record](collections/readme.md#own-collections-in-a-record). Moving such a record transfers all its allocations together.
+Fields can use the ordinary value types, including fixed arrays, pairs, other records and supported options. A record can refer to one declared later. Give every field once, in order, when calling `make`. Budgeted process programs can also [own vectors and frozen slices in a record](collections/readme.md#own-collections-in-a-record). Moving such a record transfers all its allocations together, including those in nested fields.
 
 ```lisp
 (type packet
@@ -161,7 +161,7 @@ The target supplies one implementation of `emit_program`. Both have the same ID 
 
 C allows up to 448 MiB of writable storage per stream image. The Linux compiler uses 374,826,212 bytes, the Linux-hosted Mac cross compiler 454,381,460 and the native Mac compiler 226,033,984. The limit leaves ordinary byte offsets below bit 29, which the Mac backend uses to identify local base registers. The page tables include the one-past-end page. The source and image limits remain 1 MiB and 16 MiB.
 
-For applications that allocate as input arrives, build the [process tools](../process/readme.md#dynamic-collections) with C2. The [collection front end and native checker](collections/readme.md) support typed vectors, borrowing, frozen slices, owned records and a build-time byte budget on both hosts. The budget includes old storage during growth. The [packet example](collections/packet.draft) combines a record, views, bulk updates and two independently owned vectors. The stream target uses only fixed storage. [Dynamic ownership](../../docs/dynamic-ownership.md) describes the broader design.
+For applications that allocate as input arrives, build the [process tools](../process/readme.md#dynamic-collections) with C2. The [collection front end and native checker](collections/readme.md) support typed vectors, borrowing, frozen slices, owned records and a build-time byte budget on both hosts. The budget includes old storage during growth. The [packet example](collections/packet.draft) combines a record, views, bulk updates and two independently owned vectors. The [catalog example](collections/catalog.draft) owns a table of ordinary records inside another record. The stream target uses only fixed storage. [Dynamic ownership](../../docs/dynamic-ownership.md) describes the broader design.
 
 ## Reproduce the build
 

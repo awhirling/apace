@@ -1,35 +1,79 @@
-# A record with a direct vector or slice field is linear. A bundle is
-# metadata only: each field keeps its own allocation and checker identity.
-# The emitted record contains the runtime descriptors by value.
-function record_decl(p,    id,r,i,f,name,x,k,j,s) {
-    id=item(p,2); r=child[child[p,4],2]
-    if (head(r)!="record") { print render(p); return }
-    fn=id; label[id]=item(child[p,3],2)
+# Resolve direct record fields before elaborating functions. An owned record
+# uses one checker identity per leaf in declaration order. A nested field
+# occupies a contiguous range of these slots, regardless of declaration order.
+function layout(id,    p,r,i,f,name,x,k,j,q) {
+    p=declaration[id]
+    if (!p || resolved[id]) return
+    if (visiting[id]) fail("Cyclic record layout at " label[id] ".")
+    visiting[id]=1
+    r=child[child[p,4],2]
+    if (head(r)=="record") {
+        record_shape[id]=r
+        record_type[id]=child[p,2]
+        for (i=2;i<=arity[r];i++) {
+            f=child[r,i]; name=head(f); x=child[f,2]; k=head(x)
+            fn=id
+            if (!name || arity[f]!=2 || ((id SUBSEP name) in member))
+                error_at(f,"Expected a unique field name and type.")
+            member[id,name]=x
+            if (k=="vector" || k=="slice") {
+                expect(x,2)
+                j=++owned_count[id]
+                owned_slot[id,name]=j
+                slot_path[id,j]=name
+                slot_form[id,j]=k
+                slot_type[id,j]=item(x,2)
+            } else if (declaration[atom[x]]) {
+                k=atom[x]; layout(k)
+                if (!record_layout[k]) continue
+                nested[id,name]=k
+                type_position[x]=1
+                owned_slot[id,name]=owned_count[id]+1
+                for (q=1;q<=owned_count[k];q++) {
+                    j=++owned_count[id]
+                    slot_path[id,j]=name " " slot_path[k,q]
+                    slot_form[id,j]=slot_form[k,q]
+                    slot_type[id,j]=slot_type[k,q]
+                }
+            }
+            if (owned_count[id]>16) fail(label[id] ": At most 16 owned fields can be live.")
+        }
+        if (owned_count[id]) {
+            record_layout[id]=r
+            type_position[child[p,2]]=1
+        }
+    }
+    visiting[id]=0; resolved[id]=1
+}
+function record_decl(p,    id,r,i,f,name,j,s) {
+    id=item(p,2); r=record_layout[id]
+    if (!r) { print render(p); return }
+    fn=id
+    expect(p,4); expect(child[p,4],2)
+    if (head(child[p,4])!="shape") error_at(p,"Expected a record shape.")
     s="(type " id " " render(child[p,3]) " (shape (record"
     for (i=2;i<=arity[r];i++) {
-        f=child[r,i]; name=head(f); x=child[f,2]; k=head(x)
-        if (!name || arity[f]!=2 || ((id SUBSEP name) in member))
-            error_at(f,"Expected a unique field name and type.")
-        member[id,name]=x
-        if (k=="vector" || k=="slice") {
-            expect(x,2)
-            j=++owned_count[id]
-            if (j>16) error_at(f,"At most 16 owned fields can be live.")
-            owned_slot[id,name]=j
-            slot_name[id,j]=name
-            slot_form[id,j]=k
-            slot_type[id,j]=element(item(x,2))
+        f=child[r,i]; name=head(f); j=owned_slot[id,name]
+        if (j && !nested[id,name]) {
+            element(slot_type[id,j])
             s=s " (" name " " runtime["cv_owner"] ")"
         } else s=s " " render(f)
     }
-    if (owned_count[id]) {
-        expect(p,4); expect(child[p,4],2)
-        if (head(child[p,4])!="shape") error_at(p,"Expected a record shape.")
-        record_layout[id]=r
-        record_type[id]=child[p,2]
-        type_position[child[p,2]]=1
-        print s ")))"
-    } else print render(p)
+    print s ")))"
+}
+function field_path(v,path,    a,i,n) {
+    n=split(path,a," ")
+    for (i=1;i<=n;i++) v="(field " v " " a[i] ")"
+    return v
+}
+# Project the checker's identities without emitting moves. Only unpack
+# rebinds the projected identities, while a read stays tied to the root.
+function field_owner(p,b,name,    k,j,inner,i) {
+    k=type_of[b]; j=owned_slot[k,name]; inner=nested[k,name]
+    if (inner) {
+        for (i=1;i<=owned_count[inner];i++) component[p,i]=component[owner[b],j+i-1]
+        mark(p,"record",inner,p)
+    } else mark(p,slot_form[k,j],slot_type[k,j],component[owner[b],j])
 }
 function owner_kind(k) { return record_layout[k]?"record":"vector" }
 function owner_type(k) { return record_layout[k]?k:runtime["cv_owner"] }
@@ -57,7 +101,7 @@ function new_record(p,k,factory,    i,x) {
         event(2,x,factory?blocks(slot_type[k,i],capacity[x]):0,p)
     }
 }
-function make_record(p,k,    r,i,q,name,j,v,s,t) {
+function make_record(p,k,    r,i,q,name,j,v,s,t,inner,h) {
     type_position[child[p,2]]=1
     r=record_layout[k]
     if (arity[p]!=arity[r]+1) error_at(p,"Supply every record field once in declaration order.")
@@ -67,7 +111,12 @@ function make_record(p,k,    r,i,q,name,j,v,s,t) {
         if (arity[q]!=2 || name!=head(child[r,i-1]))
             error_at(q,"Supply every record field once in declaration order.")
         j=owned_slot[k,name]
-        if (j) {
+        if ((inner=nested[k,name])) {
+            t=expression(v)
+            if (form[v]!="record" || type_of[v]!=inner)
+                error_at(q,"Expected an owned " label[inner] " record.")
+            for (h=1;h<=owned_count[inner];h++) component[p,j+h-1]=component[owner[v],h]
+        } else if (j) {
             t=expression(v)
             if (form[v]!=slot_form[k,j] || type_of[v]!=slot_type[k,j])
                 error_at(q,"Expected an owned " slot_form[k,j] " of " slot_type[k,j] ".")
@@ -83,12 +132,12 @@ function make_record(p,k,    r,i,q,name,j,v,s,t) {
 function reference(p,    b,k,j) {
     if (!arity[p]) return active[atom[p]]
     if (head(p)!="field" || arity[p]!=3) return 0
-    b=active[item(p,2)]
+    b=reference(child[p,2])
     if (form[b]!="record") return 0
     k=type_of[b]; j=owned_slot[k,item(p,3)]
     if (!j) return 0
-    mark(p,slot_form[k,j],slot_type[k,j],component[owner[b],j])
-    enclosing[p]=b
+    field_owner(p,b,item(p,3))
+    enclosing[p]=binding_of(b)
     return p
 }
 function binding_of(p) { return enclosing[p]?enclosing[p]:p }
@@ -97,7 +146,7 @@ function read_field(p,b,    name) {
     name=item(p,3)
     if (!name || owned_slot[type_of[b],name])
         error_at(p,"Read an owned field with a collection operation or unpack the record.")
-    transfer(5,type_of[b],owner[b],b,p)
+    transfer(5,type_of[b],owner[b],binding_of(b),p)
     return render(p)
 }
 function unpack_record(p,init,s,    names,k,r,n,i,b,j,name,body,tmp,open,t) {
@@ -108,8 +157,10 @@ function unpack_record(p,init,s,    names,k,r,n,i,b,j,name,body,tmp,open,t) {
     open="(let " tmp " " s " "
     for (i=1;i<=n;i++) {
         b=child[names,i]; name=head(child[r,i+1]); j=owned_slot[k,name]
-        if (j) bind(b,slot_form[k,j],slot_type[k,j],component[owner[init],j])
-        else {
+        if (j) {
+            field_owner(b,init,name)
+            bind(b,form[b],type_of[b],owner[b])
+        } else {
             bind(b,"","",0)
             track_array(b,member[k,name])
         }
@@ -128,6 +179,6 @@ function discard_record(p,a,s,b,    tmp,k,i,t) {
     transfer(6,k,owner[a],0,p)
     t=expression(b); inherit(p,b)
     for (i=owned_count[k];i>0;i--)
-        t="(let cv_drop" p "_" i " " invoke("cv_release","(field " tmp " " slot_name[k,i] ")") " " t ")"
+        t="(let cv_drop" p "_" i " " invoke("cv_release",field_path(tmp,slot_path[k,i])) " " t ")"
     return "(let " tmp " " s " " t ")"
 }

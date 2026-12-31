@@ -19,8 +19,8 @@ work=$(mktemp -d "$(dirname "$output")/.apace-process.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 compiler/process/assemble.sh macos > "$work/compiler.apace"
-check_product f65f0e9266c185ec4ac88bde50ad00f1de0dad87e9c53aa871edbeb5598b19a8 compiler.apace
+check_product 80c4a018ef5fc963c624f03d2cafcd836cbebbf0ca153cf02b5988c72cc52d01 compiler.apace
 compile "$compiler" "$work/compiler.apace" "$work/process.o"
-check_product ae6c045bd663b0cef980ffac0da57b37c50cc8de01b5266818c6427336fa50c7 process.o
+check_product b20a0840fba783913e91b0f6fe6358374b7a7344beb11eeeba79fb5498f27569 process.o
 link_mac "$work/process"
 ln "$work/process" "$output"

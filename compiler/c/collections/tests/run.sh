@@ -311,4 +311,5 @@ for body in '(let v (vector u8 1) (let b (load v 0) (discard v true)))' \
     rm "$work/fault"
 done
 . "$dir/records.sh"
+. "$dir/rows.sh"
 echo 'Dynamic collection ownership, execution and storage budgets passed.'
