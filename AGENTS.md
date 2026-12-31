@@ -1,5 +1,7 @@
 # Working with Apace
 
+Apace is pre-alpha and has no users. Backward compatibility with older builds is unnecessary. Prefer the simplest design for the current project. When changing an API, file format, or workflow, update the callers, tests, and documentation together. Skip legacy code paths, compatibility shims, and migrations unless explicitly requested. Preserve existing data and work.
+
 Prefer [`apace-author`](apps/author/readme.md) for reading and editing Apace. Run it from the repository root. It takes one complete `(apace 0)` program. For sources split across files, follow the component's build instructions to assemble the stream in a temporary directory. Keep the original file boundaries when applying edits.
 
 If the native tool is missing, run `apps/author/build.sh PATH_TO_COMPILER_B` with the local [Apple silicon compiler](compiler/macos/readme.md) or [Linux x86-64 compiler](compiler/readme.md). Rebuild after changing the tool itself, then run `apps/author/tests/run.sh`.
