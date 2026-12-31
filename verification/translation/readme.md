@@ -5,10 +5,10 @@ Run the [write planner](../../docs/graph-examples.md#planning-a-write) on every 
 After [building apace-author](../../apps/author/readme.md#build), run from the repository root on Apple silicon or Linux x86-64.
 
 ```sh
-verification/translation/run.sh
+verification/translation/run.py
 ```
 
-Use `verification/translation/run.sh --keep` to retain the private directory after a successful run. It contains the source snapshots, adapted compiler inputs, compiler, authoring tool, checker, replay program, native executables, build script, target details and results. In that directory, check `artifacts.sha256` with `shasum -a 256 -c artifacts.sha256` or `sha256sum -c artifacts.sha256`. The manifest identifies this run. It provides no authorization or independent guarantee of compiler correctness.
+Use `verification/translation/run.py --keep` to retain the private directory after a successful run. It contains the source snapshots, adapted compiler inputs, compiler, authoring tool, checker, replay program, native executables, build script, target details and results. In that directory, check `artifacts.sha256` with `shasum -a 256 -c artifacts.sha256` or `sha256sum -c artifacts.sha256`. The manifest identifies this run. It provides no authorization or independent guarantee of compiler correctness.
 
 ## Coverage
 
@@ -29,7 +29,7 @@ The [combined edits](../fixtures/ab.apace) and the [single wrong answer](../test
 
 ## How to reproduce a comparison
 
-[The driver](run.sh) checks each [pinned fixture](sha256sums) and its exact source verdict. The [adaptation rules](lower.sed) preserve definition IDs, calls, byte operations and runtime checks. Compiler B needs a `run` entry, has scalar equality and lacks the planner's exact `sum`. The test makes the original entry private, compares options by tag and payload, and widens both operands of a specification sum before adding them. The strict refusal test uses an equivalent comparison. These rules cover the listed sources only.
+[The driver](run.py) checks each [pinned fixture](sha256sums) and its exact source verdict. Its adaptation rules preserve definition IDs, calls, byte operations and runtime checks. Compiler C needs a `run` entry, has scalar equality and lacks the planner's exact `sum`. The test makes the original entry private, compares options by tag and payload, and widens both operands of a specification sum before adding them. The strict refusal test uses an equivalent comparison. These rules cover the listed sources only.
 
 The [native adapter](native.apace) accepts either three raw bytes for one direct call or a batch number from 0 through 7. A batch covers 32 consecutive sizes, every cursor and every count, in that order. It emits a tag and a payload for each triple. `00 00` means excluded, `01 00` means `none` and `02 nn` means `some(nn)`.
 

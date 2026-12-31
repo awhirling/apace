@@ -1,0 +1,210 @@
+(apace 0)
+(fn package_error (export)
+  (contract (in (message (array u8 8192))) (out bool) (require true) (ensure (not result)))
+  (body (let reported (call cli_print (u32 2) message) false)))
+
+(fn source_byte (export)
+  (contract (in (c u8)) (out bool) (require true) (ensure true))
+  (body
+    (or (or (and (le 97 c) (le c 122)) (and (le 48 c) (le c 57)))
+      (or (or (or (eq c 95) (eq c 64)) (or (eq c 40) (eq c 41)))
+          (or (or (eq c 32) (eq c 9)) (or (eq c 10) (eq c 13)))))))
+
+(fn stage_text (export)
+  (contract (in (src u32) (dst u32)) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (u32 4294967295)))
+      (let part (call io_read src (u32 8192))
+      (let n (second part)
+        (if (eq n (u32 0)) (stop true)
+          (if (gt n (u32 8192)) (stop false)
+            (if
+              (loop (valid true) (j (range n))
+                (if (call source_byte (at (first part) j)) (next valid) (stop false))
+                (finish valid))
+              (if (call io_write dst (first part) n) (next ok) (stop false))
+              (stop (call package_error (bytes 8192 "Package sources must use unquoted Apace forms.\n"))))))))
+      (finish false))))
+
+(fn stage_file (export)
+  (contract
+    (in (dirfd u32) (file (array u8 8192)) (work (array u8 8192)) (key (array u8 8192)) (files u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let src (call io_open dirfd file (u32 0))
+      (if (eq src (u32 4294967295))
+        (call package_error (call cli_cat (bytes 8192 "Expected a regular file at ") (call cli_cat file (bytes 8192 "\n"))))
+        (let info (call io_stat src)
+        (let staged
+          (if (and (field info valid) (eq (band (field info mode) (u32 61440)) (u32 32768)))
+            (let dst (call io_open (call io_cwd) (call cli_join work key) (u32 2))
+              (if (eq dst (u32 4294967295)) false
+                (let copied
+                  (if (call cli_eq key (bytes 8192 "expected"))
+                    (call cli_stream src dst)
+                    (and (call stage_text src dst)
+                      (call cli_print files (call cli_cat key (bytes 8192 "\n")))))
+                  (and (call io_close dst) copied))))
+            (call package_error (bytes 8192 "Expected a regular package file.\n")))
+          (and (call io_close src) staged)))))))
+
+(fn source_name (export)
+  (contract (in (file (array u8 8192)) (n u32)) (out bool) (require (le n (len file))) (ensure true))
+  (body
+    (and (and (gt n (u32 6)) (not (eq (at file 0) 46)))
+      (let suffix (bytes 6 ".apace")
+        (loop (matches true) (i (range (len suffix)))
+          (if (eq (at suffix i) (at file (add i (sub n (len suffix))))) (next matches) (stop false))
+          (finish matches))))))
+
+(fn stage_sources (export)
+  (contract (in (dirfd u32) (work (array u8 8192)) (slot (array u8 8192)) (files u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let prefix (call cli_cat (bytes 8192 "s.") (call cli_cat slot (bytes 8192 ".")))
+      (loop (count (u32 0)) (i (range (u32 4294967295)))
+        (let item (call io_next)
+        (let n (second item)
+          (if (eq n (u32 0))
+            (stop (or (gt count (u32 0)) (call package_error (bytes 8192 "Expected at least one .apace file.\n"))))
+            (if (gt n (u32 8191)) (stop false)
+              (if (call source_name (first item) n)
+                (let index (add count (u32 1))
+                  (if (call stage_file dirfd (first item) work (call cli_cat prefix (call cli_num index)) files)
+                    (next index)
+                    (stop false)))
+                (next count))))))
+        (finish false)))))
+
+(fn package_path (export)
+  (contract (in (here (array u8 8192)) (arg (array u8 8192))) (out (array u8 8192))
+    (require true) (ensure true))
+  (body
+    (if (or (call cli_eq arg (bytes 8192 "+std_bounds"))
+          (or (call cli_eq arg (bytes 8192 "+std_binary")) (call cli_eq arg (bytes 8192 "+std_sequence"))))
+      (call cli_join (call cli_join here (bytes 8192 "../../stdlib"))
+        (let base (fill u8 8192 0) (copy base 0 (view arg 1 (sub (call cli_len arg) (u32 1))))))
+      arg)))
+
+(fn stage_package (export)
+  (contract
+    (in (dir (array u8 8192)) (work (array u8 8192)) (files u32) (index u32) (lock bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let dirfd (call io_open (call io_cwd) dir (u32 1))
+    (let slot (call cli_num index)
+      (if (eq dirfd (u32 4294967295))
+        (call package_error (call cli_cat (bytes 8192 "Cannot open package ") (call cli_cat dir (bytes 8192 "\n"))))
+        (if (not (call io_names dirfd))
+          (let closed (call io_close dirfd) false)
+          (let staged
+            (and
+              (call stage_file dirfd (bytes 8192 "apace.pkg") work (call cli_cat (bytes 8192 "m.") slot) files)
+              (and
+                (if (eq index (u32 1))
+                  (or lock (call stage_file dirfd (bytes 8192 "apace.lock") work (bytes 8192 "expected") files))
+                  (call stage_file dirfd (bytes 8192 "apace.version") work (call cli_cat (bytes 8192 "v.") slot) files))
+                (call stage_sources dirfd work slot files)))
+            (and (call io_end) staged))))))))
+
+(fn stage_inputs (export)
+  (contract (in (here (array u8 8192)) (work (array u8 8192)) (start u32) (count u32) (lock bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let files (call io_open (call io_cwd) (call cli_join work (bytes 8192 "files")) (u32 2))
+      (if (eq files (u32 4294967295)) false
+        (let staged
+          (loop (ok true) (i (range count))
+            (let dir (call package_path here (call cli_arg (add start i)))
+              (if (call stage_package dir work files (add i (u32 1)) lock) (next ok) (stop false)))
+            (finish true))
+          (and (call io_close files) staged))))))
+
+(fn package_pass (export)
+  (contract (in (here (array u8 8192)) (work (array u8 8192)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let argv (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "-v"))
+    (let value (call cli_cat (bytes 8192 "packages=") (call cli_num count))
+    (let forms (call cli_join here (bytes 8192 "../author/forms.awk"))
+    (let reader (call cli_join here (bytes 8192 "package.awk"))
+    (let args (call cli_add (call cli_add (call cli_add argv value) (bytes 8192 "-f")) forms)
+    (let command (call cli_add (call cli_add (call cli_add args (bytes 8192 "-f")) reader) work)
+    (let dst (call cli_join work (if (eq count (u32 0)) (bytes 8192 "draft") (bytes 8192 "template")))
+      (eq (call cli_run command (bytes 8192 "/dev/null") dst (bytes 8192 "-")) (u32 0)))))))))))
+
+(fn digest_objects (export)
+  (contract (in (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let hashes (call io_open (call io_cwd) (call cli_join work (bytes 8192 "hashes")) (u32 2))
+      (if (eq hashes (u32 4294967295)) false
+        (let prefix (call cli_join work (bytes 8192 "object."))
+        (let complete
+          (loop (ok true) (i (range (u32 4294967295)))
+            (let path (call cli_cat prefix (call cli_num (add i (u32 1))))
+              (if (not (call cli_exists path)) (stop true)
+                (let digest (call cli_digest path)
+                  (if (and (eq (call cli_len digest) (u32 64))
+                        (call cli_print hashes (call cli_cat digest (bytes 8192 "\n"))))
+                    (next ok)
+                    (stop false)))))
+            (finish false))
+          (and (call io_close hashes) complete)))))))
+
+(fn matching_lock (export)
+  (contract (in (work (array u8 8192)) (selected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let expected (call cli_join work (bytes 8192 "expected"))
+    (let compare (call cli_add (call cli_cmd (bytes 8192 "cmp")) (bytes 8192 "-s"))
+    (let cmd (call cli_add (call cli_add compare expected) selected)
+      (or (eq (call io_run (first cmd) (second cmd) (u32 0) (u32 1) (u32 2)) (u32 0))
+        (call package_error
+          (bytes 8192 "The supplied dependencies differ from apace.lock. Review the output of package --lock.\n"))))))))
+
+(fn package_output (export)
+  (contract (in (here (array u8 8192)) (work (array u8 8192)) (lock bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let selected (call cli_join work (bytes 8192 "selected"))
+    (let author (call cli_cmd (call cli_join here (bytes 8192 "../author/apace-author")))
+    (let draft (call cli_join work (bytes 8192 "draft"))
+    (let program (call cli_join work (bytes 8192 "program"))
+    (let canon (call cli_add (call cli_add author (bytes 8192 "canon")) draft)
+    (let check (call cli_add (call cli_add author (bytes 8192 "check")) program)
+    (let discard (bytes 8192 "/dev/null")
+    (let inherit (bytes 8192 "-")
+      (and (or lock (call matching_lock work selected))
+        (and (eq (call cli_run canon discard program inherit) (u32 0))
+          (and (eq (call cli_run check discard discard inherit) (u32 0))
+            (call cli_copy (if lock selected program) inherit))))))))))))))
+
+(fn assemble_package (export)
+  (contract (in (here (array u8 8192)) (work (array u8 8192)) (start u32) (count u32) (lock bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+      (and (call stage_inputs here work start count lock)
+        (and (call package_pass here work count)
+          (and (call digest_objects work)
+            (and (call package_pass here work (u32 0))
+              (call package_output here work lock))))))))
+
+(fn package_main (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let lock (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "--lock"))
+    (let start (if lock (u32 2) (u32 1))
+      (if (le (call io_argc) start)
+        (call package_error (bytes 8192 "Usage: apace-author package [--lock] ROOT [DEPENDENCY ...]\n"))
+        (let work (call cli_temp (fill u8 8192 0))
+          (if (eq (at work 0) 0)
+            (call package_error (bytes 8192 "Cannot create a temporary directory.\n"))
+            (let here (call cli_dir (call cli_exe))
+            (let ok (call assemble_package here work start (sub (call io_argc) start) lock)
+              (and (call cli_remove work) ok))))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body (pair (if (call package_main) 0 1) (pair input (u32 0)))))

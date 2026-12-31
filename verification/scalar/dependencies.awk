@@ -1,4 +1,4 @@
-# Read one canonical definition after compiler B has checked it. The source
+# Read one canonical definition after compiler C has checked it. The source
 # lists bindings before the body. A binding alone never creates a call.
 function dependencies(line, out, types,    i, n, w, name, dst, bound, count) {
     n = split(line, w, " ")

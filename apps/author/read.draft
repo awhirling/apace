@@ -1,0 +1,286 @@
+(apace 0)
+
+(fn work_file (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_join (call cli_env (bytes 8192 "APACE_WORK")) name)))
+
+(fn tool (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_join (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD")) name)))
+
+(fn sibling (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_join (call cli_dir (call cli_exe)) name)))
+
+(fn fail (export)
+  (contract (in (message (array u8 8192))) (out bool) (require true) (ensure (not result)))
+  (body (let printed (call cli_print (u32 2) message) false)))
+
+(fn within_limit (export)
+  (contract (in (path (array u8 8192)) (limit u32)) (out bool) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) path)
+      (and (field info valid)
+        (and (eq (field info size_hi) (u32 0)) (le (field info size_lo) limit))))))
+
+(fn rename_file (export)
+  (contract (in (old (array u8 8192)) (new (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call io_move (call io_cwd) old (call io_cwd) new (u32 1))))
+
+(fn diagnose (export)
+  (contract (in (kind (array u8 8192)) (status u32) (filename (array u8 8192)))
+    (out bool) (require true) (ensure (not result)))
+  (body
+    (let driver (call cli_cmd (call sibling (bytes 8192 "apace-diagnose")))
+    (let args (call cli_add (call cli_add (call cli_add driver kind) (call cli_num status)) filename)
+    (let result_code (call io_run (first args) (second args) (u32 0) (u32 1) (u32 2))
+      (if (eq result_code (u32 4294967295))
+        (call fail (bytes 8192 "Could not run the diagnostic reader.\n"))
+        false))))))
+
+(fn read_with (export)
+  (contract
+    (in (worker (array u8 8192)) (kind (array u8 8192)) (filename (array u8 8192))
+        (src (array u8 8192)) (dst (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let error (call work_file (bytes 8192 "error"))
+    (let status (call cli_run (call cli_cmd worker) src dst error)
+      (if (eq status (u32 0))
+        (call io_unlink (call io_cwd) error false)
+        (call diagnose kind status filename))))))
+
+(fn write_ids (export)
+  (contract (in (fd u32)) (out bool) (require true) (ensure true))
+  (body
+    (let hex (bytes 16 "0123456789abcdef")
+      (loop (ok true) (batch (range (u32 64)))
+        (let data (call io_random (u32 256))
+          (if (not (eq (second data) (u32 256))) (stop false)
+            (let names
+              (loop (buf (fill u8 8192 0)) (i (range (u32 544)))
+                (let pos (rem i (u32 34))
+                (let ch
+                  (if (eq pos (u32 0)) 64
+                  (if (eq pos (u32 33)) 10
+                    (let digit (sub pos (u32 1))
+                    (let index (add (mul (div i (u32 34)) (u32 16)) (shr digit 1))
+                    (let byte (at (first data) index)
+                      (at hex (convert u32
+                        (if (eq (band digit (u32 1)) (u32 0)) (shr byte 4) (band byte 15)))))))))
+                  (next (put buf i ch))))
+                (finish buf))
+              (if (call io_write fd names (u32 544)) (next ok) (stop false)))))
+        (finish ok)))))
+
+(fn with_task (export)
+  (contract (in (mode (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (or (call cli_eq mode (bytes 8192 "u"))
+        (or (call cli_eq mode (bytes 8192 "g")) (call cli_eq mode (bytes 8192 "r"))))))
+
+(fn with_change (export)
+  (contract (in (mode (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (or (call cli_eq mode (bytes 8192 "e")) (call cli_eq mode (bytes 8192 "r")))))
+
+(fn write_header (export)
+  (contract (in (fd u32) (mode (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let start (put (bytes 8192 "(? ") 1 (at mode 0))
+    (let words
+      (if (call cli_eq mode (bytes 8192 "a")) (bytes 8192 " callers target direct transitive unused (")
+        (bytes 8192 " label use body focus index ("))
+    (and (call cli_print fd start)
+    (and (call cli_print fd (call cli_env (bytes 8192 "APACE_SNAPSHOT")))
+    (and (call cli_print fd (bytes 8192 " "))
+    (and (call cli_print fd (call cli_env (bytes 8192 "APACE_TARGET")))
+    (and (call cli_print fd words)
+    (and
+      (or (not (call with_task mode))
+        (and (call cli_print fd (call cli_env (bytes 8192 "APACE_VERSION")))
+          (call cli_print fd (bytes 8192 " task base mode develop write preserve exports exact contract replace extend when expect"))))
+    (and (or (not (or (call cli_eq mode (bytes 8192 "i")) (call cli_eq mode (bytes 8192 "e")))) (call write_ids fd))
+      (call cli_print fd (bytes 8192 "))\n")))))))))))))
+
+(fn append_file (export)
+  (contract (in (fd u32) (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let src (call io_open (call io_cwd) (call work_file name) (u32 0))
+      (if (eq src (u32 4294967295)) false
+        (let ok (call cli_stream src fd)
+          (and (call io_close src) ok))))))
+
+(fn write_request (export)
+  (contract (in (fd u32) (mode (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call append_file fd (bytes 8192 "header"))
+    (and (call append_file fd (bytes 8192 "source"))
+    (and (call io_write fd (fill u8 8192 0) (u32 1))
+    (and (or (not (call with_task mode)) (call append_file fd (bytes 8192 "task")))
+      (or (not (call with_change mode)) (call append_file fd (bytes 8192 "change")))))))))
+
+(fn assemble (export)
+  (contract (in (path (array u8 8192)) (mode (array u8 8192)) (header bool)) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 2))
+      (if (eq fd (u32 4294967295)) false
+        (let ok (if header (call write_header fd mode) (call write_request fd mode))
+          (and (call io_close fd) ok))))))
+
+(type inspection
+  (shape (record (depth u32) (pos u32) (word (array u8 8)) (kind u8))))
+
+(fn equal_word (export)
+  (contract (in (word (array u8 8)) (name (array u8 8)) (count u32))
+    (out bool) (require (le count (u32 8))) (ensure true))
+  (body
+    (loop (equal true) (i (range count))
+      (if (eq (at word i) (at name i)) (next equal) (stop false))
+      (finish equal))))
+
+(fn declaration (export)
+  (contract (in (word (array u8 8)) (count u32) (kind u8)) (out u8) (require true) (ensure true))
+  (body
+    (if (and (eq count (u32 6)) (call equal_word word (bytes 8 "layout") count)) 2
+      (if (and (eq kind 0)
+            (or (and (eq count (u32 5)) (call equal_word word (bytes 8 "const") count))
+                (and (eq count (u32 8)) (call equal_word word (bytes 8 "template") count))))
+        1 kind))))
+
+(fn inspect_block (export)
+  (contract (in (initial $inspection) (block (view u8))) (out $inspection)
+    (require true) (ensure true))
+  (body
+    (loop (s initial) (i (range (len block)))
+      (let depth (field s depth)
+      (let pos (field s pos)
+      (let word (field s word)
+      (let kind (field s kind)
+      (let ch (at block i)
+        (if (eq ch 34) (stop (make $inspection (depth depth) (pos pos) (word word) (kind 3)))
+        (if (eq ch 40)
+            (next (make $inspection (depth (add depth (u32 1)))
+              (pos (if (eq depth (u32 0)) (u32 0) (u32 9))) (word word)
+              (kind (call declaration word pos kind))))
+        (if (eq ch 41)
+            (next (make $inspection (depth (if (eq depth (u32 0)) depth (sub depth (u32 1))))
+              (pos (u32 9)) (word word) (kind (call declaration word pos kind))))
+        (if (gt pos (u32 8)) (next s)
+        (if (le ch 32)
+            (if (eq pos (u32 0)) (next s)
+              (next (make $inspection (depth depth) (pos (u32 9))
+                (word word) (kind (call declaration word pos kind)))))
+            (next (make $inspection (depth depth) (pos (add pos (u32 1)))
+              (word (if (eq pos (u32 8)) word (put word pos ch))) (kind kind)))))))))))))
+      (finish s))))
+
+(fn inspect_file (export)
+  (contract (in (file (array u8 8192))) (out u8) (require true) (ensure (le result 4)))
+  (body
+    (let fd (call io_open (call io_cwd) file (u32 0))
+      (if (eq fd (u32 4294967295)) 4
+        (let empty (make $inspection (depth (u32 0)) (pos (u32 9)) (word (fill u8 8 0)) (kind 0))
+        (let kind
+          (loop (s empty) (i (range (u32 1048576)))
+            (let data (call io_read fd (u32 8192))
+            (let count (second data)
+              (if (eq count (u32 0)) (stop (field s kind))
+              (if (gt count (u32 8192)) (stop 4)
+                (let state (call inspect_block s (view (first data) 0 count))
+                  (if (eq (field state kind) 3) (stop 3) (next state)))))))
+            (finish 4))
+          (if (call io_close fd) kind 4)))))))
+
+(fn expand (export)
+  (contract (in (file (array u8 8192)) (change bool)) (out bool) (require true) (ensure true))
+  (body
+    (let expander (call tool (bytes 8192 "byte-expand"))
+    (let expanded (call work_file (bytes 8192 "expanded"))
+    (let filename (if change (bytes 8192 "change") (call cli_arg (u32 2)))
+    (let kind (if change (bytes 8192 "expand-change") (bytes 8192 "expand"))
+      (if (not (call cli_exists expander))
+        (call fail (bytes 8192 "Rebuild the authoring tool to use quoted byte arrays.\n"))
+        (and (call read_with expander kind filename file expanded)
+          (and (call rename_file file (call cli_cat file (bytes 8192 ".quoted")))
+            (call rename_file expanded file))))))))))
+
+(fn layout_pass (export)
+  (contract (in (src (array u8 8192)) (dst (array u8 8192)) (prepare bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let awk (call cli_cmd (bytes 8192 "awk"))
+    (let start
+      (if prepare
+        (call cli_add (call cli_add awk (bytes 8192 "-v")) (bytes 8192 "prepare=1"))
+        awk)
+    (let forms (call cli_add (call cli_add start (bytes 8192 "-f")) (call sibling (bytes 8192 "forms.awk")))
+    (let args (call cli_add (call cli_add forms (bytes 8192 "-f")) (call sibling (bytes 8192 "declarations.awk")))
+      (eq (call cli_run args src dst (bytes 8192 "-")) (u32 0))))))))
+
+(fn specialize_source (export)
+  (contract (in (source (array u8 8192)) (layout bool)) (out bool) (require true) (ensure true))
+  (body
+    (let worker (call tool (bytes 8192 "specialize"))
+    (let extended (call work_file (bytes 8192 "extended"))
+    (let resolved (call work_file (bytes 8192 "resolved"))
+    (let lowered (call work_file (bytes 8192 "lowered"))
+    (let quoted (call work_file (bytes 8192 "source.quoted"))
+      (if (not (call cli_exists worker))
+        (call fail (bytes 8192 "Rebuild the authoring tool to use declarations.\n"))
+        (and (call layout_pass source extended true)
+          (if (not (call within_limit extended (u32 1048576)))
+            (call fail (bytes 8192 "Declaration input exceeds 1 MiB.\n"))
+            (and (call read_with worker (bytes 8192 "declaration") (call cli_arg (u32 2)) extended resolved)
+            (and (or (not layout) (call layout_pass resolved lowered false))
+            (and (call rename_file (if layout lowered resolved) source)
+              (or (not (call cli_exists quoted)) (call io_unlink (call io_cwd) quoted false)))))))))))))))
+
+(fn prepare_file (export)
+  (contract (in (file (array u8 8192)) (change bool) (specialize bool)) (out bool) (require true) (ensure true))
+  (body
+    (let kind (call inspect_file file)
+      (and (not (eq kind 4))
+      (and (or (not (eq kind 3)) (call expand file change))
+        (or (not specialize)
+          (let effective (if (eq kind 3) (call inspect_file file) kind)
+            (or (eq effective 0)
+              (and (le effective 2) (call specialize_source file (eq effective 2)))))))))))
+
+(fn prepare_change (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let change (call work_file (bytes 8192 "change"))
+      (and (call cli_copy (bytes 8192 "-") change) (call prepare_file change true false)))))
+
+(fn read_program (export)
+  (contract (in (mode (array u8 8192)) (source (array u8 8192)) (output (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let header (call work_file (bytes 8192 "header"))
+    (let request (call work_file (bytes 8192 "request"))
+    (let small (call tool (bytes 8192 "author-small"))
+      (and (call prepare_file source false (or (call cli_eq mode (bytes 8192 "i")) (call cli_eq mode (bytes 8192 "c"))))
+      (and (or (not (call with_change mode)) (call prepare_change))
+      (and (call assemble header mode true)
+      (and (call assemble request mode false)
+        (let reader
+          (if (and (call cli_exists small) (call within_limit request (u32 65524)))
+            small (call tool (bytes 8192 "author")))
+          (call read_with reader (bytes 8192 "reader") (call cli_arg (u32 2)) request output)))))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let source (call work_file (bytes 8192 "source"))
+    (let output (call work_file (bytes 8192 "output"))
+    (let mode (call cli_env (bytes 8192 "APACE_MODE"))
+    (let active
+      (and (gt (call io_argc) (u32 2))
+        (and (eq (at source 0) 47) (not (eq (at mode 0) 0))))
+    (let ok
+      (and active
+      (if (call cli_eq mode (bytes 8192 "raw")) (call rename_file source output)
+      (if (call cli_eq mode (bytes 8192 "d")) (call cli_copy (call cli_arg (u32 3)) output)
+        (call read_program mode source output))))
+      (pair (if ok 0 1) (pair input (u32 0))))))))))

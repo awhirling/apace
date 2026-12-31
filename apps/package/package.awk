@@ -1,12 +1,59 @@
 # Local packages with exact ID imports. Generic definitions range over
 # the two unsigned word types. Emit and compile every legal application.
+#
+# The first pass writes one object per digest. The native driver hashes
+# these bytes and invokes the second pass with packages=0, leaving this
+# reader independent of the host digest utility.
+BEGIN {
+    stage=ARGV[1] "/"
+    ARGC=1
+    if (packages) {
+        while ((status=getline file < (stage "files"))>0)
+            ARGV[ARGC++]=stage file
+        if (status<0 || ARGC==1) fail("Missing package inputs.")
+    } else {
+        bind_names()
+        ARGV[ARGC++]=stage "template"
+    }
+}
+function hash(    h) {
+    if ((getline h < (stage "hashes"))!=1 || length(h)!=64 || h!~/^[0-9a-f]+$/)
+        fail("Incomplete package digest.")
+    return h
+}
+function bind_names(    id,h,key,pin,line,rc) {
+    while ((rc=getline id < (stage "ids"))>0) taken[id]=1
+    if (rc<0) fail("Missing source IDs.")
+    while ((rc=getline key < (stage "instances"))>0) {
+        h="@" substr(hash(),1,32)
+        if (taken[h]++) fail("Duplicate specialization ID.")
+        name[key]=h
+    }
+    if (rc<0) fail("Missing specialization list.")
+    if ((getline line < (stage "direct"))!=1) fail("Missing package root.")
+    printf "%s",line > (stage "selected")
+    while ((rc=getline pin < (stage "pins"))>0)
+        printf " (%s h%s)",pin,hash() > (stage "selected")
+    if (rc<0 || (getline line < (stage "hashes"))!=0) fail("Incomplete package pins.")
+    print "))" > (stage "selected")
+}
+!packages {
+    while (match($0, /@[0-9a-f]+_u(8|32)(_u(8|32))?/)) {
+        key=substr($0,RSTART,RLENGTH)
+        if (!(key in name)) fail("Missing specialization ID.")
+        $0=substr($0,1,RSTART-1) name[key] substr($0,RSTART+RLENGTH)
+    }
+    print
+    next
+}
 FNR==1 {
     if (depth) fail("Unclosed list at a file boundary.")
-    start[FILENAME]=forms+1
+    source=substr(FILENAME,length(stage)+1)
+    start[source]=forms+1
 }
 {
     parse($0)
-    last[FILENAME]=forms
+    last[source]=forms
 }
 function expect(p,tag,lo,hi) {
     if (head(p)!=tag || arity[p]<lo || (hi && arity[p]>hi)) fail("Expected " tag ".")
@@ -44,8 +91,7 @@ function manifest(i,    p,id,m,j,k,r,n,d,a,b,mod,group,z,h,kind) {
     if (i>1) {
         z=single("v." i)
         release[id]=version(z)
-        print item(z,1),item(z,2),item(z,3) > ("version." i)
-        close("version." i)
+        pinned[id]=render(z)
     }
     r=child[p,5]
     expect(r,"requires",1)
@@ -111,7 +157,7 @@ function definition(p,i,    id,g,k,u,v,j,n) {
     id=identity(item(p,2))
     if (owner[id]!=pid[i] || def[id]) fail("Missing or duplicate membership for " id)
     def[id]=p
-    print id > "ids"
+    print id > (stage "ids")
     label(child[p,3])
     if (head(p)=="fn") {
         expect(p,"fn",6,6)
@@ -190,7 +236,7 @@ function expand(p,id,    i,s,d,k,t) {
     }
     return s ")"
 }
-function specialize(id,level,key,    i) {
+function specialize(id,level,key,    i,file) {
     if (level<=count[id]) {
         for (i=1;i<=2;i++) {
             arg[level]=(i==1?"u8":"u32")
@@ -198,7 +244,12 @@ function specialize(id,level,key,    i) {
         }
     } else {
         if (++emitted>1024) fail("Too many concrete definitions.")
-        if (key!=id) print key > "instances"
+        if (key!=id) {
+            print key > (stage "instances")
+            file=stage "object." (++objects)
+            print key > file
+            close(file)
+        }
         concrete=key
         print expand(def[id],id)
     }
@@ -214,6 +265,7 @@ function ordered(set,seq,    i,k,n) {
 }
 END {
     if (failed) exit 1
+    if (!packages) exit
     if (depth) fail("Incomplete list.")
     for (i=1;i<=packages;i++) manifest(i)
     visit(pid[1])
@@ -227,21 +279,22 @@ END {
     for (key in owner) if (!def[key]) fail("Missing member " key)
     if (!entry || count[entry]) fail("The root must export one concrete run function.")
     print "(apace 0)"
+    printf "" > (stage "instances")
     num=ordered(def,defs)
     for (i=1;i<=num;i++) specialize(defs[i],1,defs[i])
     for (key in imports) if (!used[key]) fail("Unused import.")
-    printf "(lock 0 (root %s) (direct",pid[1] > "direct"
+    printf "(lock 0 (root %s) (direct",pid[1] > (stage "direct")
     total=ordered(slot,pkgs)
-    for (i=1;i<=total;i++) printf "%s",direct[pkgs[i]] > "direct"
-    printf ") (selected" > "direct"
-    printf "" > "pins"
+    for (i=1;i<=total;i++) printf "%s",direct[pkgs[i]] > (stage "direct")
+    print ") (selected" > (stage "direct")
+    printf "" > (stage "pins")
     for (i=1;i<=total;i++) {
         id=pkgs[i]
         if (id==pid[1]) continue
         if (!visited[id]) fail("Unused dependency " id)
         j=slot[id]
-        print id,j > "pins"
-        file="object." j
+        print id,pinned[id] > (stage "pins")
+        file=stage "object." (++objects)
         print render(single("m." j)) > file
         print "(apace 0)" > file
         for (k=1;k<=num;k++) if (owner[defs[k]]==id) print render(def[defs[k]]) > file

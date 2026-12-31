@@ -1,0 +1,598 @@
+(apace 0)
+
+(fn output (export)
+  (contract
+    (in (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_print (u32 1) text)))
+
+(fn comparing (export)
+  (contract
+    (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (not (eq (at (call cli_arg (u32 4)) 0) 0))))
+
+(fn machine (export)
+  (contract
+    (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (eq (at (call cli_arg (u32 6)) 0) 49)))
+
+(fn annotation (export)
+  (contract
+    (in (verdict (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (eq (at (call cli_arg (u32 7)) 0) 48) (call output (call cli_cat verdict (bytes 8192 "\n"))))))
+
+(fn product_tool (export)
+  (contract
+    (in (name (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_join (call cli_dir (call cli_exe)) name)))
+
+(fn erase (export)
+  (contract
+    (in (path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (not (call cli_exists path)) (call io_unlink (call io_cwd) path false))))
+
+(fn invoke (export)
+  (contract
+    (in (cmd (pair (array u8 8192) u32)) (destination (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (call erase destination)
+      (call cli_run cmd (bytes 8192 "-") destination (bytes 8192 "-"))
+      (u32 4294967295))))
+
+(fn capture (export)
+  (contract
+    (in (path (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let info (call io_stat fd)
+    (let n (field info size_lo)
+    (let chunk (call io_read fd (u32 8192))
+    (let ok
+      (and (call io_close fd)
+        (and (field info valid)
+          (and (eq (field info size_hi) (u32 0))
+            (and (gt (u32 8192) n) (eq n (second chunk))))))
+      (if ok
+        (if (and (gt n (u32 0)) (eq (at (first chunk) (sub n (u32 1))) 10))
+          (put (first chunk) (sub n (u32 1)) 0)
+          (first chunk))
+        (fill u8 8192 0)))))))))
+
+(fn slice_text (export)
+  (contract
+    (in (line (array u8 8192)) (start u32) (end u32))
+    (out (array u8 8192)) (require (and (le start end) (le end (u32 8191)))) (ensure true))
+  (body
+    (let empty (fill u8 8192 0) (copy empty 0 (view line start (sub end start))))))
+
+(fn find_text (export)
+  (contract
+    (in (line (array u8 8192)) (start u32) (needle (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let n (call cli_len line)
+    (let width (call cli_len needle)
+      (loop (pos start) (step (range n))
+        (if (or (gt pos n) (gt width (sub n pos)))
+          (stop n)
+          (if
+            (loop (equal true) (i (range width))
+              (if (eq (at line (add pos i)) (at needle i))
+                (next equal)
+                (stop false))
+              (finish equal))
+            (stop pos)
+            (next (add pos (u32 1)))))
+        (finish n))))))
+
+(fn has_text (export)
+  (contract
+    (in (line (array u8 8192)) (needle (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (gt (call cli_len line) (call find_text line (u32 0) needle))))
+
+(fn reason (export)
+  (contract
+    (in (report (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let marker (bytes 8192 "\"reason\":\"")
+    (let pos (call find_text report (u32 0) marker)
+    (let begin (add pos (call cli_len marker))
+    (let end (call find_text report begin (bytes 8192 "\""))
+      (if (and (gt end begin) (gt (call cli_len report) end))
+        (call slice_text report begin end)
+        (bytes 8192 "projection"))))))))
+
+(fn pin_rule (export)
+  (contract
+    (in (fd u32) (source (array u8 8192)) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_copy (call product_tool source) name)
+      (let digest (call cli_digest name)
+        (and (eq (call cli_len digest) (u32 64))
+          (call cli_print fd digest))))))
+
+(fn pin_translation (export)
+  (contract
+    (in)
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let file (bytes 8192 "product.inputs")
+    (let fd (call io_open (call io_cwd) file (u32 2))
+    (let pinned
+      (and (call cli_print fd (call cli_cat (call cli_arg (u32 5)) (bytes 8192 "\n")))
+        (and (call pin_rule fd (bytes 8192 "../../apps/author/forms.awk") (bytes 8192 "forms.awk"))
+          (and (call pin_rule fd (bytes 8192 "product.awk") (bytes 8192 "product.awk"))
+            (and (call pin_rule fd (bytes 8192 "structured.awk") (bytes 8192 "structured.awk"))
+              (call pin_rule fd (bytes 8192 "probe.apace") (bytes 8192 "probe.apace"))))))
+      (if (and (call io_close fd) pinned) (call cli_digest file) (fill u8 8192 0)))))))
+
+(fn set_variable (export)
+  (contract
+    (in
+      (cmd (pair (array u8 8192) u32))
+      (key (array u8 8192))
+      (value (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call cli_add cmd (bytes 8192 "-v")) (call cli_cat key value))))
+
+(fn lower (export)
+  (contract
+    (in
+      (side (array u8 8192))
+      (id (array u8 8192))
+      (compare bool)
+      (abstract bool)
+      (mode (array u8 8192))
+      (original_name (array u8 8192))
+      (destination (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_cmd (bytes 8192 "awk"))
+    (let target (call set_variable cmd (bytes 8192 "id=") id)
+    (let comparison (call set_variable target (bytes 8192 "compare=") (if compare (bytes 8192 "1") (bytes 8192 "0")))
+    (let abstraction (call set_variable comparison (bytes 8192 "abstract=") (if abstract (bytes 8192 "1") (bytes 8192 "0")))
+    (let interface (call set_variable abstraction (bytes 8192 "signature=") (call cli_cat side (bytes 8192 ".signature")))
+    (let action (call set_variable interface (bytes 8192 "mode=") mode)
+    (let named (call set_variable action (bytes 8192 "label=") original_name)
+    (let part (call set_variable named (bytes 8192 "side=") side)
+    (let both (call set_variable part (bytes 8192 "both=") (if (call comparing) (bytes 8192 "1") (bytes 8192 "0")))
+    (let json (call set_variable both (bytes 8192 "json=") (call cli_arg (u32 6)))
+    (let report (call set_variable json (bytes 8192 "projection=") (bytes 8192 "projection"))
+    (let dir (call set_variable report (bytes 8192 "directory=") (bytes 8192 "."))
+    (let parser (call cli_add (call cli_add dir (bytes 8192 "-f")) (bytes 8192 "forms.awk"))
+    (let proof (call cli_add (call cli_add parser (bytes 8192 "-f")) (bytes 8192 "product.awk"))
+    (let explain (call cli_add (call cli_add proof (bytes 8192 "-f")) (bytes 8192 "structured.awk"))
+    (let records (call cli_add explain (call cli_cat side (bytes 8192 ".types")))
+    (let full (call cli_add records (call cli_cat side (bytes 8192 ".group")))
+      (eq (call invoke full destination) (u32 0)))))))))))))))))))))
+
+(fn project (export)
+  (contract
+    (in
+      (side (array u8 8192))
+      (id (array u8 8192))
+      (compare bool)
+      (abstract bool)
+      (replay bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let combined (call cli_add (call cli_add (call cli_cmd (bytes 8192 "cat")) (bytes 8192 "probe.apace")) (bytes 8192 "product.fn"))
+    (let mode (if replay (bytes 8192 "replay") (fill u8 8192 0))
+      (and (call lower side id compare abstract mode (fill u8 8192 0) (bytes 8192 "product.fn"))
+        (eq (call invoke combined (call cli_cat side (bytes 8192 ".probe"))) (u32 0)))))))
+
+(fn probe (export)
+  (contract
+    (in
+      (side (array u8 8192))
+      (id (array u8 8192))
+      (compare bool)
+      (destination (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let checker (call cli_cmd (call product_tool (bytes 8192 "check")))
+    (let select (call cli_add (call cli_add checker (call cli_cat side (bytes 8192 ".probe"))) id)
+    (let pairwise (if compare (call cli_add select (bytes 8192 "draft.probe")) select)
+      (call invoke (call cli_add pairwise (bytes 8192 "--json")) destination))))))
+
+(fn retry (export)
+  (contract
+    (in (side (array u8 8192)) (id (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call has_text (call capture (bytes 8192 "projection")) (bytes 8192 "\"reason\":\"work_limit\""))
+      (and (call project side id false true false)
+        (and (eq (call probe side id false (bytes 8192 "abstract")) (u32 0))
+          (call io_move (call io_cwd) (bytes 8192 "abstract") (call io_cwd) (bytes 8192 "projection") (u32 1)))))))
+
+(fn replay (export)
+  (contract
+    (in (side (array u8 8192)) (id (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call project side id false false true)
+      (le (call probe side id false (call cli_cat side (bytes 8192 ".answer"))) (u32 1))
+      false)))
+
+(fn replay_witness (export)
+  (contract
+    (in (side (array u8 8192)) (id (array u8 8192)) (report (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let why (call reason report)
+      (if (or (call cli_eq why (bytes 8192 "ensure")) (call cli_eq why (bytes 8192 "body_fault")))
+        (call replay side id)
+        (if (call cli_eq why (bytes 8192 "lost"))
+          (call replay (bytes 8192 "base") id)
+          (if (call cli_eq why (bytes 8192 "gained"))
+            (call replay (bytes 8192 "draft") id)
+            (if (and (call cli_eq why (bytes 8192 "returned"))
+                  (or (call has_text report (bytes 8192 "\"before\":3")) (call has_text report (bytes 8192 "\"after\":3"))))
+              (let left (call replay (bytes 8192 "base") id)
+              (let right (call replay (bytes 8192 "draft") id)
+                (and left right)))
+              true)))))))
+
+(fn explain (export)
+  (contract
+    (in
+      (side (array u8 8192))
+      (id (array u8 8192))
+      (original_name (array u8 8192))
+      (report (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let clean (and (call erase (bytes 8192 "base.answer")) (call erase (bytes 8192 "draft.answer")))
+    (let replayed (and clean (call replay_witness side id report))
+      (if (and clean (call lower side id false false (bytes 8192 "describe") original_name (bytes 8192 "product.explanation")))
+        (call cli_copy (bytes 8192 "product.explanation") (bytes 8192 "-"))
+        (or (call machine) (call output (call cli_cat original_name (bytes 8192 " failed the structured check.\n")))))))))
+
+(fn unknown (export)
+  (contract
+    (in (why (array u8 8192)) (detail (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (if (and (call annotation (bytes 8192 "unknown"))
+          (if (call machine)
+            (call output (call cli_cat (bytes 8192 "{\"version\":1,\"status\":\"unknown\",\"reason\":\"")
+              (call cli_cat why (bytes 8192 "\"}\n"))))
+            (call output (call cli_cat (bytes 8192 "No verdict. ") (call cli_cat detail (bytes 8192 "\n"))))))
+      1
+      2)))
+
+(fn json_field (export)
+  (contract
+    (in (key (array u8 8192)) (value (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call output (bytes 8192 "\""))
+      (and (call output key)
+        (and (call output (bytes 8192 "\":\""))
+          (and (call output value) (call output (bytes 8192 "\","))))))))
+
+(fn projection (export)
+  (contract
+    (in (report (array u8 8192)) (helper bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call output (bytes 8192 "\"projection\":"))
+      (and (call output report)
+        (call output (if helper (bytes 8192 "}}\n") (bytes 8192 "}\n")))))))
+
+(fn guarantee (export)
+  (contract
+    (in (tag u8))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq tag 49) (bytes 8192 "literal_true") (bytes 8192 "expression"))))
+
+(fn describe_helper (export)
+  (contract
+    (in
+      (side (array u8 8192))
+      (id (array u8 8192))
+      (name (array u8 8192))
+      (guarantee (array u8 8192))
+      (translation (array u8 8192))
+      (report (array u8 8192))
+      (refuted bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let snapshot (if (call cli_eq side (bytes 8192 "base")) (call cli_arg (u32 3)) (call cli_arg (u32 4)))
+    (let status (if refuted (bytes 8192 "refuted") (bytes 8192 "unknown"))
+      (and (call output (bytes 8192 "{\"version\":1,"))
+        (and (call json_field (bytes 8192 "target") (call cli_arg (u32 1)))
+          (and (call json_field (bytes 8192 "translation") translation)
+            (and (call json_field (bytes 8192 "status") (bytes 8192 "unknown"))
+              (and (call json_field (bytes 8192 "reason") (bytes 8192 "helper"))
+                (and (call json_field (bytes 8192 "side") side)
+                  (and (call output (bytes 8192 "\"helper\":{"))
+                    (and (call json_field (bytes 8192 "target") id)
+                      (and (call json_field (bytes 8192 "label") name)
+                        (and (call json_field (bytes 8192 "snapshot") snapshot)
+                          (and (call json_field (bytes 8192 "guarantee") guarantee)
+                            (and (call json_field (bytes 8192 "status") status)
+                              (and (if refuted
+                                (call explain side id name report)
+                                (call json_field (bytes 8192 "reason") (call reason report)))
+                                (call projection report true))))))))))))))))))
+
+(fn failed_helper (export)
+  (contract
+    (in
+      (side (array u8 8192))
+      (id (array u8 8192))
+      (name (array u8 8192))
+      (guarantee (array u8 8192))
+      (translation (array u8 8192))
+      (report (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let refuted (call has_text report (bytes 8192 "\"status\":\"refuted\""))
+    (let displayed
+      (and (call annotation (bytes 8192 "unknown"))
+        (if (call machine)
+          (call describe_helper side id name guarantee translation report refuted)
+          (and (call output (call cli_cat (bytes 8192 "No verdict on ") (call cli_arg (u32 2))))
+            (and (call output (call cli_cat (bytes 8192 ". Check the ") side))
+              (and (call output (call cli_cat (bytes 8192 " helper ") name))
+                (and (call output (call cli_cat (bytes 8192 " (") (call cli_cat id (bytes 8192 ").\n"))))
+                  (if refuted
+                    (call explain side id name report)
+                    (call output (bytes 8192 "Cannot establish this helper within the structured profile.\n")))))))))
+      (if displayed 1 2)))))
+
+(fn check_helper (export)
+  (contract
+    (in
+      (side (array u8 8192))
+      (id (array u8 8192))
+      (name (array u8 8192))
+      (guarantee (array u8 8192))
+      (translation (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (if (not (call project side id false false false))
+      (call failed_helper side id name guarantee translation (bytes 8192 "null"))
+      (let rc (call probe side id false (bytes 8192 "projection"))
+        (if (or (eq rc (u32 0)) (and (eq rc (u32 1)) (call retry side id)))
+          0
+          (let evidence (call capture (bytes 8192 "projection"))
+            (if (eq (at evidence 0) 0)
+              (call unknown (bytes 8192 "checker_error") (bytes 8192 "The checker stopped without a result."))
+              (call failed_helper side id name guarantee translation evidence))))))))
+
+(fn check_helpers (export)
+  (contract
+    (in
+      (side (array u8 8192))
+      (rows (array u8 8192))
+      (translation (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let n (call cli_len rows)
+    (let head (call find_text rows (u32 0) (bytes 8192 "\n"))
+      (loop (previous head) (i (range (u32 32)))
+        (if (eq previous n)
+          (stop 0)
+          (let begin (add previous (u32 1))
+          (let id_start (add begin (u32 2))
+          (let gap (call find_text rows id_start (bytes 8192 " "))
+          (let label_start (add gap (u32 1))
+          (let end (call find_text rows begin (bytes 8192 "\n"))
+            (if (or (not (eq gap (add id_start (u32 33)))) (le end label_start))
+              (stop 2)
+              (let rc
+                (call check_helper side
+                  (call slice_text rows id_start gap)
+                  (call slice_text rows label_start end)
+                  (call guarantee (at rows begin)) translation)
+                (if (eq rc 0) (next end) (stop rc))))))))))
+        (finish 2))))))
+
+(fn prepare_group (export)
+  (contract
+    (in (side (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let types (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "$1==\"(type\""))
+    (let extract (call cli_add types (call cli_cat side (bytes 8192 ".canon")))
+    (let fields (bytes 8192 "{ print (index($0,\" (ensure true)) (body \") ? 1 : 0), $2, substr($4,1,length($4)-1) }")
+    (let labels (call cli_add (call cli_add (call cli_cmd (bytes 8192 "awk")) fields) (call cli_cat side (bytes 8192 ".group")))
+      (and (eq (call invoke extract (call cli_cat side (bytes 8192 ".types"))) (u32 0))
+        (eq (call invoke labels (call cli_cat side (bytes 8192 ".labels"))) (u32 0)))))))))
+
+(fn side_guarantee (export)
+  (contract
+    (in (side (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call guarantee (at (call capture (call cli_cat side (bytes 8192 ".labels"))) 0))))
+
+(fn prepare_side (export)
+  (contract
+    (in (side (array u8 8192)) (translation (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (if (not (call prepare_group side))
+      2
+      (let rows (call capture (call cli_cat side (bytes 8192 ".labels")))
+        (if (eq (at rows 0) 0)
+          2
+          (let status (call check_helpers side rows translation)
+            (if (not (eq status 0))
+              status
+              (if (call project side (call cli_arg (u32 1)) (call comparing) false false)
+                0
+                (call unknown (bytes 8192 "projection")
+                  (call cli_cat (bytes 8192 "Cannot lower ")
+                    (call cli_cat (call cli_arg (u32 2)) (bytes 8192 " within the structured profile."))))))))))))
+
+(fn same_signature (export)
+  (contract
+    (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let command (call cli_add (call cli_cmd (bytes 8192 "cmp")) (bytes 8192 "-s"))
+    (let args (call cli_add (call cli_add command (bytes 8192 "base.signature")) (bytes 8192 "draft.signature"))
+      (eq (call cli_run args (bytes 8192 "-") (bytes 8192 "-") (bytes 8192 "-")) (u32 0))))))
+
+(fn explain_result (export)
+  (contract
+    (in (report (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let right
+      (or (call has_text report (bytes 8192 "\"side\":\"draft\"")) (call has_text report (bytes 8192 "\"reason\":\"gained\"")))
+    (let side (if right (bytes 8192 "draft") (bytes 8192 "base"))
+    (let show (and (call machine) (call has_text report (bytes 8192 "\"side\":")))
+      (and (or (not show) (call json_field (bytes 8192 "side") side))
+        (call explain side (call cli_arg (u32 1)) (call cli_arg (u32 2)) report)))))))
+
+(fn json_result (export)
+  (contract
+    (in
+      (translation (array u8 8192))
+      (report (array u8 8192))
+      (guarantee (array u8 8192))
+      (verdict (array u8 8192))
+      (refuted bool)
+      (abstract bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call output (bytes 8192 "{\"version\":1,"))
+      (and (call json_field (bytes 8192 "target") (call cli_arg (u32 1)))
+        (and (call json_field (bytes 8192 "label") (call cli_arg (u32 2)))
+          (and (call json_field (bytes 8192 "base") (call cli_arg (u32 3)))
+            (and (call json_field (bytes 8192 "translation") translation)
+              (and (call json_field (bytes 8192 "guarantee") guarantee)
+                (and (or (not (call comparing))
+                  (and (call json_field (bytes 8192 "draft") (call cli_arg (u32 4)))
+                    (call json_field (bytes 8192 "guarantee_after") (call side_guarantee (bytes 8192 "draft")))))
+                  (and (call json_field (bytes 8192 "status") verdict)
+                    (and (or (not abstract) (call output (bytes 8192 "\"abstract_equalities\":true,")))
+                      (and (or (not refuted) (call explain_result report))
+                        (call projection report false)))))))))))))
+
+(fn text_result (export)
+  (contract
+    (in (report (array u8 8192)) (guarantee (array u8 8192)) (refuted bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (if refuted
+      (call explain_result report)
+      (let message
+        (if (call comparing)
+          (bytes 8192 " preserves admission, allowed results and answers.\n")
+          (if (call cli_eq guarantee (bytes 8192 "literal_true"))
+            (bytes 8192 " has no faults on admitted inputs. The guarantee permits every result.\n")
+            (bytes 8192 " satisfies its contract on every admitted input.\n")))
+        (call output (call cli_cat (call cli_arg (u32 2)) message))))))
+
+(fn publish_result (export)
+  (contract
+    (in
+      (translation (array u8 8192))
+      (report (array u8 8192))
+      (refuted bool)
+      (abstract bool))
+    (out u8) (require true) (ensure true))
+  (body
+    (let guarantee (call side_guarantee (bytes 8192 "base"))
+    (let verdict (if refuted (bytes 8192 "refuted") (bytes 8192 "established"))
+    (let complete
+      (and (call annotation (call cli_cat verdict (call cli_cat (bytes 8192 " ") guarantee)))
+        (if (call machine)
+          (call json_result translation report guarantee verdict refuted abstract)
+          (call text_result report guarantee refuted)))
+      (if complete (if refuted 1 0) 2))))))
+
+(fn compare_probes (export)
+  (contract
+    (in (translation (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let rc (call probe (bytes 8192 "base") (call cli_arg (u32 1)) (call comparing) (bytes 8192 "projection"))
+    (let abstract (and (and (eq rc (u32 1)) (not (call comparing))) (call retry (bytes 8192 "base") (call cli_arg (u32 1))))
+    (let report (call capture (bytes 8192 "projection"))
+      (if (or (gt rc (u32 1)) (eq (at report 0) 0))
+        (call unknown (bytes 8192 "checker_error") (bytes 8192 "The checker stopped without a result."))
+        (if (or (eq rc (u32 0)) abstract)
+          (call publish_result translation report false abstract)
+          (if (call has_text report (bytes 8192 "\"status\":\"refuted\""))
+            (call publish_result translation report true false)
+            (let why (call reason report)
+              (call unknown why
+                (call cli_cat (bytes 8192 "The scalar proof did not finish (") (call cli_cat why (bytes 8192 ").")))))))))))))
+
+(fn check_product (export)
+  (contract
+    (in)
+    (out u8) (require true) (ensure true))
+  (body
+    (let translation (call pin_translation)
+      (if (not (eq (call cli_len translation) (u32 64)))
+        2
+        (let base (call prepare_side (bytes 8192 "base") translation)
+          (if (not (eq base 0))
+            base
+            (if (not (call comparing))
+              (call compare_probes translation)
+              (let draft (call prepare_side (bytes 8192 "draft") translation)
+                (if (not (eq draft 0))
+                  draft
+                  (if (call same_signature)
+                    (call compare_probes translation)
+                    (call unknown (bytes 8192 "interface") (bytes 8192 "The draft has a different signature."))))))))))))
+
+(fn stage_programs (export)
+  (contract
+    (in (dir (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let copy_files (call cli_cmd (bytes 8192 "cp"))
+    (let base (call cli_add (call cli_add copy_files (bytes 8192 "base.canon")) (bytes 8192 "base.group"))
+    (let files
+      (if (call comparing)
+        (call cli_add (call cli_add base (bytes 8192 "draft.canon")) (bytes 8192 "draft.group"))
+        base)
+    (let cmd (call cli_add files dir)
+      (and (eq (call cli_run cmd (bytes 8192 "-") (bytes 8192 "-") (bytes 8192 "-")) (u32 0))
+        (call io_chdir dir))))))))
+
+(fn run_checks (export)
+  (contract
+    (in)
+    (out u8) (require true) (ensure true))
+  (body
+    (let dir (call cli_temp (fill u8 8192 0))
+      (if (eq (at dir 0) 0) 2
+        (let code (if (call stage_programs dir) (call check_product) 2)
+          (if (call cli_remove dir) code 2))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let code (if (eq (call io_argc) (u32 8)) (call run_checks) 2)
+      (pair code (pair input (u32 0))))))

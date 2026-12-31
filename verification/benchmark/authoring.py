@@ -19,7 +19,7 @@ PROMPTS = {
     "space": "Copy verification/core.apace and verification/check.apace unchanged into "
              "one directory. In that split checker, express the tab and newline cases in "
              "space as one inclusive range. Preserve the other cases and all file boundaries.",
-    "fits": "Assemble the inspector with apps/inspect/build.sh --source. In fits, check "
+    "fits": "Assemble the inspector with apps/inspect/build.py --source. In fits, check "
             "size before offset. Preserve exact fits and avoid overflow on every input.",
 }
 INSTRUCTION = ("Use apace-author to inspect the original and propose a private draft. "

@@ -1,0 +1,128 @@
+(apace 0)
+
+(fn read_prefix (export)
+  (contract (in (path (array u8 8192))) (out (pair (array u8 8192) u32))
+    (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+      (if (eq fd (u32 4294967295)) (pair (fill u8 8192 0) (u32 0))
+        (let data (call io_read fd (u32 8192))
+          (if (call io_close fd) data (pair (fill u8 8192 0) (u32 0))))))))
+
+(fn process_prefix (export)
+  (contract (in (src (array u8 8192)) (bin (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let data (call read_prefix src)
+    (let decl (call read_prefix (call cli_join bin (bytes 8192 "import.apace")))
+    (let n (second decl)
+    (let header (bytes 10 "(apace 0)\n")
+      (and (and (gt n (u32 0)) (le n (u32 8182)))
+        (and (and (le (add (u32 10) n) (second data)) (le (second data) (u32 8192)))
+          (loop (ok true) (i (range (add (u32 10) n)))
+            (let expected (if (gt (u32 10) i) (at header i) (at (first decl) (sub i (u32 10))))
+            (let line_end (or (eq i (u32 9)) (eq i (add n (u32 9))))
+              (if (and (eq (at (first data) i) expected) (eq (eq expected 10) line_end))
+                (next ok) (stop false))))
+            (finish ok))))))))))
+
+(fn link_mac (export)
+  (contract (in (obj (array u8 8192)) (path (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let linker (pair (bytes 8192 "xcrun\x00clang\x00-arch\x00arm64\x00-mmacosx-version-min=11.0\x00-Wl,-adhoc_codesign") (u32 6))
+    (let cmd (call cli_add (call cli_add (call cli_add linker obj) (bytes 8192 "-o")) path)
+    (let verify (call cli_add (pair (bytes 8192 "codesign\x00--verify\x00--strict") (u32 3)) path)
+      (and (eq (call io_run (first cmd) (second cmd) (u32 0) (u32 2) (u32 2)) (u32 0))
+           (eq (call io_run (first verify) (second verify) (u32 0) (u32 2) (u32 2)) (u32 0))))))))
+
+(fn publish_program (export)
+  (contract (in (program (array u8 8192)) (dest (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let cwd (call io_cwd)
+    (let fd (call io_open cwd program (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let mode (call io_chmod fd (u32 448))
+          (and (call io_close fd)
+            (and mode (call io_move cwd program cwd dest (u32 0))))))))))
+
+(fn build_native (export)
+  (contract (in (image (array u8 8192)) (dest (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let stage (call cli_temp (call cli_dir dest))
+      (if (eq (at stage 0) 0) false
+        (let program (call cli_join stage (bytes 8192 "program"))
+        (let built (if (call io_darwin) (call link_mac image program) (call cli_copy image program))
+        (let published (and built (call publish_program program dest))
+          (and (call cli_remove stage) published))))))))
+
+(fn vector_hint (export)
+  (contract (in (src (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) src (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let token (bytes 8 "(vector ")
+        (let needed
+          (loop (carry (u32 0)) (i (range (u32 4294967295)))
+            (let part (call io_read fd (u32 8192))
+              (if (or (eq (second part) (u32 0)) (gt (second part) (u32 8192))) (stop false)
+                (let data (first part)
+                (let end
+                  (loop (n carry) (j (range (second part)))
+                    (let c (at data j)
+                      (if (eq c (at token n))
+                        (if (eq n (u32 7)) (stop (u32 8)) (next (add n (u32 1))))
+                        (next (if (eq c 40) (u32 1) (u32 0)))))
+                    (finish n))
+                  (if (eq end (u32 8)) (stop true) (next end))))))
+            (finish false))
+          (and (call io_close fd)
+            (or (not needed) (call cli_print (u32 2)
+              (bytes 8192 "Compile vectors with apace-process --heap-bytes N, where N is the storage budget in bytes.\n"))))))))))
+
+(fn compiler_failed (export)
+  (contract (in (status u32) (name (array u8 8192))) (out bool) (require true) (ensure (not result)))
+  (body
+    (let here (call cli_dir (call cli_exe))
+    (let exe (call cli_join here (bytes 8192 "apace-diagnose"))
+    (let cmd (call cli_add (call cli_cmd exe) (bytes 8192 "compiler"))
+    (let args (call cli_add (call cli_add cmd (call cli_num status)) name)
+    (let code (call io_run (first args) (second args) (u32 0) (u32 2) (u32 2))
+      (if (eq code (u32 4294967295))
+        (let warning (call cli_print (u32 2) (bytes 8192 "Could not run the diagnostic reader.\n")) false)
+        false))))))))
+
+(fn run_compiler (export)
+  (contract (in (command (array u8 8192)) (name (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let work (call cli_env (bytes 8192 "APACE_WORK"))
+    (let bin (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD"))
+    (let compiler (call cli_join bin (bytes 8192 "compiler"))
+    (let src (call cli_join work (bytes 8192 "output"))
+    (let err (call cli_join work (bytes 8192 "error"))
+    (let process (call cli_eq command (bytes 8192 "process-object"))
+    (let checking (call cli_eq command (bytes 8192 "check"))
+    (let image (if process (bytes 8192 "-")
+                 (if checking (bytes 8192 "/dev/null") (call cli_join work (bytes 8192 "program.o"))))
+      (if (and process (not (call process_prefix src bin)))
+        (let printed (call cli_print (u32 2)
+          (bytes 8192 "Expected the process import. Start a new program with apace-process --init DRAFT.\n")) false)
+        (let status (call cli_run (call cli_cmd compiler) src image err)
+          (if (not (eq status (u32 0)))
+            (let advised (and process (call vector_hint src)) (call compiler_failed status name))
+            (if process true
+              (if checking (call cli_print (u32 1) (bytes 8192 "Compiled successfully.\n"))
+                (if (call build_native image (call cli_arg (u32 3))) true
+                  (let warning (call cli_print (u32 2)
+                    (bytes 8192 "Cannot create the executable. Choose a new output path.\n")) false)))))))))))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let raw (call cli_eq (call cli_env (bytes 8192 "APACE_MODE")) (bytes 8192 "raw"))
+    (let name (call cli_arg (if raw (u32 3) (u32 2)))
+      (pair (if (call run_compiler (call cli_arg (u32 1)) name) 0 1) (pair input (u32 0)))))))

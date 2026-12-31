@@ -78,12 +78,12 @@ Check edits first against the original identity. Every edit fails that check. Fo
 With [apace-author built](../apps/author/readme.md#build), run both scripts from the repository root.
 
 ```sh
-sh docs/fixtures/service/check.sh
-sh docs/fixtures/host/check.sh
+python3 docs/fixtures/service/check.py
+python3 docs/fixtures/host/check.py
 ```
 
-The [first script](fixtures/service/check.sh) verifies the original digest and passes raw bytes, including malformed variants, to a bounded [Apace reader](fixtures/service/reader.apace). It accepts at most 4,096 input bytes for this experiment. Its one-byte result is `X` for malformed, `U` for unsupported or `D` for a different message length or slot count after layout checks. For one slot and a six-byte message it reports `W` for a slot wider than six and `V` otherwise. These are fixture observations only. The script never runs image instructions.
+The [first script](fixtures/service/check.py) verifies the original digest and passes raw bytes, including malformed variants, to a bounded [Apace reader](fixtures/service/reader.apace). It accepts at most 4,096 input bytes for this experiment. Its one-byte result is `X` for malformed, `U` for unsupported or `D` for a different message length or slot count after layout checks. For one slot and a six-byte message it reports `W` for a slot wider than six and `V` otherwise. These are fixture observations only. The script never runs image instructions.
 
-The [second script](fixtures/host/check.sh) tests the [host state machine](host-examples.md#run-the-writer-model) separately, including 7,168 handover schedules. It supplies model events in place of native calls.
+The [second script](fixtures/host/check.py) tests the [host state machine](host-examples.md#run-the-writer-model) separately, including 7,168 handover schedules. It supplies model events in place of native calls.
 
 During design a separate x86-64 emulator ran the unedited bytes. For each of `ok=12\n`, `ok=13\n`, six zero bytes and six `ff` bytes, test every cursor below six with every legal progress count and each zero-progress reply. Include the silent finish for 40 cases per message. For both lines, exercise every positive partition with one blocked attempt inserted before each possible advance in turn. All 224 runs produced exactly the line. These temporary checks exercise the example. Neither script supplies a native verifier or an isolation boundary.

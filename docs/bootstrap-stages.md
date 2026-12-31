@@ -16,7 +16,7 @@ A feature becomes available to tool authors one build after a compiler learns to
 
 `B` is an early revision of the native compiler. Keep its source as a reconstruction input. The same implementation can grow into `C`. Neither the installation nor day-to-day edit checking needs a second maintained compiler in a host language.
 
-The [first working C](../compiler/c/readme.md) shares one front end between Linux and macOS. It extends the B language profile with typed constants, array-length templates, [composite records, borrowed views and bulk updates](../compiler/c/readme.md#records-views-and-bulk-updates). The general language in the table remains a goal. A [capacity-only intermediate](../compiler/c/bridge.sed) lets the Linux build exceed B's original writable storage limit without changing the seed.
+The [first working C](../compiler/c/readme.md) shares one front end between Linux and macOS. It extends the B language profile with typed constants, array-length templates, [composite records, borrowed views and bulk updates](../compiler/c/readme.md#records-views-and-bulk-updates). The general language in the table remains a goal. A [capacity-only intermediate](../compiler/c/bridge.py) lets the Linux build exceed B's original writable storage limit without changing the seed.
 
 The [process target](../compiler/process/readme.md) shares C’s front end and lowering passes. When given a heap budget, it runs the [collection checker](../compiler/c/collections/readme.md) before object emission. Programs can then mix fixed-array views with vectors and frozen slices. The stream bootstrap can reproduce the compiler without dynamic allocation.
 

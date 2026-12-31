@@ -1,35 +1,24 @@
 # Apace reference evaluator and checker
 
-For compiler B programs, [verify an individual scalar function](scalar/readme.md). For the planner, you can [adopt a reviewed comparison](adoption/readme.md) or [compare every native answer with the evaluator](translation/readme.md).
+For compiler C programs, [verify an individual scalar function](scalar/readme.md). For the planner, you can [adopt a reviewed comparison](adoption/readme.md) or [compare every native answer with the evaluator](translation/readme.md).
 
 First native implementation of the [write planner exercise](../docs/bootstrap-stages.md#first-agent-edit). Both programs read Apace source. The [evaluator](evaluate.apace) runs one call. The [checker](check.apace) covers the whole input domain and can compare two public functions under [exact preservation](../docs/changes.md#what-preservation-means) with optional [intentional changes](#intentional-changes).
 
-These are development tools with a small input profile. They share a [reader and expression evaluator](core.apace) written in Apace B. Neither consumes the compiler's internal operations, emitted instructions or a verdict from the other program. A defect in the shared code or bootstrap compiler can affect both. The checker does not authorize an edit, qualify a native image or remove runtime checks.
+These are development tools with a small input profile. They share a [reader and expression evaluator](core.apace) written in Apace. Neither consumes the compiler's internal operations, emitted instructions or a verdict from the other program. A defect in the shared code or bootstrap compiler can affect both. The checker does not authorize an edit, qualify a native image or remove runtime checks.
 
 ## Build and run
 
-Run from the repository root. Use a [native Mac compiler](../compiler/macos/readme.md#rebuild-from-linux-b2) or a [Linux x86-64 B2 compiler](../compiler/readme.md#rebuild-from-source) on its corresponding host. Combine the common source and one suffix in that order. The suffixes continue the same canonical stream.
-
-On Apple silicon, with `work` set to the Mac compiler directory, run the following.
+After [building apace-author](../apps/author/readme.md#build) with [compiler C](../compiler/c/readme.md), run these commands from the repository root on Apple silicon or Linux x86-64. The common source and each suffix form one canonical stream. The test runner and interactive session use Python 3.
 
 ```sh
 set -eu
 umask 077
-out=$(mktemp -d /tmp/apace-verify.XXXXXXXX)
+out=$(mktemp -d)
 for tool in evaluate check tests/oracle; do
     name=${tool##*/}
     cat verification/core.apace "verification/$tool.apace" > "$out/$name.apace"
-    "$work/mac0" < "$out/$name.apace" > "$out/$name.o"
-    xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign "$out/$name.o" -o "$out/$name"
-    codesign --verify --strict "$out/$name"
+    apps/author/apace-author build "$out/$name.apace" "$out/$name"
 done
-```
-
-On Linux x86-64 use the same loop with `b` set by the B2 rebuild. Replace the three lines starting at the compiler invocation with these two.
-
-```sh
-    "$b/b2" < "$out/$name.apace" > "$out/$name"
-    chmod 700 "$out/$name"
 ```
 
 Try the [original](fixtures/base.apace), [A](fixtures/a.apace), [B](fixtures/b.apace) and [both edits](fixtures/ab.apace).
@@ -42,7 +31,7 @@ plans=verification/fixtures
 cat "$plans/base.apace" "$plans/a.apace" | "$out/check"
 cat "$plans/base.apace" "$plans/b.apace" | "$out/check"
 "$out/check" < "$plans/ab.apace"
-sh verification/tests/run.sh "$out"
+verification/tests/run.py "$out"
 ```
 
 Expected responses in order, before the test suite.
@@ -122,14 +111,14 @@ Send byte 1, the base program, a zero byte and the draft to `check`. Together th
 
 The first row starts with `diff` followed by the checked, original, draft, common and distinct changed input counts and both guarantee kinds (1 for a singleton, 2 for any option). The `export` row gives offsets of the public ID, export and three input names. Each of the five findings gives the input count, region mask, first input index, original and draft answers, both formula masks, permission witness and pair count per input. The index is `65536*x + 256*y + z`. Values 0–255 encode `some`, 256 means `none` and 257 means absent or outside the domain. Ignore example fields for empty findings.
 
-Region bits 1, 2, 4 and 8 follow the order above. Formula bits 1, 2, 4, 8 and 16 denote `none`, `some(x)`, `some(y)`, `some(z)` and `some(y + z)`. A zero mask makes no claim. Each `caller` row gives the side (0 for original or 1 for draft) and the ID and label offsets. Require the final `end` row. Interface changes instead give one `interface` row with both ID and export offset pairs. Other failures use the ordinary [diagnostics](#request-and-response). See the [comparison tests](tests/diff.sh) for exact responses.
+Region bits 1, 2, 4 and 8 follow the order above. Formula bits 1, 2, 4, 8 and 16 denote `none`, `some(x)`, `some(y)`, `some(z)` and `some(y + z)`. A zero mask makes no claim. Each `caller` row gives the side (0 for original or 1 for draft) and the ID and label offsets. Require the final `end` row. Interface changes instead give one `interface` row with both ID and export offset pairs. Other failures use the ordinary [diagnostics](#request-and-response). See the [comparison tests](tests/diff.py) for exact responses.
 
 ## Incremental verification
 
-Start a [session](session.sh) with the directory containing `check`. Supply paths as arguments, or omit them and send one path per line on stdin. Each path names one complete snapshot. The session reads the file once and replies before reading the next path.
+Start a [session](session.py) with the directory containing `check`. Supply paths as arguments, or omit them and send one path per line on stdin. Each path names one complete snapshot. The session reads the file once and replies before reading the next path.
 
 ```sh
-sh verification/session.sh "$out" "$plans/base.apace" "$plans/a.apace" "$plans/ab.apace" "$plans/a.apace"
+verification/session.py "$out" "$plans/base.apace" "$plans/a.apace" "$plans/ab.apace" "$plans/a.apace"
 ```
 
 The first successful validation sets the head. Each later success establishes exact preservation against the current head and replaces it. A refutation, invalid request or unfinished check leaves the head intact. In this example the last request still compares against A. Stdout contains the same decisions as separate invocations of `check`.
@@ -149,7 +138,7 @@ Use `--graph` to see the index after each accepted edit. In the [shared helper e
 
 ```sh
 { cat "$plans/b.apace"; tail -n 2 "$plans/shared.apace"; } > "$out/tight.apace"
-sh verification/session.sh "$out" --graph "$plans/shared.apace" "$out/tight.apace"
+verification/session.py "$out" --graph "$plans/shared.apace" "$out/tight.apace"
 ```
 
 The first request establishes `8421376 33619968`. The second returns `refuted call_require 0 0 1 1608 1951 5592320`. The failing call at byte 1951 belongs to `probe`. The first graph remains the head.
@@ -159,7 +148,7 @@ Each graph row on stderr identifies one function by ID. `at`, `contract` and `bo
 In the [diamond example](fixtures/diamond.apace), `plan_write` calls `probe` and then, if the write fits, `commit`. Both call `advance`. Run the following to inspect all four functions and see which checks the second request reuses.
 
 ```sh
-sh verification/session.sh "$out" --graph "$plans/diamond.apace" "$plans/diamond.apace"
+verification/session.py "$out" --graph "$plans/diamond.apace" "$plans/diamond.apace"
 ```
 
 ### What can be reused
@@ -183,7 +172,7 @@ The checker plans work from callees to callers. It follows every affected path u
 
 If a helper check fails, the checker replays the callers that relied on its guarantee, including indirect callers. Public failures still take precedence. A helper fault outside the caller's reach still blocks the candidate.
 
-One Apple silicon measurement alternated the `open` and `renamed` diamond snapshots from the [call tests](tests/calls.sh). The edit changes every input name, renames aliases, moves declarations and adds an unused binding. Across 12 warm requests after four initial requests, median time from sending a path to receiving a decision fell from 502 ms to 31 ms. Both versions used a single live session per checker and returned identical decisions. This measurement covers name and binding edits only.
+One Apple silicon measurement alternated the `open` and `renamed` diamond snapshots from the [call tests](tests/calls.py). The edit changes every input name, renames aliases, moves declarations and adds an unused binding. Across 12 warm requests after four initial requests, median time from sending a path to receiving a decision fell from 502 ms to 31 ms. Both versions used a single live session per checker and returned identical decisions. This measurement covers name and binding edits only.
 
 ### Session lifetime and limits
 
@@ -245,4 +234,4 @@ One request fits 32,768 bytes and 958 indexed nodes across all inputs. Each open
 
 Fresh checks and two-sided sweeps evaluate one interval at a time. A one-sided session sweep can keep the same scratch array across consecutive intervals with the first byte fixed. Each interval starts at the root requirement with fresh arguments and no pending call. Every value used on the selected path is written again before use. Track the width and admitted count of completed intervals separately from the last answer so a fault still identifies the exact first failing triple. Charge all visits to the same sweep budget. With less than one full execution budget remaining, return to one interval at a time.
 
-The [test oracle](tests/oracle.apace) uses the shared reader and execution results but computes the expected domain, answer and call failure independently with wide arithmetic. It checks every individual triple in each reported interval. The [test driver](tests/run.sh) compares [edit histories](tests/incremental.sh) byte for byte and checks [graph updates](tests/graph.sh) against fresh indexes, including recovery after index loss. The [call tests](tests/calls.sh) cover nested arguments, deep chains, shared callees, transitive changes, cycles and visit limits. The [authoring tool](../apps/author/readme.md#issue-a-task-and-check-a-proposal) checks task permissions separately. General proofs and native translation evidence remain separate work.
+The [test oracle](tests/oracle.apace) uses the shared reader and execution results but computes the expected domain, answer and call failure independently with wide arithmetic. It checks every individual triple in each reported interval. The [test driver](tests/run.py) compares [edit histories](tests/incremental.py) byte for byte and checks [graph updates](tests/graph.py) against fresh indexes, including recovery after index loss. The [call tests](tests/calls.py) cover nested arguments, deep chains, shared callees, transitive changes, cycles and visit limits. The [authoring tool](../apps/author/readme.md#issue-a-task-and-check-a-proposal) checks task permissions separately. General proofs and native translation evidence remain separate work.

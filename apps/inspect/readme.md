@@ -4,12 +4,12 @@ Read a binary from stdin or, with the [file build](#open-a-file-by-name), from a
 
 ## Build with apace-author
 
-With [apace-author](../author/readme.md#build) built on Apple silicon or Linux x86-64, run these commands from the repository root.
+Build [apace-author](../author/readme.md#build) with Compiler C on Apple silicon or Linux x86-64. From the repository root, run the following with Python 3 and `xxd` on your path.
 
 ```sh
 set -eu
 tmp=$(mktemp -d)
-apps/inspect/build.sh "$tmp/apace-inspect"
+apps/inspect/build.py "$tmp/apace-inspect"
 xxd -r -p docs/fixtures/service/writer.apx.hex > "$tmp/writer"
 "$tmp/apace-inspect" < "$tmp/writer"
 ```
@@ -84,20 +84,20 @@ The stream adapter accepts up to 16 MiB. Success exits 0. Invalid, truncated or 
 
 ## Open a file by name
 
-For an executable that accepts a path, build with the [native process target](../../compiler/process/readme.md). Set `b` to a trusted native compiler B. Run from the repository root.
+For an executable that accepts a path, build with the [native process target](../../compiler/process/readme.md). Set `c` to your [native C2 executable](../../compiler/c/readme.md#build-and-use-c2). Run from the repository root.
 
 ```sh
 set -eu
 tmp=$(mktemp -d)
-compiler/process/build.sh "$b" "$tmp/tools"
-apps/inspect/build.sh --process "$tmp/tools" "$tmp/apace-inspect"
+compiler/process/build.py "$c" "$tmp/tools"
+apps/inspect/build.py --process "$tmp/tools" "$tmp/apace-inspect"
 "$tmp/apace-inspect" bootstrap/seed/0/expander.elf
 "$tmp/apace-inspect" "$tmp/apace-inspect"
 ```
 
 Omit the argument or pass `-` to read stdin. Use `./-` or `./--json` for a file named like an option. A path must name a regular file of at most 16 MiB. The command rejects a final symlink. Too many arguments or oversized input exit 64. File access and transfer errors exit 65. Discard partial output after a failed write.
 
-The [process entry](process.apace) reads the complete input, closes any file it opened and shares the `inspect_report` reader with the stream build. Use `apps/inspect/build.sh --process "$tmp/tools" --source` to print the assembled program for editing.
+The [process entry](process.apace) reads the complete input, closes any file it opened and shares the `inspect_report` reader with the stream build. Use `apps/inspect/build.py --process "$tmp/tools" --source` to print the assembled program for editing.
 
 ### Read the report as JSON
 
@@ -119,22 +119,22 @@ A successful read prints one JSON object followed by a newline. The `format` and
 
 ## Individual readers
 
-[inspect.apace](inspect.apace) is the standalone ELF reader used in compiler benchmarks. [apx.apace](apx.apace) handles APX 0 and APX 1. Each builds independently with `apace-author build`. The Mach-O reader shares the APX word and text helpers. For the combined program, `apps/inspect/build.sh --source` prints one canonical stream with [entry.apace](entry.apace) as its only export. The entry selects APX by its three-byte prefix and Mach-O by its four-byte magic, then falls back to ELF.
+[inspect.apace](inspect.apace) is the standalone ELF reader used in compiler benchmarks. [apx.apace](apx.apace) handles APX 0 and APX 1. Each builds independently with `apace-author build`. The Mach-O reader shares the APX word and text helpers. For the combined program, `apps/inspect/build.py --source` prints one canonical stream with [entry.apace](entry.apace) as its only export. The entry selects APX by its three-byte prefix and Mach-O by its four-byte magic, then falls back to ELF.
 
 Each APX template is a zero-terminated byte array. Bytes 1–5 insert decimal arguments, 6 prints the ID, 10 starts a new line and 11–15 pluralize the corresponding arguments. The [checks](tests/readme.md) exercise both formats, including all 1,024 slots and 1,024 sites.
 
-The following direct compiler recipes build the ELF reader alone.
+The following direct compiler recipes build the ELF reader alone. Start with [Compiler C](../../compiler/c/readme.md#build-and-use-c2) and set `c` to the path of C2. Run from the repository root.
 
 ### Build on Apple silicon
 
-Follow the [native compiler build](../../compiler/macos/readme.md). From the repository root, keep `work` pointing to the directory containing `mac0`. The Apace compiler produces the object file. Apple's linker creates the signed executable.
+The Apace compiler produces the object file. Apple's linker creates the signed executable.
 
 ```sh
 set -eu
 umask 077
 tmp=$(mktemp -d /tmp/apace-inspect.XXXXXXXX)
 app=apps/inspect
-"$work/mac0" < "$app/inspect.apace" > "$tmp/apace-inspect.o"
+"$c" < "$app/inspect.apace" > "$tmp/apace-inspect.o"
 xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign "$tmp/apace-inspect.o" -o "$tmp/apace-inspect"
 codesign --verify --strict "$tmp/apace-inspect"
 "$tmp/apace-inspect" < bootstrap/seed/0/expander.elf
@@ -144,16 +144,16 @@ The [verification steps](tests/readme.md) cover both the installed command and a
 
 ### Build on Linux x86-64
 
-Follow the [compiler B rebuild](../../compiler/readme.md#rebuild-from-source). From the repository root, with `b` still pointing to the private compiler directory, run the following in the same shell.
+C2 emits an executable image directly.
 
 ```sh
 set -eu
 umask 077
 tmp=$(mktemp -d /tmp/apace-inspect.XXXXXXXX)
 app=apps/inspect
-"$b/b2" < "$app/inspect.apace" > "$tmp/apace-inspect"
+"$c" < "$app/inspect.apace" > "$tmp/apace-inspect"
 chmod 700 "$tmp/apace-inspect"
-"$b/b2" < compiler/fixtures/words.apace > "$tmp/words"
+"$c" < compiler/fixtures/words.apace > "$tmp/words"
 "$tmp/apace-inspect" < "$tmp/words"
 ```
 

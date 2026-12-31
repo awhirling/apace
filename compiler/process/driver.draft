@@ -1,0 +1,216 @@
+(apace 0)
+
+(type options
+  (shape (record (source u32) (heap u32) (canonical bool) (check bool))))
+
+(fn parse_options (export)
+  (contract
+    (in (argc u32)) (out $options)
+    (require (and (le (u32 2) argc) (le argc (u32 7))))
+    (ensure (gt argc (field result source))))
+  (body
+    (let empty (make $options (source (u32 0)) (heap (u32 0)) (canonical false) (check false))
+      (loop (opts empty) (offset (range (sub argc (u32 1))))
+        (let i (add offset (u32 1))
+        (let arg (call cli_arg i)
+        (let heap (field opts heap)
+        (let canonical (field opts canonical)
+        (let check (field opts check)
+          (if (eq (at arg 0) 0) (stop empty)
+          (if (eq i heap) (next opts)
+          (if (call cli_eq arg (bytes 8192 "--check"))
+            (if check (stop empty)
+              (next (make $options (source (u32 0)) (heap heap) (canonical canonical) (check true))))
+          (if (call cli_eq arg (bytes 8192 "--canonical"))
+            (if canonical (stop empty)
+              (next (make $options (source (u32 0)) (heap heap) (canonical true) (check check))))
+          (if (call cli_eq arg (bytes 8192 "--heap-bytes"))
+            (if (gt heap (u32 0)) (stop empty)
+              (next (make $options (source (u32 0)) (heap (add i (u32 1))) (canonical canonical) (check check))))
+          (if (and (eq (at arg 0) 45) (eq (at arg 1) 45)) (stop empty)
+          (if (eq (sub argc i) (if check (u32 1) (u32 2)))
+            (stop (make $options (source i) (heap heap) (canonical canonical) (check check)))
+            (stop empty)))))))))))))
+        (finish empty)))))
+
+(fn usage (export)
+  (contract (in) (out u8) (require true) (ensure (eq result 2)))
+  (body
+    (let sent (call cli_print (u32 2)
+      (bytes 8192 "Usage: apace-process --init DRAFT | [--canonical] [--heap-bytes N] [--check] SOURCE [NEW_EXECUTABLE]\n"))
+      2)))
+
+(fn fail (export)
+  (contract (in (message (array u8 8192))) (out u8) (require true) (ensure (eq result 1)))
+  (body (let sent (call cli_print (u32 2) message) 1)))
+
+(fn invoke (export)
+  (contract
+    (in (command (pair (array u8 8192) u32)) (dest (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let inherit (bytes 8192 "-")
+    (let status (call cli_run command inherit dest inherit)
+      (if (le status (u32 255)) (convert u8 status)
+        (call fail (bytes 8192 "Could not run a process build tool.\n")))))))
+
+(fn author_command (export)
+  (contract
+    (in (lib (array u8 8192)) (action (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call cli_add (call cli_cmd (call cli_join lib (bytes 8192 "apace-author"))) action)))
+
+(fn append_file (export)
+  (contract
+    (in (path (array u8 8192)) (dest u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call cli_eq path (bytes 8192 "-")) (call cli_stream (u32 0) dest)
+      (let fd (call io_open (call io_cwd) path (u32 0))
+        (if (eq fd (u32 4294967295)) false
+          (let copied (call cli_stream fd dest)
+            (and (call io_close fd) copied)))))))
+
+(fn initialize (export)
+  (contract
+    (in (lib (array u8 8192)) (work (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let input (call cli_join work (bytes 8192 "input"))
+    (let fd (call io_open (call io_cwd) input (u32 2))
+    (let ready
+      (if (eq fd (u32 4294967295)) false
+        (let copied
+          (and (call append_file (call cli_arg (u32 2)) fd)
+          (and (call cli_print fd (bytes 8192 "\n"))
+               (call append_file (call cli_join lib (bytes 8192 "library.apace")) fd)))
+          (and (call io_close fd) copied)))
+      (if ready
+        (call invoke
+          (call cli_add (call author_command lib (bytes 8192 "init")) input)
+          (bytes 8192 "-"))
+        (call fail (bytes 8192 "Could not read the draft or process library.\n"))))))))
+
+(fn linker (export)
+  (contract
+    (in (darwin bool))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (if darwin
+      (let clang (call cli_add (call cli_cmd (bytes 8192 "xcrun")) (bytes 8192 "clang"))
+      (let arch (call cli_add (call cli_add clang (bytes 8192 "-arch")) (bytes 8192 "arm64"))
+      (let target (call cli_add arch (bytes 8192 "-mmacosx-version-min=11.0"))
+        (call cli_add target (bytes 8192 "-Wl,-adhoc_codesign")))))
+      (call cli_add (call cli_cmd (bytes 8192 "cc")) (bytes 8192 "-no-pie")))))
+
+(fn verify_signature (export)
+  (contract
+    (in (program (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let verify (call cli_add (call cli_cmd (bytes 8192 "codesign")) (bytes 8192 "--verify"))
+    (let strict (call cli_add verify (bytes 8192 "--strict"))
+      (eq (call invoke (call cli_add strict program) (bytes 8192 "-")) 0)))))
+
+(fn link_program (export)
+  (contract
+    (in (lib (array u8 8192)) (object (array u8 8192)) (program (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let darwin (call io_darwin)
+    (let first_object (call cli_add (call linker darwin) object)
+    (let objects (call cli_add first_object (call cli_join lib (bytes 8192 "host.o")))
+    (let cmd (call cli_add (call cli_add objects (bytes 8192 "-o")) program)
+      (and (eq (call invoke cmd (bytes 8192 "-")) 0)
+           (or (not darwin) (call verify_signature program)))))))))
+
+(fn compile_object (export)
+  (contract
+    (in (opts $options) (lib (array u8 8192)) (work (array u8 8192)) (dest (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let source (call cli_arg (field opts source))
+    (let lower (gt (field opts heap) (u32 0))
+    (let lowered (call cli_join work (bytes 8192 "lowered.apace"))
+    (let status
+      (if lower
+        (let cmd (call cli_cmd (call cli_join lib (bytes 8192 "lower")))
+          (call invoke (call cli_add (call cli_add cmd (call cli_arg (field opts heap))) source) lowered))
+        (u8 0))
+      (if (gt status 0) status
+        (let author (call author_command lib (bytes 8192 "process-object"))
+        (let cmd (if (or lower (field opts canonical))
+                   (call cli_add author (bytes 8192 "--canonical"))
+                   author)
+          (call invoke (call cli_add cmd (if lower lowered source)) dest))))))))))
+
+(fn publish (export)
+  (contract
+    (in (program (array u8 8192)) (dest (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let dir (call io_cwd)
+    (let fd (call io_open dir program (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let changed (call io_chmod fd (u32 448))
+          (and (call io_close fd)
+          (and changed (call io_move dir program dir dest (u32 0))))))))))
+
+(fn build_program (export)
+  (contract
+    (in (opts $options) (lib (array u8 8192)) (work (array u8 8192)) (dest (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let check (field opts check)
+    (let object (if check (bytes 8192 "/dev/null") (call cli_join work (bytes 8192 "program.o")))
+    (let status (call compile_object opts lib work object)
+      (if (gt status 0) status
+      (if check
+        (if (call cli_print (u32 1) (bytes 8192 "Compiled successfully.\n")) 0 1)
+        (let program (call cli_join work (bytes 8192 "program"))
+          (if (not (call link_program lib object program)) 1
+          (if (call publish program dest) 0
+            (call fail (bytes 8192 "Could not create the executable. Choose a new path.\n"))))))))))))
+
+(fn process_request (export)
+  (contract
+    (in (opts $options) (lib (array u8 8192)) (init bool))
+    (out u8) (require true) (ensure true))
+  (body
+    (let build (not (or init (field opts check)))
+    (let dest (if build (call cli_arg (add (field opts source) (u32 1))) (bytes 8192 ""))
+      (if (and build (eq (at dest 0) 0)) (call usage)
+      (if (and build (call cli_exists dest))
+        (call fail (bytes 8192 "Choose a new executable path.\n"))
+        (let work (call cli_temp (if build (call cli_dir dest) (bytes 8192 "")))
+          (if (eq (at work 0) 0)
+            (call fail (bytes 8192 "Could not create a private build directory.\n"))
+            (let status (if init (call initialize lib work)
+                                 (call build_program opts lib work dest))
+            (let removed (call cli_remove work)
+              status))))))))))
+
+(fn dispatch (export)
+  (contract (in (argc u32)) (out u8) (require true) (ensure true))
+  (body
+    (if (or (gt (u32 2) argc) (gt argc (u32 7))) (call usage)
+      (let init (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "--init"))
+      (let opts (call parse_options argc)
+      (let valid (if init
+                   (and (eq argc (u32 3)) (gt (at (call cli_arg (u32 2)) 0) 0))
+                   (gt (field opts source) (u32 0)))
+        (if (not valid) (call usage)
+          (let exe (call cli_exe)
+          (let lib (call cli_join (call cli_dir exe) (bytes 8192 "lib"))
+            (if (and (gt (at exe 0) 0)
+                (and (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+                     (call io_setenv (bytes 8192 "APACE_AUTHOR_BUILD") lib)))
+              (call process_request opts lib init)
+              (call fail (bytes 8192 "Could not locate the process tools.\n"))))))))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body (pair (call dispatch (call io_argc)) (pair input (u32 0)))))

@@ -41,7 +41,8 @@ main:
     .long .Lpid-.Lops, .Lfdopendir-.Lops, .Lreaddir-.Lops, .Lclosedir-.Lops
     .long .Lplatform-.Lops, .Lvector-.Lops, .Lvector-.Lops, .Lvector-.Lops
     .long .Lvector-.Lops, .Lvector-.Lops, .Lseek-.Lops, .Lfilefits-.Lops
-    .long .Lcopywords-.Lops
+    .long .Lcopywords-.Lops, .Lrun-.Lops, .Lenv-.Lops, .Lsetenv-.Lops
+    .long .Lexecutable-.Lops, .Lchdir-.Lops, .Lgetcwd-.Lops
 .set op_count, (. - .Lops) / 4
 
 .text
@@ -56,6 +57,31 @@ host:
     movslq (%rax,%r10,4), %rdi
     addq %rax, %rdi
     jmp *%rdi
+
+.Lgetcwd:
+    leaq .Lscratch(%rip), %rdi
+    jmp apace_getcwd@PLT
+.Lrun:
+    movl %esi, %edi
+    movl %edx, %esi
+    movl %ecx, %edx
+    movl %r8d, %ecx
+    movq %r9, %r8
+    jmp apace_run@PLT
+.Lenv:
+    movq %r9, %rdi
+    leaq .Lscratch(%rip), %rsi
+    jmp apace_env@PLT
+.Lsetenv:
+    movq %r9, %rdi
+    jmp apace_setenv@PLT
+.Lexecutable:
+    leaq .Lscratch(%rip), %rdi
+    jmp apace_executable@PLT
+.Lchdir:
+    path
+    movq %r9, %rdi
+    jmp chdir@PLT
 
 .Lcount:
     movl .Largc(%rip), %eax

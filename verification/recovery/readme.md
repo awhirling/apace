@@ -4,12 +4,12 @@ The [APV 4 recovery experiment](../../docs/recovery-examples.md) shows why a sav
 
 ## Try it
 
-On Apple silicon or Linux x86-64, set `kit` to the absolute path of an [Apace toolkit](../../readme.md#use-apace-in-another-project) built with `apps/build.sh`. From the repository root, run the interruption tests or build a writer for a disposable directory.
+On Apple silicon or Linux x86-64, set `kit` to the absolute path of an [Apace toolkit](../../readme.md#use-apace-in-another-project) built with `apps/build.py`. From the repository root, run the interruption tests or build a writer for a disposable directory.
 
 ```sh
 set -eu
 umask 077
-verification/recovery/run.sh "$kit"
+verification/recovery/run.py "$kit"
 work=$(mktemp -d)
 cat verification/recovery/writer.apace "$kit/lib/process/lib/library.apace" > "$work/source"
 "$kit/bin/apace-process" "$work/source" "$work/writer"
@@ -65,7 +65,7 @@ The two 72-byte records make the checks small enough to repeat on every command.
 
 ## What the tests establish
 
-[run.sh](run.sh) builds a temporary worker that pauses on each side of rename. The driver kills the worker with `SIGKILL` and restarts the ordinary executable. Across the two lines it checks eight pending cases with zero through three bytes of hidden progress, six settled cases and six committed cases. It also interrupts recovery itself, races a lock holder, loses a reply, damages records and exercises all twelve one-byte receipts.
+[run.py](run.py) builds a temporary worker that pauses on each side of rename. The driver kills the worker with `SIGKILL` and restarts the ordinary executable. Across the two lines it checks eight pending cases with zero through three bytes of hidden progress, six settled cases and six committed cases. It also interrupts recovery itself, races a lock holder, loses a reply, damages records and exercises all twelve one-byte receipts.
 
 This is a process-crash exercise in a trusted, private local directory. It assumes cooperating writers, stable directory identity, atomic rename, working filesystem synchronization and intact history. It cannot detect a rollback to an earlier valid history. In particular, restoring the provider to its exact pre-publication image during a pending operation would erase the evidence needed for recovery. Do not replace the directory or restore individual files.
 

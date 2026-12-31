@@ -1,0 +1,228 @@
+(fn cli_len (export)
+  (contract (in (s (array u8 8192))) (out u32) (require true) (ensure (le result (len s))))
+  (body
+    (loop (end (len s)) (i (range (len s)))
+      (if (eq (at s i) 0) (stop i) (next end))
+      (finish end))))
+
+(fn cli_eq (export)
+  (contract (in (a (array u8 8192)) (b (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (loop (equal true) (i (range (len a)))
+      (if (eq (at a i) (at b i))
+        (if (eq (at a i) 0) (stop true) (next equal))
+        (stop false))
+      (finish equal))))
+
+(fn cli_arg (export)
+  (contract (in (i u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body (first (call io_arg i))))
+
+(fn cli_env (export)
+  (contract (in (key (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (first (call io_env key))))
+
+(fn cli_exe (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure (eq (at result 0) 47)))
+  (body (first (call io_executable))))
+
+(fn cli_dir (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let n (call cli_len path)
+      (loop (state 0) (i (range n))
+        (let j (sub (sub n (u32 1)) i)
+          (if (eq (at path j) 47)
+            (next (if (eq state 0) 0 2))
+            (if (eq state 2)
+              (let end (add j (u32 1))
+                (stop (fill_at path end (sub (len path) end) 0)))
+              (next 1))))
+        (finish
+          (if (or (eq n (u32 0)) (eq state 1)) (bytes 8192 ".") (bytes 8192 "/")))))))
+
+(fn cli_cat (export)
+  (contract (in (a (array u8 8192)) (b (array u8 8192))) (out (array u8 8192))
+    (require true) (ensure true))
+  (body (copy a (call cli_len a) (view b 0 (add (call cli_len b) (u32 1))))))
+
+(fn cli_join (export)
+  (contract (in (dir (array u8 8192)) (file (array u8 8192))) (out (array u8 8192))
+    (require true) (ensure true))
+  (body
+    (let n (call cli_len dir)
+      (if (or (eq n (u32 0)) (eq (at dir (sub n (u32 1))) 47))
+        (call cli_cat dir file)
+        (call cli_cat (call cli_cat dir (bytes 8192 "/")) file)))))
+
+(fn cli_num (export)
+  (contract (in (value u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let rev
+      (loop (state (pair value (fill u8 10 0))) (i (range (u32 10)))
+        (let v (first state)
+        (let ds (put (second state) i (add 48 (convert u8 (rem v (u32 10)))))
+          (if (gt (u32 10) v)
+            (stop (pair (add i (u32 1)) ds))
+            (next (pair (div v (u32 10)) ds)))))
+        (finish state))
+      (loop (digits (fill u8 8192 0)) (i (range (first rev)))
+        (next (put digits i (at (second rev) (sub (sub (first rev) (u32 1)) i))))
+        (finish digits)))))
+
+(fn cli_print (export)
+  (contract (in (fd u32) (s (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call io_write fd s (call cli_len s))))
+
+(fn cli_exists (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (field (call io_lookup (call io_cwd) path) valid)))
+
+(fn cli_temp_path (export)
+  (contract (in (dir (array u8 8192)) (name (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let size (add (call cli_len dir) (call cli_len name))
+      (if (and (eq (at dir 0) 47) (le (add size (u32 2)) (len dir)))
+        (call cli_join dir name) (fill u8 8192 0)))))
+
+(fn cli_temp (export)
+  (contract (in (parent (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let base (if (eq (at parent 0) 0) (call cli_env (bytes 8192 "TMPDIR")) parent)
+    (let dir
+      (if (eq (at base 0) 0) (bytes 8192 "/tmp")
+        (if (eq (at base 0) 47) base
+          (call cli_temp_path (first (call io_getcwd)) base)))
+    (let r (call io_random (u32 16))
+    (let name
+      (loop (s (bytes 8192 ".apace.")) (i (range (u32 16)))
+        (let c (rem (at (first r) i) 26)
+          (next (put s (add (u32 7) i) (add 97 c))))
+        (finish s))
+    (let path (call cli_temp_path dir name)
+      (if (and (and (eq (at path 0) 47) (eq (second r) (u32 16)))
+               (call io_mkdir (call io_cwd) path (u32 448)))
+        path (fill u8 8192 0)))))))))
+
+(fn cli_remove (export)
+  (contract (in (dir (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let cwd (call io_cwd)
+    (let fd (call io_open cwd dir (u32 1))
+      (if (eq fd (u32 4294967295)) false
+        (if (not (call io_names fd))
+          (let closed (call io_close fd) false)
+          (let clean
+            (loop (ok true) (i (range (u32 4294967295)))
+              (let item (call io_next)
+              (let name (first item)
+                (if (eq (second item) (u32 0)) (stop ok)
+                  (if (gt (second item) (u32 8191)) (stop false)
+                    (if (or (call cli_eq name (bytes 8192 ".")) (call cli_eq name (bytes 8192 "..")))
+                      (next ok)
+                      (next (and (call io_unlink fd name false) ok)))))))
+              (finish false))
+            (let closed (call io_end)
+              (and (call io_unlink cwd dir true) (and clean closed))))))))))
+
+(fn cli_stream (export)
+  (contract (in (input u32) (output u32)) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (u32 4294967295)))
+      (let part (call io_read input (u32 8192))
+        (if (eq (second part) (u32 0)) (stop true)
+          (if (call io_write output (first part) (second part)) (next ok) (stop false))))
+      (finish false))))
+
+(fn cli_redirect (export)
+  (contract (in (path (array u8 8192)) (fd u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call cli_eq path (bytes 8192 "-")) fd
+      (call io_open (call io_cwd) path
+        (if (eq fd (u32 0)) (u32 0)
+          (if (call cli_eq path (bytes 8192 "/dev/null")) (u32 3) (u32 2)))))))
+
+(fn cli_release (export)
+  (contract (in (path (array u8 8192)) (fd u32)) (out bool) (require true) (ensure true))
+  (body
+    (or (call cli_eq path (bytes 8192 "-"))
+      (and (not (eq fd (u32 4294967295))) (call io_close fd)))))
+
+(fn cli_copy (export)
+  (contract (in (src (array u8 8192)) (dst (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let input (call cli_redirect src (u32 0))
+      (if (eq input (u32 4294967295)) false
+        (let output (call cli_redirect dst (u32 1))
+        (let ok (and (not (eq output (u32 4294967295))) (call cli_stream input output))
+        (let released (call cli_release src input)
+          (and (call cli_release dst output) (and ok released)))))))))
+
+(fn cli_cmd (export)
+  (contract (in (exe (array u8 8192))) (out (pair (array u8 8192) u32))
+    (require true) (ensure true))
+  (body (pair exe (u32 1))))
+
+(fn cli_add (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (arg (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let args (first cmd)
+    (let count (second cmd)
+    (let pos
+      (loop (n (u32 0)) (i (range (len args)))
+        (if (eq n count) (stop i)
+          (next (if (eq (at args i) 0) (add n (u32 1)) n)))
+        (finish (len args)))
+    (let width (add (call cli_len arg) (u32 1))
+      (if (or (eq count (u32 0)) (gt width (sub (len args) pos)))
+        (pair args (u32 0))
+        (pair (copy args pos (view arg 0 width)) (add count (u32 1))))))))))
+
+(fn cli_run (export)
+  (contract (in (cmd (pair (array u8 8192) u32))
+    (src (array u8 8192)) (dst (array u8 8192)) (err (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let bad (u32 4294967295)
+    (let input (if (eq (second cmd) (u32 0)) bad (call cli_redirect src (u32 0)))
+    (let output (if (eq input bad) bad (call cli_redirect dst (u32 1)))
+    (let error (if (eq output bad) bad (call cli_redirect err (u32 2)))
+    (let code (if (eq error bad) bad (call io_run (first cmd) (second cmd) input output error))
+    (let released (call cli_release src input)
+    (let saved (call cli_release dst output)
+      (if (and (call cli_release err error) (and released saved)) code bad))))))))))
+
+(fn cli_hash_output (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) name (u32 0))
+      (if (eq fd (u32 4294967295)) (fill u8 8192 0)
+        (let data (call io_read fd (u32 64))
+          (if (and (call io_close fd)
+                   (and (eq (second data) (u32 64))
+                     (loop (ok true) (i (range (u32 64)))
+                       (let c (at (first data) i)
+                         (if (or (and (le 48 c) (le c 57)) (and (le 97 c) (le c 102)))
+                           (next ok) (stop false)))
+                       (finish ok))))
+            (first data) (fill u8 8192 0)))))))
+
+(fn cli_digest (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let empty (fill u8 8192 0)
+    (let dir (call cli_temp empty)
+      (if (eq (at dir 0) 0) empty
+        (let output (call cli_join dir (bytes 8192 "digest"))
+        (let cmd
+          (if (call io_darwin)
+            (if (call cli_exists (bytes 8192 "/sbin/sha256sum"))
+              (call cli_cmd (bytes 8192 "/sbin/sha256sum"))
+              (call cli_add (call cli_add (call cli_cmd (bytes 8192 "shasum"))
+                (bytes 8192 "-a")) (bytes 8192 "256")))
+            (call cli_cmd (bytes 8192 "sha256sum")))
+        (let status (call cli_run cmd path output (bytes 8192 "-"))
+        (let digest (if (eq status (u32 0)) (call cli_hash_output output) empty)
+          (if (call cli_remove dir) digest empty))))))))))

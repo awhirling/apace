@@ -6,7 +6,7 @@ The [provider model](providers.md) asks what the stream actually accepted. Here 
 
 Take the [two-line deployment](service-release-examples.md#bind-the-use) and issue a new model use. Select this queue as the client's local reply stream. The service still offers up to six bytes, the host still allows twelve confirmed bytes and only the peer may drain the queue. Assume a running serial model with private storage and a single authenticated writer channel. There is no delivery deadline.
 
-Pin this revision B source after canonicalization. The entry is the test exchange. Neither the writer nor a peer can supply queue state in a deployment.
+Pin this source after canonicalization. The entry is the test exchange. Neither the writer nor a peer can supply queue state in a deployment.
 
 ```text
 entry    @9eb25f149e912865f11bd4d2933160a4
@@ -84,12 +84,12 @@ In the last two cases the service release and the reusable provider argument can
 
 ## Run the cases
 
-With [apace-author built](../apps/author/readme.md#build), run the [checks](fixtures/provider/check.sh) from the repository root.
+With [apace-author built](../apps/author/readme.md#build), run the [checks](fixtures/provider/check.py) from the repository root.
 
 ```sh
-sh docs/fixtures/provider/check.sh
+python3 docs/fixtures/provider/check.py
 ```
 
-The [reference calculation](fixtures/provider/cases.awk) rotates the cells into a flat sequence. It compares all 72 valid control states with six offer lengths and four other commands. Of the 720 cases, 333 succeed and 387 must refuse the step. Nine distinct markers distinguish the six input positions from the three old cells. Ten more inputs exercise invalid states and framing. The [APV 2 proof](provider-evidence-examples.md) covers every byte value and shows how an edited provider could pass all 720 marker cases while corrupting a reply.
+The [reference calculation](fixtures/provider/check.py) rotates the cells into a flat sequence. It compares all 72 valid control states with six offer lengths and four other commands. Of the 720 cases, 333 succeed and 387 must refuse the step. Nine distinct markers distinguish the six input positions from the three old cells. Ten more inputs exercise invalid states and framing. The [APV 2 proof](provider-evidence-examples.md) covers every byte value and shows how an edited provider could pass all 720 marker cases while corrupting a reply.
 
 The combined replay uses the writer's pending head and hold to choose the suffix. It feeds the queue's actual reports and wakeups into the host and compares the two histories after each event. It includes stale signals, both orders of arming and draining, closure before commit and the altered-byte witness. These are executable model checks. They do not validate a native callback path, prove the local compiler correct or authorize a live binding.

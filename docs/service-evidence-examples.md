@@ -3,10 +3,10 @@
 Replay the [service claim](service-evidence.md) for the [canonical writer](fixtures/service-build/writer.apace) and the [331-byte image](fixtures/service/writer.apx.hex). Select the turn and commit by the IDs of `flush_reply` and `commit_reply` and request `prefix_x86_64 0`. The [evidence file](fixtures/service-evidence/writer.apv) is 1,300 bytes. Its nine paths cover 40 completed cases.
 
 ```sh
-sh docs/fixtures/service-evidence/check.sh
+python3 docs/fixtures/service-evidence/check.py
 ```
 
-Run from the repository root. The [fixture checker](fixtures/service-evidence/check.sh) uses a shell, awk, OpenSSL and xxd. It checks the fixed source digest and uses the equations below for those exact definitions. It reads the directory, decodes the supported x86-64 instructions as data and compares each attempted path with the actual successors, output words and storage use. It reads neither the APB nor the emission templates.
+Run from the repository root. The [fixture checker](fixtures/service-evidence/check.py) checks the fixed source digest in Python 3 and uses the equations below for those exact definitions. It reads the directory, decodes the supported x86-64 instructions as data and compares each attempted path with the actual successors, output words and storage use. It reads neither the APB nor the emission templates.
 
 This is a small independent replay for one source and layout. It cannot check arbitrary Apace source. It declines paths that read message bytes, require unspecified registers or use instructions outside its small model. Its diagnostics distinguish unsupported replay, an invalid file, a mismatched subject and an open claim. It runs no guest code and contacts no stream.
 

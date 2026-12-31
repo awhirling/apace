@@ -1,0 +1,498 @@
+(apace 0)
+
+(fn work (export)
+  (contract (in (name (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_join (call cli_env (bytes 8192 "APACE_WORK")) name)))
+
+(fn bin_file (export)
+  (contract (in (name (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_join (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD")) name)))
+
+(fn near (export)
+  (contract (in (name (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_join (call cli_dir (call cli_exe)) name)))
+
+(fn op (export)
+  (contract (in (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 1)) name)))
+
+(fn json_mode (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (sub (call io_argc) (u32 1))) (bytes 8192 "--json"))))
+
+(fn task_version (export)
+  (contract (in)
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_env (bytes 8192 "APACE_VERSION"))))
+
+(fn task_snapshot (export)
+  (contract (in)
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_env (bytes 8192 "APACE_SNAPSHOT"))))
+
+(fn checker (export)
+  (contract (in)
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call op (bytes 8192 "diff")) (call work (bytes 8192 "check")) (call bin_file (bytes 8192 "check")))))
+
+(fn fail (export)
+  (contract (in (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let sent (call cli_print (u32 2) text) false)))
+
+(fn run_to (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (fd u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (call io_run (first cmd) (second cmd) (u32 0) fd (u32 2))))
+
+(fn capture (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (input (array u8 8192)) (output (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (eq (call cli_run cmd input output (bytes 8192 "-")) (u32 0))))
+
+(fn set_var (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (key (array u8 8192)) (value (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call cli_add cmd (bytes 8192 "-v")) (call cli_cat key value))))
+
+(fn awk_file (export)
+  (contract (in (name (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "-f")) (call near name))))
+
+(fn task_rule (export)
+  (contract (in (action (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call set_var (call awk_file (bytes 8192 "tasks.awk")) (bytes 8192 "action=") action)))
+
+(fn count_bytes (export)
+  (contract (in (path (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) path)
+      (if (and (field info valid) (eq (field info size_hi) (u32 0)))
+        (field info size_lo) (u32 4294967295)))))
+
+(fn same_bytes (export)
+  (contract (in (left (array u8 8192)) (right (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cli_add (call cli_add (call cli_cmd (bytes 8192 "cmp")) (bytes 8192 "-s")) left) right)
+      (eq (call run_to cmd (u32 1)) (u32 0)))))
+
+(fn fresh (export)
+  (contract (in (path (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (call io_open (call io_cwd) path (u32 2))))
+
+(fn saved (export)
+  (contract (in (fd u32) (ok bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call io_close fd) ok)))
+
+(fn emit_file (export)
+  (contract (in (fd u32) (path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let src (call io_open (call io_cwd) path (u32 0))
+      (if (eq src (u32 4294967295)) false (call saved src (call cli_stream src fd))))))
+
+(fn emit (export)
+  (contract (in (fd u32) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call emit_file fd (call work name))))
+
+(fn separator (export)
+  (contract (in (fd u32) (byte u8))
+    (out bool) (require true) (ensure true))
+  (body
+    (call io_write fd (put (fill u8 8192 0) 0 byte) (u32 1))))
+
+(fn save_text (export)
+  (contract (in (path (array u8 8192)) (s (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call fresh path)
+      (and (not (eq fd (u32 4294967295))) (call saved fd (call cli_print fd s))))))
+
+(fn short_line (export)
+  (contract (in (path (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let part (call io_read fd (u32 8192))
+    (let n (second part)
+      (if (and (call io_close fd) (and (gt n (u32 0)) (le n (u32 8192))))
+        (put (first part) (sub n (u32 1)) 0)
+        (fill u8 8192 0)))))))
+
+(fn discard (export)
+  (contract (in (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let path (call work name)
+      (or (not (call cli_exists path)) (call io_unlink (call io_cwd) path false)))))
+
+(fn canon (export)
+  (contract (in (src (array u8 8192)) (dst (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cli_add (call cli_cmd (call near (bytes 8192 "apace-author"))) (bytes 8192 "canon")) (call work src))
+      (call capture cmd (bytes 8192 "-") (call work dst)))))
+
+(fn check_input (export)
+  (contract (in (name (array u8 8192)) (output (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let code (call cli_run (call cli_cmd (call checker)) (call work name) (call work output) (bytes 8192 "-"))
+      (or (eq code (u32 0))
+        (if (eq code (u32 64))
+          (call fail (bytes 8192 "Input exceeds the native tool's capacity.\n"))
+          (call fail (call cli_cat (bytes 8192 "Native tool stopped with status ") (call cli_cat (call cli_num code) (bytes 8192 ".\n")))))))))
+
+(fn prepare_comparison (export)
+  (contract (in (src (array u8 8192)) (dst (array u8 8192)) (repair bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call fresh (call work (bytes 8192 "comparison")))
+      (and (not (eq fd (u32 4294967295)))
+        (call saved fd
+          (and (or (not repair) (call emit fd (bytes 8192 "intent")))
+            (and (call emit fd src)
+              (or (call op (bytes 8192 "issue"))
+                (and (call separator fd 10) (call emit fd dst))))))))))
+
+(fn plan_verdict (export)
+  (contract (in (action (array u8 8192)) (silent bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let op_name (if silent (bytes 8192 "silent") (call cli_arg (u32 1)))
+    (let rule (call set_var (call task_rule action) (bytes 8192 "op=") op_name)
+      (eq (call run_to (call cli_add rule (call work (bytes 8192 "verdict"))) (u32 2)) (u32 0))))))
+
+(fn verify_plan (export)
+  (contract (in (src (array u8 8192)) (dst (array u8 8192)) (repair bool) (silent bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let action (if repair (if (call op (bytes 8192 "issue")) (bytes 8192 "intent") (bytes 8192 "repair")) (bytes 8192 "exact"))
+      (or (and (call op (bytes 8192 "issue")) (not repair))
+        (and (call prepare_comparison src dst repair)
+          (and
+            (if (gt (call count_bytes (call work (bytes 8192 "comparison"))) (u32 32768))
+              (call save_text (call work (bytes 8192 "verdict")) (bytes 8192 "unknown input_limit 32768\n"))
+              (call check_input (bytes 8192 "comparison") (bytes 8192 "verdict")))
+            (call plan_verdict action silent)))))))
+
+(fn save_start (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call fresh (call work (bytes 8192 "start")))
+      (and (not (eq fd (u32 4294967295)))
+        (call saved fd (and (call emit fd (bytes 8192 "source")) (and (call separator fd 10) (call emit fd (bytes 8192 "current")))))))))
+
+(fn check_start (export)
+  (contract (in (src (array u8 8192)) (repair bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (or (not repair) (call save_start))
+      (and (call check_input (if repair (bytes 8192 "start") src) (bytes 8192 "verdict"))
+        (and (call plan_verdict (if repair (bytes 8192 "baseline") (bytes 8192 "single")) true)
+          (call discard (bytes 8192 "verdict")))))))
+
+(fn prepare_diff (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call fresh (call work (bytes 8192 "diff-input")))
+      (and (not (eq fd (u32 4294967295)))
+        (call saved fd
+          (and (call separator fd 1)
+            (and (call emit fd (bytes 8192 "source"))
+              (and (call separator fd 0) (call emit fd (bytes 8192 "output"))))))))))
+
+(fn prepare_names (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call fresh (call work (bytes 8192 "names")))
+      (and (not (eq fd (u32 4294967295)))
+        (call saved fd
+          (and (call emit fd (bytes 8192 "source"))
+            (and (call separator fd 10) (call emit fd (bytes 8192 "output")))))))))
+
+(fn compare_plan (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call count_bytes (call work (bytes 8192 "source")))
+      (if (or (gt n (u32 32767)) (gt (call count_bytes (call work (bytes 8192 "output"))) (sub (u32 32767) n)))
+        (and (call save_text (call work (bytes 8192 "diff")) (bytes 8192 "unknown input_limit 32767\n"))
+          (call save_text (call work (bytes 8192 "names")) (bytes 8192 "\n")))
+        (and (call prepare_diff)
+          (and (call check_input (bytes 8192 "diff-input") (bytes 8192 "diff")) (call prepare_names)))))))
+
+(fn record_diff (export)
+  (contract (in (draft (array u8 8192)) (tool (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call fresh (call work (bytes 8192 "diff-record")))
+    (let base_pair (call cli_cat (call task_snapshot) (call cli_cat (bytes 8192 " ") draft))
+    (let context (call cli_cat tool (call cli_cat (bytes 8192 " ") (call task_version)))
+    (let fields (call cli_cat base_pair (call cli_cat (bytes 8192 " ") context))
+      (and (not (eq fd (u32 4294967295)))
+        (call saved fd
+          (and (call cli_print fd (call cli_cat (bytes 8192 "apace-diff 1\n") (call cli_cat fields (bytes 8192 "\n"))))
+            (and (call emit fd (bytes 8192 "verdict")) (call emit fd (bytes 8192 "diff"))))))))))))
+
+(fn display_diff (export)
+  (contract (in (draft (array u8 8192)) (tool (array u8 8192)) (id (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let opts (call set_var (call awk_file (bytes 8192 "diff.awk")) (bytes 8192 "json=") (if (call json_mode) (bytes 8192 "1") (bytes 8192 "0")))
+    (let base (call set_var opts (bytes 8192 "base=") (call task_snapshot))
+    (let images (call set_var (call set_var base (bytes 8192 "draft=") draft) (bytes 8192 "checker=") tool)
+    (let record (call set_var (call set_var images (bytes 8192 "report=") (call cli_cat (bytes 8192 "d") id)) (bytes 8192 "task=") (call task_version))
+    (let cmd (call set_var record (bytes 8192 "decision=") (call short_line (call work (bytes 8192 "verdict"))))
+      (and (eq (call cli_len id) (u32 64))
+        (eq (call run_to (call cli_add (call cli_add cmd (call work (bytes 8192 "names"))) (call work (bytes 8192 "diff"))) (u32 1)) (u32 0))))))))))
+
+(fn planner_diff (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let draft (call cli_cat (bytes 8192 "s") (call cli_digest (call work (bytes 8192 "output"))))
+    (let tool (call cli_digest (call checker))
+      (and (and (eq (call cli_len draft) (u32 65)) (eq (call cli_len tool) (u32 64)))
+        (and (call compare_plan)
+          (and (call record_diff draft tool)
+            (call display_diff draft tool (call cli_digest (call work (bytes 8192 "diff-record")))))))))))
+
+(fn prepare_record (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call fresh (call work (bytes 8192 "grant")))
+      (and (not (eq fd (u32 4294967295)))
+        (call saved fd
+          (and (call emit fd (bytes 8192 "output"))
+            (or (not (eq (call io_argc) (u32 5)))
+              (call emit_file fd (call cli_arg (u32 4))))))))))
+
+(fn store_record (export)
+  (contract (in (dir (array u8 8192)) (temp (array u8 8192)) (id (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let path (call cli_join dir id)
+    (let staged (call cli_join temp (bytes 8192 "grant"))
+    (let published
+      (and (call cli_copy (call work (bytes 8192 "grant")) staged)
+        (or (call io_move (call io_cwd) staged (call io_cwd) path (u32 0))
+          (call same_bytes staged path)))
+      (and (call cli_remove temp)
+        (and published (call cli_print (u32 1) (call cli_cat id (bytes 8192 "\n"))))))))))
+
+(fn task_directory (export)
+  (contract (in (dir (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len dir)
+      (and (gt n (u32 0))
+        (loop (ok true) (i (range (add n (u32 1))))
+          (if (or (eq i (u32 0)) (and (gt n i) (not (eq (at dir i) 47))))
+            (next ok)
+            (let path (put dir i 0)
+              (if (or (call io_mkdir (call io_cwd) path (u32 448))
+                    (call cli_exists path))
+                (next ok)
+                (stop false))))
+          (finish ok))))))
+
+(fn publish_record (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let dir (call cli_env (bytes 8192 "APACE_TASK_DIR"))
+    (let digest (call cli_digest (call work (bytes 8192 "grant")))
+      (and (and (eq (call cli_len digest) (u32 64)) (call task_directory dir))
+        (let temp (call cli_temp dir)
+          (and (gt (call cli_len temp) (u32 0))
+            (call store_record dir temp (call cli_cat (bytes 8192 "t") digest)))))))))
+
+(fn issue_task (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (or (and (call prepare_record) (call publish_record))
+      (call fail (bytes 8192 "Cannot store the issued task.\n")))))
+
+(fn impact (export)
+  (contract (in (src (array u8 8192)) (dst (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let cmd (call cli_cmd (call near (bytes 8192 "../../verification/scalar/impact")))
+      (call cli_add (call cli_add (call cli_add cmd (bytes 8192 "--preserve")) (call work src)) (call work dst)))))
+
+(fn stream_json (export)
+  (contract (in (cmd (pair (array u8 8192) u32)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let file (call work (bytes 8192 "report"))
+    (let rc (call cli_run (call cli_add cmd (bytes 8192 "--json")) (bytes 8192 "-") file (bytes 8192 "-"))
+    (let rule (call set_var (call task_rule (bytes 8192 "stream")) (bytes 8192 "rc=") (call cli_num rc))
+    (let report (call set_var rule (bytes 8192 "version=") (call task_version))
+      (and (eq (call run_to (call cli_add report file) (u32 1)) (u32 0)) (eq rc (u32 0)))))))))
+
+(fn stream_diff (export)
+  (contract (in (cmd (pair (array u8 8192) u32)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call json_mode)
+      (call stream_json cmd)
+      (and
+        (call cli_print (u32 1) (call cli_cat (bytes 8192 "Task ")
+          (call cli_cat (call task_version) (bytes 8192 "  Writes authorized. Exact preservation required.\n"))))
+        (eq (call run_to cmd (u32 1)) (u32 0))))))
+
+(fn stream_work (export)
+  (contract (in (src (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call op (bytes 8192 "issue"))
+      (let cmd (call cli_cmd (call near (bytes 8192 "../../verification/scalar/task")))
+      (let request (call cli_add (call cli_add cmd (call work src)) (call work (bytes 8192 "output")))
+        (and (eq (call run_to request (u32 2)) (u32 0)) (call issue_task))))
+      (let cmd (call impact src (bytes 8192 "output"))
+        (if (call op (bytes 8192 "diff"))
+          (call stream_diff cmd)
+          (and (eq (call run_to cmd (u32 2)) (u32 0))
+            (if (call op (bytes 8192 "verify"))
+              (call emit (u32 1) (bytes 8192 "output"))
+              (and (call merge false)
+                (and (call cli_print (u32 2) (bytes 8192 "Current head.\n"))
+                  (and (eq (call run_to (call impact (bytes 8192 "current") (bytes 8192 "candidate")) (u32 2)) (u32 0))
+                    (call emit (u32 1) (bytes 8192 "candidate"))))))))))))
+
+(fn merge_header (export)
+  (contract (in (repair bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let mode (if repair (bytes 8192 "(k ") (bytes 8192 "(j "))
+    (let prefix (call cli_cat mode (call task_snapshot))
+      (and (call discard (bytes 8192 "header"))
+        (call save_text (call work (bytes 8192 "header")) (call cli_cat prefix (bytes 8192 " _ label use body focus index ())\n"))))))))
+
+(fn merge_input (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call fresh (call work (bytes 8192 "join")))
+      (and (not (eq fd (u32 4294967295)))
+        (call saved fd
+          (and (and (call emit fd (bytes 8192 "header")) (call emit fd (bytes 8192 "base")))
+            (and (and (call separator fd 0) (call emit fd (bytes 8192 "change")))
+              (and (and (call separator fd 0) (call emit fd (bytes 8192 "output")))
+                (and (call separator fd 0) (call emit fd (bytes 8192 "head")))))))))))
+
+(fn merge_result (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_cmd (call bin_file (bytes 8192 "author")))
+    (let rc (call cli_run cmd (call work (bytes 8192 "join")) (call work (bytes 8192 "candidate")) (call work (bytes 8192 "error")))
+      (if (eq rc (u32 0)) true
+        (let tool (call cli_cmd (call near (bytes 8192 "apace-diagnose")))
+        (let args (call cli_add (call cli_add tool (bytes 8192 "rebase")) (call cli_num rc))
+        (let status (call run_to (call cli_add args (bytes 8192 "base")) (u32 2))
+          false))))))))
+
+(fn merge (export)
+  (contract (in (repair bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call canon (bytes 8192 "current") (bytes 8192 "head"))
+      (and (call merge_header repair)
+        (and (call merge_input) (and (call discard (bytes 8192 "error")) (call merge_result)))))))
+
+(fn rebase_plan (export)
+  (contract (in (repair bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call merge repair)
+      (if (call same_bytes (call work (bytes 8192 "head")) (call work (bytes 8192 "candidate")))
+        (and
+          (if repair
+            (call verify_plan (bytes 8192 "source") (bytes 8192 "current") true true)
+            (call check_start (bytes 8192 "current") false))
+          (and (call cli_print (u32 2) (bytes 8192 "unchanged\n")) (call emit (u32 1) (bytes 8192 "head"))))
+        (and (call check_start (bytes 8192 "source") repair)
+          (and (call verify_plan (bytes 8192 "current") (bytes 8192 "candidate") repair false)
+            (call emit (u32 1) (bytes 8192 "candidate"))))))))
+
+(fn planner_work (export)
+  (contract (in (repair bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call op (bytes 8192 "rebase"))
+      (call rebase_plan repair)
+      (and (call verify_plan (bytes 8192 "source") (bytes 8192 "output") repair false)
+        (if (call op (bytes 8192 "diff")) (call planner_diff)
+          (if (call op (bytes 8192 "issue")) (call issue_task) (call emit (u32 1) (bytes 8192 "output"))))))))
+
+(fn route (export)
+  (contract (in (repair bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let profile (call short_line (call work (bytes 8192 "profile")))
+      (if (call cli_eq profile (bytes 8192 "planner"))
+        (call planner_work repair)
+        (and (call cli_eq profile (bytes 8192 "stream"))
+          (if repair
+            (call fail (bytes 8192 "Only exact refactors are supported for stream programs. Repair cases require a planner.\n"))
+            (call stream_work
+              (if (call cli_exists (call work (bytes 8192 "source.quoted"))) (bytes 8192 "source.quoted") (bytes 8192 "source")))))))))
+
+(fn process_task (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call cli_eq (call cli_env (bytes 8192 "APACE_MODE")) (bytes 8192 "d"))
+      (and (call save_text (call work (bytes 8192 "verdict")) (bytes 8192 "")) (call planner_diff))
+      (let record (call work (if (call op (bytes 8192 "issue")) (bytes 8192 "output") (bytes 8192 "task")))
+        (and (call canon (bytes 8192 "source") (bytes 8192 "base"))
+          (and (call capture (call task_rule (bytes 8192 "profile")) (call work (bytes 8192 "base")) (call work (bytes 8192 "profile")))
+            (if (call capture (call task_rule (bytes 8192 "extract")) record (call work (bytes 8192 "intent")))
+              (call route (gt (call count_bytes (call work (bytes 8192 "intent"))) (u32 0)))
+              (call fail (bytes 8192 "Invalid issued task.\n")))))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (pair (if (and (gt (call io_argc) (u32 1)) (call process_task)) 0 1)
+      (pair input (u32 0)))))

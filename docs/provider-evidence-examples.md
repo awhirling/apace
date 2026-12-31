@@ -63,12 +63,12 @@ The edited program returns watch 2, armed, instead of 3, latched. With no furthe
 
 ## Run the checks
 
-With [apace-author built](../apps/author/readme.md#build), run the [fixture](fixtures/provider-evidence/check.sh) from the repository root.
+With [apace-author built](../apps/author/readme.md#build), run the [fixture](fixtures/provider-evidence/check.py) from the repository root.
 
 ```sh
-sh docs/fixtures/provider-evidence/check.sh
+python3 docs/fixtures/provider-evidence/check.py
 ```
 
-The driver checks the four exact source identities and compiles each for static checks. It discards the products. A small [source evaluator](fixtures/provider-evidence/source.awk) reads the canonical definitions, follows the actual uses and checks invoked contracts. The [queue model](fixtures/provider-evidence/queue.awk) derives the cases and compares logical observations. The [evidence reader](fixtures/provider-evidence/evidence.awk) validates each file, combines alternatives and reports coverage or a replayed failure.
+The driver checks the four exact source identities and compiles each for static checks. It discards the products. A small [source evaluator](fixtures/provider-evidence/source.py) reads the canonical definitions, follows the actual uses and checks invoked contracts. The [queue model](fixtures/provider-evidence/queue_model.py) derives the cases and compares logical observations. The [evidence reader](fixtures/provider-evidence/evidence.py) validates each file, combines alternatives and reports coverage or a replayed failure.
 
 The evaluator is restricted to those four checked programs and 1,024 expression visits per exchange. It has no rule for choosing a branch that depends on an arbitrary payload byte. The experiment checks the serial source claim. Native code, delivery of the recorded report, exclusivity and live deployment remain [separate obligations](provider-evidence.md#from-the-queue-to-a-deployment).

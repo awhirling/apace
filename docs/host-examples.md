@@ -82,13 +82,13 @@ The stream has accepted exactly `ok=12\nok=13\n`. Inspecting the host immediatel
 
 ## Run the writer model
 
-With [apace-author built](../apps/author/readme.md#build), run the [fixture checks](fixtures/host/check.sh) from the repository root.
+With [apace-author built](../apps/author/readme.md#build), run the [fixture checks](fixtures/host/check.py) from the repository root.
 
 ```sh
-sh docs/fixtures/host/check.sh
+python3 docs/fixtures/host/check.py
 ```
 
-The [Apace model](fixtures/host/writer.apace) uses ordinary revision B functions. It starts with the two lines already admitted, a valid six-byte binding and one possible transfer. Each test supplies up to 128 ASCII events. The alphabet is private to this fixture.
+The [Apace model](fixtures/host/writer.apace) uses ordinary stream functions. Build it with compiler C. It starts with the two lines already admitted, a valid six-byte binding and one possible transfer. Each test supplies up to 128 ASCII events. The alphabet is private to this fixture.
 
 | Input | Model action |
 |---|---|

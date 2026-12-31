@@ -1,0 +1,20 @@
+__pycache__/
+# Local native commands built with apps/author/build.py
+/apps/author/apace-author
+/apps/author/apace-compile
+/apps/author/apace-read
+/apps/author/apace-diagnose
+/apps/author/apace-project
+/apps/author/apace-select
+/apps/author/apace-tasks
+/apps/package/package
+/verification/adoption/adopt
+/verification/accord/snapshots
+/verification/scalar/check
+/verification/scalar/single
+/verification/scalar/task
+/verification/scalar/impact
+/verification/scalar/prove
+/verification/scalar/product
+/verification/scalar/batch
+/verification/scalar/reconcile

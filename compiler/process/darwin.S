@@ -22,7 +22,7 @@ _main:
 // Tail calls to libSystem preserve its errno for the next request.
 .globl _host
 _host:
-    cmp w0, #32
+    cmp w0, #38
     b.hi Linvalid
     adrp x9, Lstate@PAGE
     add x9, x9, Lstate@PAGEOFF
@@ -66,6 +66,32 @@ Ldispatch:
     b Lseek
     b Lfilefits
     b Lcopywords
+    b Lrun
+    b Lenv
+    b Lsetenv
+    b Lexecutable
+    b Lchdir
+    b Lgetcwd
+
+Lgetcwd:
+    mov x0, x10
+    b _apace_getcwd
+Lrun:
+    mov w1, w2
+    mov w2, w3
+    mov w3, w4
+    mov x4, x5
+    b _apace_run
+Lenv:
+    mov x0, x5
+    mov x1, x10
+    b _apace_env
+Lsetenv:
+    mov x0, x5
+    b _apace_setenv
+Lexecutable:
+    mov x0, x10
+    b _apace_executable
 
 Largc:
     ldr w0, [x9]
@@ -149,6 +175,10 @@ Lseek:
     b Linvalid
 2:
 .endm
+Lchdir:
+    mov x0, x5
+    check_name x0, 8192
+    b _chdir
 Lpath:
     mov x1, x5
     check_name x1, 8192

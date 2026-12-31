@@ -47,7 +47,7 @@ Return, report, claim and commit. The first head is released, six bytes have bee
 
 The [positive file](fixtures/host-evidence/host.apv) binds the [host source](fixtures/host-evidence/host.apace) and the existing [service](fixtures/service-evidence/writer.apv), [queue](fixtures/provider-evidence/queue.apv) and [adapter](fixtures/adapter-evidence/adapter.apv) subjects.
 
-The [reference traversal](fixtures/host-evidence/closure.awk) reaches 16,660 states. Of 371,924 enabled transitions, 314,808 call the host. Many result in identical calls. For example, several amounts of unread data can accompany the same move request. The host receives no queue bytes. Check the complete successor and queue contents in the model before sharing the host evaluation.
+The [reference traversal](fixtures/host-evidence/closure.py) reaches 16,660 states. Of 371,924 enabled transitions, 314,808 call the host. Many result in identical calls. For example, several amounts of unread data can accompany the same move request. The host receives no queue bytes. Check the complete successor and queue contents in the model before sharing the host evaluation.
 
 | Decision | Distinct fourteen-byte inputs |
 |---|---:|
@@ -63,7 +63,7 @@ The example lines help read a trace. The traversal uses twelve free byte positio
 
 ## Replay a bad decision
 
-The [driver](fixtures/host-evidence/check.sh) applies each edit to a temporary draft with its own subject. Each one compiles, and all three dependencies remain the same.
+The [driver](fixtures/host-evidence/check.py) applies each edit to a temporary draft with its own subject. Each one compiles, and all three dependencies remain the same.
 
 | Faulty edit | Changed decisions out of 31,904 | First disagreement in the submitted trace |
 |---|---:|---|
@@ -77,15 +77,15 @@ Delete the drain from the last trace. The blocked answer now arms a watch on a f
 
 ## Run the checks
 
-Run the checks from a trusted checkout with [apace-author built](../apps/author/readme.md#build), OpenSSL and `xxd`. The script compiles and runs the local Apace fixtures.
+Run the checks from a trusted checkout with [apace-author built](../apps/author/readme.md#build). The script compiles and runs the local Apace fixtures.
 
 ```sh
-sh docs/fixtures/host-evidence/check.sh
+python3 docs/fixtures/host-evidence/check.py
 ```
 
-The driver rechecks APV 1, 2 and 3 first. The [event model](fixtures/host-evidence/model.awk) uses the checked service equations and [source evaluation](fixtures/provider-evidence/source.awk) of the queue and adapter. The [evidence reader](fixtures/host-evidence/evidence.awk) checks the host source on the resulting inputs. The [focused paths](fixtures/host-evidence/examples.awk) include this handover, revocation during a submission and closure with a pending watch.
+The driver rechecks APV 1, 2 and 3 first. The [event model](fixtures/host-evidence/host_model.py) uses the checked service equations and [source evaluation](fixtures/provider-evidence/source.py) of the queue and adapter. The [evidence reader](fixtures/host-evidence/evidence.py) checks the host source on the resulting inputs. The [focused paths](fixtures/host-evidence/examples.py) include this handover, revocation during a submission and closure with a pending watch.
 
-The [native batch](fixtures/host-evidence/batch.apace) calls the pinned host, adapter and queue entries as private functions. Each of the six builds receives the same 31,904 host frames. The [comparison](fixtures/host-evidence/native.awk) checks the status, published length and every published byte against the reference answers. For each faulty build, it predicts the exact differences in the table above. Each call starts from the reference state so one incorrect decision cannot change later inputs.
+The [native batch](fixtures/host-evidence/batch.apace) calls the pinned host, adapter and queue entries as private functions. Each of the six builds receives the same 31,904 host frames. The [comparison](fixtures/host-evidence/native.py) checks the status, published length and every published byte against the reference answers. For each faulty build, it predicts the exact differences in the table above. Each call starts from the reference state so one incorrect decision cannot change later inputs.
 
 Each build also replays the 136 distinct adapter calls and 661 distinct queue calls seen during traversal. These use twelve distinct byte values for the twelve message positions and compare with the source evaluator. The symbolic checks still cover arbitrary messages.
 

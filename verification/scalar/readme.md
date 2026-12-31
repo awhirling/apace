@@ -22,7 +22,7 @@ Each guarantee specifies the answer independently of the body. For example, `fit
 
 ## Check structured values
 
-Use `prove FILE TARGET [DRAFT] [--json]` for small fixed arrays, nominal records, pairs and options in compiler B programs. These examples check a complete stream entry, a nested array update and a record constructor.
+Use `prove FILE TARGET [DRAFT] [--json]` for small fixed arrays, nominal records, pairs and options in [Compiler C programs](../../compiler/c/readme.md). These examples check a complete stream entry, a nested array update and a record constructor.
 
 ```sh
 apps/author/apace-author prove docs/fixtures/reverse.apace reverse_input
@@ -30,7 +30,7 @@ apps/author/apace-author prove compiler/fixtures/borrow.apace main
 apps/author/apace-author prove verification/scalar/checker.apace choice
 ```
 
-The [host adapter](product.sh) compiles the whole source and checks each reachable helper on its own domain. The [translation](product.awk) represents a value by its scalar components. It tracks the active branch, checks array indices and callee requirements, and evaluates discarded operands. A loop needs a literal range of at most 64 iterations and a single `next` step. Unsupported operations and exceeded budgets return `unknown`. This relies on the translation, compiler and scalar checker. It checks source behavior and makes no claim about generated instructions.
+The [driver](driver.draft) compiles the whole source. The [structured checker](product.draft) checks each reachable helper on its own domain. The [translation](product.awk) represents a value by its scalar components. It tracks the active branch, checks array indices and callee requirements, and evaluates discarded operands. A loop needs a literal range of at most 64 iterations and a single `next` step. Unsupported operations and exceeded budgets return `unknown`. This relies on the translation, compiler and scalar checker. It checks source behavior and makes no claim about generated instructions.
 
 The scalar program takes both the inputs and an arbitrary prospective result. The guarantee must evaluate safely on every such result at an admitted input. For a comparison the scalar program distinguishes the actual answer, another permitted answer and a forbidden answer. Comparing these classifications checks both the returned value and the full set of permitted results. An absent option ignores its payload.
 
@@ -61,11 +61,11 @@ The summary counts established, refuted and unknown verdicts separately. Functio
 
 Success requires at least one selected function and an established verdict for every selection. Any refutation, unknown or empty selection returns status 1. A passing batch establishes only the selected contracts. It says nothing about the rest of the program or any file operations.
 
-The JSON object includes the source and checker identifiers, `excluded`, `established`, `refuted`, `unknown` and a `definitions` array in ID order. Each entry has a target ID, label, role `scalar` and the same `result` as an individual JSON check. The [batch tests](tests/batch.sh) compare those results byte for byte.
+The JSON object includes the source and checker identifiers, `excluded`, `established`, `refuted`, `unknown` and a `definitions` array in ID order. Each entry has a target ID, label, role `scalar` and the same `result` as an individual JSON check. The [batch tests](tests/batch.py) compare those results byte for byte.
 
 ## Compare real helpers with reference answers
 
-Run [`verification/scalar/tests/references.sh`](tests/references.sh) to compare application, compiler and checker helpers against alternative definitions. The script checks that every input is still admitted. It inspects temporary drafts and leaves the original programs untouched.
+Run [`verification/scalar/tests/references.py`](tests/references.py) to compare application, compiler and checker helpers against alternative definitions. The script checks that every input is still admitted. It inspects temporary drafts and leaves the original programs untouched.
 
 - `digit` and `letter` use the bit patterns for ASCII digits, lowercase letters and underscore.
 - `permission` tests whether the flags change the complement of the permission mask.
@@ -86,7 +86,7 @@ The [Linux development compiler](../../compiler/linux/readme.md#test-the-helper)
 
 ```sh
 work=$(mktemp -d)
-compiler/macos/build.sh assemble --draft > "$work/mac.apace"
+compiler/macos/build.py assemble --draft > "$work/mac.apace"
 apps/author/apace-author scalar "$work/mac.apace" address_words
 ```
 
@@ -103,9 +103,9 @@ apps/author/apace-author scalar verification/scalar/tests/loops.apace prefix
 apps/author/apace-author scalar verification/scalar/checker.apace input_bits
 ```
 
-The [prefix counter](tests/loops.apace) checks eight bits in a byte. It stops before the specified cutoff and counts the set bits it visits. Its contract bounds the result at eight. The [tests](tests/run.sh) also compare the compiled program with a division-and-remainder implementation for all 65,536 input pairs. When a draft counts the cutoff bit as well, the native comparison and the scalar checker both find 1,024 changed answers.
+The [prefix counter](tests/loops.apace) checks eight bits in a byte. It stops before the specified cutoff and counts the set bits it visits. Its contract bounds the result at eight. The [tests](tests/run.py) also compare the compiled program with a division-and-remainder implementation for all 65,536 input pairs. When a draft counts the cutoff bit as well, the native comparison and the scalar checker both find 1,024 changed answers.
 
-The checker’s own `input_bits` adds up the widths of eight argument slots. Each iteration calls `bit_width`, which calls `kind_width`. The [reference check](tests/references.sh) extracts all eight two-bit fields directly and compares the sums over all 4,294,967,296 signatures.
+The checker’s own `input_bits` adds up the widths of eight argument slots. Each iteration calls `bit_width`, which calls `kind_width`. The [reference check](tests/references.py) extracts all eight two-bit fields directly and compares the sums over all 4,294,967,296 signatures.
 
 ## Compare two versions
 
@@ -186,13 +186,13 @@ Add `--json` to get the two snapshot handles, checker fingerprint, counts by ver
 
 ## Preserve unchanged callers
 
-Use `impact --preserve FILE DRAFT` or `reconcile --preserve BASE HEAD DRAFT` for a pure refactor when callers are too large to check directly. Each existing function with a semantic edit must pass a direct comparison. Pure B callers that see the same admission and answers at every changed call keep their existing behavior, including any existing faults. Use the default check to establish the callers' own contracts as well.
+Use `impact --preserve FILE DRAFT` or `reconcile --preserve BASE HEAD DRAFT` for a pure refactor when callers are too large to check directly. Each existing function with a semantic edit must pass a direct comparison. Pure callers that see the same admission and answers at every changed call keep their existing behavior, including any existing faults. Use the default check to establish the callers' own contracts as well.
 
 The report lists direct checks first, followed by inferred results, each group in ID order. `preserved` includes unchanged callers and label-only edits. The `basis` field distinguishes `calls` from `label`. A rename must leave every other canonical part unchanged, including local bindings. Reusing a label is safe because calls identify their targets by ID. Any failed or incomplete edit leaves inferred verdicts unknown. The complete reserved system import excludes process programs from this mode. An ordinary definition with the same ID remains eligible.
 
 An extracted helper must be private, have a fresh ID and be called from the draft. The report gives it the role `extracted` and checks its contract over its own domain. The old caller still has to agree on every input. A new unused function, a removed definition, a changed export or an ID collision at the new head blocks reconciliation. An [issued task](../../apps/author/readme.md#assign-a-refactor-in-the-inspector) grants writes to existing parts only.
 
-Run [the inspector test](tests/application.sh) from the repository root. It reverses the order of the bounds checks in `fits`, merges that change with a concurrent rename, checks all six callers for preservation, then builds and runs the result on ELF and APX files. A second proposal changes both the contract and body to reject exact end offsets. That proposal produces no merged source.
+Run [the inspector test](tests/application.py) from the repository root. It reverses the order of the bounds checks in `fits`, merges that change with a concurrent rename, checks all six callers for preservation, then builds and runs the result on ELF and APX files. A second proposal changes both the contract and body to reject exact end offsets. That proposal produces no merged source.
 
 ## Reconcile a refactor with a newer program
 
@@ -218,16 +218,16 @@ The merge always runs. If both canonical inputs of the second comparison match t
 
 The [author](../../apps/author/author.apace) matches IDs and treats a label, contract and body as separate parts. Identical edits agree. Different edits to the same part conflict. The default mode can replace existing parts only. Other edits at the head survive. Use `impact` separately to review the head itself.
 
-Even independent edits can disagree about behavior. Suppose a draft replaces `selected`'s call to `low_bits` with its original mask of 15, while the current version widens the helper's mask to 31. Both edits fit together structurally. The [second check](tests/reconcile.sh) finds eight changed answers in `selected` and eight in `enabled`. The command reports an example and emits no program.
+Even independent edits can disagree about behavior. Suppose a draft replaces `selected`'s call to `low_bits` with its original mask of 15, while the current version widens the helper's mask to 31. Both edits fit together structurally. The [second check](tests/reconcile.py) finds eight changed answers in `selected` and eight in `enabled`. The command reports an example and emits no program.
 
-A conflict, failed compilation, changed behavior or unknown verdict stops the operation. All three canonical programs together must fit one author request. Success prints a canonical draft and leaves every file untouched. No permission or approval follows from it. Use `rebase` for an issued [pure B](../../apps/author/readme.md#assign-a-refactor-in-the-inspector) or [planner](../../apps/author/readme.md#recheck-concurrent-edits) task.
+A conflict, failed compilation, changed behavior or unknown verdict stops the operation. All three canonical programs together must fit one author request. Success prints a canonical draft and leaves every file untouched. No permission or approval follows from it. Use `rebase` for an issued [pure stream](../../apps/author/readme.md#assign-a-refactor-in-the-inspector) or [planner](../../apps/author/readme.md#recheck-concurrent-edits) task.
 
 ## Check a compiler helper with six arguments
 
-The Apple silicon optimizer uses `last_use` to decide whether an instruction reads a particular slot. The [reference check](tests/references.sh) groups the operation numbers by which operands they read. Apace checks the two implementations over every combination of an operation byte and five 32-bit words, or 2¹⁶⁸ inputs. To check the helper’s own contract, run the following from the repository root.
+The Apple silicon optimizer uses `last_use` to decide whether an instruction reads a particular slot. The [reference check](tests/references.py) groups the operation numbers by which operands they read. Apace checks the two implementations over every combination of an operation byte and five 32-bit words, or 2¹⁶⁸ inputs. To check the helper’s own contract, run the following from the repository root.
 
 ```sh
-compiler/macos/build.sh assemble --draft | apps/author/apace-author scalar - last_use
+compiler/macos/build.py assemble --draft | apps/author/apace-author scalar - last_use
 ```
 
 Counts in JSON are decimal integers. Read them with a parser that preserves large integers if you need exact totals.
@@ -242,7 +242,7 @@ The selected function and each helper can take zero to eight `bool`, `u8` or `u3
 
 Bodies may call other functions in this profile and use nested loops with scalar states. The range must be a literal such as `8`, `(u8 8)` or `(u32 8)`. The item has the literal’s type. A step can use `if` and `let` before `next` or `stop`. The initial state is evaluated even for an empty range. A stop returns its value immediately and skips the remaining iterations and `finish`. The result type can differ from the state type.
 
-Compiler B forbids cycles and excludes calls and loops from contracts. Dynamic bounds and structured values remain unsupported even in a skipped branch. The rest of the program can use the [full compiler B profile](../../compiler/readme.md#whats-implemented).
+Compiler C forbids cycles and excludes calls and loops from contracts. Dynamic bounds and structured values remain unsupported even in a skipped branch. The rest of the program can use the [Compiler C profile](../../compiler/c/readme.md).
 
 Try `apps/author/apace-author scalar compiler/conformance/packets.apace marker`. The packet marker tests divisibility and takes a quotient. When the second byte is zero, the first condition skips both operations. The check covers all 65,536 byte pairs.
 
@@ -250,11 +250,11 @@ The same arithmetic works on 32-bit words within the diagram limit. For example,
 
 ## How the checker works
 
-The [host adapter](check.sh) uses the authoring reader and the selected compiler to validate each complete canonical program. It [collects calls](closure.awk) by ID for each snapshot separately and validates helpers in dependency order. The private [Apace worker](checker.apace) assumes that validation and the keyword row from the adapter. It resolves each call again from the source. Its trust assumptions include the reader, compiler, adapter, decision procedure and [report renderer](report.awk).
+The [Apace driver](driver.draft) uses the authoring reader and the selected compiler to validate each complete canonical program. It keeps private copies of the compiler and checker for the entire comparison. A process program uses the matching process compiler when available. A change between stream and process targets is rejected, and caller preservation needs a pure stream program. It [collects calls](closure.awk) by ID for each snapshot separately and validates helpers in dependency order. The private [Apace worker](checker.apace) assumes that validation and the keyword row from the adapter. It resolves each call again from the source. Its trust assumptions include the reader, compiler, adapter, decision procedure and [report renderer](report.awk).
 
-Within one `scalar --all` or `impact` invocation, the [batch adapter](batch.sh) collects calls by ID for each snapshot. Callers on the same side can share a helper’s full-domain check. A failed helper still appears with its witness and the current caller’s ID in every affected result. The base and draft have separate indexes and checks, even for identical IDs. All temporary evidence expires with the command.
+Within one `scalar --all` or `impact` invocation, the [batch driver](batch.draft) collects calls by ID for each snapshot. Callers on the same side can share a helper’s full-domain check. A failed helper still appears with its witness and the current caller’s ID in every affected result. The base and draft have separate indexes and checks, even for identical IDs. All temporary evidence expires with the command.
 
-The [batch adapter](groups.awk) can also send up to 64 independent checks to the same worker. It checks helpers in dependency order, starting with those that make no calls. Each caller waits for every helper it needs on both sides. If several helpers fail, the report uses the first failure in the same order as an individual check, starting with the base. Each request keeps its own keyword row, tokens, expressions, diagram and solver budget. An ASCII record separator divides requests within the 65,536-byte input. The worker returns one 452-byte reply per request in order. The adapter checks the byte count, associates each result with its original ID and checks that ID again when assembling the report. If the worker stops early or the reply count differs, the adapter repeats the checks individually.
+The [request planner](groups.awk) can also send up to 64 independent checks to the same worker. It checks helpers in dependency order, starting with those that make no calls. Each caller waits for every helper it needs on both sides. If several helpers fail, the report uses the first failure in the same order as an individual check, starting with the base. Each request keeps its own keyword row, tokens, expressions, diagram and solver budget. An ASCII record separator divides requests within the 65,536-byte input. The worker returns one 452-byte reply per request in order. The adapter checks the byte count, associates each result with its original ID and checks that ID again when assembling the report. If the worker stops early or the reply count differs, the adapter repeats the checks individually.
 
 ### Measuring batch checks
 
@@ -269,7 +269,7 @@ To reproduce the shared-helper workload, run these commands from the checkout. U
 ```sh
 work=$(mktemp -d)
 for variant in mask equivalent fault; do
-    verification/scalar/tests/callers.sh 128 "$variant" > "$work/$variant"
+    verification/scalar/tests/callers.py 128 "$variant" > "$work/$variant"
 done
 a=apps/author/apace-author
 time "$a" scalar "$work/mask" --all --json > "$work/all.json"
@@ -318,4 +318,4 @@ The walker revisits the same source tokens with a new state and a constant item 
 - Multiplication doubles the partial product and conditionally adds the multiplicand. A bit shifted out of the word or a carry out of the addition sets the overflow flag for all later rounds.
 - Division shifts in one dividend bit and subtracts the divisor. A borrow keeps the shifted remainder and sets the quotient bit to zero. Otherwise the difference becomes the new remainder and the bit is one. The shifted value fits because it cannot exceed the dividend prefix consumed so far. Both division and remainder check whether any divisor bit was set.
 
-Run `verification/scalar/tests/run.sh` after building. The suite checks exact counts up to 87 decimal digits, reached and skipped faults, capacity failures and a comparison against a [native loop](tests/cases.apace). The [arithmetic oracle](tests/arithmetic.apace) uses repeated addition and subtraction to check each product, quotient, remainder and fault on all 65,536 byte pairs.
+Run `verification/scalar/tests/run.py` after building. The suite checks exact counts up to 87 decimal digits, reached and skipped faults, capacity failures and a comparison against a [native loop](tests/cases.apace). The [arithmetic oracle](tests/arithmetic.apace) uses repeated addition and subtraction to check each product, quotient, remainder and fault on all 65,536 byte pairs.

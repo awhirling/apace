@@ -4,7 +4,7 @@ Apace is pre-alpha and has no users. Backward compatibility with older builds is
 
 Prefer [`apace-author`](apps/author/readme.md) for reading and editing Apace. Run it from the repository root. Pass a file or [a directory](apps/author/readme.md#edit-a-split-program) whose top-level `*.apace` files form one program. For projects with generated definitions or multiple targets, use the component's build instructions.
 
-If the native tool is missing, run `apps/author/build.sh PATH_TO_COMPILER_B` with the local [Apple silicon compiler](compiler/macos/readme.md) or [Linux x86-64 compiler](compiler/readme.md). Rebuild after changing the tool itself, then run `apps/author/tests/run.sh`.
+If the native tool is missing, run `apps/author/build.py PATH_TO_COMPILER_C` with [C2](compiler/c/readme.md) for Apple silicon or Linux x86-64. Rebuild after changing the tool itself, then run `apps/author/tests/run.py`.
 
 ## Edit an existing program
 
@@ -40,7 +40,7 @@ EOF
 - Replace only the parts needed for the task. Each `set` supplies a complete `body`, `contract`, `label`, `export` or record `shape`. Group related edits and additions in one `change`.
 - Preserve existing IDs. Use the original names throughout a proposal, even when renaming. If the snapshot is stale, read the new focus and reconsider the edit before retrying.
 - Review the draft against the current source before applying it. `change` prints a canonical draft. Use `format` for readable files such as `apps/author/author.apace` and `canon` for compiler input. Preserve the file's existing style.
-- `check` compiles with B. Run the relevant behavior tests separately. The [planner fixtures](verification/readme.md) use their own evaluator and checker.
+- `check` compiles with C. Run the relevant behavior tests separately. The [planner fixtures](verification/readme.md) use their own evaluator and checker.
 
 ## Create definitions
 

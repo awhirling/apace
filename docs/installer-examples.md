@@ -68,11 +68,11 @@ For each of the five objects outside history, change a byte without changing the
 The [Apace fixture](fixtures/installer/model.apace) models one prepared request, one possible installation, one active call and one independent build pin. It assumes successful verification at revision 1 and loss of builder authority at revision 2. It never runs the reversal image. With [apace-author built](../apps/author/readme.md#build), run these checks at the repository root.
 
 ```sh
-sh docs/fixtures/release/check.sh
-sh docs/fixtures/installer/check.sh
+python3 docs/fixtures/release/check.py
+python3 docs/fixtures/installer/check.py
 ```
 
-The first checks the signed records and object links. The [second](fixtures/installer/check.sh) compiles the model and tests event sequences. Each invocation starts empty under revision 1. The letters below are local test inputs, up to 64 bytes per sequence.
+The first checks the signed records and object links. The [second](fixtures/installer/check.py) compiles the model and tests event sequences. Each invocation starts empty under revision 1. The letters below are local test inputs, up to 64 bytes per sequence.
 
 | Event | Effect |
 |---|---|

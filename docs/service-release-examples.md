@@ -18,7 +18,7 @@ recipe      hc4cedd6539b73ed3ec89db032858af30a88f8a3f85407baa46cbc1ac7054d613
 0.1.1 → B   448 h9478478d782805cfbba4b1acba435a735ed4f54fb8c24a2275aa7c0b4a8051a3
 ```
 
-Use the direct issuer and public key pins in the [fixture checks](fixtures/service-release/check.sh) as local policy revision 1. Authorize A and B to report builds under this exact recipe. Authorize the publisher to select it for versions 0.1.0 and 0.1.1. Require current authority, a fresh local reproduction, the source and entry arguments below and complete APV 1 interaction coverage. Accept the test checker and reference rules for this exercise. Rely on no signing time, historical tool identity or independent operator claim.
+Use the direct issuer and public key pins in the [fixture checks](fixtures/service-release/check.py) as local policy revision 1. Authorize A and B to report builds under this exact recipe. Authorize the publisher to select it for versions 0.1.0 and 0.1.1. Require current authority, a fresh local reproduction, the source and entry arguments below and complete APV 1 interaction coverage. Accept the test checker and reference rules for this exercise. Rely on no signing time, historical tool identity or independent operator claim.
 
 In the normal inventory, [0.1.0](fixtures/service-release/old.apa) selects [run A](fixtures/service-release/built_a.apa). [0.1.1](fixtures/service-release/new.apa) selects [run B](fixtures/service-release/built_b.apa). Keep the [competing publication](fixtures/service-release/fork.apa) outside that inventory until the conflict test. These fixtures represent different views. A real reader must consider every eligible selection in its required inventory and protected history.
 
@@ -92,8 +92,8 @@ Start each row from the normal inventory and policy 1 unless stated otherwise.
 ## Run the cases
 
 ```sh
-sh docs/fixtures/service-release/check.sh
-sh docs/fixtures/host/check.sh
+python3 docs/fixtures/service-release/check.py
+python3 docs/fixtures/host/check.py
 ```
 
 Run from the repository root with OpenSSL supporting Ed25519 and the [host model prerequisites](host-examples.md#run-the-writer-model). The first script checks the signed links, rebuild, retained guards, evidence, resource arithmetic and policy cases for the fixed writer. The second exercises live transitions in a separate model. Neither script installs a service, runs the submitted image or establishes the guarantees of a real provider.

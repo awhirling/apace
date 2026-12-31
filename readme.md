@@ -12,7 +12,7 @@ The goal is to catch changes you didn’t ask for, even when the code and its co
 
 The compiler is written in Apace and can compile itself. It supports a subset of the proposed language.
 
-- Build on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source). For compiler work, [build C2](compiler/c/readme.md) on either host.
+- Bootstrap on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source), then [build Compiler C](compiler/c/readme.md). All development tools use C2.
 - [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
 - [Build a local package](apps/package/readme.md) with pinned dependencies and generic functions from the bundled libraries.
 - [Build a native CLI](compiler/process/readme.md) that reads files and uses [dynamic collections with checked ownership and memory budgets](compiler/c/collections/readme.md).
@@ -29,36 +29,32 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 
 ## Use Apace in another project
 
-From the repository root, set `b` to the path of your native compiler B. The [tools build](apps/build.sh) needs Apple's command line tools on Apple silicon or a native assembler and linker through `cc` with glibc on Linux x86-64. Choose a new directory.
+Set `c` to the path of [C2](compiler/c/readme.md#build-and-use-c2) and choose a new directory. The [build](apps/build.py) uses Python 3.9 or later and the standard library. Install Apple’s command line tools on Apple silicon or a C compiler, assembler and linker with glibc on Linux x86-64. Run from the repository root.
 
 ```sh
 set -eu
-kit=$(apps/build.sh "$b" "$HOME/apace-tools")
+kit=$(apps/build.py "$c" "$HOME/apace-tools")
 export PATH="$kit/bin:$PATH"
 example=$(mktemp -d)
 apace-author build docs/fixtures/reverse.apace "$example/reverse"
 printf ab | "$example/reverse"
 ```
 
-The example prints `ba`. The four commands in `bin` are `apace-author`, `apace-process`, `apace-apx` and `apace-inspect`. Move the entire directory together. The commands work outside the checkout and use the matching compiler and verification tools in `lib`. They still need the host's command-line utilities and native linker for builds.
+The example prints `ba`. The four commands in `bin` are `apace-author`, `apace-process`, `apace-apx` and `apace-inspect`. Move the entire directory together. The commands work outside the checkout and use the matching compiler and verification tools in `lib`. The commands run as native Apace programs. Some operations call utilities directly, including AWK for source and report processing, a checksum utility for snapshots, and the system linker for native builds. See [how the commands run tools](apps/cli.md).
 
 Keep [issued tasks](apps/author/readme.md#issue-a-task-and-check-a-proposal) private. By default they live inside this installation. Set `APACE_TASK_DIR` to a private directory outside it before issuing tasks if you plan to replace or share the tools.
 
 ## Running the tests
 
-From the repository root, pass your native compiler to [the test runner](tests/run.sh). It builds private copies of the tools and removes them when it finishes.
+From the repository root, pass C2 to [the test runner](tests/run.py). It builds a private copy of the tools and removes it afterward. The default suites cover authoring, inspection, APX, verification, examples and [compiler conformance](compiler/conformance/readme.md).
 
 ```sh
-tests/run.sh "$work/mac0"       # Apple silicon
-tests/run.sh "$b/b2"            # Linux x86-64
+tests/run.py "$c"
+tests/run.py "$c" process tools
 ```
 
-To run individual suites, add one or more of `author`, `inspect`, `apx`, `verification`, `examples` and [`conformance`](compiler/conformance/readme.md). The APX and inspector tests need `xxd`. The inspector also needs `truncate`. The release and service examples need `xxd` and OpenSSL 3 or later on your path. They use local fixtures and do not deploy a service.
-
-Run `tests/run.sh PATH_TO_COMPILER_B process` separately for the native process target, including the [file-based inspector](apps/inspect/readme.md#open-a-file-by-name). It needs the platform assembler and linker, `xxd` and `truncate`.
+Select individual suites with `author`, `inspect`, `apx`, `verification`, `examples`, `conformance`, `process` or `tools`. The examples use OpenSSL 3 or later and local fixtures. They do not deploy a service. The process suite covers native I/O, collections and the [file-based inspector](apps/inspect/readme.md#open-a-file-by-name). On Linux it also needs `readelf`. The [installation tests](tests/tools.py) move the four commands and their libraries before running them.
 
 The [private edit benchmark](verification/benchmark/readme.md) checks 100 scripted edits against expected outcomes and measures how quickly the verifier decides each one.
-
-Run `tests/run.sh PATH_TO_COMPILER_B tools` to exercise the four commands from a [moved installation](tests/tools.sh).
 
 [Apache License 2.0 with a runtime library exception](license.md)

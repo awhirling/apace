@@ -1,0 +1,482 @@
+(apace 0)
+
+(type review
+  (shape (record
+    (work (array u8 8192))
+    (tool (array u8 8192))
+    (tasks (array u8 8192))
+    (task (array u8 8192))
+    (reference (array u8 8192))
+    (verify bool))))
+
+(fn failure (export)
+  (contract (in (message (array u8 8192))) (out bool) (require true) (ensure (not result)))
+  (body (let sent (call cli_print (u32 2) message) false)))
+
+(fn usage (export)
+  (contract (in) (out u8) (require true) (ensure (eq result 2)))
+  (body
+    (let sent (call failure (bytes 8192 "Usage: apace-author adopt BASE REVIEWED TASK REPORT\n       apace-author verify BASE TASK --adopt ADOPTION < CHANGE\n"))
+      2)))
+
+(fn handle (export)
+  (contract (in (text (array u8 8192)) (prefix u8)) (out bool) (require true) (ensure true))
+  (body
+    (and (and (eq (call cli_len text) (u32 65)) (eq (at text 0) prefix))
+      (loop (ok true) (i (range (u32 64)))
+        (let c (at text (add i (u32 1)))
+          (if (or (and (le 48 c) (le c 57)) (and (le 97 c) (le c 102)))
+            (next ok) (stop false)))
+        (finish ok)))))
+
+(fn path (export)
+  (contract (in (r $review) (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_join (field r work) name)))
+
+(fn finish_file (export)
+  (contract (in (fd u32) (ok bool)) (out bool) (require true) (ensure true))
+  (body (and (call io_close fd) ok)))
+
+(fn opened (export)
+  (contract (in (fd u32)) (out bool) (require true) (ensure true))
+  (body (not (eq fd (u32 4294967295)))))
+
+(fn append_file (export)
+  (contract (in (outfd u32) (file (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) file (u32 0))
+      (and (call opened fd) (call finish_file fd (call cli_stream fd outfd))))))
+
+(fn concatenate (export)
+  (contract
+    (in (dst (array u8 8192)) (prefix (array u8 8192)) (left (array u8 8192))
+        (separator (array u8 8192)) (right (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) dst (u32 2))
+      (and (call opened fd)
+        (call finish_file fd
+          (and (and (call cli_print fd prefix) (call append_file fd left))
+               (and (call cli_print fd separator) (call append_file fd right))))))))
+
+(fn read_planner_file (export)
+  (contract (in (file (array u8 8192))) (out (pair (array u8 131072) u32)) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) file (u32 0))
+    (let bad (u32 4294967295)
+      (if (not (call opened fd)) (pair (fill u8 131072 0) bad)
+        (let contents
+          (loop (state (pair (fill u8 131072 0) (u32 0))) (i (range (u32 131073)))
+            (let buf (first state)
+            (let used (second state)
+            (let chunk (call io_read fd (u32 8192))
+            (let n (second chunk)
+              (if (eq n (u32 0)) (stop (pair buf used))
+                (if (gt n (sub (len buf) used)) (stop (pair buf bad))
+                  (next (pair (copy buf used (view (first chunk) 0 n)) (add used n)))))))))
+            (finish (pair (first state) bad)))
+          (if (call io_close fd) contents (pair (fill u8 131072 0) bad))))))))
+
+(fn fits (export)
+  (contract (in (n u32)) (out bool) (require true) (ensure true))
+  (body (le n (u32 131072))))
+
+(fn same_bytes (export)
+  (contract (in (a (view u8)) (b (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (len a) (len b))
+      (loop (ok true) (i (range (len a)))
+        (if (eq (at a i) (at b i)) (next ok) (stop false))
+        (finish ok)))))
+
+(fn same_file (export)
+  (contract (in (a (array u8 8192)) (b (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let x (call read_planner_file a)
+    (let y (call read_planner_file b)
+      (and (and (call fits (second x)) (call fits (second y)))
+        (call same_bytes (view (first x) 0 (second x)) (view (first y) 0 (second y))))))))
+
+(fn locate (export)
+  (contract (in (text (view u8)) (needle (array u8 8192))) (out u32) (require true) (ensure (le result (len text))))
+  (body
+    (let n (call cli_len needle)
+      (loop (missing (len text)) (i (range (len text)))
+        (if (gt n (sub (len text) i)) (stop missing)
+          (if (and (eq (at text i) (at needle 0)) (call same_bytes (view text i n) (view needle 0 n)))
+            (stop i) (next missing)))
+        (finish missing)))))
+
+(fn contains (export)
+  (contract (in (text (view u8)) (needle (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (gt (len text) (call locate text needle))))
+
+(fn digits (export)
+  (contract (in (text (view u8)) (start u32)) (out u32) (require (le start (len text))) (ensure (le result (len text))))
+  (body
+    (loop (end (len text)) (i (range (sub (len text) start)))
+      (let pos (add start i)
+      (let c (at text pos)
+        (if (and (le 48 c) (le c 57)) (next end) (stop pos))))
+      (finish end))))
+
+(fn positive_field (export)
+  (contract (in (text (view u8)) (start u32) (delimiter u8)) (out bool) (require true) (ensure true))
+  (body
+    (and (gt (len text) start)
+      (let end (call digits text start)
+        (and (and (gt end start) (gt (at text start) 48))
+          (and (gt (len text) end) (eq (at text end) delimiter)))))))
+
+(fn eligible (export)
+  (contract (in (r $review) (report (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let id (call cli_cat (bytes 8192 "{\"version\":1,\"report\":\"")
+                (call cli_cat (field r reference) (bytes 8192 "\",")))
+    (let changes (bytes 8192 "\"changed\":")
+      (if (not (or (field r verify) (eq (call locate report id) (u32 0))))
+        (call failure (bytes 8192 "The reviewed report does not match this comparison.\n"))
+      (if (not (and (call contains report (bytes 8192 "\"policy\":\"exact\",\"coverage\":\"complete\""))
+                    (call contains report (bytes 8192 "\"checked\":16777216,\"remaining\":0,"))))
+        (call failure (bytes 8192 "The comparison is incomplete.\n"))
+      (if (not (call contains report (bytes 8192 "\"lost\":{\"coverage\":\"complete\",\"inputs\":0}")))
+        (call failure (bytes 8192 "Cannot adopt a draft that drops admitted inputs.\n"))
+      (if (not (call positive_field report (add (call locate report changes) (call cli_len changes)) 44))
+        (call failure (bytes 8192 "There is no behavioral change to adopt.\n"))
+        true))))))))
+
+(fn write_piece (export)
+  (contract (in (fd u32) (data (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let blank (fill u8 8192 0)
+      (loop (offset (u32 0)) (i (range (len data)))
+        (let left (sub (len data) offset)
+        (let n (if (gt left (len blank)) (len blank) left)
+          (if (not (call io_write fd (copy blank 0 (view data offset n)) n))
+            (stop false)
+            (if (eq left n) (stop true) (next (add offset n))))))
+        (finish (eq offset (len data)))))))
+
+(fn part_end (export)
+  (contract (in (text (view u8)) (start u32)) (out u32) (require true) (ensure (le result (len text))))
+  (body
+    (if (or (le (len text) start) (not (eq (at text start) 40))) (u32 0)
+      (loop (depth (u32 0)) (i (range (sub (len text) start)))
+        (let pos (add start i)
+        (let c (at text pos)
+          (if (eq c 40) (next (add depth (u32 1)))
+          (if (eq c 41)
+            (if (eq depth (u32 1)) (stop (add pos (u32 1))) (next (sub depth (u32 1))))
+            (next depth)))))
+        (finish (u32 0))))))
+
+(fn set_part (export)
+  (contract (in (fd u32) (id (view u8)) (part (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (and (and (call cli_print fd (bytes 8192 "  (set ")) (call write_piece fd id))
+      (and (call cli_print fd (bytes 8192 " "))
+        (and (call write_piece fd part) (call cli_print fd (bytes 8192 ")\n")))))))
+
+(fn write_parts (export)
+  (contract
+    (in (fd u32) (before (view u8)) (after (view u8)) (i u32) (j u32))
+    (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let invalid (pair (u32 0) (u32 0))
+      (if (or (gt (add i (u32 38)) (len before)) (gt (add j (u32 38)) (len after))) invalid
+      (if (not (call same_bytes (view before i 38) (view after j 38))) invalid
+        (let id (view after (add j (u32 4)) 33)
+          (loop (cursor (pair (add i (u32 38)) (add j (u32 38)))) (part (range (u32 4)))
+            (let a (first cursor)
+            (let b (second cursor)
+            (let x (call part_end before a)
+            (let y (call part_end after b)
+              (if (or (eq x (u32 0)) (eq y (u32 0))) (stop invalid)
+                (let old (view before a (sub x a))
+                (let updated (view after b (sub y b))
+                  (if (or (call same_bytes old updated) (call set_part fd id updated))
+                    (next (pair (add x (u32 1)) (add y (u32 1))))
+                    (stop invalid)))))))))
+            (finish
+              (let a (first cursor)
+              (let b (second cursor)
+              (if (and (gt (len before) a) (and (gt (len after) b)
+                    (and (eq (at before a) 10) (eq (at after b) 10))))
+                (pair (add a (u32 1)) (add b (u32 1))) invalid)))))))))))
+
+(fn changes (export)
+  (contract (in (fd u32) (before (view u8)) (after (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (loop (cursor (pair (u32 10) (u32 10))) (step (range (len after)))
+      (let i (first cursor)
+      (let j (second cursor)
+      (if (eq i (len before))
+        (stop (and (eq j (len after)) (call cli_print fd (bytes 8192 ")\n"))))
+        (let end (call write_parts fd before after i j)
+          (if (eq (first end) (u32 0)) (stop false) (next end))))))
+      (finish false))))
+
+(fn proposal (export)
+  (contract
+    (in (r $review) (base (array u8 8192)) (before (array u8 8192))
+        (after (array u8 8192)) (change (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let source (call read_planner_file before)
+    (let reviewed (call read_planner_file after)
+    (let digest (call cli_digest base)
+    (let fd (call io_open (call io_cwd) change (u32 2))
+      (and (call opened fd)
+        (call finish_file fd
+          (and (and (call fits (second source)) (call fits (second reviewed)))
+          (and (and (eq (call cli_len digest) (u32 64))
+                (and (call cli_print fd (bytes 8192 "(change s")) (call cli_print fd digest)))
+          (and (and (call cli_print fd (bytes 8192 " (task "))
+                (and (call cli_print fd (field r task)) (call cli_print fd (bytes 8192 ")\n"))))
+            (call changes fd (view (first source) 0 (second source))
+                             (view (first reviewed) 0 (second reviewed))))))))))))))
+
+(fn exact_task (export)
+  (contract (in (file (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) file (u32 0))
+    (let suffix (bytes 8192 " (preserve exports exact))")
+    (let n (call cli_len suffix)
+      (and (call opened fd)
+        (call finish_file fd
+          (loop (offset (u32 0)) (step (range (u32 4194304)))
+            (let chunk (call io_read fd (u32 8192))
+            (let width (second chunk)
+              (if (or (eq width (u32 0)) (gt width (u32 8192))) (stop false)
+                (let lf (call locate (view (first chunk) 0 width) (bytes 8192 "\n"))
+                (let end (add offset lf)
+                  (if (gt end (u32 4194304)) (stop false)
+                  (if (eq lf width) (next end)
+                  (if (or (gt n end) (not (call io_seek fd (sub end n) (u32 0)))) (stop false)
+                    (let actual (call io_read fd n)
+                      (stop (and (eq (second actual) n) (call cli_eq (first actual) suffix))))))))))))
+            (finish false)))))))))
+
+(fn pin_tool (export)
+  (contract
+    (in (r $review) (bin (array u8 8192)) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let source (call cli_join bin name)
+    (let mode (field (call io_lookup (call io_cwd) source) mode)
+      (and (and (eq (band mode (u32 61440)) (u32 32768)) (gt (band mode (u32 73)) (u32 0)))
+        (let fd (call io_open (call io_cwd) (call path r name) (u32 2))
+          (and (call opened fd)
+            (call finish_file fd (and (call append_file fd source) (call io_chmod fd (u32 448)))))))))))
+
+(fn pin_inputs (export)
+  (contract (in (r $review) (bin (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let task (call path r (field r task))
+      (if (not (call cli_copy (call cli_join (field r tasks) (field r task)) task))
+        (call failure (bytes 8192 "Unknown task version.\n"))
+      (if (not (and (call pin_tool r bin (bytes 8192 "author"))
+                    (call pin_tool r bin (bytes 8192 "check"))))
+        (call failure (bytes 8192 "Build apace-author first.\n"))
+      (if (not (call exact_task task))
+        (call failure (bytes 8192 "Adoption requires an exact task without replace or extend cases.\n"))
+        (and (call io_setenv (bytes 8192 "APACE_AUTHOR_BUILD") (field r work))
+             (call io_setenv (bytes 8192 "APACE_TASK_DIR") (field r work)))))))))
+
+(fn recover_source (export)
+  (contract (in (record (view u8)) (reviewed (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let lf (bytes 8192 "\n")
+    (let header (add (call locate record lf) (u32 1))
+      (and (gt (len record) header)
+        (let tail (view record header (sub (len record) header))
+        (let report (add (call locate tail lf) (u32 1))
+          (and (gt (len tail) report)
+            (let fd (call io_open (call io_cwd) reviewed (u32 2))
+              (and (call opened fd)
+                (call finish_file fd (call write_piece fd (view tail report (sub (len tail) report))))))))))))))
+
+(fn recover (export)
+  (contract
+    (in (r $review) (saved (array u8 8192)) (reviewed (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (not (field r verify))
+      (call cli_copy (call cli_arg (u32 3)) reviewed)
+      (let approval (field r reference)
+        (if (not (call cli_copy (call cli_join (field r tasks) approval) saved))
+          (call failure (bytes 8192 "Unknown adoption ID.\n"))
+        (if (not (call cli_eq (call cli_cat (bytes 8192 "a") (call cli_digest saved)) approval))
+          (call failure (bytes 8192 "The stored adoption has changed.\n"))
+          (let contents (call read_planner_file saved)
+            (and (call fits (second contents))
+                 (call recover_source (view (first contents) 0 (second contents)) reviewed)))))))))
+
+(fn run_author (export)
+  (contract
+    (in (r $review) (verb (array u8 8192)) (arg (array u8 8192)) (other (array u8 8192))
+        (input (array u8 8192)) (output (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let first_arg (call cli_add (call cli_add (call cli_cmd (field r tool)) verb) arg)
+    (let args (if (eq (at other 0) 0) first_arg (call cli_add first_arg other))
+    (let cmd (if (call cli_eq verb (bytes 8192 "diff"))
+                  (call cli_add args (bytes 8192 "--json")) args)
+      (eq (call cli_run cmd input output (bytes 8192 "-")) (u32 0)))))))
+
+(fn comparison (export)
+  (contract
+    (in (r $review) (base (array u8 8192)) (reviewed (array u8 8192))
+        (saved (array u8 8192)) (record (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let report (call path r (bytes 8192 "report"))
+    (let header (call cli_cat (bytes 8192 "apace-adoption 1 ")
+                  (call cli_cat (field r task) (bytes 8192 "\n")))
+      (if (not (call run_author r (bytes 8192 "diff") base reviewed (bytes 8192 "/dev/null") report))
+        (call failure (bytes 8192 "Adoption requires a complete comparison of two valid planners. Run diff for details.\n"))
+      (if (not (call concatenate record header report (fill u8 8192 0) reviewed)) false
+      (if (and (field r verify) (not (call same_file record saved)))
+        (call failure (bytes 8192 "The task, base or reviewed comparison has changed.\n"))
+        (let contents (call read_planner_file report)
+          (and (call fits (second contents))
+               (call eligible r (view (first contents) 0 (second contents))))))))))))
+
+(fn validate_writes (export)
+  (contract
+    (in (r $review) (base (array u8 8192)) (reviewed (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let before (call path r (bytes 8192 "before"))
+    (let after (call path r (bytes 8192 "after"))
+    (let change (call path r (bytes 8192 "change"))
+    (let rebuilt (call path r (bytes 8192 "rebuilt"))
+    (let canon (bytes 8192 "canon")
+    (let empty (fill u8 8192 0)
+    (let skip (bytes 8192 "/dev/null")
+      (and (call run_author r canon base empty skip before)
+      (and (call run_author r canon reviewed empty skip after)
+        (if (not (call proposal r base before after change))
+          (call failure (bytes 8192 "Adoption requires the same definition IDs.\n"))
+          (and (call run_author r (bytes 8192 "propose") base (field r task) change rebuilt)
+               (or (call same_file rebuilt after)
+                   (call failure (bytes 8192 "Cannot reconstruct the reviewed edits.\n"))))))))))))))))
+
+(fn publish (export)
+  (contract (in (r $review) (record (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let approval (call cli_cat (bytes 8192 "a") (call cli_digest record))
+    (let temp (call cli_temp (field r tasks))
+      (if (eq (at temp 0) 0) (call failure (bytes 8192 "Cannot store the adoption.\n"))
+        (let staged (call cli_join temp (bytes 8192 "record"))
+        (let final (call cli_join (field r tasks) approval)
+        (let cwd (call io_cwd)
+        (let saved
+          (and (and (le (call cli_len staged) (u32 4095)) (le (call cli_len final) (u32 4095)))
+            (and (and (call handle approval 97) (call cli_copy record staged))
+                 (or (call io_move cwd staged cwd final (u32 0)) (call same_file staged final))))
+          (if (and (call cli_remove temp) saved)
+            (call cli_print (u32 1) (call cli_cat approval (bytes 8192 "\n")))
+            (call failure (bytes 8192 "Cannot store the adoption.\n"))))))))))))
+
+(fn exact_verdict (export)
+  (contract (in (text (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let prefix (bytes 8192 "established exact ")
+    (let start (call cli_len prefix)
+      (and (and (eq (call locate text prefix) (u32 0)) (call positive_field text start 32))
+        (let first_digit (add (call digits text start) (u32 1))
+        (let end (call digits text first_digit)
+          (and (gt end first_digit)
+            (and (eq (add end (u32 1)) (len text)) (eq (at text end) 10))))))))))
+
+(fn verified (export)
+  (contract (in (verdict (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let answer (call read_planner_file verdict)
+      (if (and (call fits (second answer))
+               (call exact_verdict (view (first answer) 0 (second answer)))) true
+        (let sent (call append_file (u32 2) verdict)
+          (call failure (bytes 8192 "Could not verify exact agreement with the reviewed draft.\n")))))))
+
+(fn verify_rewrite (export)
+  (contract
+    (in (r $review) (base (array u8 8192)) (reviewed (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let candidate (call path r (bytes 8192 "candidate"))
+    (let input (call path r (bytes 8192 "comparison"))
+    (let checker (call cli_cmd (call path r (bytes 8192 "check")))
+    (let verdict (call path r (bytes 8192 "verdict"))
+    (let stream (bytes 8192 "-")
+      (and (call run_author r (bytes 8192 "propose") base (field r task) stream candidate)
+      (and (call concatenate input (fill u8 8192 0) reviewed (bytes 8192 "\n") candidate)
+        (if (not (eq (call cli_run checker input verdict stream) (u32 0)))
+          (call failure (bytes 8192 "Could not complete the comparison with the reviewed draft.\n"))
+          (and (call verified verdict)
+            (and (call cli_print (u32 2)
+                   (call cli_cat (bytes 8192 "established adoption ")
+                     (call cli_cat (field r reference) (bytes 8192 "\n"))))
+              (call cli_copy candidate stream)))))))))))))
+
+(fn decide (export)
+  (contract (in (r $review) (bin (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let base (call path r (bytes 8192 "base"))
+    (let reviewed (call path r (bytes 8192 "reviewed"))
+    (let saved (call path r (bytes 8192 "saved"))
+    (let record (call path r (bytes 8192 "record"))
+      (and (call pin_inputs r bin)
+      (and (call cli_copy (call cli_arg (u32 2)) base)
+      (and (call recover r saved reviewed)
+      (and (call comparison r base reviewed saved record)
+      (and (call validate_writes r base reviewed)
+        (if (field r verify)
+          (call verify_rewrite r base reviewed)
+          (call publish r record)))))))))))))
+
+(fn review_task (export)
+  (contract
+    (in (task (array u8 8192)) (reference (array u8 8192)) (verify bool))
+    (out u8) (require true) (ensure true))
+  (body
+    (let location (call cli_join (call cli_dir (call cli_exe)) (bytes 8192 "../../apps/author"))
+    (let build (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD"))
+    (let bin (if (eq (at build 0) 0) (call cli_join location (bytes 8192 ".build")) build)
+    (let tasks (call cli_env (bytes 8192 "APACE_TASK_DIR"))
+    (let work (call cli_temp (fill u8 8192 0))
+      (if (eq (at work 0) 0) 1
+        (let context (make $review
+          (work work) (tool (call cli_join location (bytes 8192 "apace-author")))
+          (tasks (if (eq (at tasks 0) 0) (call cli_join bin (bytes 8192 "tasks")) tasks))
+          (task task) (reference reference) (verify verify))
+        (let ok (call decide context bin)
+          (if (and (call cli_remove work) ok) 0 1)))))))))))
+
+(fn invoke (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let verb (call cli_arg (u32 1))
+    (let verify (call cli_eq verb (bytes 8192 "verify"))
+    (let task (call cli_arg (if verify (u32 3) (u32 4)))
+    (let reference (call cli_arg (u32 5))
+    (let standard (bytes 8192 "-")
+    (let base_stdin (call cli_eq (call cli_arg (u32 2)) standard)
+      (if (if verify
+             (or base_stdin (not (call cli_eq (call cli_arg (u32 4)) (bytes 8192 "--adopt"))))
+             (or (not (call cli_eq verb (bytes 8192 "adopt")))
+                 (and base_stdin (call cli_eq (call cli_arg (u32 3)) standard))))
+        (call usage)
+      (if (not (call handle reference (if verify 97 100)))
+        (let bad (call failure (if verify (bytes 8192 "Expected an adoption ID.\n")
+                                          (bytes 8192 "Expected a reviewed report ID.\n"))) 1)
+      (if (not (call handle task 116))
+        (let bad (call failure (bytes 8192 "Expected an issued task version.\n")) 1)
+        (call review_task task reference verify))))))))))))
+
+(fn entry (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (pair (if (eq (call io_argc) (u32 6)) (call invoke) (call usage))
+          (pair src used))))

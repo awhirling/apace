@@ -88,10 +88,10 @@ Replaying revision 1 cannot restore authority. A different proof cannot repair t
 
 ## Repeat the fixture checks
 
-From the repository root, with OpenSSL supporting Ed25519 and `xxd` available, run the [offline check](fixtures/release/check.sh).
+From the repository root, with OpenSSL supporting Ed25519, run the [offline check](fixtures/release/check.py).
 
 ```sh
-sh docs/fixtures/release/check.sh
+python3 docs/fixtures/release/check.py
 ```
 
 It checks these two snapshot bodies, seven signatures, grants, the pinned selection and the object links through the APV header. It neither enrolls a key nor executes the image. Its pins describe these fixtures only.

@@ -9,7 +9,7 @@ Set `c` to a [native C2](../readme.md#build-and-use-c2) executable. Start at the
 ```sh
 set -eu
 work=$(mktemp -d)
-compiler/process/build.sh "$c" "$work/tools"
+compiler/process/build.py "$c" "$work/tools"
 p="$work/tools/apace-process"
 "$p" --init compiler/c/collections/reverse.draft > "$work/reverse.apace"
 "$p" --heap-bytes 15872 --check "$work/reverse.apace"
@@ -185,7 +185,7 @@ The bound covers **live vector and slice payload allocations**, including unused
 
 [The front end](lower.awk) reads canonical forms, resolves typed calls and emits ordinary Apace plus ownership events in evaluation order. The [record lowering code](records.awk) tracks the ordered allocation identities of each nested record. The [row helpers](rows.awk) generate readers and writers and track how many words each table can need. The compiler recalculates layouts and ownership events until field and table bounds stop changing. This handles rows loaded from one table and stored in another. Each constructor and binding has a distinct identity. The front end processes callees before callers and checks all definitions, including unused ones.
 
-[The native checker](check.apace) verifies the transitions and computes the storage bound. [The driver](lower.sh) requires a successful report before passing the lowered code and [private runtime](runtime.apace) to the process compiler. No compiler or shell runs alongside the application.
+[The native checker](check.apace) verifies the transitions and computes the storage bound. [The Apace driver](driver.draft) runs the front end and checker directly. It passes the lowered code and [private runtime](runtime.apace) to the process compiler only after a successful check. Building uses `awk` and `sort`. The application runs on its own.
 
 Ordinary rows use a fixed stride. For owned rows, data grows from the front of the allocation and an index of physical end offsets grows from the back. In allocations of up to 2³¹ words, each end offset fits in 31 bits because the index takes at least one word. A set high bit marks a row with unused space. Its last unused word holds the padding count. Larger allocations use all 32 bits for offsets and keep rows packed.
 
@@ -206,4 +206,4 @@ Each internal event is a line of three decimal integers. The first integer selec
 
 The checker accepts up to 1 MiB of events. It returns three little-endian words giving status, event index and peak blocks. The driver reports the enclosing function and source operation for ownership errors.
 
-Run `compiler/c/collections/tests/run.sh "$p"` for the focused tests or `tests/run.sh "$c" process tools` for the process and relocated-tool suites.
+Run `compiler/c/collections/tests/run.py "$p"` for the focused tests or `tests/run.py "$c" process tools` for the process and relocated-tool suites.

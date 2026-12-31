@@ -24,8 +24,8 @@ SOURCES = {
     "checker": "verification/scalar/checker.apace",
     "reverse": "docs/fixtures/reverse.apace",
     "impact": "verification/scalar/tests/impact.apace",
-    "inspect": ["apps/inspect/build.sh", "--source"],
-    "mac": ["compiler/macos/build.sh", "assemble", "--draft"],
+    "inspect": ["apps/inspect/build.py", "--source"],
+    "mac": ["compiler/macos/build.py", "assemble", "--draft"],
 }
 LIMIT_NS = 100_000_000
 REFUTATIONS = {"added", "removed", "gained", "lost", "returned", "ensure", "body_fault"}

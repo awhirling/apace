@@ -4,11 +4,9 @@ Inspect one function, [replace an expression](select.md) or [edit a split progra
 
 ## Build
 
-From the repository root, use the native compiler for your host. On [Apple silicon](../../compiler/macos/readme.md#rebuild-from-linux-b2) run `apps/author/build.sh "$work/mac0"`. On [Linux x86-64](../../compiler/readme.md#rebuild-from-source) run `apps/author/build.sh "$b/b2"`. This places the tool, both checkers and a copy of that compiler in the ignored `apps/author/.build` directory. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep them elsewhere.
+From the repository root, run `apps/author/build.py "$c"` with a verified [Compiler C](../../compiler/c/readme.md#build-and-use-c2) executable. The build needs Python 3.9 or later and the [native build tools](../../readme.md#use-apace-in-another-project) for your host. It installs the native commands in the checkout. A copy of C2 and its workers live in `apps/author/.build`. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep those workers elsewhere.
 
-For [composite records, borrowed views and bulk updates](../../compiler/c/readme.md#records-views-and-bulk-updates), run `apps/author/build.sh "$work/c2"` with a verified Compiler C build. The installed compiler determines which stream programs `check` and `build` accept.
-
-The first compilation runs the supplied executable at its original path. The build checks that the staged copy still matches before using it for the remaining steps. For [failed-build tests](../../tests/tools.sh), use a test-owned script. macOS can reject a copy of a system executable launched from a temporary directory.
+The first compilation runs the supplied executable at its original path. The build checks that the staged copy still matches before using it for the remaining steps. For [failed-build tests](../../tests/tools.py), use a test-owned script. macOS can reject a copy of a system executable launched from a temporary directory.
 
 ## Try an edit
 
@@ -95,7 +93,7 @@ The snapshot covers file names, original bytes and context. A rename or whitespa
 | `diff FILE DRAFT [--json]` | Compare two [planner programs](../../verification/readme.md#accepted-source) and explain the verified changes. |
 | `diff FILE --task TASK [--json]` | Read a scoped change from stdin. Report its effects and whether they match the task. |
 | `adopt FILE REVIEWED TASK REPORT` | Record the issuer’s approval of a complete planner comparison under an existing task. |
-| `verify FILE TASK` | Check a [pure B refactor](#assign-a-refactor-in-the-inspector) or [planner task](../../verification/readme.md#accepted-source) against the issued writes and behavior. Print the draft only on success. |
+| `verify FILE TASK` | Check a [pure stream refactor](#assign-a-refactor-in-the-inspector) or [planner task](../../verification/readme.md#accepted-source) against the issued writes and behavior. Print the draft only on success. |
 | `verify FILE TASK --adopt ADOPTION` | Recheck the proposal against the approved behavior and original write scope. |
 | `reconcile [--preserve] BASE HEAD DRAFT` | [Reapply a refactor](../../verification/scalar/readme.md#reconcile-a-refactor-with-a-newer-program) to a newer program and check the result. |
 | `scalar --accord STORE SNAPSHOT TARGET [DRAFT_SNAPSHOT] [--json]` | [Check a stored program](../../verification/accord/readme.md#check-stored-programs) or compare a function across snapshots. Use `--all` for a single snapshot. |
@@ -108,8 +106,8 @@ The snapshot covers file names, original bytes and context. A rename or whitespa
 | `rebase --project STORE PROJECT BASE_REVISION TASK` | Check a scoped change against the current head and print its parent revision, head snapshot and candidate snapshot. |
 | `format FILE` | Print indented source. |
 | `compact FILE` | Print indented source with short byte arrays written as quoted text. |
-| `canon FILE` | Print the single ID-sorted stream that compiler B reads. |
-| `check FILE` | Compile that stream with B, discard the product and report any error against the original source. |
+| `canon FILE` | Print the single ID-sorted stream that compiler C reads. |
+| `check FILE` | Compile that stream with C, discard the product and report any error against the original source. |
 | `build FILE OUTPUT` | Compile and save a native executable without running it. Fails if the output already exists. |
 
 Use `-` for one file when the command doesn't already read a task or change from stdin. A target can be a unique label or a full `@ID`. When two definitions share a label, use `list` to find the right ID. The name after `use` is local to that body. For example, `(use flip exchange)` binds `(call flip input)` to the definition whose handle is `exchange`.
@@ -166,7 +164,7 @@ For binary input you can generate the same expression directly.
 printf 'Hi\n' | apps/author/apace-author bytes 6
 ```
 
-Use `compact` on the whole program to get short initializers back. If the source already has quoted arrays, `format` and `focus` use the short form too. Trailing zeros can disappear from the text because the array size preserves them. A snapshot still names the exact file you read. Use `canon` for tools that consume the expanded syntax, including compiler B. The planner task profile has its own [accepted source](../../verification/readme.md#accepted-source).
+Use `compact` on the whole program to get short initializers back. If the source already has quoted arrays, `format` and `focus` use the short form too. Trailing zeros can disappear from the text because the array size preserves them. A snapshot still names the exact file you read. Use `canon` for tools that consume the expanded syntax, including compiler C. The planner task profile has its own [accepted source](../../verification/readme.md#accepted-source).
 
 Each nonzero byte adds one nested `put`. The 252-byte limit leaves room for `change`, `set`, `body` and `fill` within the 256-list limit. A deeper expression may need a shorter prefix. Reader limits apply to the expanded source too. Run `check` on the complete program to validate types and compiler limits.
 
@@ -232,7 +230,7 @@ set -eu
 a=apps/author/apace-author
 out=$(mktemp -d)
 export APACE_TASK_DIR="$out/tasks"
-apps/inspect/build.sh --source > "$out/base"
+apps/inspect/build.py --source > "$out/base"
 "$a" focus "$out/base" fits > "$out/focus"
 cat "$out/focus"
 rev=$(awk 'NR==1 {print $2}' "$out/focus")
@@ -255,9 +253,9 @@ At issuance the tool compiles the complete program. It resolves each grant to an
 
 `propose` checks the writes. `diff --task` also reports the decision and affected definitions. `verify` prints a program only if each semantic edit preserves admission, allowed results and returned answers. In this example the checker covers every triple of 32-bit inputs to `fits`. Six callers retain their behavior by [preservation](../../verification/scalar/readme.md#preserve-unchanged-callers). Their own contracts could still have faults.
 
-`rebase` checks the original proposal and the candidate at the newer head. A conflicting write, changed behavior or incomplete check leaves stdout empty. The [regression test](../../verification/scalar/tests/application.sh) also tries a matching contract and body that refuse the exact end of a file. The checker rejects them at `(0, 0, 0)`.
+`rebase` checks the original proposal and the candidate at the newer head. A conflicting write, changed behavior or incomplete check leaves stdout empty. The [regression test](../../verification/scalar/tests/application.py) also tries a matching contract and body that refuse the exact end of a file. The checker rejects them at `(0, 0, 0)`.
 
-These tasks allow exact refactors of existing functions in pure B streams. Repair cases and `adopt` are specific to planners. Verification grants no approval to publish. You can also [run the same commands on Accord snapshots](../../verification/accord/readme.md#check-an-issued-task).
+These tasks allow exact refactors of existing functions in pure streams. Repair cases and `adopt` are specific to planners. Verification grants no approval to publish. You can also [run the same commands on Accord snapshots](../../verification/accord/readme.md#check-an-issued-task).
 
 ## Issue a task and check a proposal
 
@@ -403,14 +401,14 @@ For an existing program, `format` and `canon` preserve the stored references. Us
 
 ## What gets checked
 
-The authoring tool checks the source structure and references it uses. A draft may still fail to compile. Run `check` for compiler B's grammar, type, entry and cycle checks. It neither runs the result nor proves that behavior was preserved. The separate [planner checker](../../verification/readme.md) covers the small [two-edit example](../../docs/graph-examples.md#two-edits-against-the-same-snapshot). That example uses a different entry point from B.
+The authoring tool checks the source structure and references it uses. A draft may still fail to compile. Run `check` for compiler C's grammar, type, entry and cycle checks. It neither runs the result nor proves that behavior was preserved. The separate [planner checker](../../verification/readme.md) covers the small [two-edit example](../../docs/graph-examples.md#two-edits-against-the-same-snapshot). That example uses a different entry point from C.
 
-This version covers functions and record types in one `(apace 0)` stream. Packages, general specifications and acceptance policy are outside this command. Input including the request must fit 4 MiB, output must fit 4 MiB and the reader has room for 524,276 tokens including parentheses and request metadata. There are at most 1,024 definitions, 256 nested lists, 256 bindings per body and 32,768 bindings overall. Compiler B has its own [limits](../../compiler/readme.md#compiling-a-program).
+This version covers functions and record types in one `(apace 0)` stream. Packages, general specifications and acceptance policy are outside this command. Input including the request must fit 4 MiB, output must fit 4 MiB and the reader has room for 524,276 tokens including parentheses and request metadata. There are at most 1,024 definitions, 256 nested lists, 256 bindings per body and 32,768 bindings overall. Compiler C has its own [limits](../../compiler/c/readme.md#storage-and-dynamic-allocation).
 
 ## Development
 
-Run `apps/author/tests/run.sh` after building. It checks round trips through the compiler sources, runs a generated byte inverter, reproduces the planner proposals and exercises rejected edits. Run [the authoring workflows](../../verification/benchmark/readme.md#from-checkout-to-a-reviewed-draft) to measure complete edits and recovery from a failed preservation check.
+Run `apps/author/tests/run.py` after building. It checks round trips through the compiler sources, runs a generated byte inverter, reproduces the planner proposals and exercises rejected edits. Run [the authoring workflows](../../verification/benchmark/readme.md#from-checkout-to-a-reviewed-draft) to measure complete edits and recovery from a failed preservation check.
 
-The [Apace program](author.apace) reads and indexes expressions, resolves edits and call bindings, orders definitions, and renders source. The [expander](expand.apace) and [compact printer](compact.apace) handle quoted arrays. A second entry on the expander maps diagnostic positions back to the original file. The [shell driver](apace-author) handles files, snapshot and ID generation, compiler invocation and displaying diagnostics. The build joins indented lines once to bootstrap the reader, then requires its own `canon` output to match. Keep the source in the tool's `format` layout.
+The [Apace program](author.apace) reads and indexes expressions, resolves edits and call bindings, orders definitions, and renders source. The [expander](expand.apace) and [compact printer](compact.apace) handle quoted arrays. A second entry on the expander maps diagnostic positions back to the original file. The [native driver](driver.draft) handles files and snapshots. It dispatches [reader requests](read.draft), [compilation](compile.draft), [diagnostics](diagnose.draft) and [task verification](tasks.draft) using the [shared command helpers](../cli.md). The build joins indented lines once to bootstrap the reader, then requires its own `canon` output to match. Keep the source in the tool's `format` layout.
 
 The build also produces a smaller reader from the same source. The driver uses it only when the entire request fits 65,524 bytes. Each token consumes at least one byte. The full reader works on its own, including in packages that copy just `author`. Both variants reserve twelve token slots for lookahead and check the rendered byte count before writing output.

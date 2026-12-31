@@ -1,0 +1,58 @@
+(apace 0)
+
+(fn check_dirs (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_eq (call cli_dir (bytes 8192 "/tmp///file/")) (bytes 8192 "/tmp"))
+    (and (call cli_eq (call cli_dir (bytes 8192 "/file")) (bytes 8192 "/"))
+    (and (call cli_eq (call cli_dir (bytes 8192 "file")) (bytes 8192 "."))
+         (call cli_eq (call cli_dir (bytes 8192 "")) (bytes 8192 ".")))))))
+
+(fn check_arguments (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let full (put (fill u8 8192 97) (u32 8191) 0)
+    (let cmd (call cli_cmd full)
+    (let too_long (call cli_add cmd (bytes 8192 ""))
+      (and (eq (second too_long) (u32 0))
+      (and (eq (second (call cli_add too_long (bytes 8192 "extra"))) (u32 0))
+      (and (call cli_eq (call cli_num (u32 0)) (bytes 8192 "0"))
+           (call cli_eq (call cli_num (u32 4294967295)) (bytes 8192 "4294967295"))))))))))
+
+(fn check_files (export)
+  (contract (in (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let path (call cli_join work (bytes 8192 "two words"))
+    (let duplicate (call cli_join work (bytes 8192 "duplicate"))
+    (let skip (bytes 8192 "/dev/null")
+    (let fmt (call cli_add (call cli_cmd (bytes 8192 "printf")) (bytes 8192 "%s%s%s"))
+    (let cmd (call cli_add
+               (call cli_add (call cli_add fmt (bytes 8192 "ab")) (bytes 8192 ""))
+               (bytes 8192 "c"))
+    (let digest (bytes 8192 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+      (and (call cli_eq (call cli_dir path) work)
+      (and (eq (call cli_run cmd skip path skip) (u32 0))
+      (and (eq (call cli_run cmd skip path skip) (u32 4294967295))
+      (and (call cli_copy path duplicate)
+      (and (not (call cli_copy path duplicate))
+      (and (call cli_eq (call cli_digest duplicate) digest)
+           (call cli_eq (call cli_digest path) digest)))))))))))))))
+
+(fn check_temp (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let expected (call cli_join (first (call io_getcwd)) (bytes 8192 "relative tmp"))
+    (let work (call cli_temp (fill u8 8192 0))
+      (if (eq (at work 0) 0) false
+        (let ok (and (call cli_eq (call cli_dir work) expected) (call check_files work))
+          (and (call cli_remove work)
+            (and ok (not (call cli_exists work))))))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (pair (if (and (call check_dirs) (and (call check_arguments) (call check_temp))) 0 1)
+      (pair input (u32 0)))))

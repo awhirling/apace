@@ -1,0 +1,285 @@
+(apace 0)
+
+(type request
+  (shape (record (action (array u8 8192)) (store_path (array u8 8192))
+                 (project bool) (preserve bool) (report bool)
+                 (start u32) (count u32))))
+
+(type selection
+  (shape (record (base (array u8 8192)) (parent (array u8 8192)) (head (array u8 8192)))))
+
+(fn usage (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (let msg (bytes 8192 "Usage: apace-author COMMAND [--preserve] --accord STORE SNAPSHOT [ARGUMENTS]\n       apace-author COMMAND [--preserve] --project STORE PROJECT BASE_REVISION [ARGUMENTS]\n")
+    (let sent (call cli_print (u32 2) msg) (u32 2)))))
+
+(fn valid_args (export)
+  (contract (in (q $request)) (out bool) (require true) (ensure true))
+  (body
+    (let action (field q action)
+    (let n (field q count)
+    (let p (field q project)
+    (let impact (call cli_eq action (bytes 8192 "impact"))
+    (let merge (call cli_eq action (bytes 8192 "reconcile"))
+      (if (and (field q preserve) (not (or impact merge))) false
+      (if impact (eq n (if p (u32 0) (u32 1)))
+      (if (or merge (call cli_eq action (bytes 8192 "rebase")))
+        (eq n (if p (u32 1) (u32 2)))
+      (if (call cli_eq action (bytes 8192 "scalar"))
+        (and (or (eq n (u32 1)) (and (not p) (eq n (u32 2))))
+          (let target (call cli_arg (field q start))
+            (and (not (call cli_eq target (bytes 8192 "--json")))
+              (or (and (not p) (eq n (u32 1))) (not (call cli_eq target (bytes 8192 "--all")))))))
+      (if (call cli_eq action (bytes 8192 "focus")) (gt n (u32 0))
+      (if (call cli_eq action (bytes 8192 "issue")) (or (eq n (u32 0)) (eq n (u32 2)))
+      (if (or (call cli_eq action (bytes 8192 "verify")) (call cli_eq action (bytes 8192 "propose")))
+        (eq n (u32 1))
+        (and (call cli_eq action (bytes 8192 "diff"))
+          (and (or (eq n (u32 2)) (eq n (u32 3)))
+               (call cli_eq (call cli_arg (field q start)) (bytes 8192 "--task"))))))))))))))))))
+
+(fn parse_request (export)
+  (contract (in (argc u32)) (out (option $request)) (require (le (u32 5) argc)) (ensure true))
+  (body
+    (let action (call cli_arg (u32 1))
+    (let preserve (call cli_eq (call cli_arg (u32 2)) (bytes 8192 "--preserve"))
+    (let offset (if preserve (u32 3) (u32 2))
+    (let mode (call cli_arg offset)
+    (let project (call cli_eq mode (bytes 8192 "--project"))
+    (let start (add offset (if project (u32 4) (u32 3)))
+      (if (or (gt start argc) (not (or project (call cli_eq mode (bytes 8192 "--accord"))))) none
+        (let report
+          (and (gt argc start)
+            (and (or (call cli_eq action (bytes 8192 "scalar")) (call cli_eq action (bytes 8192 "impact")))
+              (call cli_eq (call cli_arg (sub argc (u32 1))) (bytes 8192 "--json"))))
+        (let q (make $request
+                 (action action) (store_path (call cli_arg (add offset (u32 1))))
+                 (project project) (preserve preserve) (report report)
+                 (start start) (count (sub (sub argc start) (if report (u32 1) (u32 0)))))
+          (if (call valid_args q) (some q) none))))))))))))
+
+(fn accord_command (export)
+  (contract (in (op (array u8 8192)) (store_path (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let ac (call cli_env (bytes 8192 "ACCORD"))
+    (let exe (if (eq (at ac 0) 0) (bytes 8192 "accord") ac)
+      (call cli_add (call cli_add (call cli_cmd exe) op) store_path)))))
+
+(fn accord_output (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let rc (call cli_run cmd (bytes 8192 "/dev/null") path (bytes 8192 "-"))
+      (if (eq rc (u32 4294967295))
+        (let msg (call cli_print (u32 2) (bytes 8192 "Could not run Accord. Install it on PATH or set ACCORD to the executable.\n"))
+          false)
+        (eq rc (u32 0))))))
+
+(fn recover (export)
+  (contract (in (q $request) (key (array u8 8192)) (path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call accord_output (call cli_add (call accord_command (bytes 8192 "program") (field q store_path)) key) path)))
+
+(fn read_block (export)
+  (contract (in (fd u32)) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (loop (state (pair (fill u8 8192 0) (u32 0))) (i (range (u32 8192)))
+      (let pos (second state)
+      (let left (sub (u32 8192) pos)
+      (let chunk (call io_read fd left)
+      (let n (second chunk)
+        (if (gt n left) (stop chunk)
+          (if (eq n (u32 0)) (stop state)
+            (let block (first state)
+            (let updated (pair (copy block pos (view (first chunk) 0 n)) (add pos n))
+              (if (eq n left) (stop updated) (next updated))))))))))
+      (finish state))))
+
+(fn read_keys (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let invalid (fill u8 8192 0)
+    (let fd (call io_open (call io_cwd) path (u32 0))
+      (if (eq fd (u32 4294967295)) invalid
+        (let data (call read_block fd)
+          (if (and (call io_close fd)
+                (and (gt (u32 8192) (second data)) (eq (call cli_len (first data)) (second data))))
+            (first data) invalid)))))))
+
+(fn same_contents (export)
+  (contract (in (a u32) (b u32)) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (block (range (u32 4294967295)))
+      (let x (call read_block a)
+      (let y (call read_block b)
+      (let n (second x)
+        (if (or (gt n (u32 8192)) (not (eq n (second y)))) (stop false)
+          (let identical
+            (loop (equal true) (i (range n))
+              (if (eq (at (first x) i) (at (first y) i)) (next equal) (stop false))
+              (finish equal))
+            (if (and identical (eq n (u32 8192))) (next ok) (stop identical)))))))
+      (finish false))))
+
+(fn same_program (export)
+  (contract (in (verified (array u8 8192)) (recovered (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let a (call io_open (call io_cwd) verified (u32 0))
+      (if (eq a (u32 4294967295)) false
+        (let b (call io_open (call io_cwd) recovered (u32 0))
+        (let identical (and (not (eq b (u32 4294967295)))
+                    (let equal (call same_contents a b) (and (call io_close b) equal)))
+          (and (call io_close a) identical)))))))
+
+(fn key_line (export)
+  (contract (in (data (array u8 8192)) (pos u32))
+    (out (pair (array u8 8192) u32)) (require (le pos (len data))) (ensure true))
+  (body
+    (let empty (fill u8 8192 0)
+    (let bad (pair empty (u32 0))
+      (loop (none_found bad) (i (range (sub (len data) pos)))
+        (let n (add pos i)
+        (let ch (at data n)
+          (if (eq ch 0) (stop bad)
+            (if (eq ch 10)
+              (stop (if (eq i (u32 0)) bad
+                (pair (copy empty 0 (view data pos i)) (add n (u32 1)))))
+              (next none_found)))))
+        (finish bad))))))
+
+(fn resolve (export)
+  (contract (in (q $request) (work (array u8 8192)))
+    (out (option $selection)) (require (field q project)) (ensure true))
+  (body
+    (let start (field q start)
+    (let cmd (call accord_command (bytes 8192 "resolve") (field q store_path))
+    (let project (call cli_arg (sub start (u32 2)))
+    (let revision (call cli_arg (sub start (u32 1)))
+    (let query (call cli_add (call cli_add (call cli_add cmd project) revision) (bytes 8192 "--with-head"))
+    (let path (call cli_join work (bytes 8192 "keys"))
+      (if (not (call accord_output query path)) none
+        (let data (call read_keys path)
+        (let base (call key_line data (u32 0))
+        (let parent (call key_line data (second base))
+        (let head (call key_line data (second parent))
+          (if (and (gt (second base) (u32 0))
+                (and (gt (second parent) (second base))
+                  (and (gt (second head) (second parent)) (eq (second head) (call cli_len data)))))
+            (some (make $selection (base (first base)) (parent (first parent)) (head (first head))))
+            (let msg (call cli_print (u32 2) (bytes 8192 "Expected the base snapshot, current revision and current snapshot from Accord.\n"))
+              none)))))))))))))))
+
+(fn choose (export)
+  (contract (in (q $request) (work (array u8 8192)))
+    (out (option $selection)) (require true) (ensure true))
+  (body
+    (if (field q project) (call resolve q work)
+      (let start (field q start)
+      (let scalar (call cli_eq (field q action) (bytes 8192 "scalar"))
+      (let pos (if scalar (add start (u32 1)) start)
+        (some (make $selection
+          (base (call cli_arg (sub start (u32 1)))) (parent (fill u8 8192 0))
+          (head (if (gt (call io_argc) pos) (call cli_arg pos) (fill u8 8192 0)))))))))))
+
+(fn publish (export)
+  (contract (in (q $request) (keys $selection) (work (array u8 8192)) (verified (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call accord_command (bytes 8192 "apply-program") (field q store_path))
+    (let path (call cli_join work (bytes 8192 "candidate"))
+    (let applied (call accord_output (call cli_add (call cli_add cmd (field keys head)) verified) path)
+      (if (not applied) false
+        (let data (call read_keys path)
+        (let candidate (call key_line data (u32 0))
+        (let recovered (call cli_join work (bytes 8192 "recovered"))
+          (if (and (and (gt (second candidate) (u32 0)) (eq (second candidate) (call cli_len data)))
+                (and (call recover q (first candidate) recovered)
+                  (call same_program verified recovered)))
+            (let dst (u32 1)
+            (let lf (bytes 8192 "\n")
+              (and (or (not (field q project))
+                    (and (and (call cli_print dst (field keys parent)) (call cli_print dst lf))
+                         (and (call cli_print dst (field keys head)) (call cli_print dst lf))))
+                   (call cli_print dst data))))
+            (let msg (call cli_print (u32 2) (bytes 8192 "The recovered program differs from the verified result.\n"))
+              false)))))))))))
+
+(fn local_command (export)
+  (contract (in (q $request) (base (array u8 8192)) (head (array u8 8192)) (both bool))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let app (call cli_join (call cli_dir (call cli_exe)) (bytes 8192 "../../apps/author/apace-author"))
+    (let action (field q action)
+    (let cmd (call cli_add (call cli_cmd app) action)
+    (let flags (if (field q preserve) (call cli_add cmd (bytes 8192 "--preserve")) cmd)
+    (let first_input (call cli_add flags base)
+    (let start (field q start)
+    (let args
+      (if (call cli_eq action (bytes 8192 "scalar"))
+        (let check (call cli_add first_input (call cli_arg start))
+          (if both (call cli_add check head) check))
+        (if both
+          (let pair_input (call cli_add first_input head)
+            (if (call cli_eq action (bytes 8192 "impact")) pair_input
+              (call cli_add pair_input (call cli_arg (sub (call io_argc) (u32 1))))))
+          (loop (current first_input) (i (range (field q count)))
+            (next (call cli_add current (call cli_arg (add start i))))
+            (finish current))))
+      (if (field q report) (call cli_add args (bytes 8192 "--json")) args))))))))))
+
+(fn verify_inputs (export)
+  (contract (in (q $request) (keys $selection) (work (array u8 8192))) (out u32)
+    (require true) (ensure true))
+  (body
+    (let action (field q action)
+    (let reconcile (call cli_eq action (bytes 8192 "reconcile"))
+    (let rebase (call cli_eq action (bytes 8192 "rebase"))
+    (let apply (or reconcile (and rebase (field q project)))
+    (let both (or (or reconcile rebase)
+                (or (call cli_eq action (bytes 8192 "impact"))
+                  (and (call cli_eq action (bytes 8192 "scalar"))
+                    (or (field q project) (eq (field q count) (u32 2))))))
+    (let base (call cli_join work (bytes 8192 "base"))
+    (let head (call cli_join work (bytes 8192 "head"))
+    (let verified (call cli_join work (bytes 8192 "verified"))
+    (let ready
+      (and (call recover q (field keys base) base)
+        (or (not both)
+          (if (call cli_eq (field keys base) (field keys head))
+            (call cli_copy base head)
+            (call recover q (field keys head) head))))
+      (if (not ready) (u32 1)
+        (let dash (bytes 8192 "-")
+        (let cmd (call local_command q base head both)
+        (let stage (or reconcile rebase)
+        (let rc (call cli_run cmd dash (if stage verified dash) dash)
+          (if (and stage (eq rc (u32 0)))
+            (if (if apply (call publish q keys work verified) (call cli_copy verified dash)) (u32 0) (u32 1))
+            rc)))))))))))))))))
+
+(fn process_request (export)
+  (contract (in (q $request)) (out u32) (require true) (ensure true))
+  (body
+    (let work (call cli_temp (fill u8 8192 0))
+      (if (eq (at work 0) 0) (u32 1)
+        (let status
+          (match (call choose q work)
+            (none (u32 1))
+            ((some keys) (call verify_inputs q keys work)))
+          (if (call cli_remove work) status (u32 1)))))))
+
+(fn entry (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let argc (call io_argc)
+    (let status
+      (if (gt (u32 5) argc) (call usage)
+        (match (call parse_request argc)
+          (none (call usage))
+          ((some q) (call process_request q))))
+      (pair (if (gt status (u32 255)) 1 (convert u8 status)) (pair src used))))))

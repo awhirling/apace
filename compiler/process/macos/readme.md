@@ -1,29 +1,29 @@
 # Process objects for Apple silicon
 
-Set `b` to a trusted [mac2](../../macos/readme.md) or [C2](../../c/readme.md) executable. From the repository root, build the process compiler and try the [bridge fixture](tests/bridge.apace).
+Set `c` to a trusted [C2](../../c/readme.md) executable. From the repository root, build the process compiler and try the [bridge fixture](tests/bridge.apace).
 
 ```sh
 set -eu
 umask 077
 out=$(mktemp -d /tmp/apace-process.XXXXXXXX)
-compiler/process/macos/build.sh "$b" "$out/compiler"
+compiler/process/build.py "$c" "$out/tools"
 LC_ALL=C sort compiler/process/import.apace compiler/process/macos/tests/bridge.apace > "$out/test.apace"
-"$out/compiler" < "$out/test.apace" > "$out/test.o"
+"$out/tools/lib/compiler" < "$out/test.apace" > "$out/test.o"
 xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign \
-    "$out/test.o" compiler/process/darwin.S -o "$out/test"
+    "$out/test.o" compiler/process/darwin.S compiler/process/host.c -o "$out/test"
 codesign --verify --strict "$out/test"
 status=0
 "$out/test" one two <&- || status=$?
 test "$status" = 3
 ```
 
-The fixture writes `OK` and returns the argument count including the program name. Run `compiler/process/macos/tests/run.sh "$b"` to check reproducibility, symbols, the adapter and rejection of ordinary programs that violate this ABI.
+The fixture writes `OK` and returns the argument count including the program name. Run `compiler/process/macos/tests/run.py "$out/tools/lib/compiler" "$c"` to check reproducibility, symbols, the adapter and rejection of ordinary programs that violate this ABI.
 
-The [shared layout](../readme.md) allows up to 512 MiB along any chain of `use` bindings. The limit for a single value remains 256 MiB. The [boundary test](tests/run.sh) places the live buffer above 320 MiB, links and runs at the exact limit, and checks both limits independently.
+The [shared layout](../readme.md) allows up to 512 MiB along any chain of `use` bindings. The limit for a single value remains 256 MiB. The [boundary test](tests/run.py) places the live buffer above 320 MiB, links and runs at the exact limit, and checks both limits independently.
 
 ## What changes
 
-The [build](build.sh) starts with the pinned Apple silicon source for Compiler C. It [connects](assemble.sed) four [Apace helpers](process.apace) and the [shared layout pass](../frames.apace), checks the assembled source and the resulting compiler object, then links a new executable. The standard build stays independent.
+The [build](../build.py) starts with the pinned Apple silicon source for Compiler C. It [connects](../assemble.py) four [Apace helpers](process.apace) and the [shared layout pass](../frames.apace), checks the assembled source and the resulting compiler object, then links a new executable. The standard build stays independent.
 
 The shared layout replaces the ordinary compiler’s size-based frame order. It preserves tagged register slots. A sibling call may overwrite a helper’s frame as soon as it returns, so the process compiler copies large results into the caller’s frame and emits zero fills in helpers. Only `run` can rely on fresh zeroed storage at entry.
 

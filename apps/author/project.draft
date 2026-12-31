@@ -1,0 +1,424 @@
+(apace 0)
+
+(fn project_usage (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let printed (call cli_print (u32 2)
+      (bytes 8192 "Usage: apace-author COMMAND DIR [--context FILE] [ARGS ...]\n       apace-author change DIR [--context FILE] --out NEW_DIR [--into NAME.apace]\n       apace-author replace DIR [--context FILE] TARGET PATH SNAPSHOT --out NEW_DIR\n")) 2)))
+
+(fn project_error (export)
+  (contract (in (message (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (let printed (call cli_print (u32 2) message) false)))
+
+(fn project_file (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_join (call cli_env (bytes 8192 "PROJECT_WORK")) name)))
+
+(fn project_tool (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_join (call cli_dir (call cli_exe)) name)))
+
+(fn project_reader (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let bin (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD"))
+      (call cli_join (if (eq (at bin 0) 0) (call project_tool (bytes 8192 ".build")) bin)
+        (bytes 8192 "project")))))
+
+(fn source_name (export)
+  (contract (in (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len name)
+    (let suffix (bytes 6 ".apace")
+      (and (and (gt n (u32 6)) (not (eq (at name 0) 46)))
+        (loop (ok true) (i (range (len suffix)))
+          (if (eq (at name (add (sub n (len suffix)) i)) (at suffix i))
+            (next ok) (stop false))
+          (finish ok)))))))
+
+(fn filename_valid (export)
+  (contract (in (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (call cli_len name)))
+      (let c (at name i)
+        (if (or (le c 31) (or (eq c 47) (eq c 127))) (stop false) (next ok)))
+      (finish ok))))
+
+(fn regular_file (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) path)
+      (and (field info valid) (eq (band (field info mode) (u32 61440)) (u32 32768))))))
+
+(fn write_name (export)
+  (contract (in (fd u32) (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (and (call cli_print fd name) (call cli_print fd (bytes 8192 "\n")))))
+
+(fn list_sources (export)
+  (contract (in (root (array u8 8192)) (outfd u32)) (out u32) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) root (u32 1))
+      (if (eq fd (u32 4294967295)) (u32 0)
+        (if (not (call io_names fd)) (let closed (call io_close fd) (u32 0))
+          (let n
+            (loop (count (u32 0)) (i (range (u32 4294967295)))
+              (let item (call io_next)
+              (let name (first item)
+                (if (eq (second item) (u32 0)) (stop count)
+                  (if (gt (second item) (u32 8191)) (stop (u32 0))
+                    (if (not (call source_name name)) (next count)
+                      (if (not (call filename_valid name))
+                        (let ok (call project_error (bytes 8192 "Invalid source filename.\n")) (stop (u32 0)))
+                        (if (and (call regular_file (call cli_join root name)) (call write_name outfd name))
+                          (next (add count (u32 1))) (stop (u32 0)))))))))
+              (finish (u32 0)))
+            (if (call io_end) n (u32 0))))))))
+
+(fn sorted_names (export)
+  (contract (in (root (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let path (call project_file (bytes 8192 "unsorted"))
+    (let fd (call io_open (call io_cwd) path (u32 2))
+      (if (eq fd (u32 4294967295)) (u32 0)
+        (let n (call list_sources root fd)
+          (if (and (call io_close fd) (gt n (u32 0)))
+            (if (eq (call cli_run (call cli_cmd (bytes 8192 "sort")) path
+                   (call project_file (bytes 8192 "names")) (bytes 8192 "-")) (u32 0)) n (u32 0))
+            (u32 0))))))))
+
+(fn read_name (export)
+  (contract (in (fd u32) (offset u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let blank (fill u8 8192 0)
+      (if (not (call io_seek fd offset (u32 0))) blank
+        (let data (call io_read fd (u32 8192))
+          (if (gt (second data) (u32 8192)) blank
+            (loop (name blank) (i (range (second data)))
+              (if (eq (at (first data) i) 10)
+                (stop (put (first data) i 0)) (next name))
+              (finish blank))))))))
+
+(fn staged_file (export)
+  (contract (in (slot u32) (draft bool)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let id (call cli_num slot)
+      (call project_file (if (and draft (gt slot (u32 0))) id (call cli_cat (bytes 8192 "input") id))))))
+
+(fn copy_sources (export)
+  (contract
+    (in (dir (array u8 8192)) (count u32) (into (array u8 8192)) (publish bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) (call project_file (bytes 8192 "names")) (u32 0))
+    (let bad (u32 4294967295)
+      (if (eq fd bad) bad
+        (let slot
+          (loop (state (pair (u32 0) (u32 0))) (i (range count))
+            (let name (call read_name fd (first state))
+            (let index (add i (u32 1))
+            (let file (call cli_join dir name)
+            (let staged (call staged_file index publish)
+              (if (or (eq (at name 0) 0)
+                    (not (if publish (call cli_copy staged file) (call cli_copy file staged))))
+                (stop bad)
+                (next (pair (add (first state) (add (call cli_len name) (u32 1)))
+                            (if (call cli_eq name into) index (second state)))))))))
+            (finish (second state)))
+          (if (call io_close fd) slot bad)))))))
+
+(fn append_source (export)
+  (contract (in (fd u32) (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let src (call io_open (call io_cwd) path (u32 0))
+      (if (eq src (u32 4294967295)) false
+        (let ok (call cli_stream src fd)
+          (and (call io_close src) ok))))))
+
+(fn concatenate (export)
+  (contract (in (path (array u8 8192)) (count u32) (draft bool)) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 2))
+      (if (eq fd (u32 4294967295)) false
+        (let complete
+          (loop (ok true) (i (range (add count (u32 1))))
+            (if (and (or (eq i (u32 0)) (call io_write fd (bytes 8192 "\x1e") (u32 1)))
+                     (call append_source fd (call staged_file i draft)))
+              (next ok) (stop false))
+            (finish ok))
+          (and (call io_close fd) complete))))))
+
+(fn save_layout (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let layout (call project_file (bytes 8192 "layout"))
+    (let fd (call io_open (call io_cwd) layout (u32 2))
+    (let nul (fill u8 8192 0)
+      (if (eq fd (u32 4294967295)) false
+        (let ok
+          (and (call append_source fd (call project_file (bytes 8192 "names")))
+            (and (call io_write fd nul (u32 1))
+              (and (call append_source fd (call project_file (bytes 8192 "raw")))
+                   (call io_write fd nul (u32 1)))))
+          (and (and (call io_close fd) ok) (call io_setenv (bytes 8192 "APACE_AUTHOR_LAYOUT") layout)))))))))
+
+(fn frame (export)
+  (contract (in (src (array u8 8192)) (dst (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (eq (call cli_run (call cli_cmd (call project_reader)) src dst (bytes 8192 "-")) (u32 0))))
+
+(fn explain_part (export)
+  (contract (in (path (array u8 8192)) (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "-v"))
+    (let reason (call cli_add cmd (bytes 8192 "reason=Unmatched parenthesis."))
+    (let reader (call cli_add (call cli_add reason (bytes 8192 "-f")) (call project_tool (bytes 8192 "diagnose.awk")))
+    (let args (call cli_add reader path)
+      (if (and (call io_setenv (bytes 8192 "APACE_LABEL") name)
+               (eq (call io_run (first args) (second args) (u32 0) (u32 2) (u32 2)) (u32 0))) false
+        (call project_error (call cli_cat (call cli_cat (bytes 8192 "Invalid source in ") name) (bytes 8192 ".\n"))))))))))
+
+(fn explain_frames (export)
+  (contract
+    (in (raw (array u8 8192)) (count u32) (context (array u8 8192)) (draft bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) raw)
+      (if (or (gt (field info size_hi) (u32 0)) (gt (field info size_lo) (u32 4194304)))
+        (call project_error (bytes 8192 "Project source exceeds 4 MiB.\n"))
+        (let fd (call io_open (call io_cwd) (call project_file (bytes 8192 "names")) (u32 0))
+        (let ok
+          (loop (pos (u32 0)) (i (range (add count (u32 1))))
+            (let filename (if (eq i (u32 0)) context (call read_name fd pos))
+            (let input (call staged_file i draft)
+              (if (call frame input (bytes 8192 "/dev/null"))
+                (next (if (eq i (u32 0)) pos (add pos (add (call cli_len filename) (u32 1)))))
+                (stop (call explain_part input filename)))))
+            (finish (call project_error (bytes 8192 "Check for unmatched parentheses, incomplete files or a project larger than 4 MiB.\n"))))
+          (and (call io_close fd) ok)))))))
+
+(fn project_awk (export)
+  (contract (in (count u32)) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "-v"))
+    (let arg (call cli_add cmd (call cli_cat (bytes 8192 "count=") (call cli_num count)))
+      (call cli_add (call cli_add arg (bytes 8192 "-f")) (call project_tool (bytes 8192 "project.awk")))))))
+
+(fn assemble (export)
+  (contract
+    (in (count u32) (context (array u8 8192)) (draft bool) (outpath (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let raw (call project_file (if draft (bytes 8192 "reassembled") (bytes 8192 "raw")))
+    (let frames (call project_file (if draft (bytes 8192 "updated") (bytes 8192 "frames")))
+    (let mode (call cli_add (call cli_add (call project_awk count) (bytes 8192 "-v")) (bytes 8192 "assemble=1"))
+    (let cmd (call cli_add (call cli_add mode (bytes 8192 "phase=original")) frames)
+      (and (call concatenate raw count draft)
+        (if (call frame raw frames)
+          (eq (call cli_run cmd (bytes 8192 "-") outpath (bytes 8192 "-")) (u32 0))
+          (call explain_frames raw count context draft)))))))))
+
+(fn report_log (export)
+  (contract
+    (in (context (array u8 8192)) (program (array u8 8192)) (log (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let mode (call cli_add (call cli_add (call project_awk (u32 0)) (bytes 8192 "-v")) (bytes 8192 "mapping=1"))
+    (let lines (call cli_add mode (call project_file (bytes 8192 "lines")))
+    (let names (call cli_add lines (call project_file (bytes 8192 "names")))
+    (let cmd (call cli_add names log)
+      (and (call io_setenv (bytes 8192 "PROGRAM") program)
+        (and (call io_setenv (bytes 8192 "CONTEXT") context)
+          (eq (call io_run (first cmd) (second cmd) (u32 0) (u32 2) (u32 2)) (u32 0))))))))))
+
+(fn run_author (export)
+  (contract
+    (in (context (array u8 8192)) (action (array u8 8192))
+        (program (array u8 8192)) (output (array u8 8192)) (start u32) (end u32))
+    (out bool) (require (le start end)) (ensure true))
+  (body
+    (let author (call cli_cmd (call project_tool (bytes 8192 "apace-author")))
+    (let base (call cli_add (call cli_add author action) program)
+    (let args
+      (loop (cmd base) (i (range (sub end start)))
+        (next (call cli_add cmd (call cli_arg (add start i))))
+        (finish cmd))
+    (let log (call project_file (bytes 8192 "log"))
+    (let status (call cli_run args (bytes 8192 "-") output log)
+    (let reported
+      (if (eq status (u32 0))
+        (call append_source (u32 2) log)
+        (call report_log context program log))
+      (and (call io_unlink (call io_cwd) log false) (and reported (eq status (u32 0))))))))))))
+
+(fn frame_parts (export)
+  (contract (in (part (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let path (call project_file part)
+      (call frame path (call cli_cat path (bytes 8192 ".parts"))))))
+
+(fn apply_parts (export)
+  (contract (in (count u32) (slot u32)) (out bool) (require true) (ensure true))
+  (body
+    (let change (call cli_add (call project_awk count) (bytes 8192 "-v"))
+    (let target (call cli_add change (call cli_cat (bytes 8192 "into=") (call cli_num slot)))
+    (let base (call cli_add (call cli_add target (bytes 8192 "phase=base")) (call project_file (bytes 8192 "base.parts")))
+    (let draft (call cli_add (call cli_add base (bytes 8192 "phase=draft")) (call project_file (bytes 8192 "proposed.parts")))
+    (let pretty (call cli_add (call cli_add draft (bytes 8192 "phase=compact")) (call project_file (bytes 8192 "compact.parts")))
+    (let cmd (call cli_add (call cli_add pretty (bytes 8192 "phase=original")) (call project_file (bytes 8192 "frames")))
+      (eq (call io_run (first cmd) (second cmd) (u32 0) (u32 1) (u32 2)) (u32 0))))))))))
+
+(fn place_edits (export)
+  (contract (in (count u32) (slot u32) (context (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let empty (u32 0)
+    (let proposed (call project_file (bytes 8192 "proposed"))
+    (let source (call project_file (bytes 8192 "source"))
+      (and (call run_author context (bytes 8192 "canon") source (call project_file (bytes 8192 "base")) empty empty)
+        (and (call run_author context (bytes 8192 "compact") proposed (call project_file (bytes 8192 "compact")) empty empty)
+          (and (call frame_parts (bytes 8192 "base"))
+            (and (call frame_parts (bytes 8192 "proposed"))
+              (and (call frame_parts (bytes 8192 "compact"))
+                   (call apply_parts count slot)))))))))))
+
+(fn add_name (export)
+  (contract (in (into (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) (call project_file (bytes 8192 "names")) (u32 3))
+      (if (eq fd (u32 4294967295)) false
+        (let info (call io_stat fd)
+        (let ok
+          (and (field info valid)
+            (and (call io_seek fd (field info size_lo) (field info size_hi))
+                 (call write_name fd into)))
+          (and (call io_close fd) ok)))))))
+
+(fn check_reassembled (export)
+  (contract (in (count u32) (context (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let recovered (call project_file (bytes 8192 "recovered"))
+    (let checked (call project_file (bytes 8192 "checked"))
+    (let compare (call cli_add (call cli_cmd (bytes 8192 "cmp")) (bytes 8192 "-s"))
+    (let cmd (call cli_add (call cli_add compare checked) (call project_file (bytes 8192 "proposed")))
+      (and (call assemble count context true recovered)
+        (and (call run_author context (bytes 8192 "canon") recovered checked (u32 0) (u32 0))
+          (if (eq (call io_run (first cmd) (second cmd) (u32 0) (u32 1) (u32 2)) (u32 0))
+            (call run_author context (bytes 8192 "check") recovered (bytes 8192 "/dev/null") (u32 0) (u32 0))
+            (call project_error (bytes 8192 "Assembled files differ from the proposed program.\n")))))))))))
+
+(fn publish_draft (export)
+  (contract (in (count u32) (dest (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let path
+      (if (eq (at dest 0) 47) dest
+        (let cwd (first (call io_getcwd))
+          (if (eq (at cwd 0) 0) cwd (call cli_join cwd dest))))
+      (if (not (eq (at path 0) 47)) false
+        (let stage (call cli_temp (call cli_dir path))
+          (if (eq (at stage 0) 0)
+            (call project_error (bytes 8192 "Cannot create a draft in the output directory's parent.\n"))
+            (if (and (eq (call copy_sources stage count (fill u8 8192 0) true) (u32 0))
+                     (call io_move (call io_cwd) stage (call io_cwd) path (u32 2)))
+              (call write_name (u32 1) path)
+              (let removed (call cli_remove stage)
+                (call project_error (bytes 8192 "Cannot publish the draft. Choose a new output directory.\n"))))))))))
+
+(fn write_draft (export)
+  (contract
+    (in (count u32) (slot u32) (context (array u8 8192))
+        (dest (array u8 8192)) (into (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fresh (and (eq slot (u32 0)) (not (eq (at into 0) 0)))
+    (let target (if fresh (add count (u32 1)) slot)
+      (if (and fresh (call cli_exists (call cli_join (call cli_arg (u32 2)) into)))
+        (call project_error (bytes 8192 "Choose a distinct source filename or match its exact spelling.\n"))
+        (and (call io_setenv (bytes 8192 "APACE_AUTHOR_LAYOUT") (fill u8 8192 0))
+          (and (call place_edits count target context)
+            (let added (and fresh (call cli_exists (call staged_file target true)))
+            (let files (if added target count)
+              (and (or (not added) (call add_name into))
+                (and (call check_reassembled files context)
+                     (call publish_draft files dest))))))))))))
+
+(fn handle_project (export)
+  (contract
+    (in (start u32) (end u32) (context (array u8 8192))
+        (dest (array u8 8192)) (into (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let root (call cli_arg (u32 2))
+    (let n (call sorted_names root)
+    (let editing (not (eq (at dest 0) 0))
+    (let source (call project_file (bytes 8192 "source"))
+    (let output (if editing (call project_file (bytes 8192 "proposed")) (bytes 8192 "-"))
+      (if (eq n (u32 0))
+        (call project_error (bytes 8192 "Expected regular *.apace files in the source directory.\n"))
+        (let slot (call copy_sources root n into false)
+          (and (not (eq slot (u32 4294967295)))
+            (and (call cli_copy context (call staged_file (u32 0) false))
+              (and (call assemble n context false source)
+                (and (call save_layout)
+                  (and (call run_author context (call cli_arg (u32 1)) source output start end)
+                    (or (not editing) (call write_draft n slot context dest into))))))))))))))))
+
+(fn project_request (export)
+  (contract
+    (in (start u32) (end u32) (context (array u8 8192))
+        (dest (array u8 8192)) (into (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let work (call cli_temp (fill u8 8192 0))
+      (if (eq (at work 0) 0) 1
+        (let ok
+          (and (call io_setenv (bytes 8192 "PROJECT_WORK") work)
+            (if (and (not (eq (at dest 0) 0)) (call cli_exists dest))
+              (call project_error (bytes 8192 "Choose a new output directory.\n"))
+              (if (not (call cli_exists (call project_reader)))
+                (call project_error (bytes 8192 "Rebuild apace-author before editing a source directory.\n"))
+                (call handle_project start end context dest into))))
+          (if (and (call cli_remove work) ok) 0 1))))))
+
+(fn parse_actions (export)
+  (contract
+    (in (n u32) (start u32) (context (array u8 8192)))
+    (out u8) (require (le start n)) (ensure true))
+  (body
+    (let action (call cli_arg (u32 1))
+    (let change (call cli_eq action (bytes 8192 "change"))
+    (let replace (call cli_eq action (bytes 8192 "replace"))
+    (let blank (fill u8 8192 0)
+      (if (not (or change replace)) (call project_request start n context blank blank)
+        (let end (if replace (add start (u32 3)) start)
+          (if (or (gt (add end (u32 2)) n) (not (call cli_eq (call cli_arg end) (bytes 8192 "--out"))))
+            (call project_usage)
+            (let dest (call cli_arg (add end (u32 1)))
+              (if (eq (at dest 0) 0) (call project_usage)
+                (if (eq n (add end (u32 2))) (call project_request start end context dest blank)
+                  (if (and change (and (eq n (add end (u32 4)))
+                                  (call cli_eq (call cli_arg (add end (u32 2))) (bytes 8192 "--into"))))
+                    (let into (call cli_arg (add end (u32 3)))
+                      (if (and (call source_name into) (call filename_valid into))
+                        (call project_request start end context dest into) (call project_usage)))
+                    (call project_usage))))))))))))))
+
+(fn project_command (export)
+  (contract (in (argc u32)) (out u8) (require true) (ensure true))
+  (body
+    (if (le argc (u32 2)) (call project_usage)
+      (if (and (gt argc (u32 3)) (call cli_eq (call cli_arg (u32 3)) (bytes 8192 "--context")))
+        (if (le argc (u32 4)) (call project_usage)
+          (let context (call cli_arg (u32 4))
+            (if (call regular_file context)
+              (call parse_actions argc (u32 5) context)
+              (let ok (call project_error (bytes 8192 "Expected a file of read-only definitions.\n")) 1))))
+        (call parse_actions argc (u32 3) (bytes 8192 "/dev/null"))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let status
+      (if (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+        (call project_command (call io_argc)) 1)
+      (pair status (pair input (u32 0))))))

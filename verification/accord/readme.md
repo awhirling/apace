@@ -74,7 +74,7 @@ candidate=$(apace-author reconcile --accord "$store" "$base_snapshot" "$head_sna
 accord diff "$store" "$head_snapshot" "$candidate"
 ```
 
-The [command](snapshots.sh) checks the proposal against the base, reapplies it to the newer program and checks the combined result against that program, including affected callers. The usual [scalar limits](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program) apply. Accord places changed parts into the newer snapshot’s source files. Other text, ordinary files and modes stay as they were in that snapshot. Apace recovers the resulting program and checks it against the verified result before printing the snapshot key.
+The [command](snapshots.draft) checks the proposal against the base, reapplies it to the newer program and checks the combined result against that program, including affected callers. The usual [scalar limits](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program) apply. Accord places changed parts into the newer snapshot’s source files. Other text, ordinary files and modes stay as they were in that snapshot. Apace recovers the resulting program and checks it against the verified result before printing the snapshot key.
 
 ## Work from an earlier revision
 
@@ -105,30 +105,30 @@ These commands leave the head unchanged. Review the diff and use `--parent "$par
 
 ## Run the tests
 
-Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a trusted checkout of [Accord](https://github.com/awhirling/accord) at revision [`0b5bf3d`](https://github.com/awhirling/accord/tree/0b5bf3d45f324900eb63ca7617f5f6ba60de5d1577366fa541152666b415da0a) or a compatible later version. The exercise uses Accord's own build script with the [Apace process tools](../../compiler/process/readme.md). It builds a private executable, checks that the compiler, author and Accord sources survive a round trip, then runs the planner and scalar exercises. The command below assumes sibling checkouts.
+Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a trusted checkout of [Accord](https://github.com/awhirling/accord) that supports Compiler C. The Python 3 test runner uses Accord's build script and the [Apace process tools](../../compiler/process/readme.md) to build a private executable. It saves and recovers the assembled sources for Compiler C, the author and Accord before running the planner and scalar exercises. The command below assumes sibling checkouts.
 
 ```sh
-verification/accord/tests.sh ../accord
+verification/accord/tests.py ../accord
 ```
 
-The [tests](tests.sh) exercise the concurrent helper rename, the [conflicting edits](../../docs/change-examples.md#acceptance-under-concurrent-edits), an exact-fit repair, a stale parent after a restore, altered replay records and a retry after another save. The [shared revision test](concurrent.sh) checks two issued tasks on a split program. Run it separately with `ACCORD=../accord/.build/accord verification/accord/concurrent.sh` if Accord is already built.
+The [tests](tests.py) exercise the concurrent helper rename, the [conflicting edits](../../docs/change-examples.md#acceptance-under-concurrent-edits), an exact-fit repair, a stale parent after a restore, altered replay records and a retry after another save. The [shared revision test](concurrent.py) checks two issued tasks on a split program. Run it separately with `ACCORD=../accord/.build/accord verification/accord/concurrent.py` if Accord is already built.
 
-The [scalar exercise](refactor.sh) combines a helper rename with an equivalent body edit using [`apace-author reconcile`](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program). It checks the draft against a project revision and against the same snapshots directly. Comparing the complete snapshot key checks that the binary attachment and executable mode survived. A concurrent save then blocks the stale checkpoint. On the latest program, a separate proposal to inline the old helper fails with a concrete input where the answer changes.
+The [scalar exercise](refactor.py) combines a helper rename with an equivalent body edit using [`apace-author reconcile`](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program). It checks the draft against a project revision and against the same snapshots directly. Comparing the complete snapshot key checks that the binary attachment and executable mode survived. A concurrent save then blocks the stale checkpoint. On the latest program, a separate proposal to inline the old helper fails with a concrete input where the answer changes.
 
 ## Try the planner in a disposable store
 
-Use this example only with your own test data. The store keeps the **entire** task, including any attached request, and the proposal. The commands use a private Accord build and a new project containing just one source file.
+This exercise needs Python 3. Use it only with your own test data. The store keeps the **entire** task, including any attached request, and the proposal. The commands use a private Accord build and a new project containing just one source file.
 
 ```sh
 set -eu
 umask 077
 out=$(mktemp -d "${TMPDIR:-/tmp}/accord-example.XXXXXXXX")
 mkdir "$out/tree" "$out/store"
-compiler/process/build.sh "${APACE_AUTHOR_BUILD:-apps/author/.build}/compiler" "$out/target"
+compiler/process/build.py "${APACE_AUTHOR_BUILD:-apps/author/.build}/compiler" "$out/target"
 ../accord/tools/compile.sh "$out/target" "$out/accord"
 export ACCORD="$out/accord/accord" APACE_TASK_DIR="$out/tasks"
 a=apps/author/apace-author
-bridge=verification/accord/demo.sh
+bridge=verification/accord/demo.py
 store=$out/store
 project=$("$ACCORD" id)
 author=$("$ACCORD" id)
@@ -180,9 +180,9 @@ If every proposed part already matches, `prepare` reports `Unchanged` on stderr,
 
 ## What replay establishes
 
-- [The bridge](demo.sh) resolves both revision keys within this project and checks that the base is the parent or its ancestor. Each snapshot must reproduce from just the canonical source at `planner.apace`. Extra files, other paths, split programs and formatting changes are outside this profile.
+- [The bridge](demo.py) resolves both revision keys within this project and checks that the base is the parent or its ancestor. Each snapshot must reproduce from just the canonical source at `planner.apace`. Extra files, other paths, split programs and formatting changes are outside this profile.
 - `apace-author rebase` checks every write against the issued task at the original base. It resolves concurrent edits and verifies the resulting program against the parent. Exact preservation and issued repair cases are supported. A failed or incomplete check produces no record.
-- `replay` loads the retained assignment and proposal, reruns the comparison, reconstructs the whole candidate in a separate store and checks the saved program and record byte for byte. Retain the store and the same author driver, native author and checker binaries. A different tool build can require a new record. Replay can check an old comparison after the current head moves.
+- `replay` loads the retained assignment and proposal, reruns the comparison, reconstructs the whole candidate in a separate store and checks the saved program and record byte for byte. Retain the store and the same author commands, rules, native reader and checker. A different tool build can require a new record. Replay can check an old comparison after the current head moves.
 - `checkpoint` requires the original task to remain available to the issuer. It repeats replay and submits the record as an Accord note with the exact parent and event. A stale parent blocks a new save even if a restore brought back identical source. Prepare again with the new parent and a fresh event. For a lost reply, retry the original record or retrieve the event receipt.
 
 Keep the assignment, record key, software and local account under issuer control. Keys identify bytes and cannot authenticate a reviewer. Successful replay alone establishes neither approval nor publication. Other writers can still save unverified checkpoints directly with Accord. No command here runs a service or changes a deployment.

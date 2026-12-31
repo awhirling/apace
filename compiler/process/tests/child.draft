@@ -1,0 +1,107 @@
+(apace 0)
+
+(fn equal_block (export)
+  (contract
+    (in (value (pair (array u8 8192) u32)) (want (array u8 8192)) (n u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (eq (second value) n)
+      (loop (ok true) (i (range n))
+        (if (eq (at (first value) i) (at want i)) (next ok) (stop false))
+        (finish ok)))))
+
+(fn child (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (if
+      (and (eq (call io_argc) (u32 3))
+      (and (call equal_block (call io_arg (u32 1)) (bytes 8192 "* $x") (u32 4))
+      (and (eq (second (call io_arg (u32 2))) (u32 0))
+      (and (call equal_block (call io_env (bytes 8192 "APACE_TEST_VALUE")) (bytes 8192 "ok") (u32 2))
+      (and (call equal_block (call io_read (u32 0) (u32 8)) (bytes 8192 "a\x00b") (u32 3))
+      (and (call io_write (u32 1) (bytes 8192 "out") (u32 3))
+           (call io_write (u32 2) (bytes 8192 "err") (u32 3))))))))
+      79 1)))
+
+(fn run_child (export)
+  (contract
+    (in (exe (pair (array u8 8192) u32)) (src u32) (dst u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (le (second exe) (u32 8185))
+      (let extra (bytes 6 "* $x")
+      (let path (first exe)
+      (let args (copy path (add (second exe) (u32 1)) (view extra 0 6))
+        (eq (call io_run args (u32 3) src dst dst) (u32 79))))))))
+
+(fn redirect (export)
+  (contract (in (source (array u8 8192)) (target (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let src (call io_open (call io_cwd) source (u32 3))
+    (let dst (call io_open (call io_cwd) target (u32 3))
+      (and (call io_write src (bytes 8192 "a\x00b") (u32 3))
+      (and (call io_seek src (u32 0) (u32 0))
+      (and (call run_child (call io_executable) src dst)
+      (and (call io_seek src (u32 0) (u32 0))
+      (and (eq (call io_run (bytes 8192 "cat") (u32 1) src dst dst) (u32 0))
+      (and (call io_seek dst (u32 0) (u32 0))
+      (and (call equal_block (call io_read dst (u32 32)) (bytes 8192 "outerra\x00b") (u32 9))
+      (and (call io_close src)
+           (call io_close dst)))))))))))))
+
+(fn reject_text (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let path (bytes 8192 "./plain")
+    (let fd (call io_open (call io_cwd) path (u32 2))
+      (and (call io_write fd (bytes 8192 " \n") (u32 2))
+      (and (call io_chmod fd (u32 448))
+      (and (call io_close fd)
+      (and (eq (call io_run path (u32 1) (u32 0) (u32 1) (u32 2)) (u32 4294967295))
+           (call io_unlink (call io_cwd) path false)))))))))
+
+(fn reject (export)
+  (contract (in (bad u32)) (out bool) (require true) (ensure true))
+  (body
+    (let one (u32 1)
+    (let raw (fill u8 8192 65)
+    (let yes (bytes 8192 "true")
+      (and (call reject_text)
+      (and (eq (call io_run yes (u32 0) one one one) bad)
+      (and (eq (call io_run yes bad one one one) bad)
+      (and (eq (call io_run raw one one one one) bad)
+      (and (eq (call io_run yes one bad one one) bad)
+      (and (eq (call io_run (bytes 8192 "./missing") one one one one) bad)
+      (and (eq (second (call io_env raw)) bad)
+      (and (not (call io_setenv yes raw))
+      (and (not (call io_setenv (bytes 8192 "bad=name") yes))
+           (not (call io_chdir raw))))))))))))))))
+
+(fn parent (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let saved (call io_getcwd)
+    (let dir (bytes 8192 "child test")
+    (let src (bytes 8192 "in")
+    (let dst (bytes 8192 "out")
+      (and (le (second saved) (u32 8191))
+      (and (call io_mkdir (call io_cwd) dir (u32 448))
+      (and (call io_chdir dir)
+      (and (call io_setenv (bytes 8192 "APACE_TEST_VALUE") (bytes 8192 "ok"))
+      (and (call io_setenv (bytes 8192 "PATH") (bytes 8192 "/missing:/bin:/usr/bin"))
+      (and (call reject (u32 4294967295))
+      (and (call redirect src dst)
+      (and (call io_unlink (call io_cwd) src false)
+      (and (call io_unlink (call io_cwd) dst false)
+      (and (call io_chdir (first saved))
+           (call io_unlink (call io_cwd) dir true)))))))))))))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (pair
+      (if (eq (call io_argc) (u32 1)) (if (call parent) 0 1) (call child))
+      (pair input (u32 0)))))

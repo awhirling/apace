@@ -1,6 +1,26 @@
 # project.apace frames definitions, their immediate parts and file boundaries.
 # Use the permanent ID, never a label or a formatting convention, for placement.
 BEGIN {
+    if (mapping) {
+        # Only remap diagnostics about the assembled source. A rejected
+        # change can also contain diagnostics referring to its own stdin.
+        program = ENVIRON["PROGRAM"] ":"
+        name[0] = ENVIRON["CONTEXT"]
+        while ((getline line < ARGV[1]) > 0) first[locations++] = line+0
+        while ((getline line < ARGV[2]) > 0) name[++names] = line
+        while ((getline line < ARGV[3]) > 0) {
+            text = substr(line, length(program)+1)
+            if (index(line, program)==1 && text ~ /^[0-9]+:/ && text+0>=first[0]) {
+                n = text+0
+                i = 0
+                while (i+1<locations && first[i+1]<=n) ++i
+                sub(/^[0-9]+/, n-first[i]+1, text)
+                line = name[i] ":" text
+            }
+            print line
+        }
+        exit
+    }
     RS="\034"; FS="\035"
     if (assemble) {
         print "(apace 0)"
@@ -85,6 +105,7 @@ $0 ~ /^\([[:space:]]*apace[[:space:]]+0[[:space:]]*\)$/ {
     }
 }
 END {
+    if (mapping) exit
     if (failed) exit 1
     if (file!=count) fail("Incomplete project source.")
     if (!assemble && extra!="") {

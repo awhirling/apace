@@ -1,0 +1,660 @@
+(apace 0)
+
+(fn batch_tool (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_join (call cli_dir (call cli_exe)) name)))
+
+(fn comparing (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (not (call cli_eq (call cli_arg (u32 2)) (bytes 8192 "")))))
+
+(fn machine (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (call cli_eq (call cli_arg (u32 4)) (bytes 8192 "1"))))
+
+(fn open_read (export)
+  (contract (in (name (array u8 8192))) (out u32) (require true) (ensure true))
+  (body (call io_open (call io_cwd) name (u32 0))))
+
+(fn fresh (export)
+  (contract (in (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (or (not (call cli_exists name)) (call io_unlink (call io_cwd) name false))))
+
+(fn create (export)
+  (contract (in (name (array u8 8192))) (out u32) (require true) (ensure true))
+  (body (if (call fresh name) (call io_open (call io_cwd) name (u32 2)) (u32 4294967295))))
+
+(fn finish_file (export)
+  (contract (in (fd u32) (success bool)) (out bool) (require true) (ensure true))
+  (body (and (call io_close fd) success)))
+
+(fn file_length (export)
+  (contract (in (name (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) name)
+      (if (and (field info valid) (eq (field info size_hi) (u32 0)))
+        (field info size_lo) (u32 4294967295)))))
+
+(fn line_length (export)
+  (contract (in (line (array u8 8192)) (n u32)) (out u32) (require (le n (len line))) (ensure true))
+  (body
+    (loop (end n) (i (range n))
+      (if (eq (at line i) 10) (stop i) (next end))
+      (finish end))))
+
+(fn line_at (export)
+  (contract (in (fd u32) (offset u32)) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let bad (pair (fill u8 8192 0) (u32 4294967295))
+      (if (not (call io_seek fd offset (u32 0))) bad
+        (let chunk (call io_read fd (u32 8192))
+        (let n (second chunk)
+          (if (gt n (u32 8192)) bad
+          (if (eq n (u32 0)) (pair (first chunk) offset)
+            (let size (call line_length (first chunk) n)
+              (if (eq n size) bad
+                (pair (put (first chunk) size 0) (add offset (add size (u32 1))))))))))))))
+
+(fn word_at (export)
+  (contract (in (text (array u8 8192)) (word u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let begin
+      (loop (state (pair (u32 0) (u32 0))) (i (range (len text)))
+        (if (eq (second state) word) (stop (first state))
+          (let c (at text i)
+            (if (eq c 0) (stop i)
+            (if (eq c 32) (next (pair (add i (u32 1)) (add (second state) (u32 1))))
+                (next state)))))
+        (finish (len text)))
+      (loop (buf (fill u8 8192 0)) (j (range (sub (len text) begin)))
+        (let c (at text (add begin j))
+          (if (or (eq c 0) (eq c 32)) (stop buf)
+            (next (put buf j c))))
+        (finish buf)))))
+
+(fn awk_set (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (name (array u8 8192)) (val (array u8 8192))) (out (pair (array u8 8192) u32))
+    (require true) (ensure true))
+  (body (call cli_add (call cli_add cmd (bytes 8192 "-v")) (call cli_cat name val))))
+
+(fn awk_script (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (name (array u8 8192))) (out (pair (array u8 8192) u32))
+    (require true) (ensure true))
+  (body (call cli_add (call cli_add cmd (bytes 8192 "-f")) (call batch_tool name))))
+
+(fn write_command (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (fd u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (not (eq fd (u32 4294967295)))
+      (eq (call io_run (first cmd) (second cmd) (u32 0) fd (u32 2)) (u32 0)))))
+
+(fn plan_side (export)
+  (contract (in (fd u32) (side (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let a (call awk_set (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "batch=") (bytes 8192 "1"))
+    (let b (call awk_set a (bytes 8192 "plan=") side)
+    (let c (call awk_script b (bytes 8192 "dependencies.awk"))
+    (let d (call awk_script c (bytes 8192 "closure.awk"))
+    (let e (call cli_add d (bytes 8192 "ordered"))
+      (call write_command (call cli_add e (call cli_cat side (bytes 8192 ".canon"))) fd))))))))
+
+(fn plan (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call create (bytes 8192 "plans"))
+      (call finish_file fd
+        (and (call plan_side fd (bytes 8192 "base"))
+          (or (not (call comparing)) (call plan_side fd (bytes 8192 "draft"))))))))
+
+(fn make_chunks (export)
+  (contract (in (proofs bool)) (out bool) (require true) (ensure true))
+  (body
+    (let keywords (bytes 8192 "bool u8 u32 true false result let if not and or eq le gt add sub band bor bxor bnot shl shr convert as use mul div rem")
+    (let a (call awk_set (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "keywords=") keywords)
+    (let b (if proofs (call awk_set a (bytes 8192 "proofs=") (bytes 8192 "1"))
+                (call awk_set a (bytes 8192 "both=") (if (call comparing) (bytes 8192 "1") (bytes 8192 "0"))))
+    (let c (call awk_script b (bytes 8192 "groups.awk"))
+    (let d (call cli_add (call cli_add c (bytes 8192 "states")) (bytes 8192 "plans"))
+    (let e (call cli_add d (bytes 8192 "base.canon"))
+    (let f (if (call comparing) (call cli_add e (bytes 8192 "draft.canon")) e)
+    (let cmd (if proofs f (call cli_add f (bytes 8192 "ordered")))
+      (and (call io_close (call create (bytes 8192 "chunks")))
+        (eq (call cli_run cmd (bytes 8192 "-") (if proofs (bytes 8192 "/dev/null") (bytes 8192 "mixed")) (bytes 8192 "-")) (u32 0)))))))))))))
+
+(fn report_options (export)
+  (contract (in) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let a (call awk_set (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "annotate=") (bytes 8192 "1"))
+    (let b (call awk_set a (bytes 8192 "json=") (call cli_arg (u32 4)))
+      (call awk_set b (bytes 8192 "checker=") (call cli_arg (u32 3)))))))
+
+(fn rejected (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let a (call awk_set (call report_options) (bytes 8192 "blocked=") (bytes 8192 "1"))
+    (let b (call awk_set a (bytes 8192 "left_snapshot=") (call cli_arg (u32 1)))
+    (let c (call awk_set b (bytes 8192 "right_snapshot=") (call cli_arg (u32 2)))
+    (let d (call awk_script c (bytes 8192 "report.awk"))
+      (eq (call cli_run (call cli_add d (bytes 8192 "blocked")) (bytes 8192 "-") (bytes 8192 "rejected") (bytes 8192 "-")) (u32 0))))))))
+
+(fn request_count (export)
+  (contract (in (text (array u8 8192))) (out u32) (require true) (ensure (le result (u32 64))))
+  (body
+    (loop (n (u32 0)) (i (range (u32 3)))
+      (let c (at text i)
+        (if (eq c 0) (stop (if (le n (u32 64)) n (u32 0)))
+        (if (or (gt 48 c) (gt c 57)) (stop (u32 0))
+          (next (add (mul n (u32 10)) (convert u32 (sub c 48)))))))
+      (finish (u32 0)))))
+
+(fn read_answers (export)
+  (contract (in (id (array u8 8192)) (n u32)) (out bool) (require (le n (u32 64))) (ensure true))
+  (body
+    (let od (call cli_add (call cli_add (call cli_cmd (bytes 8192 "od")) (bytes 8192 "-An")) (bytes 8192 "-v"))
+      (and (gt n (u32 0))
+      (and (call fresh (bytes 8192 "answers"))
+      (and (eq (call cli_run (call cli_cmd (bytes 8192 "./scalar")) (call cli_cat (bytes 8192 "request.") id) (bytes 8192 "answers") (bytes 8192 "-")) (u32 0))
+      (and (eq (call file_length (bytes 8192 "answers")) (mul n (u32 452)))
+      (and (call fresh (bytes 8192 "words"))
+        (eq (call cli_run (call cli_add od (bytes 8192 "-tu4")) (bytes 8192 "answers") (bytes 8192 "words") (bytes 8192 "-")) (u32 0))))))))))
+
+(fn run_chunk (export)
+  (contract (in (line (array u8 8192)) (fd u32) (proofs bool)) (out bool)
+    (require true) (ensure true))
+  (body
+    (let id (call word_at line (u32 0))
+    (let n (call request_count (call word_at line (u32 1)))
+    (let a (call awk_set (call report_options) (bytes 8192 "base=") (call cli_arg (u32 1)))
+    (let b (call awk_set a (bytes 8192 "draft=") (if proofs (bytes 8192 "") (call cli_arg (u32 2))))
+    (let c (call awk_set b (bytes 8192 "keys=keys.") id)
+    (let d (call awk_set c (bytes 8192 "proofs=") (if proofs (bytes 8192 "1") (bytes 8192 "0")))
+    (let e (call awk_script d (bytes 8192 "report.awk"))
+      (and (call read_answers id n)
+        (call write_command (call cli_add e (bytes 8192 "words")) fd)))))))))))
+
+(fn chunks (export)
+  (contract (in (output u32) (proofs bool)) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call open_read (bytes 8192 "chunks"))
+      (call finish_file fd
+        (loop (offset (u32 0)) (i (range (u32 2049)))
+          (let row (call line_at fd offset)
+            (if (eq (second row) offset) (stop true)
+            (if (or (eq (second row) (u32 4294967295))
+                    (not (call run_chunk (first row) output proofs)))
+              (stop false) (next (second row)))))
+          (finish false))))))
+
+(fn prove_layers (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let states (call create (bytes 8192 "states"))
+      (call finish_file states
+        (loop (ok true) (layer (range (u32 33)))
+          (if (not (call make_chunks true)) (stop false)
+          (if (eq (call file_length (bytes 8192 "chunks")) (u32 0)) (stop true)
+          (if (call chunks states true) (next ok) (stop false))))
+          (finish false))))))
+
+(fn prepare (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call io_close (call create (bytes 8192 "blocked")))
+    (and (call plan)
+    (and (call prove_layers)
+    (and (call make_chunks false)
+    (and (let ready (call create (bytes 8192 "ready"))
+           (call finish_file ready (call chunks ready false)))
+      (call rejected))))))))
+
+(fn individual_command (export)
+  (contract (in (id (array u8 8192)) (structured bool) (extracted bool))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let a (call cli_add (call cli_cmd (call batch_tool (bytes 8192 "single"))) id)
+    (let b (call cli_add a (call cli_arg (if extracted (u32 2) (u32 1))))
+    (let c (call cli_add b (if extracted (bytes 8192 "") (call cli_arg (u32 2))))
+    (let d (call cli_add c (call cli_arg (u32 3)))
+    (let e (call cli_add d (call cli_arg (u32 4)))
+      (call cli_add (call cli_add e (bytes 8192 "1")) (if structured (bytes 8192 "1") (bytes 8192 "0"))))))))))
+
+(fn link_input (export)
+  (contract (in (src (array u8 8192)) (dest (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call io_move (call io_cwd) src (call io_cwd)
+      (call cli_join (bytes 8192 "extracted") dest) (u32 0))))
+
+(fn extracted_check (export)
+  (contract (in (cmd (pair (array u8 8192) u32))) (out u32) (require true) (ensure true))
+  (body
+    (let bad (u32 4294967295)
+      (if (not (call io_mkdir (call io_cwd) (bytes 8192 "extracted") (u32 448))) bad
+        (let ok (and (call link_input (bytes 8192 "scalar") (bytes 8192 "scalar"))
+                (and (call link_input (bytes 8192 "draft.canon") (bytes 8192 "base.canon"))
+                     (call io_chdir (bytes 8192 "extracted"))))
+        (let rc
+          (if ok
+            (let code (call cli_run cmd (bytes 8192 "-") (bytes 8192 "../one") (bytes 8192 "-"))
+              (if (call io_chdir (bytes 8192 "..")) code bad))
+            bad)
+          (if (call cli_remove (bytes 8192 "extracted")) rc bad)))))))
+
+(fn individual (export)
+  (contract (in (id (array u8 8192)) (action (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let proof (call cli_eq action (bytes 8192 "prove"))
+    (let extracted (or proof (call cli_eq action (bytes 8192 "check")))
+    (let structured (or proof (call cli_eq action (bytes 8192 "product")))
+    (let cmd (call individual_command id structured extracted)
+      (if (not (call fresh (bytes 8192 "one"))) (u32 4294967295)
+        (if extracted (call extracted_check cmd)
+          (call cli_run cmd (bytes 8192 "-") (bytes 8192 "one") (bytes 8192 "-"))))))))))
+
+(type counts
+  (shape (record (established u32) (refuted u32) (unknown u32)
+    (excluded u32) (unrestricted u32) (preserved u32) (renamed u32))))
+
+(fn initial_counts (export)
+  (contract (in) (out $counts) (require true) (ensure true))
+  (body
+    (let zero (u32 0)
+      (make $counts (established zero) (refuted zero) (unknown zero)
+        (excluded zero) (unrestricted zero) (preserved zero) (renamed zero)))))
+
+(fn passed (export)
+  (contract (in (totals $counts)) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (field totals refuted) (u32 0)) (eq (field totals unknown) (u32 0)))))
+
+(fn started (export)
+  (contract (in (totals $counts)) (out bool) (require true) (ensure true))
+  (body
+    (or (not (call passed totals))
+      (or (gt (field totals established) (u32 0))
+          (gt (field totals preserved) (u32 0))))))
+
+(fn increment (export)
+  (contract (in (n u32) (apply bool)) (out u32) (require true) (ensure true))
+  (body (if apply (add n (u32 1)) n)))
+
+(fn count_result (export)
+  (contract (in (prev $counts) (verdict (array u8 8192)) (literal bool) (renamed bool))
+    (out $counts) (require true) (ensure true))
+  (body
+    (let success (call cli_eq verdict (bytes 8192 "established"))
+    (let safe (call cli_eq verdict (bytes 8192 "preserved"))
+      (make $counts
+        (established (call increment (field prev established) success))
+        (refuted (call increment (field prev refuted) (call cli_eq verdict (bytes 8192 "refuted"))))
+        (unknown (call increment (field prev unknown) (call cli_eq verdict (bytes 8192 "unknown"))))
+        (excluded (call increment (field prev excluded) (call cli_eq verdict (bytes 8192 "excluded"))))
+        (unrestricted (call increment (field prev unrestricted) (and success literal)))
+        (preserved (call increment (field prev preserved) safe))
+        (renamed (call increment (field prev renamed) (and safe renamed))))))))
+
+(type progress
+  (shape (record (counts $counts) (ready u32) (blocked u32))))
+
+(fn first_row (export)
+  (contract (in (totals $counts)) (out $progress) (require true) (ensure true))
+  (body (make $progress (counts totals) (ready (u32 0)) (blocked (u32 0)))))
+
+(fn continue_rows (export)
+  (contract (in (prev $progress) (totals $counts) (action (array u8 8192)) (pos u32))
+    (out $progress) (require true) (ensure true))
+  (body (make $progress (counts totals)
+    (ready (if (call cli_eq action (bytes 8192 "ready")) pos (field prev ready)))
+    (blocked (if (call cli_eq action (bytes 8192 "blocked")) pos (field prev blocked))))))
+
+(fn start_json (export)
+  (contract (in (fd u32) (row (array u8 8192)) (comma bool)) (out bool)
+    (require true) (ensure true))
+  (body
+    (and (or (not comma) (call cli_print fd (bytes 8192 ",")))
+    (and (call cli_print fd (bytes 8192 "{\"target\":\""))
+    (and (call cli_print fd (call word_at row (u32 0)))
+    (and (call cli_print fd (bytes 8192 "\",\"label\":\""))
+    (and (call cli_print fd (call word_at row (u32 1)))
+    (and (call cli_print fd (bytes 8192 "\",\"role\":\""))
+    (and (call cli_print fd (call word_at row (u32 2)))
+      (call cli_print fd (bytes 8192 "\",\"result\":")))))))))))
+
+(fn start_text (export)
+  (contract (in (fd u32) (row (array u8 8192)) (verdict (array u8 8192)) (literal bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let both (call comparing)
+    (let note (and (not both) (and literal (call cli_eq verdict (bytes 8192 "established"))))
+      (and (or (not both) (call cli_print fd (bytes 8192 "\n")))
+      (and (call cli_print fd (call word_at row (u32 1)))
+      (and (call cli_print fd (bytes 8192 "  "))
+      (and (or (not both)
+               (and (call cli_print fd (call word_at row (u32 2))) (call cli_print fd (bytes 8192 "  "))))
+      (and (call cli_print fd verdict)
+      (and (call cli_print fd (bytes 8192 "  "))
+      (and (call cli_print fd (call word_at row (u32 0)))
+      (and (or (not note) (call cli_print fd (bytes 8192 "  No faults. Any result allowed.")))
+        (call cli_print fd (bytes 8192 "\n"))))))))))))))
+
+(fn text_detail (export)
+  (contract (in (fd u32) (offset u32) (rows u32) (emit bool) (batch bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (let bad (u32 4294967295)
+      (loop (pos offset) (i (range (u32 4294967295)))
+        (let line (call line_at fd pos)
+        (let end (second line)
+          (if (eq end bad) (stop bad)
+          (if (or (eq end pos) (eq (at (first line) 0) 0))
+            (stop (if (and (gt i (u32 0)) (eq batch (gt end pos))) end bad))
+          (if (or (not emit)
+                  (and (call cli_print rows (bytes 8192 "  "))
+                  (and (call cli_print rows (first line))
+                       (call cli_print rows (bytes 8192 "\n")))))
+            (next end) (stop bad))))))
+        (finish bad)))))
+
+(fn json_detail (export)
+  (contract (in (fd u32) (offset u32) (rows u32) (batch bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (let bad (u32 4294967295)
+      (loop (pos offset) (i (range (u32 524287)))
+        (if (not (call io_seek fd pos (u32 0))) (stop bad)
+          (let part (call io_read fd (u32 8192))
+          (let n (second part)
+            (if (or (eq n (u32 0)) (gt n (u32 8192))) (stop bad)
+              (let width (call line_length (first part) n)
+              (let end (add pos width)
+                (if (not (call io_write rows (first part) width)) (stop bad)
+                (if (eq width n) (next end)
+                  (stop (if (and (gt end offset)
+                                 (and (or batch (eq (add end (u32 1)) (call file_length (bytes 8192 "one"))))
+                                      (call cli_print rows (bytes 8192 "}"))))
+                    (add end (u32 1)) bad))))))))))
+        (finish bad)))))
+
+(fn valid_verdict (export)
+  (contract (in (verdict (array u8 8192)) (action (array u8 8192)) (rc u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let established (call cli_eq verdict (bytes 8192 "established"))
+    (let unknown (call cli_eq verdict (bytes 8192 "unknown"))
+    (let other (or unknown (call cli_eq verdict (bytes 8192 "refuted")))
+      (if (call cli_eq action (bytes 8192 "blocked")) unknown
+      (if (call cli_eq action (bytes 8192 "ready")) (or established other)
+        (or (and established (eq rc (u32 0)))
+            (and other (eq rc (u32 1)))))))))))
+
+(fn read_verdict (export)
+  (contract (in (fd u32) (offset u32) (rc u32) (rows u32) (row (array u8 8192))
+    (prev $progress) (action (array u8 8192)) (batch bool))
+    (out (option $progress)) (require true) (ensure true))
+  (body
+    (let mark (call line_at fd offset)
+    (let verdict (call word_at (first mark) (u32 0))
+    (let literal (call cli_eq (call word_at (first mark) (u32 1)) (bytes 8192 "literal_true"))
+    (let totals (field prev counts)
+      (if (not (call valid_verdict verdict action rc)) none
+        (let bad (u32 4294967295)
+        (let pos
+          (if (call machine)
+            (if (call start_json rows row (call started totals))
+              (call json_detail fd (second mark) rows batch) bad)
+            (if (call start_text rows row verdict literal)
+              (let emit (or (call comparing) (not (call cli_eq verdict (bytes 8192 "established"))))
+                (call text_detail fd (second mark) rows emit batch))
+              bad))
+          (if (eq pos bad) none
+            (some (call continue_rows prev (call count_result totals verdict literal false)
+              action pos))))))))))))
+
+(fn worker_row (export)
+  (contract (in (rows u32) (row (array u8 8192)) (prev $progress) (action (array u8 8192)))
+    (out (option $progress)) (require true) (ensure true))
+  (body
+    (let id (call word_at row (u32 0))
+    (let ready (call cli_eq action (bytes 8192 "ready"))
+    (let blocked (call cli_eq action (bytes 8192 "blocked"))
+    (let batch (or ready blocked)
+    (let rc (if batch (u32 0) (call individual id action))
+    (let file (if ready (bytes 8192 "ready") (if blocked (bytes 8192 "rejected") (bytes 8192 "one")))
+    (let fd (call open_read file)
+    (let offset (if ready (field prev ready) (field prev blocked))
+    (let start
+      (if batch
+        (let header (call line_at fd offset)
+          (if (call cli_eq (first header) id) (second header) (u32 4294967295)))
+        (u32 0))
+    (let outcome
+      (if (or (gt rc (u32 1)) (eq start (u32 4294967295)))
+        (as (option $progress) none)
+        (call read_verdict fd start rc rows row prev action batch))
+      (if (call io_close fd) outcome none)))))))))))))
+
+(fn unsupported (export)
+  (contract (in (action (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call cli_eq action (bytes 8192 "new_definition")) (bytes 8192 "New definition.")
+    (if (call cli_eq action (bytes 8192 "removed_definition")) (bytes 8192 "Removed definition.")
+    (if (call cli_eq action (bytes 8192 "definition_kind")) (bytes 8192 "Definition kind changed.")
+    (if (call cli_eq action (bytes 8192 "record")) (bytes 8192 "Record comparison is unsupported.")
+    (if (call cli_eq action (bytes 8192 "export")) (bytes 8192 "Export changed.") (bytes 8192 ""))))))))
+
+(fn inferred (export)
+  (contract (in (rows u32) (row (array u8 8192)) (prev $progress) (action (array u8 8192)) (dependent bool))
+    (out (option $progress)) (require true) (ensure true))
+  (body
+    (let totals (field prev counts)
+    (let renamed (call cli_eq action (bytes 8192 "label"))
+    (let verdict (if (and dependent (call passed totals)) (bytes 8192 "preserved") (bytes 8192 "unknown"))
+    (let reason (call unsupported action)
+    (let ok
+      (and (or dependent (not (call cli_eq reason (bytes 8192 ""))))
+        (if (call machine)
+          (and (call start_json rows row (call started totals))
+          (and (call cli_print rows (bytes 8192 "{\"status\":\""))
+          (and (call cli_print rows verdict)
+          (and (call cli_print rows (if dependent (bytes 8192 "\",\"basis\":\"") (bytes 8192 "\",\"reason\":\"")))
+          (and (call cli_print rows (if dependent (if renamed (bytes 8192 "label") (bytes 8192 "calls")) action))
+               (call cli_print rows (bytes 8192 "\"}}")))))))
+          (and (call start_text rows row verdict false)
+            (or dependent
+              (and (call cli_print rows (bytes 8192 "  "))
+              (and (call cli_print rows reason) (call cli_print rows (bytes 8192 "\n"))))))))
+      (if ok
+        (some (call continue_rows prev (call count_result totals verdict false renamed)
+          action (u32 0)))
+        none))))))))
+
+(fn row_result (export)
+  (contract (in (rows u32) (row (array u8 8192)) (prev $progress) (dependent bool))
+    (out (option $progress)) (require true) (ensure true))
+  (body
+    (let action (call word_at row (u32 3))
+      (if dependent (call inferred rows row prev action true)
+      (if (call cli_eq action (bytes 8192 "excluded"))
+        (some (call continue_rows prev
+          (call count_result (field prev counts) action false false) action (u32 0)))
+      (if (or (call cli_eq action (bytes 8192 "ready")) (or (call cli_eq action (bytes 8192 "blocked"))
+          (or (call cli_eq action (bytes 8192 "compare")) (or (call cli_eq action (bytes 8192 "product"))
+          (or (call cli_eq action (bytes 8192 "check")) (call cli_eq action (bytes 8192 "prove")))))))
+        (call worker_row rows row prev action)
+        (call inferred rows row prev action false)))))))
+
+(fn collect_rows (export)
+  (contract (in (rows u32) (fd u32) (totals $counts) (dependent bool))
+    (out (option $progress)) (require true) (ensure true))
+  (body
+    (loop (state (pair (u32 0) (call first_row totals))) (i (range (u32 2049)))
+      (let offset (first state)
+      (let prev (second state)
+      (let row (call line_at fd offset)
+        (if (eq (second row) (u32 4294967295)) (stop (as (option $progress) none))
+        (if (eq (second row) offset) (stop (some prev))
+          (match (call row_result rows (first row) prev dependent)
+            (none (stop (as (option $progress) none)))
+            ((some result_row) (next (pair (second row) result_row)))))))))
+      (finish (as (option $progress) none)))))
+
+(fn collect (export)
+  (contract (in (rows u32) (fd u32) (batched bool) (preserve bool))
+    (out (option $counts)) (require true) (ensure true))
+  (body
+    (match (call collect_rows rows fd (call initial_counts) false)
+      (none none)
+      ((some status)
+        (let totals (field status counts)
+        (let consumed
+          (or (not batched)
+            (and (eq (field status ready) (call file_length (bytes 8192 "ready")))
+                 (eq (field status blocked) (call file_length (bytes 8192 "rejected")))))
+          (if (not consumed) none
+          (if (not preserve) (some totals)
+            (let names (call open_read (bytes 8192 "dependents"))
+            (let counts (call collect_rows rows names totals true)
+              (if (not (call io_close names)) none
+                (match counts
+                  (none none)
+                  ((some final) (some (field final counts)))))))))))))))
+
+(fn say (export)
+  (contract (in (text (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call cli_print (u32 1) text)))
+
+(fn quantity (export)
+  (contract (in (n u32)) (out bool) (require true) (ensure true))
+  (body (call say (call cli_num n))))
+
+(fn json_header (export)
+  (contract (in (totals $counts) (preserve bool)) (out bool) (require true) (ensure true))
+  (body
+    (let both (call comparing)
+      (and (call say (bytes 8192 "{\"version\":1,\"base\":\""))
+      (and (call say (call cli_arg (u32 1)))
+      (and (or (not both) (and (call say (bytes 8192 "\",\"draft\":\"")) (call say (call cli_arg (u32 2)))))
+      (and (call say (bytes 8192 "\",\"checker\":\""))
+      (and (call say (call cli_arg (u32 3)))
+      (and (call say (bytes 8192 "\""))
+      (and (or both
+             (and (call say (bytes 8192 ",\"established_literal_true\":"))
+             (and (call quantity (field totals unrestricted))
+             (and (call say (bytes 8192 ",\"excluded\":")) (call quantity (field totals excluded))))))
+      (and (or (not preserve) (and (call say (bytes 8192 ",\"preserved\":")) (call quantity (field totals preserved))))
+      (and (call say (bytes 8192 ",\"established\":"))
+      (and (call quantity (field totals established))
+      (and (call say (bytes 8192 ",\"refuted\":"))
+      (and (call quantity (field totals refuted))
+      (and (call say (bytes 8192 ",\"unknown\":"))
+      (and (call quantity (field totals unknown))
+        (call say (bytes 8192 ",\"definitions\":[")))))))))))))))))))
+
+(fn preserved_summary (export)
+  (contract (in (totals $counts)) (out bool) (require true) (ensure true))
+  (body
+    (let edits (field totals renamed)
+    (let callers (sub (field totals preserved) edits)
+      (and
+        (or (eq edits (u32 0))
+          (and (call quantity edits)
+            (call say (if (eq edits (u32 1)) (bytes 8192 " label-only edit, ") (bytes 8192 " label-only edits, ")))))
+        (or (eq callers (u32 0))
+          (and (call quantity callers)
+            (call say (if (eq callers (u32 1)) (bytes 8192 " caller preserved, ") (bytes 8192 " callers preserved, "))))))))))
+
+(fn text_summary (export)
+  (contract (in (totals $counts)) (out bool) (require true) (ensure true))
+  (body
+    (let both (call comparing)
+    (let unrestricted (field totals unrestricted)
+      (if (and both (not (call started totals)))
+        (call say (bytes 8192 "No definition changes. No comparisons needed.\n"))
+        (and (call preserved_summary totals)
+        (and (call quantity (field totals established))
+        (and (call say (bytes 8192 " established, "))
+        (and (call quantity (field totals refuted))
+        (and (call say (bytes 8192 " refuted, "))
+        (and (call quantity (field totals unknown))
+        (and (call say (if both (bytes 8192 " unknown\n") (bytes 8192 " unknown, ")))
+          (or both
+            (and (call quantity (field totals excluded))
+            (and (call say (bytes 8192 " non-scalar\n"))
+              (or (eq unrestricted (u32 0))
+                (and (call say (bytes 8192 "Established with (ensure true)  "))
+                (and (call quantity unrestricted) (call say (bytes 8192 "\n"))))))))))))))))))))
+
+(fn publish (export)
+  (contract (in (totals $counts) (preserve bool)) (out u8) (require true) (ensure true))
+  (body
+    (let json (call machine)
+    (let saved
+      (and (if json (call json_header totals preserve) (call text_summary totals))
+      (and (call cli_copy (bytes 8192 "rows") (bytes 8192 "-"))
+        (or (not json) (call say (bytes 8192 "]}\n")))))
+      (if (not saved) 2
+        (if (and (call passed totals)
+                 (or (call comparing) (gt (field totals established) (u32 0)))) 0 1))))))
+
+(fn batch (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let batched (and (gt (call file_length (bytes 8192 "ordered")) (u32 0)) (call prepare))
+    (let fd (call open_read (if batched (bytes 8192 "mixed") (bytes 8192 "ordered")))
+    (let rows (call create (bytes 8192 "rows"))
+    (let preserve (call cli_exists (bytes 8192 "dependents"))
+    (let status (call collect rows fd batched preserve)
+    (let closed (call finish_file rows (call io_close fd))
+      (if (not closed) 2
+        (match status
+          (none (let noted (call cli_print (u32 2) (bytes 8192 "Incomplete scalar check.\n")) 2))
+          ((some totals) (call publish totals preserve))))))))))))
+
+(fn pinned_directory (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let cwd (call io_lookup (call io_cwd) (bytes 8192 "."))
+    (let path (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD"))
+    (let work (call io_lookup (call io_cwd) path)
+      (and (field cwd valid)
+      (and (field work valid)
+      (and (eq (field cwd uid) (call io_uid))
+      (and (eq (band (field cwd mode) (u32 63)) (u32 0))
+      (and (eq (field cwd device_lo) (field work device_lo))
+      (and (eq (field cwd device_hi) (field work device_hi))
+      (and (eq (field cwd inode_lo) (field work inode_lo))
+           (eq (field cwd inode_hi) (field work inode_hi))))))))))))))
+
+(fn pin_input (export)
+  (contract (in (dir (array u8 8192)) (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let src (call io_lookup (call io_cwd) name)
+      (and (field src valid)
+      (and (eq (band (field src mode) (u32 61440)) (u32 32768))
+        (call io_move (call io_cwd) name (call io_cwd) (call cli_join dir name) (u32 0)))))))
+
+(fn start_batch (export)
+  (contract (in (dir (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (let ok
+      (and (call pin_input dir (bytes 8192 "scalar"))
+      (and (call pin_input dir (bytes 8192 "ordered"))
+      (and (call pin_input dir (bytes 8192 "base.canon"))
+      (and (or (not (call comparing)) (call pin_input dir (bytes 8192 "draft.canon")))
+      (and (or (not (call cli_exists (bytes 8192 "dependents"))) (call pin_input dir (bytes 8192 "dependents")))
+        (call io_chdir dir))))))
+    (let code (if ok (call batch) 2)
+      (if (call cli_remove dir) code 2)))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (n u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let code
+      (if (and (eq (call io_argc) (u32 5)) (call pinned_directory))
+        (let dir (call cli_temp (bytes 8192 "."))
+          (if (eq (at dir 0) 0) 2 (call start_batch dir)))
+        2)
+      (pair code (pair input n)))))

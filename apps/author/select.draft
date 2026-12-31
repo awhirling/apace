@@ -1,0 +1,167 @@
+(apace 0)
+
+(fn selection_usage (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let message (bytes 8192 "Usage: apace-author focus FILE TARGET [TARGET ...] --body | --contract | --shared | --outline [PATH] | --expression PATH\n       apace-author replace FILE TARGET PATH SNAPSHOT < EXPRESSION\n")
+      (let printed (call cli_print (u32 2) message) 2))))
+
+(fn selection_error (export)
+  (contract (in (message (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (let printed (call cli_print (u32 2) message) false)))
+
+(fn is_digit (export)
+  (contract (in (ch u8)) (out bool) (require true) (ensure true))
+  (body (and (le 48 ch) (le ch 57))))
+
+(fn snapshot_valid (export)
+  (contract (in (snapshot (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (call cli_len snapshot) (u32 65))
+      (and (eq (at snapshot 0) 115)
+        (loop (ok true) (i (range (u32 64)))
+          (let ch (at snapshot (add i (u32 1)))
+            (if (or (call is_digit ch) (and (le 97 ch) (le ch 102))) (next ok) (stop false)))
+          (finish ok))))))
+
+(fn argument_valid (export)
+  (contract (in (arg (array u8 8192)) (path bool)) (out bool) (require true) (ensure true))
+  (body
+    (and (not (eq (at arg 0) 0))
+      (loop (ok true) (i (range (call cli_len arg)))
+        (let ch (at arg i)
+          (if (or (call is_digit ch)
+                (if path (eq ch 46)
+                  (or (or (eq ch 64) (eq ch 95)) (and (le 97 ch) (le ch 122)))))
+            (next ok) (stop false)))
+        (finish ok)))))
+
+(fn read_expression (export)
+  (contract (in (fd u32)) (out bool) (require true) (ensure true))
+  (body
+    (loop (size (u32 0)) (i (range (u32 4194305)))
+      (let chunk (call io_read (u32 0) (u32 8192))
+      (let n (second chunk)
+        (if (eq n (u32 0)) (stop true)
+          (if (gt n (u32 8192)) (stop false)
+            (if (gt (add size n) (u32 4194304))
+              (stop (call selection_error (bytes 8192 "Expression exceeds 4 MiB.\n")))
+              (if
+                (loop (ok true) (j (range n))
+                  (if (eq (at (first chunk) j) 0) (stop false) (next ok))
+                  (finish ok))
+                (if (call io_write fd (first chunk) n) (next (add size n)) (stop false))
+                (stop (call selection_error (bytes 8192 "Invalid byte in expression.\n")))))))))
+      (finish false))))
+
+(fn collect_views (export)
+  (contract
+    (in (author (array u8 8192)) (source (array u8 8192)) (end u32) (fd u32))
+    (out bool) (require (le (u32 3) end)) (ensure true))
+  (body
+    (let focus (call cli_add (call cli_add (call cli_cmd author) (bytes 8192 "focus")) source)
+      (loop (ok true) (i (range (sub end (u32 3))))
+        (let cmd (call cli_add focus (call cli_arg (add i (u32 3))))
+          (if (eq (call io_run (first cmd) (second cmd) (u32 0) fd (u32 2)) (u32 0))
+            (next ok) (stop false)))
+        (finish ok)))))
+
+(fn selection_input (export)
+  (contract
+    (in (author (array u8 8192)) (source (array u8 8192)) (end u32) (editing bool)
+        (views (array u8 8192)) (expression (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) expression (u32 2))
+      (if (eq fd (u32 4294967295)) false
+        (let ready (or (not editing) (call read_expression fd))
+          (and (and (call io_close fd) ready)
+            (let output (call io_open (call io_cwd) views (u32 2))
+              (if (eq output (u32 4294967295)) false
+                (let collected (call collect_views author source end output)
+                  (and (call io_close output) collected))))))))))
+
+(fn selection (export)
+  (contract
+    (in (work (array u8 8192)) (end u32) (mode (array u8 8192)) (path (array u8 8192))
+        (snapshot (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let here (call cli_dir (call cli_exe))
+    (let author (call cli_join here (bytes 8192 "apace-author"))
+    (let source (call cli_join work (bytes 8192 "source"))
+    (let expression (call cli_join work (bytes 8192 "expression"))
+    (let views (call cli_join work (bytes 8192 "views"))
+    (let selected (call cli_join work (bytes 8192 "selected"))
+    (let editing (call cli_eq mode (bytes 8192 "replace"))
+    (let dash (bytes 8192 "-")
+    (let flags (call cli_cmd (bytes 8192 "awk"))
+    (let with_mode (call cli_add (call cli_add flags (bytes 8192 "-v")) (call cli_cat (bytes 8192 "mode=") mode))
+    (let with_path (call cli_add (call cli_add with_mode (bytes 8192 "-v")) (call cli_cat (bytes 8192 "path=") path))
+    (let with_snapshot (call cli_add (call cli_add with_path (bytes 8192 "-v")) (call cli_cat (bytes 8192 "expected=") snapshot))
+    (let reader (call cli_add (call cli_add with_snapshot (bytes 8192 "-f")) (call cli_join here (bytes 8192 "select.awk")))
+    (let command (call cli_add (call cli_add reader views) expression)
+      (and (call cli_copy (call cli_arg (u32 2)) source)
+        (and (call selection_input author source end editing views expression)
+          (and (eq (call cli_run command dash selected dash) (u32 0))
+            (if editing
+              (let change (call cli_add (call cli_add (call cli_cmd author) (bytes 8192 "change")) source)
+                (eq (call cli_run change selected dash dash) (u32 0)))
+              (call cli_copy selected dash)))))))))))))))))))))
+
+(fn select_parts (export)
+  (contract
+    (in (end u32) (mode (array u8 8192)) (path (array u8 8192)) (snapshot (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (if (or (le end (u32 3)) (not (call argument_valid path true))) (call selection_usage)
+      (let work (call cli_temp (fill u8 8192 0))
+        (if (eq (at work 0) 0) 1
+          (let ok (call selection work end mode path snapshot)
+            (if (and (call cli_remove work) ok) 0 1)))))))
+
+(fn focus_mode (export)
+  (contract (in (end u32) (n u32)) (out u8) (require (gt n end)) (ensure true))
+  (body
+    (let flag (call cli_arg end)
+    (let remaining (sub n end)
+    (let outline (call cli_eq flag (bytes 8192 "--outline"))
+    (let simple (or (call cli_eq flag (bytes 8192 "--shared"))
+                  (or (call cli_eq flag (bytes 8192 "--body"))
+                      (call cli_eq flag (bytes 8192 "--contract"))))
+    (let with_path (and (eq remaining (u32 2)) (or outline (call cli_eq flag (bytes 8192 "--expression"))))
+      (if (or with_path (and (eq remaining (u32 1)) (or outline simple)))
+        (let mode (let blank (fill u8 8192 0) (copy blank (u32 0) (view flag (u32 2) (u32 8190))))
+          (call select_parts end mode
+            (if with_path (call cli_arg (add end (u32 1))) (bytes 8192 "0")) (fill u8 8192 0)))
+        (call selection_usage)))))))))
+
+(fn select_command (export)
+  (contract (in (n u32)) (out u8) (require true) (ensure true))
+  (body
+    (if (le n (u32 4)) (call selection_usage)
+      (let action (call cli_arg (u32 1))
+        (if (call cli_eq action (bytes 8192 "replace"))
+          (if (and (eq n (u32 6))
+                (and (not (call cli_eq (call cli_arg (u32 2)) (bytes 8192 "-")))
+                  (and (call argument_valid (call cli_arg (u32 3)) false)
+                       (call snapshot_valid (call cli_arg (u32 5))))))
+            (call select_parts (u32 4) action (call cli_arg (u32 4)) (call cli_arg (u32 5)))
+            (call selection_usage))
+          (if (call cli_eq action (bytes 8192 "focus"))
+            (let end
+              (loop (pos (u32 3)) (i (range (sub n (u32 3))))
+                (if (call argument_valid (call cli_arg pos) false) (next (add pos (u32 1))) (stop pos))
+                (finish pos))
+              (if (gt n end) (call focus_mode end n) (call selection_usage)))
+            (call selection_usage)))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let status
+      (if (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+        (call select_command (call io_argc)) 1)
+      (pair status (pair input (u32 0))))))

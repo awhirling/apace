@@ -63,10 +63,10 @@ Call the three keys in revision 1 `A B C` in printed order. Revision 2 lists `B 
 | `B B` | B | B | Reject the duplicate. |
 | `B C` | B C | B C | Accept the same body. Its successor still matches. |
 
-From the repository root run the [fixture check](fixtures/trust/check.sh) with OpenSSL 3 or later and `xxd`.
+From the repository root run the [fixture check](fixtures/trust/check.py) with OpenSSL 3 or later.
 
 ```sh
-sh docs/fixtures/trust/check.sh
+python3 docs/fixtures/trust/check.py
 ```
 
 It checks the pinned endpoints, predecessor links, nine root signatures, both thresholds at each handover and the two publisher signatures and key changes. It assumes this fixture layout. It does no enrollment, clock checking, general policy evaluation or program execution.

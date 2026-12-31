@@ -1,0 +1,270 @@
+(apace 0)
+
+(fn decimal_budget (export)
+  (contract (in (s (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len s)
+      (and (and (gt n (u32 0)) (le n (u32 12)))
+      (and (or (eq n (u32 1)) (not (eq (at s 0) 48)))
+        (loop (valid true) (i (range n))
+          (if (and (le 48 (at s i)) (le (at s i) 57))
+            (next valid)
+            (stop false))
+          (finish valid)))))))
+
+(fn within_budget_range (export)
+  (contract (in (s (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let maximum (bytes 12 "511999999999")
+      (or (gt (len maximum) (call cli_len s))
+        (loop (ok true) (i (range (len maximum)))
+          (if (eq (at s i) (at maximum i)) (next ok) (stop (le (at s i) (at maximum i))))
+          (finish ok))))))
+
+(fn storage_bytes (export)
+  (contract (in (blocks u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let blocks_per_billion (div (u32 1000000000) (u32 512))
+    (let high (div blocks blocks_per_billion)
+    (let low (mul (rem blocks blocks_per_billion) (u32 512))
+      (if (eq high (u32 0))
+        (call cli_num low)
+        (let digits (call cli_num (add (u32 1000000000) low))
+          (call cli_cat (call cli_num high)
+            (let empty (fill u8 8192 0) (copy empty 0 (view digits 1 9)))))))))))
+
+(fn check_reason (export)
+  (contract
+    (in (code u32) (size (array u8 8192)) (budget (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq code (u32 2))
+      (call cli_cat (call cli_cat (bytes 8192 "Needs up to ") size)
+        (call cli_cat (bytes 8192 " bytes of vector storage, above the ")
+          (call cli_cat budget (bytes 8192 " byte budget.\n"))))
+    (if (eq code (u32 3)) (bytes 8192 "Owner was already moved or discarded.\n")
+    (if (eq code (u32 4)) (bytes 8192 "Return or discard the live owner on every path.\n")
+    (if (eq code (u32 5)) (bytes 8192 "The branches or loop steps leave different owners live.\n")
+    (if (eq code (u32 6)) (bytes 8192 "Cannot move or modify a borrowed vector or slice.\n")
+    (if (eq code (u32 7)) (bytes 8192 "Too many simultaneous collection owners. The process supports 16.\n")
+      (bytes 8192 "Invalid ownership trace.\n")))))))))
+
+(fn skip_lines (export)
+  (contract
+    (in (data (array u8 8192)) (n u32) (lines u32))
+    (out (pair u32 u32))
+    (require (le n (len data))) (ensure true))
+  (body
+    (loop (left lines) (i (range n))
+      (if (eq left (u32 0))
+        (stop (pair i left))
+        (next (if (eq (at data i) 10) (sub left (u32 1)) left)))
+      (finish (pair n left)))))
+
+(fn print_site (export)
+  (contract (in (fd u32) (index u32)) (out bool) (require true) (ensure true))
+  (body
+    (loop (skip index) (chunk (range (u32 4294967295)))
+      (let part (call io_read fd (u32 8192))
+      (let n (second part)
+        (if (or (eq n (u32 0)) (gt n (u32 8192))) (stop false)
+          (let scan (call skip_lines (first part) n skip)
+          (let start (first scan)
+            (if (eq start n) (next (second scan))
+              (let end
+                (loop (limit n) (i (range (sub n start)))
+                  (let p (add i start)
+                    (if (eq (at (first part) p) 10) (stop p) (next limit)))
+                  (finish limit))
+              (let size (sub end start)
+              (let text (let empty (fill u8 8192 0) (copy empty 0 (view (first part) start size)))
+                (if (not (call io_write (u32 2) text size)) (stop false)
+                  (if (eq end n) (next (u32 0)) (stop true))))))))))))
+      (finish false))))
+
+(fn file_size (export)
+  (contract (in (name (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) name)
+      (if (and (field info valid) (eq (field info size_hi) (u32 0)))
+        (field info size_lo)
+        (u32 4294967295)))))
+
+(fn report_word (export)
+  (contract
+    (in (data (array u8 8192)) (offset u32)) (out u32)
+    (require (le offset (u32 8))) (ensure true))
+  (body
+    (loop (word (u32 0)) (i (range (u32 4)))
+      (let b (convert u32 (at data (add offset i)))
+        (next (bor word (shl b (convert u8 (mul i (u32 8)))))))
+      (finish word))))
+
+(fn verdict (export)
+  (contract
+    (in (report (array u8 8192)) (sites (array u8 8192)) (budget (array u8 8192)) (ok bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let code (call report_word report (u32 0))
+    (let size (call storage_bytes (call report_word report (u32 8)))
+      (if (and ok (eq code (u32 0)))
+        (call cli_print (u32 2)
+          (call cli_cat (call cli_cat (bytes 8192 "Vector storage bound: ") size)
+            (call cli_cat (bytes 8192 " bytes (budget ") (call cli_cat budget (bytes 8192 ").\n")))))
+        (let fd (call io_open (call io_cwd) sites (u32 0))
+        (let located (call print_site fd (call report_word report (u32 4)))
+        (let closed (call io_close fd)
+        (let prefix (if located (bytes 8192 ": ") (bytes 8192 ""))
+        (let logged (call cli_print (u32 2)
+              (call cli_cat prefix (call check_reason code size budget)))
+          false))))))))))
+
+(fn read_report (export)
+  (contract
+    (in (report (array u8 8192)) (other (array u8 8192)) (work (array u8 8192))
+        (budget (array u8 8192)) (ok bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) report (u32 0))
+    (let data (call io_read fd (u32 13))
+    (let complete (and (call io_close fd)
+          (and (eq (second data) (u32 12))
+            (and (eq (call file_size report) (u32 12)) (eq (call file_size other) (u32 0)))))
+      (if complete
+        (call verdict (first data) (call cli_join work (bytes 8192 "sites")) budget ok)
+        (let logged (call cli_print (u32 2) (bytes 8192 "Incomplete collection check.\n"))
+          false)))))))
+
+(fn check_trace (export)
+  (contract
+    (in (lib (array u8 8192)) (work (array u8 8192)) (budget (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let events (call cli_join work (bytes 8192 "events"))
+      (if (gt (call file_size events) (u32 1048576))
+        (let logged (call cli_print (u32 2) (bytes 8192 "Collection check exceeds 1 MiB of ownership events.\n"))
+          false)
+        (let checker (call cli_cmd (call cli_join lib (bytes 8192 "check-collections")))
+        (let answer (call cli_join work (bytes 8192 "result"))
+        (let error (call cli_join work (bytes 8192 "error"))
+        (let rc (call cli_run checker events answer error)
+          (if (eq rc (u32 0)) (call read_report answer error work budget true)
+          (if (eq rc (u32 1)) (call read_report error answer work budget false)
+            (let failed (call cli_cat (bytes 8192 "Collection checker stopped with status ") (call cli_num rc))
+            (let logged (call cli_print (u32 2) (call cli_cat failed (bytes 8192 ".\n")))
+              false))))))))))))
+
+(fn awk_path (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (state (pair (fill u8 8192 0) (u32 0))) (i (range (call cli_len path)))
+      (let pos (second state)
+      (let ch (at path i)
+      (let end (if (eq ch 92) (add pos (u32 1)) pos)
+        (if (le (u32 8170) end) (stop (fill u8 8192 0))
+          (next (pair (put (put (first state) pos ch) end ch) (add end (u32 1))))))))
+      (finish (first state)))))
+
+(fn awk_variable (export)
+  (contract
+    (in (cmd (pair (array u8 8192) u32)) (name (array u8 8192)) (value (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call cli_add (call cli_add cmd (bytes 8192 "-v")) (call cli_cat name value))))
+
+(fn awk_worker (export)
+  (contract
+    (in (lib (array u8 8192)) (work (array u8 8192)) (budget (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let file (bytes 8192 "-f")
+    (let dir (call awk_path work)
+    (let cmd (call cli_cmd (bytes 8192 "awk"))
+    (let trace (call awk_variable cmd (bytes 8192 "trace=") (call cli_join dir (bytes 8192 "events")))
+    (let sites (call awk_variable trace (bytes 8192 "locations=") (call cli_join dir (bytes 8192 "sites")))
+    (let updates (call awk_variable sites (bytes 8192 "updates=") (call cli_join dir (bytes 8192 "updates")))
+    (let limit (call awk_variable updates (bytes 8192 "budget=") budget)
+    (let forms (call cli_add (call cli_add limit file) (call cli_join lib (bytes 8192 "forms.awk")))
+    (let records (call cli_add (call cli_add forms file) (call cli_join lib (bytes 8192 "records.awk")))
+    (let rows (call cli_add (call cli_add records file) (call cli_join lib (bytes 8192 "rows.awk")))
+    (let lower (call cli_add (call cli_add rows file) (call cli_join lib (bytes 8192 "lower.awk")))
+    (let library (call cli_add lower (call cli_join lib (bytes 8192 "library.apace")))
+    (let runtime (call cli_add library (call cli_join lib (bytes 8192 "runtime.apace")))
+    (let bounds (call cli_add runtime (call cli_join work (bytes 8192 "bounds")))
+      (if (eq (at dir 0) 0) (pair dir (u32 0))
+        (call cli_add bounds (call cli_join work (bytes 8192 "source"))))))))))))))))))))
+
+(fn refine (export)
+  (contract
+    (in (worker (pair (array u8 8192) u32)) (work (array u8 8192)) (bounds u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let updates (call cli_join work (bytes 8192 "updates"))
+    (let definitions (call cli_join work (bytes 8192 "definitions"))
+    (let inherit (bytes 8192 "-")
+      (loop (ok true) (pass (range (u32 4294967295)))
+        (if (not (call io_close (call io_open (call io_cwd) updates (u32 2)))) (stop false)
+        (if (not (eq (call cli_run worker inherit definitions inherit) (u32 0))) (stop false)
+        (if (eq (call file_size updates) (u32 0)) (stop ok)
+          (let fd (call io_open (call io_cwd) updates (u32 0))
+          (let copied (call cli_stream fd bounds)
+            (if (and (and (call io_close fd) copied)
+                  (and (call io_unlink (call io_cwd) definitions false)
+                       (call io_unlink (call io_cwd) updates false)))
+              (next ok)
+              (stop false)))))))
+        (finish false)))))))
+
+(fn elaborate (export)
+  (contract
+    (in (lib (array u8 8192)) (work (array u8 8192)) (budget (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let author (call cli_cmd (call cli_join lib (bytes 8192 "apace-author")))
+    (let canon (call cli_add (call cli_add author (bytes 8192 "canon")) (call cli_arg (u32 2)))
+    (let inherit (bytes 8192 "-")
+      (and (eq (call cli_run canon inherit (call cli_join work (bytes 8192 "source")) inherit) (u32 0))
+        (let bounds (call io_open (call io_cwd) (call cli_join work (bytes 8192 "bounds")) (u32 2))
+          (and (not (eq bounds (u32 4294967295)))
+            (let ok (call refine (call awk_worker lib work budget) work bounds)
+              (and (call io_close bounds) ok))))))))))
+
+(fn emit_program (export)
+  (contract
+    (in (lib (array u8 8192)) (work (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let inherit (bytes 8192 "-")
+    (let sort (call cli_add (call cli_cmd (bytes 8192 "sort")) (bytes 8192 "-k2,2"))
+    (let library (call cli_add sort (call cli_join lib (bytes 8192 "library.apace")))
+    (let runtime (call cli_add library (call cli_join lib (bytes 8192 "runtime.apace")))
+    (let records (call cli_add runtime (call cli_join work (bytes 8192 "definitions")))
+      (and (call cli_print (u32 1) (bytes 8192 "(apace 0)\n"))
+        (eq (call cli_run records inherit inherit inherit) (u32 0))))))))))
+
+(fn lower (export)
+  (contract (in (budget (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (let lib (call cli_dir (call cli_exe))
+    (let work (call cli_temp (fill u8 8192 0))
+      (if (eq (at work 0) 0) 1
+        (let ok
+          (and (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+          (and (call io_setenv (bytes 8192 "APACE_AUTHOR_BUILD") lib)
+          (and (call elaborate lib work budget)
+          (and (call check_trace lib work budget)
+               (call emit_program lib work)))))
+          (if (and (call cli_remove work) ok) 0 1)))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let budget (call cli_arg (u32 1))
+    (let code
+      (if (or (not (eq (call io_argc) (u32 3))) (not (call decimal_budget budget)))
+        (let logged (call cli_print (u32 2) (bytes 8192 "Expected a decimal heap budget in bytes.\n")) (u8 2))
+      (if (not (call within_budget_range budget))
+        (let logged (call cli_print (u32 2) (bytes 8192 "Heap budget exceeds the collection checker range.\n")) (u8 2))
+        (call lower budget)))
+      (pair code (pair input (u32 0)))))))
