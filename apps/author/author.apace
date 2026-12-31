@@ -154,6 +154,27 @@
                             (offset (field (at ts before) pos))))))))))))))))))))))))
       (finish s))))
 
+(fn @1f2838bc160bccea45a21e76182bb584
+  (label resolve)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 524288))
+      (defs (array @a17e0000000000000000000000000004 1025))
+      (count u32)
+      (order (array u32 1025))
+      (target u32))
+    (out u32)
+    (require (le count (u32 1024)))
+    (ensure true))
+  (body
+    (use index_position @70053735e13bc7489b914a27e5db868c)
+    (use locate @a17e0000000000000000000000000013)
+    (if (eq (field (at ts target) kind) 4)
+      (first (call index_position data ts defs count order target))
+      (call locate data ts defs count target))))
+
 (fn @2ea6f99beb05039a2f120164680a629f
   (label caller_roles)
   (export)
@@ -394,16 +415,51 @@
             (call fault_at 5 (u32 0))
             (let resolved
               (call reconcile_writes data ts
-                (first writes)
+                (first (first writes))
                 n boundary
-                (first proposed)
-                (first current)
+                (first (first proposed))
+                (first (first current))
                 (field (second current) count)
                 repair)
             (let premise (second resolved)
               (if (or (eq (field premise code) 0) (eq (field premise code) 27))
                 (call splice_parts ts (first resolved) head limit premise)
                 (call fault_at (field premise code) (field premise offset))))))))))))))))))))
+
+(fn @70053735e13bc7489b914a27e5db868c
+  (label index_position)
+  (export)
+  (contract
+    (in
+      (data (array u8 4194304))
+      (ts (array @a17e0000000000000000000000000001 524288))
+      (defs (array @a17e0000000000000000000000000004 1025))
+      (count u32)
+      (order (array u32 1025))
+      (target u32))
+    (out (pair u32 u32))
+    (require (le count (u32 1024)))
+    (ensure true))
+  (body
+    (use compare @a17e000000000000000000000000000e)
+    (loop
+      (span (pair (u32 1) (add count (u32 1))))
+      (i (range (u32 11)))
+      (let low (first span)
+      (let high (second span)
+        (if (eq low high)
+          (stop (pair (u32 0) low))
+          (let mid (shr (add low high) 1)
+          (let slot (at order mid)
+          (let cmp
+            (call compare data ts target
+              (if (eq (field (at ts target) kind) 4)
+                (field (at defs slot) ident)
+                (field (at defs slot) key)))
+            (if (eq cmp 0)
+              (stop (pair slot mid))
+            (if (eq cmp 1) (next (pair low mid)) (next (pair (add mid (u32 1)) high))))))))))
+      (finish (pair (u32 0) (first span))))))
 
 (fn @72bbc63170f527a97c4dc054fe9ff5e6
   (label task_scope)
@@ -1265,7 +1321,9 @@
       (changes u32)
       (scoped bool))
     (out
-      (pair (array @a17e0000000000000000000000000004 1025) @a17e0000000000000000000000000015))
+      (pair
+        (pair (array @a17e0000000000000000000000000004 1025) (array u32 1025))
+        @a17e0000000000000000000000000015))
     (require true)
     (ensure true))
   (body
@@ -1275,24 +1333,30 @@
     (use name_token @a17e000000000000000000000000000c)
     (use swap_part @a17e0000000000000000000000000014)
     (use read_def @a17e0000000000000000000000000012)
+    (use index_position @70053735e13bc7489b914a27e5db868c)
+    (use sorted @a17e0000000000000000000000000017)
     (loop
       (state
         (pair
-          (fill @a17e0000000000000000000000000004 1025
-            (make @a17e0000000000000000000000000004
-              (root (u32 0))
-              (ident (u32 0))
-              (key (u32 0))
-              (title (u32 0))
-              (public_name (u32 0))
-              (signature (u32 0))
-              (code (u32 0))))
+          (pair
+            (fill @a17e0000000000000000000000000004 1025
+              (make @a17e0000000000000000000000000004
+                (root (u32 0))
+                (ident (u32 0))
+                (key (u32 0))
+                (title (u32 0))
+                (public_name (u32 0))
+                (signature (u32 0))
+                (code (u32 0))))
+            (fill u32 1025 (u32 0)))
           (make @a17e0000000000000000000000000015
             (cursor start)
             (count (u32 0))
             (base_count (u32 0))
             (err 0))))
       (k (range limit))
+      (let defs (first (first state))
+      (let order (second (first state))
       (let c (second state)
       (let i (field c cursor)
       (let count (field c count)
@@ -1325,7 +1389,7 @@
                 (err 22))))
         (if (and proposal (not adding))
           (let target (add i (u32 2))
-          (let slot (call locate data ts (first state) original target)
+          (let slot (call locate data ts defs original target)
           (let part_at (add target (u32 1))
             (if
               (not
@@ -1354,7 +1418,7 @@
                     (base_count original)
                     (err (if (eq slot (u32 0)) 10 11)))))
               (match
-                (call swap_part ts (at (first state) slot) part_at boundary)
+                (call swap_part ts (at defs slot) part_at boundary)
                 (none
                   (next
                     (pair
@@ -1367,7 +1431,7 @@
                 ((some d)
                   (next
                     (pair
-                      (put (first state) slot d)
+                      (pair (put defs slot d) order)
                       (make @a17e0000000000000000000000000015
                         (cursor (field (at ts i) after))
                         (count count)
@@ -1399,7 +1463,7 @@
                 (if
                   (and
                     (call name_token (field (at ts (add root (u32 2))) kind))
-                    (not (eq (call locate data ts (first state) count (field d key)) (u32 0))))
+                    (not (eq (call locate data ts defs count (field d key)) (u32 0))))
                   (next
                     (pair
                       (first state)
@@ -1408,54 +1472,42 @@
                         (count count)
                         (base_count original)
                         (err 11))))
-                (if (not (eq (call locate data ts (first state) count (field d ident)) (u32 0)))
-                  (next
-                    (pair
-                      (first state)
-                      (make @a17e0000000000000000000000000015
-                        (cursor (add root (u32 2)))
-                        (count count)
-                        (base_count original)
-                        (err 7))))
-                  (next
-                    (pair
-                      (put (first state) (add count (u32 1)) d)
-                      (make @a17e0000000000000000000000000015
-                        (cursor (field (at ts i) after))
-                        (count (add count (u32 1)))
-                        (base_count original)
-                        (err 0))))))))))))))))))))))
+                  (let position (call index_position data ts defs count order (field d ident))
+                    (if (not (eq (first position) (u32 0)))
+                      (next
+                        (pair
+                          (first state)
+                          (make @a17e0000000000000000000000000015
+                            (cursor (add root (u32 2)))
+                            (count count)
+                            (base_count original)
+                            (err 7))))
+                      (next
+                        (pair
+                          (pair
+                            (put defs (add count (u32 1)) d)
+                            (call sorted order (add count (u32 1)) (second position)))
+                          (make @a17e0000000000000000000000000015
+                            (cursor (field (at ts i) after))
+                            (count (add count (u32 1)))
+                            (base_count original)
+                            (err 0)))))))))))))))))))))))))
       (finish state))))
 
 (fn @a17e0000000000000000000000000017
   (label sorted)
   (export)
   (contract
-    (in
-      (data (array u8 4194304))
-      (ts (array @a17e0000000000000000000000000001 524288))
-      (defs (array @a17e0000000000000000000000000004 1025))
-      (count u32))
+    (in (order (array u32 1025)) (slot u32) (pos u32))
     (out (array u32 1025))
-    (require true)
+    (require (and (le (u32 1) pos) (and (le pos slot) (le slot (u32 1024)))))
     (ensure true))
   (body
-    (use compare @a17e000000000000000000000000000e)
     (loop
-      (order (fill u32 1025 (u32 0)))
-      (k (range count))
-      (let i (add k (u32 1))
-      (let ident (field (at defs i) ident)
-      (let rank
-        (loop
-          (n (u32 1))
-          (j (range count))
-          (if (eq (call compare data ts (field (at defs (add j (u32 1))) ident) ident) 1)
-            (next (add n (u32 1)))
-            (next n))
-          (finish n))
-        (next (put order rank i)))))
-      (finish order))))
+      (s order)
+      (k (range (sub slot pos)))
+      (let i (sub slot k) (next (put s i (at s (sub i (u32 1))))))
+      (finish (put s pos slot)))))
 
 (type @a17e0000000000000000000000000018
   (label walk)
@@ -1523,7 +1575,8 @@
       (defs (array @a17e0000000000000000000000000004 1025))
       (count u32)
       (boundary u32)
-      (init bool))
+      (init bool)
+      (order (array u32 1025)))
     (out
       (pair
         (array @a17e0000000000000000000000000005 32768)
@@ -1537,7 +1590,7 @@
     (use lookup_alias @a17e0000000000000000000000000019)
     (use name_token @a17e000000000000000000000000000c)
     (use prior_binding @a17e000000000000000000000000001a)
-    (use locate @a17e0000000000000000000000000013)
+    (use resolve @1f2838bc160bccea45a21e76182bb584)
     (loop
       (state
         (pair
@@ -1778,7 +1831,8 @@
                     (if (and call_site (and (gt code boundary) (gt boundary (field d root))))
                       (call prior_binding data ts (field d root) name)
                       (u32 0))
-                  (let dest (call locate data ts defs count (if (eq prior (u32 0)) to prior))
+                  (let dest
+                    (call resolve data ts defs count order (if (eq prior (u32 0)) to prior))
                     (if (eq dest (u32 0))
                       (next
                         (pair
@@ -1850,7 +1904,7 @@
                                   (used (add used (u32 1)))
                                   (err 0)))))))))))))))))))
             (if (or (eq (field (at ts i) kind) 4) (eq (field (at ts i) kind) 7))
-              (let dest (call locate data ts defs count i)
+              (let dest (call resolve data ts defs count order i)
                 (if (and (eq (field (at ts i) kind) 7) (not fresh))
                   (next
                     (pair
@@ -1976,16 +2030,24 @@
     (require true)
     (ensure true))
   (body
-    (use locate @a17e0000000000000000000000000013)
+    (use index_position @70053735e13bc7489b914a27e5db868c)
+    (use sorted @a17e0000000000000000000000000017)
     (loop
-      (names (fill u32 1025 (u32 0)))
+      (s (pair (fill u32 1025 (u32 0)) (fill u32 1025 (u32 0))))
       (k (range count))
       (let i (add k (u32 1))
       (let d (at defs i)
       (let name (field d key)
+      (let position (call index_position data ts defs k (first s) name)
+      (let match_slot (first position)
+      (let names (second s)
         (next
-          (put names i (if (eq (call locate data ts defs count name) i) name (field d ident)))))))
-      (finish names))))
+          (pair
+            (call sorted (first s) i (second position))
+            (if (eq match_slot (u32 0))
+              (put names i name)
+              (put (put names i (field d ident)) match_slot (field (at defs match_slot) ident)))))))))))
+      (finish (second s)))))
 
 (fn @a17e000000000000000000000000001d
   (label in_focus)
@@ -2626,9 +2688,8 @@
     (use link @a17e000000000000000000000000001b)
     (use handles @a17e000000000000000000000000001c)
     (use in_focus @a17e000000000000000000000000001d)
-    (use sorted @a17e0000000000000000000000000017)
-    (use assemble @a17e000000000000000000000000001f)
     (use caller_report @448f61f35d201f06a0f0c9f67dcc9e2e)
+    (use assemble @a17e000000000000000000000000001f)
     (let init (eq mode 105)
     (let issuing (eq mode 117)
     (let scoped (call task_mode mode)
@@ -2703,7 +2764,7 @@
               (call catalog_source data ts first_def boundary limit init
                 (if edit changes (u32 0))
                 scoped)
-            (let defs (first indexed)
+            (let defs (first (first indexed))
             (let catalog_result (second indexed)
             (let count (field catalog_result count)
             (let target (if targeted (call locate data ts defs count (u32 4)) (u32 0))
@@ -2732,7 +2793,8 @@
                       (field (at ts (field issue_error offset)) pos))
                   (if (gt denied (u32 0))
                     (call fault_at 22 (field (at ts denied) pos))
-                    (let linked (call link data ts defs count boundary init)
+                    (let order (second (first indexed))
+                    (let linked (call link data ts defs count boundary init order)
                     (let edges (first linked)
                     (let starts (first (second linked))
                     (let exprs (first (second (second linked)))
@@ -2753,7 +2815,6 @@
                           (if focusing
                             (call in_focus defs edges starts total count target refs ts)
                             (fill u32 1025 (u32 0)))
-                        (let order (call sorted data ts defs count)
                         (let formed
                           (if querying
                             (call caller_report defs count order edges total target)
@@ -3094,10 +3155,10 @@
             (call fault_at 5 (u32 0))
             (let resolved
               (call refactor_parts data ts
-                (first original)
-                (first proposed)
+                (first (first original))
+                (first (first proposed))
                 n
-                (first current)
+                (first (first current))
                 (field (second current) count))
             (let premise (second resolved)
               (if (eq (field premise code) 0)

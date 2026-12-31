@@ -511,6 +511,34 @@ if [ -x "$bin/author-small" ]; then
     cmp "$src" "$work/canonical"
 fi
 
+# Fill every slot with IDs sharing a long prefix, in reverse order. The
+# lowest ID requires the eleventh comparison. Equal labels still need IDs
+# in a focus, including when three definitions have the same label.
+awk 'BEGIN {
+    print "(apace 0)"
+    for (i=1024; i>=1; i--) {
+        name = i == 1 || i == 512 || i == 1024 ? "shared" : "item" i
+        body = "0"
+        if (i == 2)
+            body = sprintf("(use low @%032x) (use mid @%032x) (use high @%032x) (use other @%032x) (call low)", 1, 512, 1024, 1023)
+        printf "(fn @%032x (label %s) (export) (contract (in) (out u8) (require true) (ensure true)) (body %s))\n", i, name, body
+    }
+}' > "$work/reverse"
+awk 'NR == 1 { print; next } { row[NR] = $0 }
+    END { for (i=NR; i>1; i--) print row[i] }' "$work/reverse" > "$work/ordered"
+"$tool" canon "$work/reverse" > "$work/actual"
+cmp "$work/ordered" "$work/actual"
+"$tool" focus "$work/reverse" item2 > "$work/focus"
+grep -Fq '(use low @00000000000000000000000000000001)' "$work/focus"
+grep -Fq '(use mid @00000000000000000000000000000200)' "$work/focus"
+grep -Fq '(use high @00000000000000000000000000000400)' "$work/focus"
+grep -Fq '(use other item1023)' "$work/focus"
+reject 'Ambiguous label' focus "$work/reverse" shared
+sed 's/(use low @00000000000000000000000000000001)/(use low @00000000000000000000000000000000)/' \
+    "$work/reverse" | reject 'Unknown definition' list -
+sed '$s/^[(]fn @00000000000000000000000000000001/(fn @00000000000000000000000000000400/' \
+    "$work/reverse" | reject 'Duplicate definition ID' canon -
+
 # With its 13 metadata tokens, canon consumes exactly 524,276 tokens.
 # Each full row contributes 541. Trim 44 from the final row.
 awk 'BEGIN {
