@@ -1,10 +1,31 @@
 # Check Apace changes with Accord
 
-This optional exercise connects [Apace tasks](../../apps/author/readme.md#issue-a-task-and-check-a-proposal) to a local Accord checkpoint. A reviewer can recover the original task, proposal and compared snapshots, rerun the verification and check that the saved candidate matches. **A checkpoint is still a private draft.** Accord has no protected acceptance history in the tested version.
+The [refactor command](#prepare-a-refactor) works with snapshots in a local Accord store. A separate [planner exercise](#try-the-planner-in-a-disposable-store) connects [Apace tasks](../../apps/author/readme.md#issue-a-task-and-check-a-proposal) to a local Accord checkpoint. A reviewer can recover the original task, proposal and compared snapshots, rerun the verification and check that the saved candidate matches. **A checkpoint is still a private draft.** Accord has no protected acceptance history in the tested version.
+
+## Prepare a refactor
+
+Use `apace-author reconcile --accord` to check a refactor against a newer snapshot. Both keys must name **snapshots**. The draft is a complete program file based on the original snapshot. Pass `-` for standard input. Install Accord on your path or set `ACCORD` to the executable.
+
+If you have checkpoint revisions, first resolve the original revision and the current head. Keep the revision you observed so you can check it again when saving.
+
+```sh
+set -eu
+export ACCORD=../accord/accord
+base_snapshot=$("$ACCORD" resolve "$store" "$project" "$base_revision")
+parent=$("$ACCORD" head "$store" "$project")
+head_snapshot=$("$ACCORD" resolve "$store" "$project" "$parent")
+candidate=$(apps/author/apace-author reconcile --accord "$store" \
+    "$base_snapshot" "$head_snapshot" draft.apace)
+"$ACCORD" diff "$store" "$head_snapshot" "$candidate"
+```
+
+The [command](reconcile.sh) checks the proposal against the base, reapplies it to the newer program and checks the combined result against that program, including affected callers. The usual [scalar limits](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program) apply. Accord places changed parts into the newer snapshot’s source files. Other text, ordinary files and modes stay as they were in that snapshot. Apace recovers the resulting program and checks it against the verified result before printing the snapshot key.
+
+The command never moves a project head. Review the diff and use `--parent "$parent"` if you save a checkpoint. If another writer has advanced the head, repeat the comparison with the newer snapshot before preparing a new save.
 
 ## Run the tests
 
-Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a trusted checkout of [Accord](https://github.com/awhirling/accord) at revision [`ca8b3c1`](https://github.com/awhirling/accord/tree/ca8b3c12fb599e1ddf4a6ed8469eaac82c4cc060bfdfa95f273df0d72a591880) or a compatible later version. The exercise uses Accord's own build script with the [Apace process tools](../../compiler/process/readme.md). It builds a private executable, checks that the compiler, author and Accord sources survive a round trip, then runs the planner and scalar exercises. The command below assumes sibling checkouts.
+Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a trusted checkout of [Accord](https://github.com/awhirling/accord) at revision [`58b5d8c`](https://github.com/awhirling/accord/tree/58b5d8c7a08cc36e499fdfddc79b0b486151d6a1f9f7da6a2ad65fa72f33d243) or a compatible later version. The exercise uses Accord's own build script with the [Apace process tools](../../compiler/process/readme.md). It builds a private executable, checks that the compiler, author and Accord sources survive a round trip, then runs the planner and scalar exercises. The command below assumes sibling checkouts.
 
 ```sh
 verification/accord/tests.sh ../accord

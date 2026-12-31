@@ -15,9 +15,10 @@ trap 'exit 1' HUP INT TERM
 lib=$out/lib
 author=$lib/apps/author
 verify=$lib/verification
-mkdir -p "$out/bin" "$author" "$verify/scalar" "$verify/adoption"
+mkdir -p "$out/bin" "$author" "$verify/scalar" "$verify/adoption" "$verify/accord"
 cp "$root/license.md" "$out/"
 cp "$root/apps/author/apace-author" "$root/apps/author/diff.awk" "$author/"
+cp "$root/verification/accord/reconcile.sh" "$verify/accord/"
 cp "$root"/verification/scalar/*.sh "$root"/verification/scalar/*.awk "$verify/scalar/"
 cp "$root"/verification/adoption/adopt.sh "$root"/verification/adoption/parts.awk "$verify/adoption/"
 export APACE_AUTHOR_BUILD="$author/.build"

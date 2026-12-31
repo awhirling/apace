@@ -19,6 +19,7 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 - [Compare two drafts](apps/author/readme.md#see-what-changed) to see which inputs, guarantees and answers changed.
 - [Combine concurrent edits](verification/scalar/readme.md#reconcile-a-refactor-with-a-newer-program) and verify a refactor against the latest callers.
 - [Verify a bug fix](apps/author/readme.md#verify-a-bug-fix) that lets exact-fit writes succeed and preserves every other case.
+- [Prepare a refactor in Accord](verification/accord/readme.md#prepare-a-refactor) across source files without changing the working tree.
 - [Replay a verified change with Accord](verification/accord/readme.md) from a local checkpoint.
 - [Compile a program to APX 0](compiler/apx/readme.md) and reproduce the reversal image byte for byte.
 - [Try `apace-inspect`](apps/inspect/readme.md) to read Mach-O sections, ELF segments and [APX](docs/apx.md) declarations without executing the input.

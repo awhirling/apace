@@ -60,6 +60,7 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `verify FILE TASK` | Check the same proposal against the issued writes and behavior. Print the draft only on success. Supports the [planner profile](../../verification/readme.md#accepted-source). |
 | `verify FILE TASK --adopt ADOPTION` | Recheck the proposal against the approved behavior and original write scope. |
 | `reconcile BASE HEAD DRAFT` | [Reapply a scalar refactor](../../verification/scalar/readme.md#reconcile-a-refactor-with-a-newer-program) to a newer program and check all affected callers. |
+| `reconcile --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT DRAFT` | [Prepare a refactor in Accord](../../verification/accord/readme.md#prepare-a-refactor) while keeping the newer source layout and attachments. |
 | `rebase BASE HEAD TASK` | Read the original scoped change, reconcile its writes with the current planner, and check the combined draft. |
 | `format FILE` | Print indented source. |
 | `compact FILE` | Print indented source with short byte arrays written as quoted text. |

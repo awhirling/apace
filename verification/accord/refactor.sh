@@ -68,3 +68,32 @@ grep -Fq 'Original proposal.  2 established' "$work/err"
 grep -Fq 'Example  (16, true)  true -> false' "$work/err"
 test "$(tip)" = "$latest"
 echo 'Accord snapshots preserved the newer attachment and rejected a stale save and an unsafe refactor.'
+
+# The same decision on snapshots preserves a helper move, spacing and an
+# executable attachment at the newer head. Feed the proposed program on stdin.
+split="$work/project with spaces"
+mkdir "$split"
+awk 'NR == 1 || /[(]label nibble[)]/' "$work/current" |
+    sed 's/(label nibble)/(label   nibble)/' > "$split/helper"
+awk '!/[(]label nibble[)]/' "$work/current" > "$split/callers"
+cp -p "$work/tree/asset" "$split/asset"
+split_snapshot() {
+    "$ac" snapshot "$store" "$split" --source helper --source callers --file asset
+}
+moved=$(split_snapshot)
+sed 's/(band n 15)/(rem n 16)/' "$split/helper" > "$work/changed"
+mv "$work/changed" "$split/helper"
+intended=$(split_snapshot)
+test "$moved" != "$intended"
+candidate=$("$a" reconcile --accord "$store" "$original" "$moved" - < "$work/draft" 2> "$work/report")
+test "$candidate" = "$intended"
+grep -Fq 'Original proposal.' "$work/report"
+grep -Fq 'Combined draft.' "$work/report"
+"$ac" program "$store" "$candidate" > "$work/result"
+cmp "$work/merged" "$work/result"
+test "$("$a" reconcile --accord "$store" "$original" "$current" "$work/draft" 2> "$work/report")" = "$expected"
+if "$a" reconcile --accord "$store" "$original" "$wider" "$work/inline" > "$work/out" 2> "$work/err"; then exit 1; fi
+test ! -s "$work/out"
+grep -Fq 'Example  (16, true)  true -> false' "$work/err"
+test "$(tip)" = "$latest"
+echo 'Accord reconciliation kept the newer file layout and left the head alone.'
