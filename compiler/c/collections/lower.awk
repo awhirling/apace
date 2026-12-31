@@ -11,7 +11,7 @@ FILENAME==ARGV[1] {
     forms--
     library_nodes=nodes
     name=substr($4,1,length($4)-1)
-    if (name ~ /^(system|io_request|io_resize|io_store|io_fetch|io_peek|io_poke)$/ ||
+    if (name ~ /^(system|io_request|io_resize|io_store|io_fetch|io_peek|io_poke|io_copy_words)$/ ||
         name ~ /^io_(buffer_|peek_with|poke_with)/) raw[$2]=name
     next
 }

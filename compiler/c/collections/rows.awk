@@ -87,7 +87,7 @@ function fixed_codec(mode,k,name,    r,i,f,x,n,body,args,out,pre,part) {
         ") (require " pre ") (ensure true)) (body" imports[fn] " " body "))"
 }
 # Packed tables count rows. Bodies grow from the front of the allocation
-# and one cumulative end offset per row grows from the back. A range loan
+# and one physical end offset per row grows from the back. A range loan
 # keeps the original directory and shifts only its first logical index.
 #
 # Walk nested records in declaration order. Bind the cursor after each
@@ -140,8 +140,9 @@ function packed_codec(mode,k,name,    args,out,pre,body) {
         args=args " (row " k ") (appending bool)"
         pre="(if appending (eq (field table size) i) " pre ")"
         out=runtime["cv_owner"]
-        row_let("start",invoke("cv_boundary","table i"))
+        # Moving the gap can also move the start of the row being replaced.
         row_let("after",invoke("cv_resize_row","table i " cursor[fn]))
+        row_let("start",invoke("cv_row_start","after i"))
         row_let("v",invoke("cv_raw","after"))
         row_let("written",body)
         body="after"

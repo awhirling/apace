@@ -283,6 +283,8 @@ program '(let v (vector bool 1) (let x (call wrong v) (discard x true)))' \
 reject 512 'original input owner'
 program '(call io_resize (u32 0) (u32 1))'
 reject 512 'Raw scratch'
+program '(call io_copy_words (u32 0) (u32 0) (u32 0) (u32 0) (u32 0))'
+reject 512 'Raw scratch'
 program '(call io_buffer_open (u32 0) (u32 1))'
 reject 512 'Raw scratch'
 program '(let cv_fake true cv_fake)'

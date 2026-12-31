@@ -121,7 +121,9 @@ Use `(vector $entry 26)` to start an empty table. Construct each entry with `mak
 
 Rows share one allocation. Each child keeps its length and limit, but only initialized elements take up space in the row. In the [messages example](messages.draft) all 100 messages have a limit of 1,024 bytes. Only the last one fills it. The other 99 messages each use one word for their one byte of text.
 
-An index gives direct access to any row. Replacing a row with a different number of words shifts later rows and updates their index entries. For a batch of size changes, building a fresh vector in order can avoid moving the same data repeatedly. Allow space for both vectors while doing so.
+An index gives direct access to any row. Shrinking a row leaves reusable space immediately after it. Growing the same row into that space leaves the other rows in place. Replacements of equal width also stay in place. The [resize test](tests/resize.draft) alternates between 16 and 128 bytes in one row of a 256-row table.
+
+Each table keeps one gap. When a different row changes size, the runtime moves the gap across the intervening rows. If a row needs more space than the gap provides, the runtime can shift all later rows. Edits close together usually move less data than edits that alternate between distant rows.
 
 Choose how to read a row based on how long you need it.
 
@@ -183,7 +185,11 @@ The bound covers **live vector and slice payload allocations**, including unused
 
 [The front end](lower.awk) reads canonical forms, resolves typed calls and emits ordinary Apace plus ownership events in evaluation order. The [record lowering code](records.awk) tracks the ordered allocation identities of each nested record. The [row helpers](rows.awk) generate readers and writers and track how many words each table can need. The compiler recalculates layouts and ownership events until field and table bounds stop changing. This handles rows loaded from one table and stored in another. Each constructor and binding has a distinct identity. The front end processes callees before callers and checks all definitions, including unused ones.
 
-[The native checker](check.apace) verifies the transitions and computes the storage bound. [The driver](lower.sh) requires a successful report before passing the lowered code and [private runtime](runtime.apace) to the process compiler. Ordinary rows use a fixed stride. For owned rows, data grows from the front of the allocation and cumulative end offsets grow from the back. The runtime moves the index when the allocation grows. A range loan keeps the original index and shifts the starting row. Copying a range rebases each offset in the destination. No compiler or shell runs alongside the application.
+[The native checker](check.apace) verifies the transitions and computes the storage bound. [The driver](lower.sh) requires a successful report before passing the lowered code and [private runtime](runtime.apace) to the process compiler. No compiler or shell runs alongside the application.
+
+Ordinary rows use a fixed stride. For owned rows, data grows from the front of the allocation and an index of physical end offsets grows from the back. The owner tracks the first row after the gap and the number of unused words before it. These two fields live in the descriptor. The gap uses space already available within the checked allocation.
+
+A range loan keeps the original index and shifts the starting row. When copying a range or packing a nested table, the runtime copies only the occupied words, in at most two runs, and rebases the offsets. The [native copy operation](../../process/readme.md#grow-a-working-set) also handles overlapping moves when relocating the gap. Only the index entries for moved rows need adjustment.
 
 Each internal event is a line of three decimal integers. The first integer selects the operation. The remaining two give identities, binding tokens or counts. Binding zero represents an owner in transit.
 

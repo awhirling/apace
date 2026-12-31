@@ -155,6 +155,9 @@ For a table whose size depends on its input, the process owns 16 scratch vectors
 | `io_fetch(id, index)` | Return the record in a zero-padded block with length 512. On failure return a zero block and length 4294967295. |
 | `io_poke(id, index, word, value)` | Write one little-endian `u32` at word position 0–127. Return false on invalid arguments. |
 | `io_peek(id, index, word)` | Read one word. An invalid address returns 4294967295, which is also a valid stored value. Check the address independently or use `io_fetch` when the distinction matters. |
+| `io_copy_words(dst, to, src, from, count)` | Copy `count` words between scratch vectors. Both offsets count words from the start of their vector. Overlapping ranges in the same vector work in either direction. Invalid IDs or ranges return false and leave the destination unchanged. |
+
+For example, `io_copy_words(id, 127, id, 126, 3)` moves three words one position to the right across a record boundary. The vector needs at least two records. A zero-length copy accepts an offset exactly at the end. Both ranges are checked even when the count is zero.
 
 In a loop, pass an existing block as the last argument to `io_peek_with` or `io_poke_with`. They behave like `io_peek` and `io_poke` and leave the block untouched. This saves building a new block for each word.
 

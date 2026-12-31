@@ -58,6 +58,39 @@
       (and (call io_resize zero zero)
         (call io_resize (u32 15) zero))))))))))))))))
 
+(fn check_copy (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let a (u32 9)
+    (let b (u32 14)
+    (let zero (u32 0)
+    (let bad (u32 4294967295)
+      (and (call io_resize a (u32 2))
+      (and (call io_resize b (u32 1))
+      (and (call io_poke a zero (u32 126) (u32 10))
+      (and (call io_poke a zero (u32 127) (u32 20))
+      (and (call io_poke a (u32 1) zero (u32 30))
+      (and (call io_copy_words a (u32 127) a (u32 126) (u32 3))
+      (and (eq (call io_peek a (u32 1) (u32 1)) (u32 30))
+      (and (call io_copy_words a (u32 126) a (u32 127) (u32 3))
+      (and (eq (call io_peek a zero (u32 126)) (u32 10))
+      (and (call io_copy_words b (u32 125) a (u32 126) (u32 3))
+      (and (call io_copy_words b (u32 128) a (u32 256) zero)
+      (and (not (call io_copy_words b (u32 129) a zero zero))
+      (and (not (call io_copy_words b zero a (u32 257) zero))
+      (and (not (call io_copy_words b (u32 126) a zero (u32 3)))
+      (and (not (call io_copy_words b (u32 125) a (u32 255) (u32 2)))
+      (and (not (call io_copy_words b bad a zero (u32 2)))
+      (and (not (call io_copy_words b zero a bad (u32 2)))
+      (and (not (call io_copy_words b (u32 1) a (u32 1) bad))
+      (and (not (call io_copy_words (u32 16) zero a zero zero))
+      (and (not (call io_copy_words b zero (u32 16) zero zero))
+      (and (eq (call io_peek b zero (u32 125)) (u32 10))
+      (and (eq (call io_peek b zero (u32 126)) (u32 20))
+      (and (eq (call io_peek b zero (u32 127)) (u32 30))
+      (and (call io_resize a zero)
+           (call io_resize b zero)))))))))))))))))))))))))))))))
+
 (fn entry (export run)
   (contract
     (in (input (array u8 0)) (used u32))
@@ -67,5 +100,6 @@
     (let status
       (if (not (call check_records)) 1
       (if (not (call check_resize)) 2
-      (if (not (call check_limits)) 3 0)))
+      (if (not (call check_limits)) 3
+      (if (not (call check_copy)) 4 0))))
       (pair status (pair input (u32 0))))))

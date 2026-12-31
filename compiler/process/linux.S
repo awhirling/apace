@@ -41,6 +41,7 @@ main:
     .long .Lpid-.Lops, .Lfdopendir-.Lops, .Lreaddir-.Lops, .Lclosedir-.Lops
     .long .Lplatform-.Lops, .Lvector-.Lops, .Lvector-.Lops, .Lvector-.Lops
     .long .Lvector-.Lops, .Lvector-.Lops, .Lseek-.Lops, .Lfilefits-.Lops
+    .long .Lcopywords-.Lops
 .set op_count, (. - .Lops) / 4
 
 .text
@@ -262,6 +263,44 @@ host:
     jmp closedir@PLT
 .Lplatform:
     movl $2, %eax
+    ret
+
+/* High nibble selects the destination, low nibble the source. Check both
+   word ranges in 64 bits before forming addresses, even for an empty copy. */
+.Lcopywords:
+    cmpl $256, %esi
+    jae .Linvalid
+    leaq .Lvectors(%rip), %rax
+    movl %esi, %edi
+    andl $240, %edi
+    andl $15, %esi
+    shll $4, %esi
+    addq %rax, %rdi
+    addq %rax, %rsi
+    movl %edx, %edx
+    movl %ecx, %ecx
+    movl %r8d, %r8d
+    movl 8(%rdi), %eax
+    shlq $7, %rax
+    leaq (%rdx,%r8), %r10
+    cmpq %rax, %r10
+    ja .Linvalid
+    movl 8(%rsi), %eax
+    shlq $7, %rax
+    leaq (%rcx,%r8), %r10
+    cmpq %rax, %r10
+    ja .Linvalid
+    testl %r8d, %r8d
+    jz .Lresized
+    movq (%rdi), %rdi
+    movq (%rsi), %rsi
+    leaq (%rdi,%rdx,4), %rdi
+    leaq (%rsi,%rcx,4), %rsi
+    leaq (,%r8,4), %rdx
+    subq $8, %rsp
+    call memmove@PLT
+    addq $8, %rsp
+    xorl %eax, %eax
     ret
 
 /* Only the checked record number contributes to the 64-bit byte offset. */

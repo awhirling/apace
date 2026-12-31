@@ -6,7 +6,7 @@ check 7168 7168
 reject 7167 '7168 bytes'
 run 7168 messages
 
-# Move a long suffix in both directions. A block boundary falls inside the
+# Grow a row in front of a long suffix. A block boundary falls inside the
 # suffix and another inside the new row. Check every directory entry after
 # growth, replacement with an empty child, truncation and refill.
 packet='(type packet (shape (record (data (vector u8)) (number u32))))
@@ -116,3 +116,76 @@ for action in "(discard (store rows 1 $empty) true)" \
     test "$rc" = 68
     rm "$work/packed_fault"
 done
+
+# Repeatedly reuse a hole, move it across other rows in both directions,
+# then append. Replacing a row next to a gap at equal width needs no move.
+filled="(loop (xs (vector \$packet 12)) (i (range (u32 9)))
+    (unpack (ys ok) (push xs $small) (next ys)) (finish xs))"
+gapped="(loop (xs $filled) (j (range (u32 10)))
+    (if (eq (band j (u32 1)) (u32 0))
+        (next (store xs 3 $large))
+        (next (store xs 3 $empty)))
+    (finish xs))"
+program "(let a $gapped
+  (let b (store a 4 (make \$packet (data (edit (bytes 1 \"a\") 4)) (number (u32 4))))
+  (let right (borrow (r b 4) (eq (load (field r data) 0) 97))
+  (let c (store b 7 $large)
+  (let d (store c 1 $large)
+  (let e (store d 7 (make \$packet (data (edit (fill u8 1 7) 4)) (number (u32 7))))
+  (let f (store e 1 (make \$packet (data (edit (fill u8 1 1) 4)) (number (u32 1))))
+  (let g (store f 4 (make \$packet (data (edit (fill u8 1 4) 4)) (number (u32 4))))
+  (let i (u32 9)
+  (unpack (h added) (push g $small)
+    (let ok (borrow (part h 0 10) (call valid part (u32 0)))
+      (discard h (and right (and added ok))))))))))))))" "$packet"
+run 13824 moved_gap
+
+# A range can cross the hole, start exactly after it, or end before it.
+# Extend another gapped table from a loan and read it after dropping the source.
+program "(let a $gapped
+  (let b $gapped
+  (let left (borrow (part a 1 3) (edit part 3))
+  (let cross (borrow (part a 2 4) (edit part 4))
+  (let output (borrow (part a 4 3)
+       (unpack (after ok) (extend b part) after))
+  (discard a
+  (let left_ok (borrow (r left 2) (eq (len (field r data)) (u32 0)))
+  (let cross_ok (borrow (r cross 3) (eq (load (field r data) 0) 5))
+  (let right_ok (borrow (r output 11) (eq (load (field r data) 0) 6))
+  (let kept (borrow (part output 0 9) (call valid part (u32 0)))
+    (discard left (discard cross (discard output
+       (and kept (and left_ok (and cross_ok right_ok))))))))))))))))" "$packet"
+run 23552 gap_ranges
+
+# Moving an entire table inside a record must omit the unused space.
+# Read it in place and then detach it from its containing table.
+program "(let a $gapped
+  (unpack (table ok) (push (vector \$batch 1) (make \$batch (items (freeze a))))
+  (let before (borrow (r table 0) (call valid (field r items) (u32 0)))
+  (unpack (saved) (load table 0)
+    (discard table (and before (call valid saved (u32 0))))))))" "$packet $batch"
+run 31232 gap_nested
+
+# A repeatable workload for comparing resize costs. Keep the same heap
+# ceiling for the table, its index and the incoming owner.
+case_name=resize
+"$p" --init "$dir/resize.draft" > "$work/input"
+check 139264 139264
+reject 139263 '139264 bytes'
+run 139264 resize
+
+# Guard the amount of work without a timing threshold. During initial growth
+# the index can move up to 256 words. Shifting the 252 later rows on a resize
+# would move 8,820 words in the same allocation and fail this contract.
+lib=$(dirname "$p")/lib
+"$lib/lower.sh" 139264 "$work/input" > "$work/resize.apace"
+APACE_AUTHOR_BUILD="$lib" "$lib/apace-author" focus "$work/resize.apace" io_copy_words > "$work/focus"
+base=$(awk 'NR == 1 { print $2 }' "$work/focus")
+APACE_AUTHOR_BUILD="$lib" "$lib/apace-author" change "$work/resize.apace" > "$work/guarded.apace" <<EOF_GUARD
+(change $base
+  (set io_copy_words
+    (contract (in (dst u32) (to u32) (src u32) (from u32) (count u32))
+      (out bool) (require (or (not (eq dst src)) (le count (u32 256)))) (ensure true))))
+EOF_GUARD
+"$p" --canonical "$work/guarded.apace" "$work/guarded_resize"
+"$work/guarded_resize"

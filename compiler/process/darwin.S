@@ -22,7 +22,7 @@ _main:
 // Tail calls to libSystem preserve its errno for the next request.
 .globl _host
 _host:
-    cmp w0, #31
+    cmp w0, #32
     b.hi Linvalid
     adrp x9, Lstate@PAGE
     add x9, x9, Lstate@PAGEOFF
@@ -65,6 +65,7 @@ Ldispatch:
     b Lvector           // poke
     b Lseek
     b Lfilefits
+    b Lcopywords
 
 Largc:
     ldr w0, [x9]
@@ -246,6 +247,37 @@ Lclosedir:
 Lplatform:
     mov w0, #1
     ret
+
+// High nibble selects the destination, low nibble the source. Check both
+// word ranges in 64 bits before forming addresses, even for an empty copy.
+Lcopywords:
+    cmp w0, #256
+    b.hs Linvalid
+    adrp x9, Lvectors@PAGE
+    add x9, x9, Lvectors@PAGEOFF
+    and w11, w0, #0xf0
+    ubfiz x12, x0, #4, #4
+    add x11, x9, x11
+    add x12, x9, x12
+    mov w4, w4
+    ldr w8, [x11, #8]
+    add x13, x4, w2, uxtw
+    cmp x13, x8, lsl #7
+    b.hi Linvalid
+    ldr w8, [x12, #8]
+    add x13, x4, w3, uxtw
+    cmp x13, x8, lsl #7
+    b.hi Linvalid
+    cbz w4, Lresized
+    ldr x0, [x11]
+    ldr x1, [x12]
+    add x0, x0, w2, uxtw #2
+    add x1, x1, w3, uxtw #2
+    lsl x2, x4, #2
+    enter
+    bl _memmove
+    mov w0, wzr
+    b Lreturn
 
 // Only the checked record number contributes to the 64-bit byte offset.
 Lvector:
