@@ -231,14 +231,38 @@
     (and (call cv_check (u32 4096))
          (call cv_run (u32 4096) (bytes 8192 "scattered_copy") (fill u8 8192 0))))))
 
+(fn cv_partial_space (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let initial (loop (rows (vector $packet 8)) (i (range (u32 8))) (unpack (more ok) (push rows (make ")
+           (call cli_cat (bytes 8192 "$packet (data (edit (fill u8 48 (convert u8 i)) 80)) (number i))) (next more)) (finish rows)) (let a ")
+           (call cli_cat (bytes 8192 "(call resized initial (u32 1) (u32 0)) (let b (call resized a (u32 2) (u32 44)) (let c (call resized ")
+           (call cli_cat (bytes 8192 "b (u32 3) (u32 40)) (let d (call resized c (u32 3) (u32 80)) (let e (call resized d (u32 2) (u32 64)) ")
+           (call cli_cat (bytes 8192 "(let f (call resized e (u32 6) (u32 0)) (let g (call resized f (u32 5) (u32 44)) (let h (call resized ")
+           (call cli_cat (bytes 8192 "g (u32 4) (u32 80)) (let changed (call resized h (u32 5) (u32 64)) (let copy (borrow (part changed 0 ")
+           (call cli_cat (bytes 8192 "8) (edit part 8)) (discard changed (let valid (loop (ok true) (i (range (u32 8))) (let side (if (gt i ")
+           (call cli_cat (bytes 8192 "(u32 3)) (sub (u32 7) i) i) (let expected (if (eq side (u32 0)) (u32 48) (if (eq side (u32 1)) (u32 ")
+           (call cli_cat (bytes 8192 "0) (if (eq side (u32 2)) (u32 64) (u32 80)))) (borrow (r copy i) (next (and ok (and (eq (field r ")
+           (call cli_cat (bytes 8192 "number) i) (and (eq (len (field r data)) expected) (or (eq expected (u32 0)) (eq (load (field r data) ")
+                         (bytes 8192 "(sub expected (u32 1))) (convert u8 i)))))))))) (finish ok)) (discard copy valid))))))))))))))")))))))))))
+           (call cli_cat (call cv_packet)
+           (call cli_cat (bytes 8192 " (fn resized (export) (contract (in (rows (vector $packet)) (i u32) (size u32)) (out (same rows)) ")
+           (call cli_cat (bytes 8192 "(require (and (gt (len rows) i) (le size (u32 80)))) (ensure true)) (body (let data (truncate (edit ")
+                         (bytes 8192 "(fill u8 80 (convert u8 i)) 80) size) (store rows i (make $packet (data data) (number i))))))")))))
+         (call cv_run (u32 2560) (bytes 8192 "partial_space") (fill u8 8192 0)))))
+
 (fn cv_proposal (export)
-  (contract (in (focus (array u8 8192))) (out (array u8 8192))
+  (contract (in (focus (array u8 8192)) (growth bool)) (out (array u8 8192))
     (require true) (ensure true))
   (body
     (let prefix (bytes 8192 "(change ")
     (let base (copy prefix (call cli_len prefix) (view focus 7 65))
     (let change (bytes 8192 " (set io_copy_words (contract (in (dst u32) (to u32) (src u32) (from u32) (count u32)) (out bool) (require (or (not (eq dst src)) ")
-    (let allowed (bytes 8192 "(le count (u32 256))")
+    (let allowed
+      (if growth
+        (bytes 8192 "(or (le count (u32 256)) (and (gt to from) (gt (sub to from) (u32 3))))")
+        (bytes 8192 "(le count (u32 256))"))
       (call cli_cat (call cli_cat base change) (call cli_cat allowed (bytes 8192 ")) (ensure true))))\n")))))))))
 
 (fn cv_guard_moves (export)
@@ -253,13 +277,14 @@
     (let focus (call cli_add (call cli_add author (bytes 8192 "focus")) source)
     (let change (call cli_add (call cli_add author (bytes 8192 "change")) source)
     (let image (call cli_cat (bytes 8192 "guarded_") name)
+    (let growth (call cli_eq name (bytes 8192 "growth"))
       (and (call t_run (call cli_add (call cli_add lower (call cli_num budget)) source) (u32 0))
       (and (call t_check (call io_move cwd (call t_out) cwd source (u32 1)) source)
       (and (call t_run (call cli_add focus (bytes 8192 "io_copy_words")) (u32 0))
-      (and (call t_input change (call cv_proposal (call t_read (call t_out))) (u32 0))
+      (and (call t_input change (call cv_proposal (call t_read (call t_out)) growth) (u32 0))
       (and (call t_check (call io_move cwd (call t_out) cwd source (u32 1)) source)
       (and (call cv_link (call cli_add (call cv_cmd) (bytes 8192 "--canonical")) image)
-           (call t_run (call cli_cmd (call t_path image)) (u32 0)))))))))))))))))
+           (call t_run (call cli_cmd (call t_path image)) (u32 0))))))))))))))))))
 
 (fn cv_workload (export)
   (contract
@@ -280,7 +305,9 @@
     (let lib (call cv_lib)
       (and (call io_setenv (bytes 8192 "APACE_AUTHOR_BUILD") lib)
       (and (call cv_workload lib (bytes 8192 "resize") (u32 139264))
-           (call cv_workload lib (bytes 8192 "scatter") (u32 139264)))))))
+      (and (call cv_workload lib (bytes 8192 "scatter") (u32 139264))
+      (and (call cv_workload lib (bytes 8192 "nearby") (u32 49152))
+           (call cv_workload lib (bytes 8192 "growth") (u32 49152)))))))))
 
 (fn suite (export)
   (contract (in) (out bool) (require true) (ensure true))
@@ -296,4 +323,5 @@
     (and (call cv_ranges_across_holes)
     (and (call cv_compact_nested)
     (and (call cv_multiple_holes)
-         (call cv_guards))))))))))))))
+    (and (call cv_partial_space)
+         (call cv_guards)))))))))))))))

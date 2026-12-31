@@ -1,0 +1,38 @@
+(apace 0)
+
+(type packet (shape (record (data (vector u8)) (number u32))))
+
+(fn main (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let initial
+      (loop (rows (vector $packet 256)) (i (range (u32 256)))
+        (let row (make $packet (data (edit (fill u8 48 (convert u8 i)) 96)) (number i))
+          (unpack (after ok) (push rows row) (next after)))
+        (finish rows))
+    (let updated
+      (loop (rows initial) (j (range (u32 32)))
+        (let offset (mul j (u32 8))
+        (let left (add offset (u32 1))
+        (let right (add offset (u32 6))
+        (let a (store rows left (make $packet (data (vector u8 96)) (number left)))
+        (let b (store a (add offset (u32 3))
+          (make $packet (data (edit (fill u8 96 77) 96)) (number (add offset (u32 3)))))
+        (let c (store b right (make $packet (data (vector u8 96)) (number right)))
+          (next (store c (add offset (u32 4))
+            (make $packet (data (edit (fill u8 96 77) 96)) (number (add offset (u32 4))))))))))))
+        (finish rows))
+    (let valid
+      (loop (ok true) (i (range (u32 256)))
+        (let k (band i (u32 7))
+        (borrow (item updated i)
+          (next (and ok
+            (and (eq (field item number) i)
+              (if (or (eq k (u32 1)) (eq k (u32 6)))
+                (eq (len (field item data)) (u32 0))
+              (if (or (eq k (u32 3)) (eq k (u32 4)))
+                (eq (load (field item data) 95) 77)
+                (eq (load (field item data) 47) (convert u8 i)))))))))
+        (finish ok))
+      (discard updated (pair (if valid 0 1) (pair src used))))))))

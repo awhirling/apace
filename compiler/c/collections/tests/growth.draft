@@ -1,0 +1,29 @@
+(apace 0)
+
+(type packet (shape (record (data (vector u8)) (number u32))))
+
+(fn main (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let initial
+      (loop (rows (vector $packet 256)) (i (range (u32 256)))
+        (let row (make $packet (data (edit (fill u8 16 (convert u8 i)) 256)) (number i))
+          (unpack (after ok) (push rows row) (next after)))
+        (finish rows))
+    (let updated
+      (loop (rows initial) (j (range (u32 60)))
+        (let size (add (u32 20) (mul (u32 4) j))
+        (let payload (truncate (edit (fill u8 256 77) 256) size)
+          (next (store rows 3 (make $packet (data payload) (number (u32 3)))))))
+        (finish rows))
+    (let valid
+      (loop (ok true) (i (range (u32 256)))
+        (borrow (item updated i)
+          (next (and ok
+            (and (eq (field item number) i)
+              (if (eq i (u32 3))
+                (eq (load (field item data) 255) 77)
+                (eq (load (field item data) 15) (convert u8 i)))))))
+        (finish ok))
+      (discard updated (pair (if valid 0 1) (pair src used))))))))
