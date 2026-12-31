@@ -1,5 +1,22 @@
 (apace 0)
 
+(fn @0300ffdfdef845068d7587c5e531ec11
+  (label scalar_row)
+  (export)
+  (contract
+    (in (data (array u8 65536)) (start u32) (used u32))
+    (out (pair u8 (pair (array u8 452) u32)))
+    (require (and (le start used) (le used (len data))))
+    (ensure (eq (second (second result)) (u32 452))))
+  (body
+    (use scan @194b4d0783a6901e17c31e7754fdc513)
+    (use unknown @fae0db8f8ca13eb29e7f4e3c73434d8a)
+    (use select_definitions @d87ad67bced7cfcd6f699400e1be71d3)
+    (let parsed (call scan data start used)
+      (if (eq (second parsed) (u32 0))
+        (call unknown (u32 5))
+        (call select_definitions data (first parsed) (second parsed))))))
+
 (fn @079fcab747dc48542ab61fbf31df194a
   (label kind_width)
   (export)
@@ -35,17 +52,32 @@
   (export run)
   (contract
     (in (data (array u8 65536)) (used u32))
-    (out (pair u8 (pair (array u8 452) u32)))
+    (out (pair u8 (pair (array u8 28928) u32)))
     (require (le used (len data)))
-    (ensure (eq (second (second result)) (u32 452))))
+    (ensure (le (second (second result)) (u32 28928))))
   (body
-    (use scan @194b4d0783a6901e17c31e7754fdc513)
-    (use unknown @fae0db8f8ca13eb29e7f4e3c73434d8a)
-    (use select_definitions @d87ad67bced7cfcd6f699400e1be71d3)
-    (let parsed (call scan data used)
-      (if (eq (second parsed) (u32 0))
-        (call unknown (u32 5))
-        (call select_definitions data (first parsed) (second parsed))))))
+    (use scalar_row @0300ffdfdef845068d7587c5e531ec11)
+    (loop
+      (s (pair (u32 0) (pair (fill u8 28928 0) (u32 0))))
+      (i (range used))
+      (let end (add i (u32 1))
+      (let marker (eq (at data i) 30)
+        (if (or marker (eq end used))
+          (let start (first s)
+          (let output (second s)
+          (let n (second output)
+            (if (or (and marker (eq start i)) (le (u32 28928) n))
+              (stop (pair 1 (pair (first output) (u32 0))))
+              (let row (call scalar_row data start (if marker i end))
+              (let written
+                (loop
+                  (dst (first output))
+                  (j (range (u32 452)))
+                  (next (put dst (add n j) (at (first (second row)) j)))
+                  (finish dst))
+                (next (pair end (pair written (add n (u32 452)))))))))))
+          (next s))))
+      (finish (pair 0 (second s))))))
 
 (fn @0ee6b3ff20728dcce18f39b541df9222
   (label branch)
@@ -196,9 +228,9 @@
   (label scan)
   (export)
   (contract
-    (in (data (array u8 65536)) (used u32))
+    (in (data (array u8 65536)) (start u32) (used u32))
     (out (pair (array @7a1c9e3be06ef31d7b83e9675de6dd98 2048) u32))
-    (require (le used (len data)))
+    (require (and (le start used) (le used (len data))))
     (ensure true))
   (body
     (use atom_length @4d6d9758c125418a250c3e402679bb3e)
@@ -212,8 +244,8 @@
                 (width (u32 0))
                 (parent (u32 0))
                 (past (u32 0))))
-            (pair (u32 0) (pair (u32 1) (u32 0)))))
-        (i (range used))
+            (pair start (pair (u32 1) (u32 0)))))
+        (i (range (sub used start)))
         (let pos (first (second s))
         (let idx (first (second (second s)))
         (let outer (second (second (second s)))

@@ -4,6 +4,18 @@
     for (i = 1; i <= NF; i++) {
         if ($i !~ /^[0-9]+$/) bad = 1
         word[n++] = $i
+        if (keys && n == 113) {
+            if ((getline key < keys) != 1 || split(key, fields) != 2) {
+                broken = 1
+                exit 2
+            }
+            target = fields[1]
+            label = fields[2]
+            print target
+            render()
+            if (!json) print ""
+            n = bad = 0
+        }
     }
 }
 function count(k,    i, part, s) {
@@ -92,7 +104,7 @@ function human(    example, reason, k) {
     if (failure == 13) print "Example  " example "  " before " -> " after
     if (failure >= 14) print "Example  " example "  " possible (failure == 14 ? " newly permitted" : " no longer permitted")
 }
-END {
+BEGIN {
     split("signature interface expression work_limit token_limit checker_error", unavailable)
     messages[1] = "Select a scalar function with at most eight arguments."
     messages[2] = "The draft has a different signature."
@@ -107,6 +119,9 @@ END {
     descriptions[6] = "Newly allowed input and result pairs"
     descriptions[7] = "No longer allowed input and result pairs"
     both = length(draft) != 0
+}
+function render(    i, kind, sig) {
+    input = ""
     error = word[0] + 0
     failure = word[1] + 0
     sig = word[2] + 0
@@ -136,5 +151,9 @@ END {
         if (helper_side) printf "No verdict on %s. Check the %s helper %s (%s).\n", caller, helper_side, label, target
         human()
     }
-    exit (error || failure) ? 1 : 0
+    return (error || failure) ? 1 : 0
+}
+END {
+    if (!keys) exit render()
+    if (broken || n || (getline key < keys) != 0) exit 2
 }

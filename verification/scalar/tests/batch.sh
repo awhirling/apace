@@ -80,4 +80,58 @@ rc=0
 "$a" scalar "$src" --all "$src" > "$work/out" 2> "$work/err" || rc=$?
 test "$rc" = 2
 test ! -s "$work/out"
+# Span two full worker requests and a short final request. Faults on
+# either side of the first boundary must retain the right ID and input.
+cp docs/fixtures/reverse.apace "$work/leaves"
+awk 'BEGIN {
+    for (i = 131; i > 0; i--) {
+        body = (i == 64 || i == 65) ? "(add n 1)" : (i == 129 ? "(first (pair n n))" : "n")
+        printf "(fn @%032x (label leaf%d) (export) (contract (in (n u8)) (out u8) (require true) (ensure true)) (body %s))\n", i, i, body
+    }
+}' >> "$work/leaves"
+check "$work/leaves" 1 2 128 2 1
+for i in 1 63 128 130 131; do match "$work/leaves" "leaf$i" 0; done
+for i in 64 65 129; do match "$work/leaves" "leaf$i" 1; done
+sed 's/(label leaf/(label renamed/g' "$work/leaves" > "$work/renamed"
+rc=0
+"$a" impact "$work/leaves" "$work/renamed" --json > "$work/report" || rc=$?
+test "$rc" = 1
+grep -Fq '"established":128,"refuted":2,"unknown":1,' "$work/report"
+for i in 64 65 129 131; do
+    rc=0
+    "$a" scalar "$work/leaves" "leaf$i" "$work/renamed" --json > "$work/single" || rc=$?
+    if [ "$i" = 131 ]; then test "$rc" = 0; else test "$rc" = 1; fi
+    grep -Fq "\"result\":$(cat "$work/single")}" "$work/report"
+done
+# A short worker reply must not shift subsequent reports. Force failure
+# on the second group, then compare the individual retries byte for byte.
+bin=${APACE_AUTHOR_BUILD:-apps/author/.build}
+mkdir "$work/probe"
+cp "$bin/compiler" "$bin/author" "$work/probe/"
+cp "$bin/scalar" "$work/native"
+cat > "$work/probe/scalar" <<'PROBE'
+#!/bin/sh
+set -eu
+cat > "$probe/input"
+n=$(tr -cd '\036' < "$probe/input" | wc -c)
+echo "$((n + 1))" >> "$probe/sizes"
+if [ -f "$probe/short" ] && [ "$(wc -l < "$probe/sizes")" -eq 2 ]; then
+    printf short
+    exit 0
+fi
+exec "$probe/native" < "$probe/input"
+PROBE
+chmod 700 "$work/probe/scalar"
+(
+    export APACE_AUTHOR_BUILD="$work/probe" probe="$work"
+    check "$work/leaves" 1 2 128 2 1
+    printf '64\n64\n3\n' > "$work/expected"
+    cmp "$work/expected" "$work/sizes"
+    cp "$work/report" "$work/proper"
+    : > "$work/sizes"
+    : > "$work/short"
+    check "$work/leaves" 1 2 128 2 1
+    cmp "$work/proper" "$work/report"
+    test "$(wc -l < "$work/sizes")" -eq 133
+)
 echo 'Scalar batches matched individual checks, including helper failures, duplicate labels and empty selections.'
