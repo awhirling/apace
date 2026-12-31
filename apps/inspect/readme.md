@@ -95,9 +95,27 @@ apps/inspect/build.sh --process "$tmp/tools" "$tmp/apace-inspect"
 "$tmp/apace-inspect" "$tmp/apace-inspect"
 ```
 
-Omit the argument or pass `-` to read stdin. Use `./-` for a file named `-`. A path must name a regular file of at most 16 MiB. The command rejects a final symlink. Too many arguments or oversized input exit 64. File access and transfer errors exit 65. Discard partial output after a failed write.
+Omit the argument or pass `-` to read stdin. Use `./-` or `./--json` for a file named like an option. A path must name a regular file of at most 16 MiB. The command rejects a final symlink. Too many arguments or oversized input exit 64. File access and transfer errors exit 65. Discard partial output after a failed write.
 
-The [process entry](process.apace) reads the complete input, closes any file it opened and calls the same `inspect_image` reader as the stream build. Use `apps/inspect/build.sh --process "$tmp/tools" --source` to print the assembled program for editing.
+The [process entry](process.apace) reads the complete input, closes any file it opened and shares the `inspect_report` reader with the stream build. Use `apps/inspect/build.sh --process "$tmp/tools" --source` to print the assembled program for editing.
+
+### Read the report as JSON
+
+Pass `--json` to the file build or the installed `apace-inspect`. These commands use the build above.
+
+```sh
+"$tmp/apace-inspect" --json bootstrap/seed/0/expander.elf
+xxd -r -p docs/fixtures/service/writer.apx.hex | "$tmp/apace-inspect" --json -
+```
+
+A successful read prints one JSON object followed by a newline. The `format` and `arch` fields identify the image. Sizes and offsets count bytes. The same input checks, diagnostics and exit codes apply in both modes. Read stdout only after a successful exit.
+
+| Format | Fields |
+|---|---|
+| APX version 0 | `run` identifies the entry definition. `entry` is its offset within the text. `input` and `output` give the maximum lengths. |
+| APX version 1 | `slots`, `sites` and `entries` keep their original order. A site's `slot` and `resume` index the slot and entry arrays from zero. Each entry includes `start` and excludes `end`. |
+| Mach-O | `sections` lists each segment and section name separately. A null `offset` marks zero-fill. An executable includes `entry_offset`. |
+| ELF | `segments` contains only loadable segments. The entry, offsets, addresses and sizes are hexadecimal strings with 16 digits after `0x`, preserving all 64 bits. |
 
 ## Individual readers
 

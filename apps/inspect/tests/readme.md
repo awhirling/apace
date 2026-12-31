@@ -6,6 +6,12 @@ The [Mach-O cases](macho/run.sh) use [synthetic data](macho/fixtures.awk) includ
 
 After the [file build](../readme.md#open-a-file-by-name), run `apps/inspect/tests/process.sh "$tmp/tools"` with the ordinary authoring tool still available. The [suite](process.sh) compares status, stdout and stderr across file and stream input. It also checks multi-block reports, closed descriptors, missing files, directories, symlinks, named pipes and the 16 MiB boundary.
 
+The [JSON checks](json.sh) run as part of the file suite. They compare complete records from files and stdin, including full tables, escaped Mach-O names, a 64-bit ELF entry and rejected images. To test an installed copy directly, run the following from the repository root.
+
+```sh
+apps/inspect/tests/json.sh "$(command -v apace-inspect)"
+```
+
 ## APX checks
 
 The [APX suite](apx/run.sh) compares both summaries byte for byte, widens a slot, tests malformed tables and checks input and output limits. To check every proper prefix of each fixture too, use the standalone reader so even an empty input reaches it.

@@ -26,7 +26,7 @@ trap 'exit 1' HUP INT TERM
 {
     sed 's/(export run)/(export)/' "$work/elf"
     sed '1d;s/(export run)/(export)/' "$work/apx"
-    cat "$app/macho.apace"
+    cat "$app/macho.apace" "$app/json.apace"
     if [ -n "$tools" ]; then
         sed 's/(export run)/(export)/' "$app/entry.apace"
         cat "$tools/lib/library.apace" "$app/process.apace"

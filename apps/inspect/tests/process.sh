@@ -82,7 +82,7 @@ compare < "$work/full"
 compare - < "$work/full"
 printf 'The file exceeds 16 MiB.\n' > "$work/diagnostic"
 compare "$work/full"
-printf 'Usage: apace-inspect [FILE|-]\n' > "$work/diagnostic"
+printf 'Usage: apace-inspect [--json] [FILE|-]\n' > "$work/diagnostic"
 compare "$work/full" other
 
 # A read failure must produce no partial report. A failed write is an I/O error.
@@ -100,3 +100,5 @@ for path in "$work" "$work/link" "$work/pipe" "$work/missing" '' /dev/null; do
     compare "$path" < "$work/file with spaces"
 done
 echo 'File, stdin, multi-block reports and inspector I/O checks passed.'
+
+"$app/tests/json.sh" "$inspect"
