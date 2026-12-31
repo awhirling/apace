@@ -22,7 +22,7 @@ _main:
 // Tail calls to libSystem preserve its errno for the next request.
 .globl _host
 _host:
-    cmp w0, #29
+    cmp w0, #30
     b.hi Linvalid
     adrp x9, Lstate@PAGE
     add x9, x9, Lstate@PAGEOFF
@@ -63,6 +63,7 @@ Ldispatch:
     b Lvector           // store
     b Lvector           // peek
     b Lvector           // poke
+    b Lseek
 
 Largc:
     ldr w0, [x9]
@@ -105,6 +106,16 @@ Lwrite:
     b.hi Linvalid
     add x1, x5, w3, uxtw
     b _write
+Lseek:
+    tbnz w3, #31, Linvalid
+    mov w1, w2
+    orr x1, x1, x3, lsl #32
+    mov w2, wzr         // SEEK_SET
+    enter
+    bl _lseek
+    // Return a status. The low word of a successful offset may be UINT_MAX.
+    asr x0, x0, #63
+    b Lreturn
 
 // A one-name request owns the full payload. A two-name request gives
 // each path 4096 bytes. Check both terminators before calling libSystem.

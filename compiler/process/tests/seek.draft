@@ -1,0 +1,39 @@
+(apace 0)
+
+(fn check_byte (export)
+  (contract (in (expected u8)) (out bool) (require true) (ensure true))
+  (body
+    (let got (call io_read (u32 0) (u32 1))
+      (and (eq (second got) (u32 1)) (eq (at (first got) 0) expected)))))
+
+(fn check_file (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let zero (u32 0)
+    (let one (u32 1)
+    (let max (u32 4294967295)
+      (and (call io_seek zero max zero)
+      (and (eq (second (call io_read zero one)) zero)
+      (and (call io_seek zero zero one)
+      (and (eq (second (call io_read zero one)) zero)
+      (and (call io_seek zero one zero)
+      (and (not (call io_seek max zero zero))
+      (and (eq (call io_errno) (u32 9))
+      (and (not (call io_seek zero zero (u32 2147483648)))
+      (and (eq (call io_errno) (u32 22))
+      (and (call check_byte 66)
+      (and (eq (second (call io_read zero one)) zero)
+      (and (call io_seek zero zero zero)
+        (call check_byte 65))))))))))))))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let ok
+      (if (eq (call io_argc) (u32 1))
+        (call check_file)
+        (and (not (call io_seek (u32 0) (u32 1) (u32 0))) (call check_byte 65)))
+      (pair (if ok 0 1) (pair input (u32 0))))))

@@ -50,6 +50,15 @@ EOF
 "$build" --init "$dir/tests/scratch.draft" > "$work/scratch.apace"
 "$build" "$work/scratch.apace" "$work/scratch"
 "$work/scratch"
+# Seek to 4 GiB - 1 and 4 GiB without writing a large file. The first
+# position has a low word of UINT_MAX. Dropping the second's high word
+# would read A instead of EOF. Failed seeks must leave input untouched.
+"$build" --init "$dir/tests/seek.draft" > "$work/seek.apace"
+"$build" "$work/seek.apace" "$work/seek"
+printf AB > "$work/data"
+"$work/seek" < "$work/data"
+printf AB | cmp - "$work/data"
+printf AB | "$work/seek" pipe
 "$build" --init "$dir/show.draft" > "$work/show.apace"
 "$build" --canonical "$work/show.apace" "$work/show"
 "$work/show" "$work/test.apace" <&- > "$work/shown"

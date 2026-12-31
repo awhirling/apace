@@ -40,7 +40,7 @@ main:
     .long .Lfstat-.Lops, .Lfstatat-.Lops, .Lentropy-.Lops, .Luid-.Lops
     .long .Lpid-.Lops, .Lfdopendir-.Lops, .Lreaddir-.Lops, .Lclosedir-.Lops
     .long .Lplatform-.Lops, .Lvector-.Lops, .Lvector-.Lops, .Lvector-.Lops
-    .long .Lvector-.Lops, .Lvector-.Lops
+    .long .Lvector-.Lops, .Lvector-.Lops, .Lseek-.Lops
 .set op_count, (. - .Lops) / 4
 
 .text
@@ -91,6 +91,19 @@ host:
     call __errno_location@PLT
     addq $8, %rsp
     movl (%rax), %eax
+    ret
+.Lseek:
+    testl %ecx, %ecx
+    js .Linvalid
+    movl %esi, %edi
+    movl %edx, %esi
+    shlq $32, %rcx
+    orq %rcx, %rsi
+    xorl %edx, %edx                 /* SEEK_SET */
+    subq $8, %rsp
+    call lseek@PLT
+    addq $8, %rsp
+    sarq $63, %rax                  /* status from the full 64-bit result */
     ret
 .Lread:
     cmpl $8192, %edx

@@ -32,6 +32,7 @@ A **block** is `(array u8 8192)`. Functions returning bytes give a pair of the b
 |---|---|
 | `io_argc()`, `io_arg(i)` | Argument count including the executable, and argument bytes. Maximum 8,191 bytes per argument. |
 | `io_read(fd, limit)` | Up to one block. Zero means EOF for a positive request. Short reads are valid. |
+| `io_seek(fd, low, high)` | Set the absolute file position to `high × 2³² + low` bytes. Returns false for a high word above 2,147,483,647 or a failed seek. Seeking beyond EOF does not extend a regular file. |
 | `io_write(fd, block, count)` | Writes all requested bytes or returns false. Both stream helpers retry interrupted transfers. |
 | `io_cwd()`, `io_open(dir, name, kind)` | Use the current directory or a directory descriptor. Kinds 0–3 select read, directory, exclusive creation or read/write with creation and no truncation. |
 | `io_stat(fd)`, `io_lookup(dir, name)` | Check `valid` first. See `io_info` for mode, owner, links, device, inode, size and times. Lookup reports a final symlink itself. |
