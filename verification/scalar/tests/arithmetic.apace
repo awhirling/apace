@@ -14,7 +14,7 @@
     (use agrees @9fe5c801af17d648f61a01b0a6f80d41)
     (let bits
       (loop
-        (s (fill u8 128 0))
+        (s (fill u8 288 0))
         (i (range (u32 8)))
         (let k (mul i (u32 3))
           (next
@@ -34,10 +34,10 @@
           (next (pair (add (first s) (u32 1)) (sub (second s) y))))
         (finish s))
       (and
-        (call agrees nodes wires bits (u32 3) times (gt times (u32 255)))
+        (call agrees nodes wires bits (u32 4) times (gt times (u32 255)))
       (and
-        (call agrees nodes wires bits (u32 4) (first division) zero)
-        (call agrees nodes wires bits (u32 5) (second division) zero)))))))))
+        (call agrees nodes wires bits (u32 5) (first division) zero)
+        (call agrees nodes wires bits (u32 6) (second division) zero)))))))))
 
 (fn @9fe5c801af17d648f61a01b0a6f80d41
   (label agrees)
@@ -46,7 +46,7 @@
     (in
       (nodes (array @267f4f616413c77bf9e85435d6057bb7 65536))
       (wires (array u32 262144))
-      (bits (array u8 128))
+      (bits (array u8 288))
       (id u32)
       (expected u32)
       (fault bool))
@@ -82,17 +82,17 @@
             (put
               (put
                 (fill @0c8b26cc9c54d39908667ef39599252d 1024 (call unsupported))
-                1
+                2
                 (call instruction 27 (u32 8) (u32 0) (u32 0) (u32 0)))
-              2
+              3
               (call instruction 27 (u32 8) (u32 1) (u32 0) (u32 0)))
-            3
-            (call instruction 32 (u32 8) (u32 1) (u32 2) (u32 0)))
-          4
-          (call instruction 33 (u32 8) (u32 1) (u32 2) (u32 0)))
-        5
-        (call instruction 34 (u32 8) (u32 1) (u32 2) (u32 0)))
-    (let diagram (call solve exprs (u32 131082) (mul (u32 6) (u32 8192)))
+            4
+            (call instruction 32 (u32 8) (u32 2) (u32 3) (u32 0)))
+          5
+          (call instruction 33 (u32 8) (u32 2) (u32 3) (u32 0)))
+        6
+        (call instruction 34 (u32 8) (u32 2) (u32 3) (u32 0)))
+    (let diagram (call solve exprs (u32 131082) (mul (u32 7) (u32 8192)))
     (let valid
       (and
         (gt (second (second diagram)) (u32 0))

@@ -64,7 +64,7 @@ for label in low_bits selected enabled odd; do match "$work/shared" "$label" 1; 
 
 check "$cases/loops.apace" 1 1 1 0 1
 match "$cases/loops.apace" reference 1
-# Width is a limit of the checker. It must not hide a scalar candidate.
+# A case just beyond three words must agree with a single check.
 "$a" change "$src" > "$work/wide" <<EOF
 (change $base
   (add (fn beyond (export)
@@ -72,9 +72,8 @@ match "$cases/loops.apace" reference 1
       (require true) (ensure true))
     (body flag))))
 EOF
-check "$work/wide" 1 1 5 0 1
-match "$work/wide" beyond 1
-grep -Fq '"reason":"signature"' "$work/report"
+check "$work/wide" 0 1 6 0 0
+match "$work/wide" beyond 0
 check docs/fixtures/reverse.apace 1 2 0 0 0
 grep -Fq '"definitions":[]' "$work/report"
 rc=0

@@ -129,3 +129,22 @@ compare "$work/mac.apace" close_copy 79228162514264337593543950336 <<'END'
 (if (or (le b a) (eq (shr words 5) (u32 0))) false
     (le (sub (sub b (u32 1)) a) (u32 62)))
 END
+
+# Describe last-use operands directly by operation ranges. The high bit of
+# d distinguishes an immediate from a slot on binary operations.
+compare "$work/mac.apace" last_use 374144419156711147060143317175368453031918731001856 <<'END'
+(let binary
+    (or (and (le 17 op) (le op 25))
+        (or (and (le 33 op) (le op 37)) (and (le 40 op) (le op 43))))
+(let left
+    (or (or (and (le 6 op) (le op 9)) (or (eq op 11) (eq op 12)))
+    (or (or (and (le 16 op) (le op 25)) (and (le 32 op) (le op 43)))
+    (or (or (eq op 50) (eq op 53))
+    (or (and (eq c (u32 1)) (or (eq op 1) (eq op 13)))
+    (or (and (eq c (u32 0)) (eq op 54))
+        (and (gt b (u32 0)) (or (eq op 14) (eq op 15))))))))
+(let right
+    (or (and binary (eq (shr d 31) (u32 0)))
+    (or (le 56 op)
+        (or (eq (shr op 1) 13) (eq (shr op 1) 15))))
+  (or (and left (eq slot a)) (and right (eq slot b))))))

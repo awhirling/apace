@@ -158,7 +158,41 @@ established "$base" test
 subject "$base" '(x u8)' u8 true true '(if true x (loop (v x) (i (range x)) (next v) (finish v)))'
 reject unknown expression "$base" test
 subject "$base" '(x u32) (y u32) (z u32) (flag bool)' bool true true flag
-reject unknown signature "$base" test
+established "$base" test
+has '"checked":158456325028528675187087900672,'
+# All eight arguments and a prospective result can be 32-bit words.
+eight='(a u32) (b u32) (c u32) (d u32) (e u32) (f u32) (g u32) (h u32)'
+subject "$base" "$eight" u32 true '(eq result h)' h
+established "$base" test
+has '"checked":115792089237316195423570985008687907853269984665640564039457584007913129639936,"admitted":115792089237316195423570985008687907853269984665640564039457584007913129639936}'
+subject "$draft" "$eight" u32 true '(eq result h)' '(bxor h (u32 0))'
+established "$base" test "$draft"
+has '"returned":0,'
+subject "$draft" "$eight" u32 true true h
+reject refuted added "$base" test "$draft"
+has '"added_pairs":497323236293994552918066052723249855091768242944077732774823412853701913004620245893120,'
+subject "$base" "$eight" u32 true '(eq result (shl result (u32 32)))' a
+reject refuted post_fault "$base" test
+has '"failing_pairs":497323236409786642155382248146820840100456150797347717440463976893159497012533375533056,'
+# One failing pair forces the witness to visit all 288 ranks.
+gate='(eq result (u32 4294967295))'
+for field in h g f e d c b a; do
+    gate="(and (eq $field (u32 4294967295)) $gate)"
+done
+subject "$base" "$eight" u32 true "(if $gate (eq result (add result (u32 1))) true)" a
+reject refuted post_fault "$base" test
+has '"failing_pairs":1,'
+has '"input":[4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295],"result":4294967295'
+subject "$base" "$eight" u32 true true '(add h (u32 1))'
+reject refuted body_fault "$base" test
+has '"failing_inputs":26959946667150639794667015087019630673637144422540572481103610249216,'
+has '"input":[0, 0, 0, 0, 0, 0, 0, 4294967295]'
+subject "$base" "$eight" u32 true true h
+subject "$draft" "$eight" u32 true true '(if (eq h (u32 2147483648)) (u32 7) h)'
+reject refuted returned "$base" test "$draft"
+has '"returned":26959946667150639794667015087019630673637144422540572481103610249216,'
+has '"input":[0, 0, 0, 0, 0, 0, 0, 2147483648],"before":2147483648,"after":7'
+
 subject "$base" '(x u32) (y u32)' bool true true '(eq (shl x 16) y)'
 reject unknown work_limit "$base" test
 # The loop counts set bits below a cutoff. Independently divide by two
@@ -277,6 +311,9 @@ cat verification/scalar/tests/arithmetic.apace >> "$work/arithmetic.apace"
 "$work/arithmetic" < /dev/null > "$work/actual"
 printf '\001' > "$work/expected"
 cmp "$work/expected" "$work/actual"
+# The offset only needs room for bit - 1 when both row and bit are nonzero.
+established verification/scalar/checker.apace shifted_bit
+has '"checked":340282366920938463463374607431768211456,"admitted":170141183618925556714099118722993094656}'
 established compiler/conformance/packets.apace marker
 has '"checked":65536,"admitted":65536}'
 compiler/macos/build.sh assemble --draft > "$work/mac.apace"

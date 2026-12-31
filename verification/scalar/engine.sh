@@ -120,7 +120,7 @@ run_worker() {
     fi
     "$work/scalar" < "$work/request" > "$work/result" ||
         unknown checker_error "The checker stopped without a result."
-    [ "$(wc -c < "$work/result")" -eq 236 ] ||
+    [ "$(wc -c < "$work/result")" -eq 452 ] ||
         unknown checker_error "The checker returned an incomplete response."
     # Both supported hosts are little-endian. Preserve every word and all count digits.
     od -An -v -tu4 "$work/result" > "$work/words"

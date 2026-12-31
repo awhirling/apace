@@ -1,5 +1,5 @@
-# 59 little-endian words: status, failure, signature, witness, nine counts.
-# Each count is five base-100,000,000 limbs. Never round-trip it through a float.
+# 113 little-endian words: status, failure, signature, witness, nine counts.
+# Each count is eleven base-100,000,000 limbs. Never round-trip it through a float.
 {
     for (i = 1; i <= NF; i++) {
         if ($i !~ /^[0-9]+$/) bad = 1
@@ -7,8 +7,8 @@
     }
 }
 function count(k,    i, part, s) {
-    for (i = 4; i >= 0; i--) {
-        part = word[14 + 5*k + i]
+    for (i = 10; i >= 0; i--) {
+        part = word[14 + 11*k + i]
         if (part >= 100000000) bad = 1
         s = s sprintf("%08d", part)
     }
@@ -94,7 +94,7 @@ function human(    example, reason, k) {
 }
 END {
     split("signature interface expression work_limit token_limit checker_error", unavailable)
-    messages[1] = "Select a scalar function with at most eight arguments and 96 input bits."
+    messages[1] = "Select a scalar function with at most eight arguments."
     messages[2] = "The draft has a different signature."
     messages[3] = "An expression is unsupported or exceeds the checker’s capacity."
     messages[4] = "The checker reached its work limit."
@@ -123,7 +123,7 @@ END {
     possible = scalar(sig, word[11])
     before = scalar(sig, word[12])
     after = scalar(sig, word[13])
-    if (n != 59 || bad || error > 5 || failure > (both ? 15 : 5) || (!error && (!sig || sig > 3 || totals[0] == "0"))) error = 6
+    if (n != 113 || bad || error > 5 || failure > (both ? 15 : 5) || (!error && (!sig || sig > 3 || totals[0] == "0"))) error = 6
     if (helper_side && !error && !failure) exit 0
     # The batch adapter removes this private line before publishing a report.
     if (annotate) print (error || helper_side ? "unknown" : (failure ? "refuted" : "established"))

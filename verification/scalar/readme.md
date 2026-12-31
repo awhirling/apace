@@ -189,9 +189,19 @@ Even independent edits can disagree about behavior. Suppose a draft replaces `se
 
 A conflict, failed compilation, changed behavior or unknown verdict stops the operation. All three canonical programs together must fit one author request. Success prints a canonical draft and leaves every file untouched. This is an unscoped check for scalar refactors. No permission or approval follows from it. For an issued planner task use [rebase](../../apps/author/readme.md#recheck-concurrent-edits).
 
+## Check a compiler helper with six arguments
+
+The Apple silicon optimizer uses `last_use` to decide whether an instruction reads a particular slot. The [reference check](tests/references.sh) groups the operation numbers by which operands they read. Apace checks the two implementations over every combination of an operation byte and five 32-bit words, or 2¹⁶⁸ inputs. To check the helper’s own contract, run the following from the repository root.
+
+```sh
+compiler/macos/build.sh assemble --draft | apps/author/apace-author scalar - last_use
+```
+
+Counts in JSON are decimal integers. Read them with a parser that preserves large integers if you need exact totals.
+
 ## Supported source
 
-The selected function and each helper can take zero to eight `bool`, `u8` or `u32` arguments totaling at most 96 bits and return one scalar result. Both versions of the selected function must have identical argument types in order and the same result type. The argument names may change.
+The selected function and each helper can take zero to eight `bool`, `u8` or `u32` arguments totaling at most 256 bits and return one scalar result. Both versions of the selected function must have identical argument types in order and the same result type. The argument names may change.
 
 - Literals, variables, `result`, `let`, `if`, `and`, `or`, `not`, `eq`, `le`, `gt`.
 - Checked `add`, `sub`, `mul`, `div`, `rem`, `convert` and exact scalar `as`. Overflow, underflow, division by zero and remainder by zero are faults on executed paths.
@@ -216,7 +226,7 @@ On Apple silicon, `scalar FILE --all --json` on the [Accord process](https://git
 1. `scan`, `definition` and `expressions` index the selected source and visit operands before their operators. The guarantee is interpreted twice, with a free result and with the actual answer.
 2. `claims` adds the predicates to test. `operation_at` produces a Boolean circuit for each expression. Each word has value bits and a separate fault flag. A conditional propagates only the selected arm's fault. Addition and subtraction propagate carry and borrow one bit at a time.
 3. `solve` computes a reduced ordered binary decision diagram for each circuit output. Input and result bits are interleaved from least significant to most significant. A node tests one bit. Equal children collapse. Identical rank and child triples share a node. The cache checks all three operands on every hit.
-4. `populations` counts satisfying assignments from children upward, accounting for every skipped rank. Unused bits in the 128-bit space and unused result dimensions contribute exact powers of two, removed by `cardinality`. `witness` follows a satisfying path and assigns zero to skipped bits.
+4. `populations` counts satisfying assignments from children upward, accounting for every skipped rank. The worker allocates one variable for each bit of the arguments and prospective result. When a question counts inputs alone, `cardinality` divides out the result dimensions. Eleven base-100,000,000 digits hold counts through 2²⁸⁸ exactly. `witness` follows a satisfying path and assigns zero to skipped bits.
 
 Each snapshot can contribute up to 32 distinct functions, including the selected one. The worker accepts 65,536 request bytes including the keyword row, up to 2,039 indexed tokens and 998 expression slots shared across both sides and both readings of their guarantees. Each call site expands the callee's expressions with its own argument bindings. Each unrolled iteration also consumes slots. A small helper can exceed the expression budget when called repeatedly, including in a loop. Exhausting this budget gives `unknown` with reason `expression`.
 
@@ -230,8 +240,8 @@ Use `apps/author/apace-author focus verification/scalar/checker.apace solve` to 
 - For calls the adapter adds keyword 30, which maps to code 35. `expressions` visits each argument once, then walks the helper's requirement, body and guarantee using the actual result. It folds argument faults into the guarantee's fault flag with the same strict rule as `let`. `callee_fault` also rejects a false requirement or guarantee.
 - When a group contains a loop, the keyword row includes `call` followed by `loop`, `range`, `next`, `stop` and `finish` at positions 31–35. These last five map to codes 36–40 during traversal. The solver sees only the existing scalar operations.
 - `goal` uses rows 0–6 for original validity and 7–13 for draft validity. Rows 14–16 test lost, gained and common inputs. Rows 17–18 compare answers. Rows 19–22 compare allowed results. `test_row` selects the predicates used for counts and witnesses.
-- Each expression reserves 256 wire addresses. Offsets 0–219 hold temporary values, 223 holds the final fault flag and 224–255 hold result bits. Addresses 0 and 1 are constants and 2–129 hold input and prospective result bits. The high bits of the program counter select the expression. The low 13 bits select an operation in its circuit.
-- `solve` evaluates each gate as a choice between two diagrams under a third. Job phases 0, 1 and 2 start a choice, resume after its low branch and combine both branches. The node table reserves indices 0–129 for the same constants and variables as the wire table.
+- Each expression reserves 256 wire addresses. Offsets 0–219 hold temporary values, 223 holds the final fault flag and 224–255 hold result bits. Addresses 0 and 1 are constants. Up to 288 input and prospective result bits occupy consecutive addresses starting at 2. The first expression starts at address 512. The high bits of the program counter select the expression. The low 13 bits select an operation in its circuit.
+- `solve` evaluates each gate as a choice between two diagrams under a third. Job phases 0, 1 and 2 start a choice, resume after its low branch and combine both branches. The node table starts with the same constants and variables as the wire table.
 
 ### How loops expand
 
@@ -248,4 +258,4 @@ The walker revisits the same source tokens with a new state and a constant item 
 - Multiplication doubles the partial product and conditionally adds the multiplicand. A bit shifted out of the word or a carry out of the addition sets the overflow flag for all later rounds.
 - Division shifts in one dividend bit and subtracts the divisor. A borrow keeps the shifted remainder and sets the quotient bit to zero. Otherwise the difference becomes the new remainder and the bit is one. The shifted value fits because it cannot exceed the dividend prefix consumed so far. Both division and remainder check whether any divisor bit was set.
 
-Run `verification/scalar/tests/run.sh` after building. The suite checks exact counts up to 39 decimal digits, reached and skipped faults, capacity failures and a comparison against a [native loop](tests/cases.apace). The [arithmetic oracle](tests/arithmetic.apace) uses repeated addition and subtraction to check each product, quotient, remainder and fault on all 65,536 byte pairs.
+Run `verification/scalar/tests/run.sh` after building. The suite checks exact counts up to 87 decimal digits, reached and skipped faults, capacity failures and a comparison against a [native loop](tests/cases.apace). The [arithmetic oracle](tests/arithmetic.apace) uses repeated addition and subtraction to check each product, quotient, remainder and fault on all 65,536 byte pairs.
