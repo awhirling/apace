@@ -1,0 +1,32 @@
+(apace 0)
+
+(fn update_rows (export)
+  (contract
+    (in (left (vector u8)) (value u8) (right (vector u32)) (flags (vector bool)))
+    (out (pair (same left) (pair (same right) (same flags))))
+    (require (and (gt (len left) (u32 0)) (gt (len right) (u32 0))))
+    (ensure
+      (and (eq (len (first result)) (len left))
+        (and (eq (limit (first (second result))) (limit right))
+             (eq (limit (second (second result))) (limit flags))))))
+  (body
+    (unpack (next_flags ok) (push flags true)
+      (pair (store left 0 value) (pair (store right 0 (u32 600)) next_flags)))))
+
+(fn forward_rows (export)
+  (contract
+    (in (a (vector u8)) (b (vector u32)) (c (vector bool)))
+    (out (pair (same a) (pair (same b) (same c))))
+    (require true) (ensure true))
+  (body (call update_rows a 42 b c)))
+
+(fn entry (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let bytes (edit (bytes 1 "x") 1)
+    (let words (edit (fill u32 1 (u32 1)) 1)
+    (let bits (vector bool 1)
+      (unpack (x y z) (call forward_rows bytes words bits)
+        (let good (and (eq (load x 0) 42) (and (eq (load y 0) (u32 600)) (load z 0)))
+          (discard y (discard z (discard x (pair (if good 0 1) (pair src used))))))))))))

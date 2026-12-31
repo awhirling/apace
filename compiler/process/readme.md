@@ -40,6 +40,8 @@ Use [vectors and immutable slices](../c/collections/readme.md) for a growing seq
 
 The result is `olleh`. Use the same budget for checking and building. It covers vector backing storage, including the old allocation during growth. Fixed frames and other process memory are separate. Budgeted builds always run the collection reader, even with `--canonical`. Use ordinary process mode for programs that manage their own scratch slots.
 
+Private helpers can update [several independent vectors](../c/collections/readme.md#functions-and-control-flow) in one call. Return each owner in parameter order and use `unpack` for the successors. The process target uses its own `slice` and `borrow` operations. Composite record fields, fixed-array `view`, `copy` and `fill_at` currently require the native C stream target.
+
 ## Entry and calls
 
 Keep the ordinary `run` signature with both array lengths zero. Input is empty, even on a pipe. Return a byte exit status and a zero output count. The process writes only when called explicitly. Check for errors after each operation. A later fault or failed contract cannot undo a file operation or retract bytes.

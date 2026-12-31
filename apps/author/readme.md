@@ -6,6 +6,8 @@ Inspect one function, [replace an expression](select.md) or [edit a split progra
 
 From the repository root, use the native compiler for your host. On [Apple silicon](../../compiler/macos/readme.md#rebuild-from-linux-b2) run `apps/author/build.sh "$work/mac0"`. On [Linux x86-64](../../compiler/readme.md#rebuild-from-source) run `apps/author/build.sh "$b/b2"`. This places the tool, both checkers and a copy of that compiler in the ignored `apps/author/.build` directory. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep them elsewhere.
 
+For [composite records, borrowed views and bulk updates](../../compiler/c/readme.md#records-views-and-bulk-updates), run `apps/author/build.sh "$work/c2"` with a verified Compiler C build. The installed compiler determines which stream programs `check` and `build` accept.
+
 The first compilation runs the supplied executable at its original path. The build checks that the staged copy still matches before using it for the remaining steps. For [failed-build tests](../../tests/tools.sh), use a test-owned script. macOS can reject a copy of a system executable launched from a temporary directory.
 
 ## Try an edit

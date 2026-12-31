@@ -282,6 +282,10 @@
   (export)
   (contract (in (high u32) (low u32) (n u32) (lead u8)) (out u8) (require true) (ensure true))
   (body
+    (if (and (eq n (u32 7)) (and (eq high (u32 6711660)) (eq low (u32 1818190196))))
+      94
+    (if (and (eq n (u32 4)) (and (eq high (u32 0)) (eq low (u32 1668247673))))
+      93
     (if (le n (u32 4))
       (if (eq low (u32 7680818))
         18
@@ -458,4 +462,4 @@
       (and
         (eq n (u32 9))
       (and (eq lead 114) (and (eq high (u32 1701934437)) (eq low (u32 1937007972)))))
-      70 3)))))
+      70 3)))))))

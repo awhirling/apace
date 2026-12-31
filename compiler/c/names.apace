@@ -26,6 +26,7 @@
     (use live_head @d9913eb0272f6e05529e62284bf88e5e)
     (use name_key @915ba5ee664075f5c50130d4bf58d7d4)
     (use definition_index @1698f1b5e1eaa448ac79a2cbcb2a56ef)
+    (use same_word @507e1c79d98de0a1506b960b7c800e84)
     (loop
       (names
         (pair
@@ -135,28 +136,11 @@
               (and
                 (eq role 103)
                 (loop
-                  (duplicate false)
+                  (slot (add parent (u32 2)))
                   (other (range (sub (at ordinal i) (u32 1))))
-                  (if
-                    (and
-                      (eq
-                        (at val (add i (u32 1)))
-                        (at val (add (add parent (u32 3)) (mul other (u32 3)))))
-                      (loop
-                        (equal_name true)
-                        (byte_of_name (range (at val (add i (u32 1)))))
-                        (if
-                          (eq
-                            (at input (add (at loc (add i (u32 1))) byte_of_name))
-                            (at input
-                              (add
-                                (at loc (add (add parent (u32 3)) (mul other (u32 3))))
-                                byte_of_name)))
-                          (next equal_name)
-                          (stop false))
-                        (finish equal_name)))
+                  (if (call same_word input loc val (add i (u32 1)) (add slot (u32 1)))
                     (stop true)
-                    (next duplicate))
+                    (next (at ends slot)))
                   (finish false)))
               (stop (pair (pair 2 (pair (at loc (add i (u32 1))) 0)) names))
             (if

@@ -49,7 +49,21 @@ Out-of-range reads, stores, loans, edits and truncations fail a precondition. Ap
 
 ## Functions and control flow
 
-A private helper may accept one `(vector T)` and must return that owner as `(same name)` or `(pair (same name) bool)`. Returning a newly created owner of the same type is an error. Contracts can compare lengths and limits on entry and return, and inspect the returned boolean. See [append](tests/grow.draft).
+A private helper with one `(vector T)` parameter must return that owner as `(same name)` or `(pair (same name) bool)`. Returning a newly created owner of the same type is an error. Contracts can compare lengths and limits on entry and return, and inspect the returned boolean. See [append](tests/grow.draft).
+
+A helper can take several independently owned vectors. Return one successor per vector, in parameter order. A pair of owners uses `(out (pair (same a) (same b)))`. For three or more, nest pairs on the right. Use `unpack` to name all successors together.
+
+```lisp
+(fn clear_first (export)
+  (contract
+    (in (a (vector u8)) (b (vector u8)))
+    (out (pair (same a) (same b)))
+    (require (and (gt (len a) (u32 0)) (gt (len b) (u32 0))))
+    (ensure true))
+  (body (pair (store a 0 0) (store b 0 0))))
+```
+
+In `(unpack (x y) (call clear_first left right) body)`, `body` owns `x` and `y`. It cannot use the old bindings. An owner cannot be passed twice or moved during a loan. A helper cannot swap even two same-typed owners. Passing an owner keeps its allocation in the caller’s live set and adds no second charge. The [three-vector example](tests/owners.draft) includes a scalar argument, forwarding and postconditions on individual results.
 
 Use `(slice T)` parameters for nonescaping reads of a frozen binding or loan. A helper without a vector parameter can return a freshly frozen slice. A local frozen binding releases its storage when its body finishes. A loan cannot escape, even through a helper. See [the slice tests](tests/slices.draft).
 

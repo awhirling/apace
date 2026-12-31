@@ -42,8 +42,9 @@ run() {
     "$p" --canonical --heap-bytes "$1" "$work/input" "$work/$2"
     "$work/$2"
 }
-for case_name in grow types slices; do
+for case_name in grow types slices owners; do
     case $case_name in
+        owners) file="$dir/owners.draft"; bound=1536 ;;
         grow) file="$dir/grow.draft"; bound=1536 ;;
         types) file="$dir/types.draft"; bound=1536 ;;
         slices) file="$dir/slices.draft"; bound=1024 ;;
@@ -53,6 +54,57 @@ for case_name in grow types slices; do
     reject "$((bound - 1))" 'above the'
     run "$bound" "$case_name"
 done
+
+# Each position stays tied to its input, including when types coincide.
+two='(fn advance (export)
+    (contract (in (a (vector u8)) (b (vector u8)))
+      (out (pair (same a) (same b))) (require true) (ensure true))
+    (body (pair a b)))'
+program '(let a (vector u8 1) (let b (vector u8 1) (unpack (x y) (call advance a b) (discard y (discard x true)))))' "$two"
+check 1024 1024
+run 1024 two
+program '(let a (vector u8 1) (unpack (x y) (call advance a a) (discard x (discard y true))))' "$two"
+reject 1024 'already moved'
+program '(let a (vector u8 1) (let b (vector u8 1) (unpack (x y) (call advance a b) (discard a (discard y true)))))' "$two"
+reject 1024 'already moved'
+program '(let a (vector u8 1) (let b (vector u8 1) (unpack (x y) (call advance a b) (discard x true))))' "$two"
+reject 1024 'Return or discard'
+program '(let a (vector u8 1) (let b (vector u8 1) (borrow (r a 0 0) (unpack (x y) (call advance a b) (discard x (discard y true))))))' "$two"
+reject 1024 'borrowed vector'
+program true "$(printf '%s\n' "$two" | sed 's/(pair a b)/(pair b a)/')"
+reject 1024 'original owners'
+program true "$(printf '%s\n' "$two" | sed 's/(pair a b)/(pair a (vector u8 1))/')"
+reject 1024 'original owners'
+program true "$(printf '%s\n' "$two" | sed 's/(pair a b)/(if true (pair a b) (pair b a))/')"
+reject 1024 'same owners'
+program true "$(printf '%s\n' "$two" | sed 's/(same b)/(same a)/')"
+reject 1024 'parameter order'
+program true "$(printf '%s\n' "$two" | sed 's/(pair a b)/a/')"
+reject 1024 'one successor'
+program '(unpack (x y) (call advance (vector bool 1) (vector u8 1)) (discard x (discard y true)))' "$two"
+reject 1024 'Wrong vector element type'
+
+# A read loan from a third owner can accompany two moves. The temporary
+# allocation in the callee counts in addition to all three caller blocks.
+mixed='(fn write_both (export)
+    (contract (in (a (vector u8)) (input (slice u8)) (b (vector u8)))
+      (out (pair (same a) (same b))) (require true) (ensure true))
+    (body
+      (let temp (edit (bytes 1 "t") 1)
+        (unpack (x ok) (push a (at input 0))
+          (unpack (y ready) (push b (at input 1))
+            (discard temp (pair x y)))))))'
+program '(let data (edit (bytes 2 "ab") 2)
+    (let a (vector u8 1)
+    (let b (vector u8 1)
+      (let good (borrow (part data 0 2)
+          (unpack (x y) (call write_both a part b)
+            (let correct (and (eq (load x 0) 97) (eq (load y 0) 98))
+              (discard x (discard y correct)))))
+        (discard data good)))))' "$mixed"
+check 2048 2048
+reject 2047 '2048 bytes'
+run 2048 mixed
 
 case_name=reverse
 "$p" --init "$dir/../reverse.draft" > "$work/input"

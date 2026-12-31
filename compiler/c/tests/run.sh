@@ -102,6 +102,77 @@ awk 'BEGIN {
 }' > "$work/sizes.apace"
 bad_instance 5:9 ''
 
+# Exercise variable-width fields, views passed across frames, overlapping
+# ranges and repeated updates. The two large loops must reuse their state.
+exercise() {
+    cp "compiler/c/tests/$1.apace" "$work/$1.apace"
+    build "$1"
+    printf '%s' "$2" > "$work/input"
+    printf '%b' "$3" > "$work/expected"
+    "$work/$1" < "$work/input" > "$work/actual"
+    cmp "$work/expected" "$work/actual"
+}
+exercise records 123456789 'e49E!Y'
+exercise views 123456789abc '6g\00004'
+exercise ranges abcdefghijkl ababcAAAAhil
+exercise updates ABCD BCA
+compiler/c/storage.sh "$image" 3700000 > /dev/null
+
+# Rejections happen at compile time. Runtime index faults must leave no
+# partial output, even for zero-length or very large ranges.
+invalid() {
+    sed "$2" "$work/$1.apace" > "$work/bad.apace"
+    status=0
+    "$compiler" < "$work/bad.apace" > "$work/out" 2> "$work/err" || status=$?
+    test "$status" = 1 && test ! -s "$work/out" || fail "Expected rejection for $2"
+    set -- $(od -An -v -tu1 "$work/err")
+    test "$#" = 9 && test "$1" = 2 || fail "Expected a type error, got $*"
+}
+invalid records 's/(last u32)/(code u32)/'
+invalid records 's/(info (pair u32 bool))/(info (pair u8 bool))/'
+invalid records 's/(data (array u8 9)) (info/(data (array u8 8)) (info/'
+invalid records 's/(last (u32 33))/(missing (u32 33))/'
+invalid views 's/(view u8)/(view u32)/'
+invalid views 's/(view data 2 4)/(view (fill u8 12 0) 2 4)/'
+invalid views 's/(at d 1)/(put d 1 0)/'
+invalid views 's/(at d 1)/(first (pair 0 d))/'
+invalid views 's/(view tail_view i 1)/(view tail_view true 1)/'
+invalid views 's/(out u8)/(out (view u8))/'
+invalid ranges 's/(view marked 2 3)/(view filled 2 3)/'
+invalid ranges 's/(fill_at src 3 4 65)/(fill_at src 3 4 (u32 65))/'
+
+# Test recursive and oversized layouts independently of any constructor.
+sed '1a\
+(type @00000000000000000000000000000001 (label more) (shape (record (data (array u8 0)) (tag u32))))
+' compiler/c/tests/capacity.apace > "$work/layout.apace"
+build layout
+invalid layout 's/(tag u32)/(tag @00000000000000000000000000000001)/'
+invalid layout 's/(tag u32)/(tag (array @00000000000000000000000000000001 1))/'
+sed 's/(array u8 0)/(array u8 469762048)/' "$work/layout.apace" > "$work/overflow"
+status=0
+"$compiler" < "$work/overflow" > "$work/out" 2> "$work/err" || status=$?
+test "$status" = 1 && test ! -s "$work/out" || fail 'Expected record size rejection'
+set -- $(od -An -v -tu1 "$work/err")
+test "$#" = 9 && test "$1:$6" = 4:8 || fail "Expected size error, got $*"
+
+fault() {
+    sed "$2" "$work/$1.apace" > "$work/fault.apace"
+    build fault
+    status=0
+    printf 123456789abc | "$work/fault" > "$work/out" 2> "$work/err" || status=$?
+    test "$status" = 71 && test ! -s "$work/out" && test ! -s "$work/err" ||
+        fail "Expected index fault for $2, got $status"
+}
+fault views 's/(view tail_view i 1)/(view tail_view i 2)/'
+fault views 's/(view xs (len xs) 0)/(view xs (u32 4294967295) 0)/'
+fault views 's/(view xs (len xs) 0)/(view xs 1 (u32 4294967295))/'
+fault views 's/(at d 1)/(at d 2)/'
+fault views 's/(view src used (u32 0))/(view src used (u32 1))/'
+fault views 's/(view data 2 4)/(view data (u32 4294967295) 1)/'
+fault ranges 's/(copy filled 2 /(copy filled 4 /'
+fault ranges 's/(fill_at src 3 4 65)/(fill_at src 3 (u32 4294967295) 65)/'
+fault ranges 's/(fill_at end 12 0 0)/(fill_at end 13 0 0)/'
+
 # The native adapters have different fixed overheads. Put the output past
 # the large input, then read just one byte so the test stays inexpensive.
 case $host in
@@ -120,4 +191,4 @@ test ! -s "$work/err" && cmp "$work/input" "$work/out" || fail 'Wrong reply at t
 # The first overflow is in frame layout, the second in type measurement.
 reject "$((capacity + 1))" '\004\001\001\000\000\0010\000\000\000'
 reject 469762049 '\004\0135\000\000\000\0010\000\000\000'
-echo 'C front end, specialization and storage limits passed'
+echo 'C records, views, bulk operations, specialization and storage limits passed'

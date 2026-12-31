@@ -44,7 +44,24 @@ function element(k) {
 }
 function wide(k) { return k=="u32"?"true":"false" }
 function mark(p,kind,k,id) { form[p]=kind; type_of[p]=k; owner[p]=id }
-function inherit(p,q) { mark(p,form[q],type_of[q],owner[q]) }
+function inherit(p,q) {
+    mark(p,form[q],type_of[q],owner[q])
+    group[p]=group[q]
+}
+# A right-nested pair of successors is linear until it is unpacked. Each
+# position retains the original allocation identity and element type.
+function append_owner(p,id,k,    j) {
+    j=++count_owner[p]
+    if (j>16) error_at(p,"At most 16 vector owners can be returned together.")
+    form[p]="owners"; group[p]=p
+    origin[p,j]=id; element_of[p,j]=k
+}
+function same_group(a,b,    i) {
+    a=group[a]; b=group[b]
+    if (count_owner[a]!=count_owner[b]) return 0
+    for (i=1;i<=count_owner[a];i++) if (origin[a,i]!=origin[b,i]) return 0
+    return 1
+}
 function bind(p,kind,k,id,    name) {
     name=atom[p]
     if (name !~ /^[a-z_][a-z_0-9]*$/ || active[name]) error_at(p,"Expected a fresh binding.")
@@ -235,6 +252,7 @@ function let_expr(p,    a,b,c,s,t,k,tmp) {
     expect(p,4)
     a=child[p,2]; b=child[p,3]; c=child[p,4]
     s=expression(b); k=form[b]
+    if (k=="owners") error_at(b,"Use unpack to bind all returned vectors.")
     if (k=="pair") error_at(b,"Use unpack to bind both the successor and its success flag.")
     if (!k) {
         track_array(a,b)
@@ -250,17 +268,29 @@ function let_expr(p,    a,b,c,s,t,k,tmp) {
     leave(a)
     return "(let " atom[a] " " s " " t ")"
 }
-function unpack(p,    names,a,b,init,c,s,t,tmp) {
+function unpack(p,    names,init,c,s,t,tmp,g,n,i,b,path,open,close_lets) {
     expect(p,4)
-    names=child[p,2]; expect(names,2)
-    a=child[names,1]; b=child[names,2]; init=child[p,3]; c=child[p,4]
+    names=child[p,2]; init=child[p,3]; c=child[p,4]
     s=expression(init)
-    if (form[init]!="pair") error_at(init,"Expected a vector and a success flag.")
-    bind(a,"vector",type_of[init],owner[init]); bind(b,"","",0)
-    t=expression(c); inherit(p,c)
-    leave(b); leave(a)
+    g=group[init]
+    if (form[init]=="owners") n=count_owner[g]
+    else if (form[init]=="pair") n=2
+    else error_at(init,"Expected vector successors or a vector and a success flag.")
+    if (arity[names]!=n) error_at(names,"Bind exactly " n " results in unpack.")
     tmp="cv_pair" p
-    return "(let " tmp " " s " (let " atom[a] " (first " tmp ") (let " atom[b] " (second " tmp ") " t ")))"
+    open="(let " tmp " " s " "; close_lets=")"; path=tmp
+    for (i=1;i<=n;i++) {
+        b=child[names,i]
+        if (g) bind(b,"vector",element_of[g,i],origin[g,i])
+        else if (i==1) bind(b,"vector",type_of[init],owner[init])
+        else bind(b,"","",0)
+        open=open "(let " atom[b] " " (i<n?"(first " path ")":path) " "
+        path="(second " path ")"
+        close_lets=close_lets ")"
+    }
+    t=expression(c); inherit(p,c)
+    for (i=n;i>0;i--) leave(child[names,i])
+    return open t close_lets
 }
 function loan(p,    args,a,b,src,s,count,c,t) {
     expect(p,3); args=child[p,2]; expect(args,4)
@@ -276,6 +306,7 @@ function loan(p,    args,a,b,src,s,count,c,t) {
 function agree(p,a,b) {
     if (form[a]!=form[b] || (form[a] && (owner[a]!=owner[b] || type_of[a]!=type_of[b])))
         error_at(p,"Branches must return the same owner and type.")
+    if (form[a]=="owners" && !same_group(a,b)) error_at(p,"Branches must return the same owners in order.")
     inherit(p,a)
 }
 function arm(p,    pattern,b,s) {
@@ -356,6 +387,7 @@ function exit_step(p,op,    b,s,a) {
 function call_expr(p,    alias,id,i,a,t,s,v,k) {
     alias=item(p,2); id=target[fn,alias]
     if (!id) error_at(p,"Unbound function " alias ".")
+    if ((id in functions) && arity[p]!=arguments[id]+2) error_at(p,"Wrong number of arguments for " alias ".")
     s="(call " alias
     for (i=3;i<=arity[p];i++) {
         a=child[p,i]
@@ -366,7 +398,8 @@ function call_expr(p,    alias,id,i,a,t,s,v,k) {
         } else if (param[id,i-2]) {
             t=consume(a)
             if (type_of[a]!=param[id,i-2]) error_at(a,"Wrong vector element type.")
-            v=owner[a]; mark(p,returns[id],type_of[a],v)
+            if (returns[id]=="owners") append_owner(p,owner[a],type_of[a])
+            else mark(p,returns[id],type_of[a],owner[a])
         } else t=scalar(a)
         s=s " " t
     }
@@ -406,11 +439,21 @@ function expression(p,    op,a,b,s,t,i,q,d) {
     if (op=="next" || op=="stop") return exit_step(p,op)
     if (op=="call") return call_expr(p)
     if (op=="pair") {
-        expect(p,3); s=expression(a); t=scalar(b)
-        if (form[a]) {
-            if (form[a]!="vector") error_at(p,"Cannot nest linear pairs.")
-            mark(p,"pair",type_of[a],owner[a])
-            t="(as bool " t ")"
+        expect(p,3); s=expression(a)
+        if (!form[a]) t=scalar(b)
+        else {
+            if (form[a]!="vector") error_at(p,"Expected an owned vector in the first position.")
+            t=expression(b)
+            if (form[b]=="vector" || form[b]=="owners") {
+                append_owner(p,owner[a],type_of[a])
+                if (form[b]=="vector") append_owner(p,owner[b],type_of[b])
+                else for (i=1;i<=count_owner[group[b]];i++)
+                    append_owner(p,origin[group[b],i],element_of[group[b],i])
+            } else {
+                if (form[b]) error_at(p,"Expected another owner or a boolean success flag.")
+                mark(p,"pair",type_of[a],owner[a])
+                t="(as bool " t ")"
+            }
         }
         return "(pair " s " " t ")"
     }
@@ -436,6 +479,18 @@ function expression(p,    op,a,b,s,t,i,q,d) {
     }
     return s ")"
 }
+# Only expose a vector result's length or limit through a projection.
+function owner_result(p,n) {
+    if (n==1) return atom[p]=="result"
+    if (arity[p]!=2) return 0
+    if (head(p)=="first") {
+        p=child[p,2]
+        while (n>2 && head(p)=="second" && arity[p]==2) { p=child[p,2]; n-- }
+        return atom[p]=="result"
+    }
+    while (n>1 && head(p)=="second" && arity[p]==2) { p=child[p,2]; n-- }
+    return n==1 && atom[p]=="result"
+}
 function contract_expr(p,    i,s,op,name,x) {
     if (!arity[p]) {
         if (form[active[atom[p]]] || (atom[p]=="result" && returns[fn]))
@@ -448,6 +503,7 @@ function contract_expr(p,    i,s,op,name,x) {
         if (op=="limit" && (form[active[name]]=="view" || (name=="result" && returns[fn]=="slice")))
             error_at(p,"Only a vector has a limit.")
         if (form[active[name]] || (name=="result" && (returns[fn]=="vector" || returns[fn]=="slice")) ||
+                (returns[fn]=="owners" && owner_result(x,inputs[fn])) ||
                 (returns[fn]=="pair" && render(x)=="(first result)")) {
             expect(p,2)
             return "(field " render(x) " " (op=="len"?"size":"limit") ")"
@@ -462,18 +518,19 @@ function contract_expr(p,    i,s,op,name,x) {
     for (i=2;i<=arity[p];i++) s=s " " contract_expr(child[p,i])
     return s ")"
 }
-function signature(id,    p,c,ins,out,i,d,x,k,v,name,ret,use,body,alias) {
+function signature(id,    p,c,ins,out,i,d,x,k,v,name,ret,use,body,alias,part) {
     fn=id; p=functions[id]
     expect(p,6); c=child[p,5]; expect(c,5)
     ins=child[c,2]; out=child[c,3]; ret=child[out,2]
     if (head(c)!="contract" || head(ins)!="in" || head(out)!="out") error_at(c,"Expected a contract.")
     expect(out,2)
+    arguments[id]=arity[ins]-1
     for (i=2;i<=arity[ins];i++) {
         d=child[ins,i]; expect(d,2); x=child[d,2]
         if (head(x)=="vector") {
             expect(x,2)
-            if (v || arity[child[p,4]]!=1) error_at(x,"Only a private helper can take one vector.")
-            v=child[d,1]; input_owner[id]=v
+            if (arity[child[p,4]]!=1) error_at(x,"Only a private helper can take vectors.")
+            v=child[d,1]; input_owner[id,++inputs[id]]=v
             param[id,i-1]=element(item(x,2))
         } else if (head(x)=="slice") {
             expect(x,2)
@@ -481,7 +538,19 @@ function signature(id,    p,c,ins,out,i,d,x,k,v,name,ret,use,body,alias) {
             reader[id,i-1]=element(item(x,2))
         }
     }
-    if (v) {
+    if (inputs[id]>1) {
+        returns[id]="owners"
+        result_type[id]=runtime["cv_owner"]
+        for (i=1;i<=inputs[id];i++) {
+            if (i<inputs[id]) {
+                if (head(ret)!="pair" || arity[ret]!=3) error_at(out,"Return one successor per vector parameter.")
+                part=child[ret,2]; ret=child[ret,3]
+                result_type[id]="(pair " runtime["cv_owner"] " " result_type[id] ")"
+            } else part=ret
+            if (head(part)!="same" || arity[part]!=2 || item(part,2)!=atom[input_owner[id,i]])
+                error_at(part,"Return each vector with same in parameter order.")
+        }
+    } else if (v) {
         returns[id]="vector"
         if (head(ret)=="pair") {
             expect(ret,3)
@@ -516,7 +585,7 @@ function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b) {
     }
     fn=id
     event(1,number[id],0,p)
-    ins=child[c,2]; v=input_owner[id]
+    ins=child[c,2]; v=input_owner[id,1]
     intext="(in"
     for (i=2;i<=arity[ins];i++) {
         d=child[ins,i]; b=child[d,1]; x=child[d,2]
@@ -530,14 +599,24 @@ function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b) {
             intext=intext " " render(d)
         }
     }
-    outtext=(returns[id] ? "(out " (returns[id]=="pair"?"(pair " runtime["cv_owner"] " bool)":runtime["cv_owner"]) ")" : render(child[c,3]))
+    if (returns[id]=="owners") outtext="(out " result_type[id] ")"
+    else if (returns[id]=="pair") outtext="(out (pair " runtime["cv_owner"] " bool))"
+    else if (returns[id]) outtext="(out " runtime["cv_owner"] ")"
+    else outtext=render(child[c,3])
     pre=contract_expr(child[c,4]); post=contract_expr(child[c,5])
     # A failed precondition stops execution before the body.
     if (head(child[c,4])=="require") assume(child[child[c,4],2],1)
     x=child[body,arity[body]]
     s=expression(x)
     restore_bounds(0)
-    if (v) {
+    if (returns[id]=="owners") {
+        if (form[x]!="owners" || count_owner[group[x]]!=inputs[id])
+            error_at(x,"Return one successor per vector parameter.")
+        for (i=1;i<=inputs[id];i++) {
+            if (origin[group[x],i]!=input_owner[id,i]) error_at(x,"Return the original owners in parameter order.")
+            event(6,input_owner[id,i],0,x)
+        }
+    } else if (v) {
         if (form[x]!=returns[id] || owner[x]!=v) error_at(x,"The returned vector must be the original input owner.")
         event(6,v,0,x)
     } else if (returns[id]=="slice") {

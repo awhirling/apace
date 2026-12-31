@@ -54,18 +54,19 @@ assemble() {
         END { print record }
     ' "$c"/*.apace "$c/$1"/*.apace > "$work/records"
     if test "$1" = macos; then
-        # Reuse the ARM64 library, selecting C's five frame-aware definitions
+        # Reuse the ARM64 library, selecting C's local definitions
         # by stable ID. No edits inside an inherited function.
+        cat "$c"/macos/*.apace > "$work/local-mac"
         awk 'NR == FNR { if ($1 == "(fn") local_id[$2] = 1; next }
-             !($2 in local_id)' "$c/macos/frames.apace" "$mac/memory.apace" "$mac/optimize.apace" >> "$work/records"
-        cat "$mac/arm64.apace" "$mac/layout.apace" "$mac/macho.apace" "$mac/words.apace" >> "$work/records"
+             !($2 in local_id)' "$work/local-mac" "$mac/memory.apace" "$mac/optimize.apace" "$mac/words.apace" >> "$work/records"
+        cat "$mac/arm64.apace" "$mac/layout.apace" "$mac/macho.apace" >> "$work/records"
     fi
     sort -k2,2 "$work/records" > "$work/$1.apace"
     rm "$work/records"
     if test "$draft" = no; then
         case $1 in
-            linux) check_product 355b15b75075490a6d5da43dbf8ba73fac05f50c16f0b24475f42083df7dbb17 linux.apace ;;
-            macos) check_product 8a98979f7361fd40a4640fde831a049641810c4fd9ffa97b9006ca7b3e744a2d macos.apace ;;
+            linux) check_product 6308ec9b205e490a5cc35c8bb0b4fe473922318ebfcc1250715b8bfd22693d01 linux.apace ;;
+            macos) check_product 8b9a3247474eff6d2c1c06b6f8ad325e215dc625cf999ec4d6c6473ca6aab38e macos.apace ;;
         esac
     fi
 }
@@ -103,10 +104,10 @@ case "$host:$mode" in
     Linux-x86_64:develop) compile "$input" "$source_c" "$work/c0" ;;
     Linux-x86_64:native)
         compile "$work/bridge" "$source_c" "$work/c0"
-        check_product c45bf334c43380088f14deb461f6b420ce4318354cf073fddaf8c7e0371fb478 c0 ;;
+        check_product de2a27e5eaab82e389d30070816cd5a3be98eef13d86dfc0574049e8b29ef7b0 c0 ;;
     Linux-x86_64:cross)
         compile "$work/bridge" "$source_c" "$work/cross"
-        check_product cc8986265eb780f95d861f4e87630c1aa61591e6d7b77e6a27dec30bb95ea32d cross
+        check_product 2b21493cbd3f3d94b5cb24abed6f662d95d03ec5f735745a0f8ee3bb52e22235 cross
         chmod 700 "$work/cross"
         "$mac/build.sh" assemble > "$work/reference.apace"
         compile "$input" "$work/reference.apace" "$work/reference"
@@ -125,7 +126,7 @@ esac
 ext=
 if test "$target" = macos; then
     if test "$mode" != develop; then
-        check_product 339e60ad8426d55f7b206c8b50b8a4a4dd04b73f79c5ed3a7fe6677939162a9b c0.o
+        check_product 2c35bf0ed16d85d295984555a59548d683dea5e6ac9163ab83b599b8a14ede35 c0.o
     fi
     ext=.o
 fi

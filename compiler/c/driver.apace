@@ -73,7 +73,7 @@
                               (let fields (second (first (second (second inferpass))))
                               (let redirects (first (second (second (second inferpass))))
                               (let measurepass
-                                (call measure_types nodes loc arity defns defined
+                                (call measure_types nodes loc ends types defns defined
                                   signature_end typed_end
                                   (second schedule)
                                   lhs rhs families redirects)

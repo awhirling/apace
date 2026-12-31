@@ -1,6 +1,6 @@
 # Compiler C
 
-C is the editable native compiler for Linux x86-64 and Apple silicon. It extends the [B language profile](../readme.md#whats-implemented) with [typed constants and array-length templates](#constants-and-array-lengths). It reads one canonical Apace program from stdin. Linux emits an executable and macOS emits an object to link. A rejected program produces the same [nine-byte diagnostic](../../docs/bootstrap-profile.md#limits-and-diagnostics) as B for the shared error cases.
+C is the editable native compiler for Linux x86-64 and Apple silicon. It extends the [B language profile](../readme.md#whats-implemented) with [typed constants and array-length templates](#constants-and-array-lengths), [composite records, borrowed views and bulk array updates](#records-views-and-bulk-updates). It reads one canonical Apace program from stdin. Linux emits an executable and macOS emits an object to link. A rejected program produces the same [nine-byte diagnostic](../../docs/bootstrap-profile.md#limits-and-diagnostics) as B for the shared error cases.
 
 ## Build and use C2
 
@@ -81,6 +81,49 @@ Declaration failures use class 5 in the [nine-byte diagnostic](../../docs/bootst
 
 Scanner errors retain their ordinary codes. Errors found by later passes, such as binding a helper with the wrong array length, refer to the expanded source. Use `apace-author canon` on the ID-bearing input to inspect that source.
 
+## Records, views and bulk updates
+
+Use these forms with the native stream compiler on either host. The examples use [named drafts](../../apps/author/readme.md). The [process compiler](../process/readme.md) has its own language profile and [collection operations](collections/readme.md).
+
+### Records
+
+Fields can use the ordinary value types, including fixed arrays, pairs, other records and supported options. A record can refer to one declared later. Give every field once, in order, when calling `make`.
+
+```lisp
+(type packet
+  (shape (record (kind u8) (payload (array u8 8192)) (bounds (pair u32 u32)))))
+
+(fn first_byte (export)
+  (contract (in (pkt $packet)) (out u8) (require true) (ensure true))
+  (body (at (field pkt payload) 0)))
+```
+
+A field occupies its full size in words. Array elements use the whole record as their stride. Distinct record IDs remain distinct types. Cycles and layouts exceeding the image budget are errors, even for unused types. See [the record example](tests/records.apace) for a nested header, optional history and a table of packets.
+
+### Borrowed views
+
+Use one helper for subranges of arrays of different sizes. A view is a read-only reference with a start and a length. It takes three words regardless of the array capacity.
+
+```lisp
+(fn last_byte (export)
+  (contract (in (data (view u8))) (out u8)
+    (require (gt (len data) (u32 0))) (ensure true))
+  (body (at data (sub (len data) (u32 1)))))
+```
+
+For example, `(call last_byte (view (field pkt payload) 8 4))` reads byte 11. Use `(view u32)` for words. A view starts from a named fixed array or a field or pair projection rooted in a binding. Bind a computed array with `let` before taking a view. To take a subrange, use another view as the source. The new offset is relative to that view and the entire range must fit inside it. A view can be bound locally, passed through helper calls, indexed with `at`, measured with `len` or copied into an array. It cannot be returned, stored in another value or modified. See [the view example](tests/views.apace).
+
+### Copy and fill
+
+| Expression | Result |
+|---|---|
+| `(copy dst offset (view src start count))` | Replace `count` elements starting at `offset` with the selected source elements. A bound view also works. |
+| `(fill_at dst offset count value)` | Replace `count` elements starting at `offset` with the same value. |
+
+Both return a fixed array of the same type as the named destination. Use matching `u8` or `u32` elements. All offsets and counts are in elements. A view index is relative to the view. An empty range may start at the end. An invalid range or index stops the program with status 71.
+
+The [overlap example](tests/ranges.apace) copies from the original array even where the source and destination overlap. A native loop handles the range after a single set of bounds checks. Direct loop updates such as `(next (fill_at dst i 1 0))` can reuse the destination. A direct copy from an independent input can do the same. [The loop example](tests/updates.apace) patches a 1 MiB array 131,072 times without copying the whole array on each iteration.
+
 ## Edit the compiler
 
 Use [apace-author](../../apps/author/readme.md) to read the whole program for your target. The shared [driver](driver.apace) calls the same passes on both hosts.
@@ -104,7 +147,8 @@ next=$(compiler/c/build.sh develop "$c")
 | [specialize](specialize.apace) | Check typed constants, plan the source ranges for each instance and emit a concrete stream. |
 | [scan](scan.apace), [grammar](grammar.apace) | Read tokens, retain byte locations and assign grammar roles. |
 | [names](names.apace) | Resolve forward references and reject cycles, including unused edges. |
-| [types](types.apace), [storage](storage.apace) | Schedule signatures before bodies, infer types and check sizes before multiplying. |
+| [types](types.apace), [records](records.apace), [storage](storage.apace) | Schedule signatures before bodies, infer types and check sizes before multiplying. |
+| [operations](operations.apace), [Mac view handling](macos/views.apace) | Lower borrowed reads and range updates. Keep dynamic view lengths and indices intact during ARM64 optimization. |
 | [driver](driver.apace), [rows](rows.apace) | Check the entry signature, pass the typed tables to `emit_program` and report errors. Both backends use the same transfer row. |
 | [Linux lowering](linux/lower.apace), [ELF](linux/elf.apace) | Stage updates, assign slots, lower to rows and emit x86-64 code. |
 | [Mac lowering](macos/lower.apace), [frames](macos/frames.apace) | Place frames and lower to ARM64 rows. Reuse the [Mac backend](../macos/readme.md) with C's page tables and output bound. |
@@ -115,7 +159,7 @@ The target supplies one implementation of `emit_program`. Both have the same ID 
 
 ## Storage and dynamic allocation
 
-C allows up to 448 MiB of writable storage per stream image. The Linux compiler uses 372,727,864 bytes, the Linux-hosted Mac cross compiler 452,283,104 and the native Mac compiler 223,935,612. The limit leaves ordinary byte offsets below bit 29, which the Mac backend uses to identify local base registers. The page tables include the one-past-end page. The source and image limits remain 1 MiB and 16 MiB.
+C allows up to 448 MiB of writable storage per stream image. The Linux compiler uses 374,826,212 bytes, the Linux-hosted Mac cross compiler 454,381,460 and the native Mac compiler 226,033,984. The limit leaves ordinary byte offsets below bit 29, which the Mac backend uses to identify local base registers. The page tables include the one-past-end page. The source and image limits remain 1 MiB and 16 MiB.
 
 For applications that allocate as input arrives, build the [process tools](../process/readme.md#dynamic-collections) with C2. The [collection front end and native checker](collections/readme.md) support typed vectors, borrowing, frozen slices and a build-time byte budget on both hosts. The budget includes old storage during growth. Stream C2 still consumes the fixed-storage profile. [Dynamic ownership](../../docs/dynamic-ownership.md) describes the broader design.
 
