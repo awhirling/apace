@@ -63,6 +63,9 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `scalar --accord STORE SNAPSHOT TARGET [DRAFT_SNAPSHOT] [--json]` | [Check a stored program](../../verification/accord/readme.md#check-stored-programs) or compare a function across snapshots. Use `--all` for a single snapshot. |
 | `impact --accord STORE BASE_SNAPSHOT DRAFT_SNAPSHOT [--json]` | Check edited definitions and their callers in two stored programs. |
 | `reconcile --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT DRAFT` | [Prepare a refactor in Accord](../../verification/accord/readme.md#prepare-a-refactor) while keeping the newer source layout and attachments. |
+| `scalar --project STORE PROJECT BASE_REVISION TARGET [--json]` | Compare a helper at the base revision and the current head. |
+| `impact --project STORE PROJECT BASE_REVISION [--json]` | Check the affected definitions between that revision and the current head. |
+| `reconcile --project STORE PROJECT BASE_REVISION DRAFT` | [Check a refactor against the current head](../../verification/accord/readme.md#work-from-an-earlier-revision) and print the parent revision, current snapshot and candidate snapshot. |
 | `rebase BASE HEAD TASK` | Read the original scoped change, reconcile its writes with the current planner, and check the combined draft. |
 | `format FILE` | Print indented source. |
 | `compact FILE` | Print indented source with short byte arrays written as quoted text. |

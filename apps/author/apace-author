@@ -42,13 +42,16 @@ Usage: apace-author bytes LENGTH < INPUT
        apace-author verify FILE TASK --adopt ADOPTION < CHANGE
        apace-author reconcile BASE HEAD DRAFT
        apace-author reconcile --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT DRAFT
+       apace-author reconcile --project STORE PROJECT BASE_REVISION DRAFT
        apace-author rebase BASE HEAD TASK < CHANGE
        apace-author scalar FILE TARGET [DRAFT] [--json]
        apace-author scalar FILE --all [--json]
        apace-author scalar --accord STORE SNAPSHOT TARGET [DRAFT_SNAPSHOT] [--json]
        apace-author scalar --accord STORE SNAPSHOT --all [--json]
+       apace-author scalar --project STORE PROJECT BASE_REVISION TARGET [--json]
        apace-author impact FILE DRAFT [--json]
        apace-author impact --accord STORE BASE_SNAPSHOT DRAFT_SNAPSHOT [--json]
+       apace-author impact --project STORE PROJECT BASE_REVISION [--json]
        apace-author build FILE OUTPUT
 
 Use - for one input file when stdin is free.
@@ -124,8 +127,7 @@ case ${1:-} in
     change) mode=e ;;
     scalar|impact|reconcile)
         shift
-        if [ "${1:-}" = --accord ]; then
-            shift
+        if [ "${1:-}" = --accord ] || [ "${1:-}" = --project ]; then
             exec "$here/../../verification/accord/snapshots.sh" "$command" "$@"
         fi
         if [ "$command" = scalar ]; then command=check; fi

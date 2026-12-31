@@ -9,19 +9,29 @@ usage() {
     echo '       apace-author scalar --accord STORE SNAPSHOT --all [--json]' >&2
     echo '       apace-author impact --accord STORE BASE_SNAPSHOT DRAFT_SNAPSHOT [--json]' >&2
     echo '       apace-author reconcile --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT DRAFT' >&2
+    echo '       apace-author scalar --project STORE PROJECT BASE_REVISION TARGET [--json]' >&2
+    echo '       apace-author impact --project STORE PROJECT BASE_REVISION [--json]' >&2
+    echo '       apace-author reconcile --project STORE PROJECT BASE_REVISION DRAFT' >&2
     exit 2
 }
-[ "$#" -gt 0 ] || usage
+[ "$#" -ge 2 ] || usage
 action=$1
-shift
+mode=$2
+shift 2
+case $mode in --accord|--project) ;; *) usage ;; esac
 json=
 case $action:$# in
-    reconcile:4|impact:3|scalar:3) ;;
+    reconcile:4|impact:3) ;;
+    scalar:4)
+        if [ "$mode" = --accord ] && [ "$4" = --json ]; then json=--json; fi ;;
     impact:4) [ "$4" = --json ] || usage; json=--json ;;
-    scalar:4) if [ "$4" = --json ]; then json=--json; fi ;;
+    scalar:3) [ "$mode" = --accord ] || usage ;;
     scalar:5) [ "$5" = --json ] || usage; json=--json ;;
     *) usage ;;
 esac
+if [ "$mode" = --project ] && [ "$action" = scalar ]; then
+    case $4 in --all|--json) usage ;; esac
+fi
 ac=${ACCORD:-accord}
 if ! command -v "$ac" > /dev/null 2>&1; then
     echo 'Install Accord on PATH or set ACCORD to the executable.' >&2
@@ -34,6 +44,26 @@ trap 'exit 1' HUP INT TERM
 store=$1
 # Leave stdin available for a reconciliation draft.
 recover() { "$ac" program "$store" "$1" < /dev/null > "$work/$2"; }
+if [ "$mode" = --project ]; then
+    # Both snapshots and the parent come from the same catalog. A later
+    # checkpoint still has to match that parent.
+    "$ac" resolve "$store" "$2" "$3" --with-head < /dev/null > "$work/keys"
+    if ! {
+        IFS= read -r base &&
+        IFS= read -r parent &&
+        IFS= read -r head &&
+        [ -n "$base" ] && [ -n "$parent" ] && [ -n "$head" ] &&
+        ! IFS= read -r extra && [ -z "$extra" ]
+    } < "$work/keys"; then
+        echo 'Expected the base snapshot, current revision and current snapshot from Accord.' >&2
+        exit 1
+    fi
+    case $action in
+        scalar) set -- "$store" "$base" "$4" "$head" ${json:+"$json"} ;;
+        impact) set -- "$store" "$base" "$head" ${json:+"$json"} ;;
+        reconcile) set -- "$store" "$base" "$head" "$4" ;;
+    esac
+fi
 recover "$2" base
 case $action in
     scalar)
@@ -60,4 +90,8 @@ if ! cmp -s "$work/verified" "$work/recovered"; then
     echo 'The recovered program differs from the verified result.' >&2
     exit 1
 fi
-printf '%s\n' "$result"
+if [ "$mode" = --project ]; then
+    printf '%s\n' "$parent" "$head" "$result"
+else
+    printf '%s\n' "$result"
+fi

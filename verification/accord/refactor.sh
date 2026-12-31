@@ -52,6 +52,12 @@ expected=$(edit '(set low_bits (label nibble)) (set low_bits (body (rem n 16)))'
 test "$merged" = "$expected"
 test "$(tip)" = "$parent"
 
+# Resolve both snapshots in a single pass and leave stdin for the draft.
+"$a" reconcile --project "$store" "$project" "$first" - < "$work/draft" > "$work/observed" 2> "$work/report"
+printf '%s\n' "$parent" "$current" "$merged" > "$work/want"
+cmp "$work/want" "$work/observed"
+test "$(tip)" = "$parent"
+
 # A concurrent width change moves the head. Check the parent again on
 # save, then show why the inlining proposal fails on the newer revision.
 wider=$(edit '(set low_bits (label nibble)) (set low_bits (body (band n 31)))')
@@ -120,17 +126,30 @@ rc=0
 "$a" impact "$work/original" "$work/later" > "$work/direct" || rc=$?
 test "$rc" = 1
 compare_report 1 "$a" impact --accord "$store" "$original" "$wider"
+compare_report 1 "$a" impact --project "$store" "$project" "$first"
 rc=0
 "$a" scalar "$work/original" low_bits "$work/later" --json > "$work/direct" || rc=$?
 test "$rc" = 1
 compare_report 1 "$a" scalar --accord "$store" "$original" low_bits "$wider" --json
+compare_report 1 "$a" scalar --project "$store" "$project" "$first" low_bits --json
+"$a" scalar "$work/later" nibble "$work/later" > "$work/direct"
+compare_report 0 "$a" scalar --project "$store" "$project" "$latest" nibble
+"$a" impact "$work/later" "$work/later" --json > "$work/direct"
+compare_report 0 "$a" impact --project "$store" "$project" "$latest" --json
 reject() {
     if "$a" "$@" > "$work/out" 2> "$work/err"; then exit 1; fi
     test ! -s "$work/out"
     test -s "$work/err"
 }
+reject reconcile --project "$store" "$project" "$first" "$work/inline"
+grep -Fq 'Example  (16, true)  true -> false' "$work/err"
+reject reconcile --project "$store" "$project" "$original" "$work/draft"
+reject impact --project "$store" "$author" "$first"
+reject impact --project "$store" "$project" "$first" --other
+reject scalar --project "$store" "$project" "$first" --all
+reject scalar --project "$store" "$project" "$first"
 reject scalar --accord "$store" "$original" --all "$wider"
-reject scalar --accord "$store" "$latest" low_bits
+reject scalar --accord "$store" "$latest" nibble
 reject impact --accord "$store" "$moved" invalid
 reject impact --accord "$store" "$moved" "$intended" --other
 reject reconcile --accord "$store" "$original" "$current"

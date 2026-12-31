@@ -18,26 +18,43 @@ Use `--all` in place of the helper for a single snapshot. Accord verifies each c
 
 Use `apace-author reconcile --accord` to check a refactor against a newer snapshot. Both keys must name **snapshots**. The draft is a complete program file based on the original snapshot. Pass `-` for standard input. Install Accord on your path or set `ACCORD` to the executable.
 
-If you have checkpoint revisions, first resolve the original revision and the current head. Keep the revision you observed so you can check it again when saving.
-
 ```sh
-set -eu
-export ACCORD=../accord/accord
-base_snapshot=$("$ACCORD" resolve "$store" "$project" "$base_revision")
-parent=$("$ACCORD" head "$store" "$project")
-head_snapshot=$("$ACCORD" resolve "$store" "$project" "$parent")
-candidate=$(apps/author/apace-author reconcile --accord "$store" \
-    "$base_snapshot" "$head_snapshot" draft.apace)
-"$ACCORD" diff "$store" "$head_snapshot" "$candidate"
+candidate=$(apace-author reconcile --accord "$store" "$base_snapshot" "$head_snapshot" draft.apace)
+accord diff "$store" "$head_snapshot" "$candidate"
 ```
 
 The [command](snapshots.sh) checks the proposal against the base, reapplies it to the newer program and checks the combined result against that program, including affected callers. The usual [scalar limits](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program) apply. Accord places changed parts into the newer snapshot’s source files. Other text, ordinary files and modes stay as they were in that snapshot. Apace recovers the resulting program and checks it against the verified result before printing the snapshot key.
 
-The command never moves a project head. Review the diff and use `--parent "$parent"` if you save a checkpoint. If another writer has advanced the head, repeat the comparison with the newer snapshot before preparing a new save.
+## Work from an earlier revision
+
+Use `--project` when the base is a checkpoint revision. Accord retrieves both snapshots and the current revision from one verified history. These commands compare a helper and all affected callers with the current project. Specify the helper by its name at the base or by ID.
+
+```sh
+apace-author scalar --project "$store" "$project" "$base_revision" low_bits --json
+apace-author impact --project "$store" "$project" "$base_revision" --json
+```
+
+To bring a refactor forward, supply the draft you wrote against the original revision. A successful check prints three keys on separate lines. Keep them together so the candidate can only be used with the parent you checked.
+
+```sh
+set -eu
+export ACCORD=../accord/accord
+keys=$(apps/author/apace-author reconcile --project "$store" "$project" "$base_revision" draft.apace)
+{
+    IFS= read -r parent
+    IFS= read -r current
+    IFS= read -r candidate
+} <<EOF
+$keys
+EOF
+"$ACCORD" diff "$store" "$current" "$candidate"
+```
+
+These commands leave the head unchanged. Review the diff and use `--parent "$parent"` when saving a checkpoint. If another writer advances the head, repeat the comparison before preparing a new save. Each command takes a fresh view of the project.
 
 ## Run the tests
 
-Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a trusted checkout of [Accord](https://github.com/awhirling/accord) at revision [`58b5d8c`](https://github.com/awhirling/accord/tree/58b5d8c7a08cc36e499fdfddc79b0b486151d6a1f9f7da6a2ad65fa72f33d243) or a compatible later version. The exercise uses Accord's own build script with the [Apace process tools](../../compiler/process/readme.md). It builds a private executable, checks that the compiler, author and Accord sources survive a round trip, then runs the planner and scalar exercises. The command below assumes sibling checkouts.
+Start at the Apace repository root with [apace-author built](../../apps/author/readme.md#build) and a trusted checkout of [Accord](https://github.com/awhirling/accord) at revision [`0b5bf3d`](https://github.com/awhirling/accord/tree/0b5bf3d45f324900eb63ca7617f5f6ba60de5d1577366fa541152666b415da0a) or a compatible later version. The exercise uses Accord's own build script with the [Apace process tools](../../compiler/process/readme.md). It builds a private executable, checks that the compiler, author and Accord sources survive a round trip, then runs the planner and scalar exercises. The command below assumes sibling checkouts.
 
 ```sh
 verification/accord/tests.sh ../accord
@@ -45,7 +62,7 @@ verification/accord/tests.sh ../accord
 
 The [tests](tests.sh) exercise the concurrent helper rename, the [conflicting edits](../../docs/change-examples.md#acceptance-under-concurrent-edits), an exact-fit repair, a stale parent after a restore, altered replay records and a retry after another save.
 
-The [scalar exercise](refactor.sh) combines a helper rename with an equivalent body edit using [`apace-author reconcile`](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program). It checks out the current snapshot and replaces its one managed file. Comparing the complete snapshot key checks that the binary attachment and executable mode survived. A concurrent save then blocks the stale checkpoint. On the latest program, a separate proposal to inline the old helper fails with a concrete input where the answer changes.
+The [scalar exercise](refactor.sh) combines a helper rename with an equivalent body edit using [`apace-author reconcile`](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program). It checks the draft against a project revision and against the same snapshots directly. Comparing the complete snapshot key checks that the binary attachment and executable mode survived. A concurrent save then blocks the stale checkpoint. On the latest program, a separate proposal to inline the old helper fails with a concrete input where the answer changes.
 
 ## Try the planner in a disposable store
 
