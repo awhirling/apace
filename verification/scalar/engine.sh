@@ -12,6 +12,13 @@ trap 'exit 1' HUP INT TERM
 # Use the same tools for both sides even if another build finishes meanwhile.
 cp "$bin/author" "$bin/compiler" "$bin/scalar" "$work/"
 if [ -x "$bin/byte-expand" ]; then cp "$bin/byte-expand" "$bin/byte-origin" "$work/"; fi
+# The portable kit includes the process compiler and its exact reserved import.
+# Copy both before inspecting either side of a comparison.
+process_lib=$here/../../process/lib
+if [ -x "$process_lib/compiler" ] && [ -f "$process_lib/import.apace" ]; then
+    cp "$process_lib/compiler" "$work/process-compiler"
+    cp "$process_lib/import.apace" "$work/import.apace"
+fi
 export APACE_AUTHOR_BUILD="$work"
 
 annotate=0
@@ -38,6 +45,17 @@ check_program() {
     if [ "$1" = - ]; then cat > "$work/$2"; else cat < "$1" > "$work/$2"; fi
     "$author" canon "$work/$2" > "$work/$2.canon" ||
         unknown invalid_program "Cannot read the $2 program."
+    if [ -f "$work/import.apace" ]; then
+        sed -n '2p' "$work/$2.canon" > "$work/prefix"
+        profile=stream
+        if cmp -s "$work/prefix" "$work/import.apace"; then profile=process; fi
+        if [ "$2" = base ]; then
+            base_profile=$profile
+            if [ "$profile" = process ]; then mv "$work/process-compiler" "$work/compiler"; fi
+        elif [ "$profile" != "$base_profile" ]; then
+            unknown target_mismatch "Both versions must target the same execution environment."
+        fi
+    fi
     if ! "$work/compiler" < "$work/$2.canon" > /dev/null 2> "$work/error"; then
         "$author" check "$work/$2" > /dev/null || :
         unknown invalid_program "Cannot compile the $2 program."

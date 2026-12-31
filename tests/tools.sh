@@ -62,6 +62,35 @@ printf '(change %s (set low_bits (body (rem n 16))))\n' "$rev" |
 apace-author reconcile helpers helpers draft > candidate
 cmp candidate draft
 
+# A scalar helper in a large process should use the same compilation limits
+# as its executable. An import change cannot switch targets during comparison.
+{
+    cat show.apace
+    apace-author canon helpers | grep -F '(label low_bits)'
+    sed 's/268423120/150000000/g' "$root/compiler/process/linux/tests/reserve.apace"
+} > large-process
+apace-process --check large-process
+apace-author scalar large-process low_bits > result
+grep -Fq '256 admitted inputs' result
+apace-author focus large-process low_bits > focus
+rev=$(awk 'NR == 1 {print $2}' focus)
+printf '(change %s (set low_bits (body (rem n 16))))\n' "$rev" |
+    apace-author change large-process > large-draft
+apace-author impact large-process large-draft --json > result
+grep -Fq '"established":1,"refuted":0,"unknown":0' result
+apace-author reconcile large-process large-process large-draft > combined
+cmp combined large-draft
+reject_cross_target() {
+    rc=0
+    apace-author impact "$1" "$2" --json > result || rc=$?
+    test "$rc" = 1
+    grep -Fq '"reason":"target_mismatch"' result
+}
+reject_cross_target helpers large-process
+reject_cross_target large-process helpers
+if apace-author scalar large-process system --json > result; then exit 1; fi
+grep -Fq '"status":"unknown"' result
+
 # Include the separate adoption driver and both of its report readers.
 apace-author list bug > index
 rev=$(awk 'NR == 1 {print $2}' index)

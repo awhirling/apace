@@ -20,6 +20,12 @@ inspect=apps/inspect/inspect.apace
 
 These three functions have `(ensure true)`. A single check establishes that their bodies run without faults on all admitted inputs. It cannot establish that the returned answers implement the intended policy. For that, write a stronger guarantee or compare with a trusted implementation.
 
+## Check a helper inside a process
+
+The [portable toolkit](../../readme.md#use-apace-in-another-project) includes the compiler for [process programs](../../compiler/process/readme.md). Its `apace-author scalar`, `impact` and `reconcile` commands recognize the exact process import and use that compiler to validate the entire program. This lets you check a pure helper even if the complete process exceeds the ordinary compiler’s frame limit. The standalone author uses its ordinary compiler.
+
+Compare versions with the same target. Adding or removing the import across a comparison returns `unknown` with reason `target_mismatch`. A successful check of a scalar function does not establish any property of file operations, locks or other effects. Calls through the system import are outside the scalar profile.
+
 ## Check all scalar functions
 
 ```sh
