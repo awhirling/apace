@@ -21,9 +21,9 @@ if [ -x "$process_lib/compiler" ] && [ -f "$process_lib/import.apace" ]; then
 fi
 export APACE_AUTHOR_BUILD="$work"
 
-annotate=0
+batch=0
 unknown() {
-    if [ "$annotate" = 1 ]; then echo unknown; fi
+    if [ "$batch" = 1 ]; then echo unknown; fi
     if [ "$json" = 1 ]; then
         printf '{"version":1,"status":"unknown","reason":"%s"}\n' "$1"
     else
@@ -65,6 +65,16 @@ check_program() {
     if [ "$2" = base ]; then base=$snapshot; else draft=$snapshot; fi
 }
 select_function() {
+    if [ "$batch" = 1 ]; then
+        id=$2
+        read -r name group < "$work/$1.parts/$id.list"
+        [ "$name" != limit ] || unknown call_limit "Cannot collect the selected calls within 32 functions."
+        test -n "$group"
+        if [ "$group" != "$id" ]; then calls=' call'; fi
+        # Split the validated list of @IDs in a private directory.
+        (CDPATH='' cd "$work/$1.parts" && cat $group) > "$work/$1.group"
+        return
+    fi
     # canon prints exactly one definition per line, with ID and label first.
     awk -v target="$2" '
         ($1 == "(fn" || $1 == "(type") && ($2 == target || $4 == target ")") { print }
@@ -96,15 +106,15 @@ emit_group() {
         END { if (NR == 1) print head; else print ")" }
     ' "$1"
 }
-run_check() {
+run_worker() {
     extra=$calls
     if grep -q '(loop ' "$work/$1.group" ||
-       { [ -n "$5" ] && grep -q '(loop ' "$work/draft.group"; }; then
+       { [ -n "$2" ] && grep -q '(loop ' "$work/draft.group"; }; then
         extra=' call loop range next stop finish'
     fi
     printf '(%s%s)\n' "$keywords" "$extra" > "$work/request"
     emit_group "$work/$1.group" >> "$work/request"
-    if [ -n "$5" ]; then emit_group "$work/draft.group" >> "$work/request"; fi
+    if [ -n "$2" ]; then emit_group "$work/draft.group" >> "$work/request"; fi
     if [ "$(wc -c < "$work/request")" -gt 65536 ]; then
         unknown input_limit "The selected source exceeds the checker’s input limit."
     fi
@@ -114,17 +124,29 @@ run_check() {
         unknown checker_error "The checker returned an incomplete response."
     # Both supported hosts are little-endian. Preserve every word and all count digits.
     od -An -v -tu4 "$work/result" > "$work/words"
+}
+report() {
     awk -v json="$json" -v target="$2" -v label="$3" -v base="$4" -v draft="$5" \
-        -v checker="$checker" -v caller="$target" -v helper_side="$6" -v annotate="$annotate" \
-        -f "$here/report.awk" "$work/words"
+        -v checker="$checker" -v caller="$target" -v helper_side="$6" -v annotate="$batch" \
+        -f "$here/report.awk" "$1"
 }
 # Validate each dependency over its own domain before checking call instances.
 # The group lists dependencies before their callers, apart from the root.
 check_helpers() {
     awk 'NR > 1 { print $2, $4 }' "$work/$1.group" > "$work/helpers"
     while read -r dependency named; do
-        awk -v target="$dependency" -f "$here/dependencies.awk" -f "$here/closure.awk" "$work/$1.group" > "$work/helper.group"
-        run_check helper "$dependency" "${named%)}" "$2" '' "$1"
+        # One immutable snapshot and one worker per side of this invocation.
+        # A helper's closure and full-domain request depend only on its ID.
+        # Keep the words for failed proofs so each caller gets its own report.
+        entry=$work/$1.$dependency
+        if [ -f "$entry.ok" ]; then continue; fi
+        if [ ! -f "$entry.words" ]; then
+            awk -v target="$dependency" -f "$here/dependencies.awk" -f "$here/closure.awk" "$work/$1.group" > "$work/helper.group"
+            run_worker helper ''
+            mv "$work/words" "$entry.words"
+        fi
+        report "$entry.words" "$dependency" "${named%)}" "$2" '' "$1" || exit $?
+        : > "$entry.ok"
     done < "$work/helpers"
 }
 
@@ -143,5 +165,6 @@ compare_function() {
         check_helpers base "$base"
         if [ "$both" = 1 ]; then check_helpers draft "$draft"; fi
     fi
-    run_check base "$target" "$label" "$base" "$draft" ''
+    run_worker base "$draft"
+    report "$work/words" "$target" "$label" "$base" "$draft" ''
 }

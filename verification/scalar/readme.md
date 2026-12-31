@@ -207,7 +207,11 @@ The same arithmetic works on 32-bit words within the diagram limit. For example,
 
 ## How the checker works
 
-The [host adapter](check.sh) uses the authoring reader and compiler B to validate each complete canonical program. It [collects calls](closure.awk) by ID for each snapshot separately and validates helpers in dependency order. The private [Apace worker](checker.apace) assumes that validation and the keyword row from the adapter. It resolves each call again from the source. Its trust assumptions include the reader, compiler, adapter, decision procedure and [report renderer](report.awk).
+The [host adapter](check.sh) uses the authoring reader and the selected compiler to validate each complete canonical program. It [collects calls](closure.awk) by ID for each snapshot separately and validates helpers in dependency order. The private [Apace worker](checker.apace) assumes that validation and the keyword row from the adapter. It resolves each call again from the source. Its trust assumptions include the reader, compiler, adapter, decision procedure and [report renderer](report.awk).
+
+Within one `scalar --all` or `impact` invocation, the [batch adapter](batch.sh) indexes each snapshot once by ID. Callers on the same side can share a helper’s full-domain check. A failed helper still appears with its witness and the current caller’s ID in every affected result. The base and draft have separate indexes and checks, even for identical IDs. All temporary evidence expires with the command.
+
+On Apple silicon, `scalar FILE --all --json` on the [Accord process](https://github.com/awhirling/accord/tree/aed4e8d) took 5.35 seconds before this change and 1.65 seconds after. The worker ran 28 times, down from 78. For `impact FILE DRAFT --json` after renaming the `ac_size` label, the times were 7.49 and 1.21 seconds. These are medians of five alternating runs per version on the same 624,315-byte source. Both JSON reports matched their earlier versions byte for byte, including all unknowns.
 
 1. `scan`, `definition` and `expressions` index the selected source and visit operands before their operators. The guarantee is interpreted twice, with a free result and with the actual answer.
 2. `claims` adds the predicates to test. `operation_at` produces a Boolean circuit for each expression. Each word has value bits and a separate fault flag. A conditional propagates only the selected arm's fault. Addition and subtraction propagate carry and borrow one bit at a time.

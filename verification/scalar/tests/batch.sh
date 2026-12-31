@@ -55,6 +55,13 @@ grep -Fq 'odd  refuted  @1c174f9ef7fee62adbc0163bd092883f' "$work/out"
 grep -Fq 'odd  established  @de082833b8877af5e3f2eabd2bd688b1' "$work/out"
 grep -Fq 'The body fails to evaluate at (255).' "$work/out"
 
+# All three callers share one failed helper. Checking it directly still
+# reports a refutation, and each blocked caller keeps its own verdict.
+printf '(change %s (set low_bits (body (add n 1))))\n' "$base" |
+    "$a" change "$src" > "$work/shared"
+check "$work/shared" 1 1 1 1 3
+for label in low_bits selected enabled odd; do match "$work/shared" "$label" 1; done
+
 check "$cases/loops.apace" 1 1 1 0 1
 match "$cases/loops.apace" reference 1
 # Width is a limit of the checker. It must not hide a scalar candidate.

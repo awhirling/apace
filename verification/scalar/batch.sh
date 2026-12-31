@@ -1,22 +1,41 @@
+batch=1
+# Both batch commands select known IDs. Index each immutable program once.
+index_groups() (
+    mkdir "$work/$1.parts"
+    CDPATH='' cd "$work/$1.parts"
+    awk -v batch=1 -f "$here/dependencies.awk" -f "$here/closure.awk" ../ordered "../$1.canon"
+)
+index_groups base
+if [ "$both" = 1 ]; then index_groups draft; fi
+
 # A helper can fail before comparison. Keep its result with the owning
 # function and keep checking the rest, including unrelated changed roots.
 check_one() {
     if [ "$4" = compare ]; then
         set +e
-        (set -e; annotate=1; compare_function "$1") > "$work/one"
+        (set -e; compare_function "$1") > "$work/one"
         rc=$?
         set -e
-        read -r verdict < "$work/one"
+        {
+            read -r verdict
+            if [ "$json" = 1 ]; then
+                # Each machine result is exactly one line after the verdict.
+                IFS= read -r detail
+                test -n "$detail"
+                if IFS= read -r trailing; then echo 'Extra scalar result.' >&2; exit 2; fi
+            else
+                cat > "$work/detail"
+                test -s "$work/detail"
+            fi
+        } < "$work/one"
         case $rc:$verdict in
             0:established|1:unknown|1:refuted) ;;
             *) echo 'Incomplete scalar check.' >&2; exit 2 ;;
         esac
-        sed '1d' "$work/one" > "$work/detail"
-        test -s "$work/detail"
     else
         verdict=unknown
         if [ "$json" = 1 ]; then
-            printf '{"status":"unknown","reason":"%s"}\n' "$4" > "$work/detail"
+            detail=$(printf '{"status":"unknown","reason":"%s"}' "$4")
         else
             case $4 in
                 new_definition) echo 'New definition.' ;;
@@ -29,9 +48,7 @@ check_one() {
         fi
     fi
     if [ "$json" = 1 ]; then
-        printf '%s{"target":"%s","label":"%s","role":"%s","result":' "$comma" "$1" "$2" "$3"
-        tr -d '\n' < "$work/detail"
-        printf '}'
+        printf '%s{"target":"%s","label":"%s","role":"%s","result":%s}' "$comma" "$1" "$2" "$3" "$detail"
         comma=,
     elif [ "$both" = 0 ]; then
         printf '%s  %s  %s\n' "$2" "$verdict" "$1"

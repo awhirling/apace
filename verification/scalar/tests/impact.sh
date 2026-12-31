@@ -57,11 +57,22 @@ counts 0 0 0
 
 # The invalid helper refutes its own contract. Its callers lack a verdict.
 change '(set low_bits (body (add n 1)))'
-reject "$src" "$draft" --json
-counts 0 1 3
-has '"reason":"body_fault"'
-has '"reason":"helper","side":"draft"'
-has '"input":[255]'
+# A failed helper can be shared by several callers. The nested report
+# still needs this caller's ID and the failing side's exact evidence.
+for side in draft base; do
+    if [ "$side" = draft ]; then set -- "$src" "$draft"; else set -- "$draft" "$src"; fi
+    reject "$@" --json
+    counts 0 1 3
+    has '"reason":"body_fault"'
+    has '"input":[255]'
+    has "\"reason\":\"helper\",\"side\":\"$side\""
+    for caller in enabled selected odd; do
+        rc=0
+        "$a" scalar "$1" "$caller" "$2" --json > "$work/single" || rc=$?
+        test "$rc" = 1
+        has "\"result\":$(cat "$work/single")}"
+    done
+done
 
 # IDs are never paired by label. Missing functions and record definitions
 # cannot be proved equivalent. Follow record references as well as calls.

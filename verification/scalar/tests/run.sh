@@ -416,6 +416,10 @@ for depth in 32 33; do
     if [ "$depth" = 32 ]; then established "$work/chain" node1
     else reject unknown call_limit "$work/chain" node1; fi
 done
+# In a batch the same overlong closure must leave the next 32 intact.
+run 1 "$work/chain" --all
+has '"established":32,"refuted":0,"unknown":1,'
+has '"reason":"call_limit"'
 # Reusing each helper twice keeps the graph small but doubles its expansion.
 sed 's/(call proceed)/(bor (call proceed) (call proceed))/' "$work/chain" > "$work/shared"
 established "$work/shared" node27
