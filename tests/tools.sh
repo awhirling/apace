@@ -37,6 +37,10 @@ apace-author build reverse "stream program"
 printf ab | "./stream program" > actual
 printf ba | cmp - actual
 apace-process --init show.draft > show.apace
+# A moved kit can validate the source without the runtime object used for linking.
+mv "../moved tools/lib/process/lib/host.o" host.o
+apace-process --check show.apace
+mv host.o "../moved tools/lib/process/lib/host.o"
 apace-process show.apace show
 ./show reverse > actual
 cmp reverse actual

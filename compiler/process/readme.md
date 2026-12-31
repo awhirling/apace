@@ -13,6 +13,7 @@ work=$(mktemp -d)
 compiler/process/build.sh "$b" "$work/tools"
 p=$work/tools/apace-process
 "$p" --init compiler/process/show.draft > "$work/show.apace"
+"$p" --check "$work/show.apace"
 "$p" "$work/show.apace" "$work/show"
 "$work/show" readme.md > "$work/out"
 cmp readme.md "$work/out"
@@ -20,9 +21,11 @@ cmp readme.md "$work/out"
 
 [The example](show.draft) checks for a regular file before reading. It streams blocks until EOF, rejects a final symlink and returns 64 for a missing argument. A late error can leave a prefix on stdout. Check the exit status.
 
-Use `--init` once on a new draft. It adds the [import](import.apace), [I/O functions](io.apace) and [file metadata](stat.apace) before resolving names and assigning IDs. Keep the resulting source, including the library IDs. Use [apace-author](../../apps/author/readme.md) for subsequent edits. For generated canonical streams that already have sorted IDs and all definitions, `"$p" --canonical SOURCE NEW_EXECUTABLE` goes directly to the target compiler.
+Use `--init` once on a new draft. It adds the [import](import.apace), [I/O functions](io.apace) and [file metadata](stat.apace) before resolving names and assigning IDs. Keep the resulting source, including the library IDs. Use [apace-author](../../apps/author/readme.md) for subsequent edits. Use `apace-process --check SOURCE` on the complete edited program. It compiles without linking or running, accepts quoted byte arrays and points to errors in your source. Use `-` to read from stdin.
 
-Both process compilers can reserve up to 512 MiB across the program’s private frames. Each value is still limited to 256 MiB. For a large program, validate the complete draft with `apace-process`. The ordinary compiler behind `apace-author check` can reject the same source at its smaller aggregate limit.
+For generated canonical streams that already have sorted IDs and all definitions, `apace-process --canonical --check SOURCE` skips the authoring reader. Use `apace-process --canonical SOURCE NEW_EXECUTABLE` to build the executable.
+
+Both process compilers can reserve up to 512 MiB across the program’s private frames. Each value is still limited to 256 MiB. The ordinary compiler behind `apace-author check` can reject the same source at its smaller aggregate limit.
 
 ## Entry and calls
 

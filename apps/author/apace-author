@@ -89,6 +89,11 @@ case ${1:-} in
     init) mode=i ;;
     format|compact) mode=p ;;
     canon|check) mode=c ;;
+    process-object)
+        # Private to the process kit. Its compiler emits a relocatable object.
+        [ "$bin" = "$here" ] && [ -f "$bin/import.apace" ] || { usage >&2; exit 2; }
+        mode=c
+        if [ "${2:-}" = --canonical ]; then mode=raw; shift; fi ;;
     build)
         [ "$#" = 3 ] && [ -n "$3" ] || { usage >&2; exit 2; }
         mode=c
@@ -197,7 +202,7 @@ case $mode in
 esac
 # Hash and parse the very same bytes, even if the file changes during focus.
 if [ "$2" = - ]; then cat > "$work/source"; else cat < "$2" > "$work/source"; fi
-snapshot=s$(fingerprint "$work/source")
+if [ "$mode" != raw ]; then snapshot=s$(fingerprint "$work/source"); fi
 if [ "$command" = rebase ]; then
     # Use the same author and checker for the entire comparison.
     cp "$bin/author" "$bin/check" "$work"
@@ -217,7 +222,7 @@ start_request() {
     if [ "$1" = a ]; then words='callers target direct transitive unused'; fi
     printf '(%s %s %s %s (' "$1" "$snapshot" "$2" "$words" > "$work/header"
 }
-if [ "$mode" != d ]; then start_request "$mode" "$target"; fi
+case $mode in d|raw) ;; *) start_request "$mode" "$target" ;; esac
 if [ -f "$work/task" ]; then
     # Tokens 11 through 24. Keep task vocabulary local to these requests.
     printf '%s task base mode develop write preserve exports exact contract replace extend when expect' "$version" >> "$work/header"
@@ -366,7 +371,7 @@ source_offset() {
 case $mode in
     i|c|p|a|l|f|e) expand_bytes "$work/source" "$2" ;;
 esac
-if [ "$mode" != d ]; then append_source; fi
+case $mode in d|raw) ;; *) append_source ;; esac
 if [ -f "$work/task" ]; then cat "$work/task" >> "$work/request"; fi
 if [ "$mode" = e ] || [ "$mode" = r ]; then
     cat > "$work/change"
@@ -441,7 +446,10 @@ verify_task() {
         cat "$work/verdict" >&2
     fi
 }
-if [ "$mode" = d ]; then
+if [ "$mode" = raw ]; then
+    # Generated process streams can exceed the authoring reader's token limit.
+    mv "$work/source" "$work/output"
+elif [ "$mode" = d ]; then
     if [ "$3" = - ]; then cat > "$work/output"; else cat < "$3" > "$work/output"; fi
 else
     # Count every request byte, including metadata. Each token consumes
@@ -584,6 +592,13 @@ if [ "$command" = rebase ]; then
     exit 0
 fi
 case $command in
+    process-object)
+        sed -n '2p' "$work/output" > "$work/import"
+        if ! cmp -s "$work/import" "$bin/import.apace"; then
+            echo 'Expected the process import. Start a new program with apace-process --init DRAFT.' >&2
+            exit 1
+        fi
+        product=/dev/stdout ;;
     check) product=/dev/null ;;
     build) product=$work/program ;;
     compact|format|focus)
@@ -665,6 +680,10 @@ syntax_message() {
            esac ;;
         *) fail_native "$status" ;;
     esac
+    if [ "$mode" = raw ]; then
+        report_at "$source_label" "$at" "$msg" "$work/output"
+        exit 1
+    fi
     # Replay the canonical layout only on failure. The reader maps sorted
     # definitions and their tokens back to the original, possibly multiline file.
     start_request m "$at"
@@ -676,6 +695,7 @@ syntax_message() {
     report_at "$source_label" "$(( $2 + 256 * $3 + 65536 * $4 - prefix ))" "$msg" "$work/source"
     exit 1
 }
+if [ "$command" = process-object ]; then exit 0; fi
 if [ "$command" = check ]; then
     echo "Compiled successfully."
     exit 0

@@ -3,18 +3,14 @@
 set -eu
 umask 077
 export LC_ALL=C
-canonical=0
-if [ "${1:-}" = --canonical ]; then
-    canonical=1
-    shift
-fi
-if [ "$#" != 2 ] || [ -z "$2" ]; then
-    echo "Usage: apace-process --init DRAFT | [--canonical] SOURCE NEW_EXECUTABLE" >&2
+usage() {
+    echo "Usage: apace-process --init DRAFT | [--canonical] --check SOURCE | [--canonical] SOURCE NEW_EXECUTABLE" >&2
     exit 2
-fi
+}
 lib=$(CDPATH='' cd -P "$(dirname "$0")/lib" && pwd)
 export APACE_AUTHOR_BUILD=$lib
-if [ "$1" = --init ]; then
+if [ "${1:-}" = --init ]; then
+    [ "$#" = 2 ] && [ -n "$2" ] || usage
     # Append the library before resolving labels. init sorts the complete stream.
     input=$(mktemp "${TMPDIR:-/tmp}/apace-process.XXXXXXXX")
     trap 'rm -f "$input"' EXIT
@@ -25,6 +21,25 @@ if [ "$1" = --init ]; then
     "$lib/apace-author" init "$input"
     exit 0
 fi
+check=0
+canonical=
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --check) [ "$check" = 0 ] || usage; check=1 ;;
+        --canonical) [ -z "$canonical" ] || usage; canonical=--canonical ;;
+        --*) usage ;;
+        *) break ;;
+    esac
+    shift
+done
+[ -n "${1:-}" ] || usage
+if [ "$check" = 1 ]; then
+    [ "$#" = 1 ] || usage
+    "$lib/apace-author" process-object $canonical "$1" > /dev/null
+    echo 'Compiled successfully.'
+    exit 0
+fi
+[ "$#" = 2 ] && [ -n "$2" ] || usage
 case $2 in /*) out=$2 ;; *) out=$PWD/$2 ;; esac
 if [ -e "$out" ] || [ -L "$out" ]; then
     echo 'Choose a new executable path.' >&2
@@ -33,27 +48,7 @@ fi
 work=$(mktemp -d "${out%/*}/.apace-process.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
-if [ "$canonical" = 1 ]; then
-    # Large generated streams can exceed the authoring tool's token budget.
-    cat < "$1" > "$work/source"
-else
-    "$lib/apace-author" canon "$1" > "$work/source"
-fi
-sed -n '2p' "$work/source" > "$work/import"
-if ! cmp -s "$work/import" "$lib/import.apace"; then
-    echo 'Expected the process import. Start a new program with apace-process --init DRAFT.' >&2
-    exit 1
-fi
-if ! "$lib/compiler" < "$work/source" > "$work/program.o" 2> "$work/error"; then
-    if [ "$canonical" = 1 ]; then
-        echo 'Could not compile the canonical process stream. Diagnostic bytes follow.' >&2
-        od -An -tu1 "$work/error" >&2
-    else
-        # Map B's diagnostic back to the original, possibly multiline source.
-        "$lib/apace-author" check "$1" >&2
-    fi
-    exit 1
-fi
+"$lib/apace-author" process-object $canonical "$1" > "$work/program.o"
 case $(uname -s)-$(uname -m) in
     Darwin-arm64)
         xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign \

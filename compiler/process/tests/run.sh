@@ -47,6 +47,43 @@ cat > "$work/count.draft" <<'EOF'
 EOF
 "$build" --init "$work/count.draft" > "$work/count.apace"
 "$build" "$work/count.apace" "$work/count"
+
+# An edit can contain quoted bytes and span source lines. Report compiler
+# offsets against that input, including the shorter, unexpanded literal.
+sed '/(label count_arguments)/s/(pair (convert u8 (call io_argc))/\
+    (pair (at (bytes 5 "abc") (u32 0))/' "$work/count.apace" > "$work/quoted.apace"
+test "$("$build" --check "$work/quoted.apace")" = 'Compiled successfully.'
+sed 's/(bytes 5 "abc") (u32 0)/(bytes 5 "abc") (u32 4294967296)/' "$work/quoted.apace" > "$work/bad.apace"
+check_location() {
+    file=$1
+    shift
+    location=$(awk 'index($0, "4294967296") { print NR ":" index($0, "4294967296") }' "$file")
+    status=0
+    "$build" --check "$@" "$file" > "$work/out" 2> "$work/err" || status=$?
+    test "$status" = 1
+    test ! -s "$work/out"
+    grep -Fq "$file:$location: A u32 literal cannot exceed 4294967295." "$work/err"
+}
+check_location "$work/bad.apace"
+export APACE_AUTHOR_BUILD="$tools/lib"
+"$tools/lib/apace-author" canon "$work/bad.apace" > "$work/bad.canon"
+check_location "$work/bad.canon" --canonical
+
+# Two private arrays together exceed ordinary B's 256 MiB aggregate limit.
+# The process compiler can check them without linking or running anything.
+{
+    cat "$work/count.apace"
+    sed 's/268423120/150000000/g' "$dir/linux/tests/reserve.apace"
+} > "$work/large.apace"
+"$tools/lib/apace-author" canon "$work/large.apace" > "$work/large.canon"
+if "$compiler" < "$work/large.canon" > /dev/null 2> "$work/err"; then exit 1; fi
+test "$("$build" --check - < "$work/large.apace")" = 'Compiled successfully.'
+test "$("$build" --canonical --check "$work/large.canon")" = 'Compiled successfully.'
+status=0
+"$build" --check "$work/count.apace" "$work/unwanted" > "$work/out" 2> "$work/err" || status=$?
+test "$status" = 2
+test ! -e "$work/unwanted"
+
 "$build" --init "$dir/tests/scratch.draft" > "$work/scratch.apace"
 "$build" "$work/scratch.apace" "$work/scratch"
 "$work/scratch"
@@ -85,6 +122,9 @@ sed 's/(out (pair u8 (pair (array u8 0)/(out (pair u8 (pair (array u8 1)/; s/(fi
 for file in "$work/changed.apace" "$work/id.apace" "$work/input.apace" "$work/output.apace" \
     "$dir/../fixtures/words.apace"; do
     "$compiler" < "$file" > /dev/null
+    if "$build" --check "$file" > "$work/out" 2> "$work/err"; then exit 1; fi
+    test ! -s "$work/out"
+    test -s "$work/err"
     reject "$file" "$work/rejected"
     test ! -e "$work/rejected"
     status=0
