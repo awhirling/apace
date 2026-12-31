@@ -70,6 +70,8 @@ function machine() {
     if (helper_side) printf "{\"target\":\"%s\",\"label\":\"%s\",\"snapshot\":\"%s\",\"checker\":\"%s\"", target, label, base, checker
     else printf "{\"version\":1,\"target\":\"%s\",\"label\":\"%s\",\"base\":\"%s\",\"checker\":\"%s\"", target, label, base, checker
     if (both) printf ",\"draft\":\"%s\"", draft
+    printf ",\"guarantee\":\"%s\"", guarantee
+    if (both) printf ",\"guarantee_after\":\"%s\"", wording("draft")
     if (error) {
         printf ",\"status\":\"unknown\",\"reason\":\"%s\"}", unavailable[error]
         return
@@ -100,7 +102,10 @@ function human(    example, reason, k) {
     printf "%s · %s %s checked\n", label, commas(totals[0]), (totals[0] == "1" ? "input" : "inputs")
     if (!failure) {
         if (both) print "Admission, allowed results and answers are unchanged."
-        else printf "Contract and body verified for %s admitted %s.\n", commas(totals[1]), (totals[1] == "1" ? "input" : "inputs")
+        else {
+            printf "No faults for %s admitted %s. ", commas(totals[1]), (totals[1] == "1" ? "input" : "inputs")
+            print (guarantee == "literal_true" ? "The guarantee permits every result." : "The stated guarantee holds.")
+        }
         return
     }
     example = "(" input ")"
@@ -120,6 +125,24 @@ function human(    example, reason, k) {
     if (failure == 12) print "Example  " example "  outside -> " after
     if (failure == 13) print "Example  " example "  " before " -> " after
     if (failure >= 14) print "Example  " example "  " possible (failure == 14 ? " newly permitted" : " no longer permitted")
+}
+# Record the spelling of the guarantee. An arbitrary expression might
+# also be a tautology. We make no claim about its strength.
+function read_contracts(which,    file,line,fields,rc) {
+    if (loaded[which]) return
+    file = (directory ? directory "/" : "") which ".canon"
+    while ((rc = getline line < file) > 0)
+        if (index(line, " (ensure true)) (body ")) {
+            split(line, fields, " ")
+            literal[which,fields[2]] = 1
+        }
+    close(file)
+    if (rc < 0) { broken = 1; exit 2 }
+    loaded[which] = 1
+}
+function wording(which) {
+    read_contracts(which)
+    return literal[which,target] ? "literal_true" : "expression"
 }
 BEGIN {
     split("signature interface expression work_limit token_limit checker_error", unavailable)
@@ -168,7 +191,8 @@ function render(    i, kind, sig) {
     }
     if (helper_side && !error && !failure) exit 0
     # The batch adapter removes this private line before publishing a report.
-    if (annotate) print (error || helper_side ? "unknown" : (failure ? "refuted" : "established"))
+    guarantee = wording(helper_side ? helper_side : "base")
+    if (annotate) print (error || helper_side ? "unknown" : (failure ? "refuted" : "established")), guarantee
     if (json) {
         if (helper_side)
             printf "{\"version\":1,\"target\":\"%s\",\"status\":\"unknown\",\"reason\":\"helper\",\"side\":\"%s\",\"helper\":", caller, helper_side
@@ -181,6 +205,7 @@ function render(    i, kind, sig) {
     return (error || failure) ? 1 : 0
 }
 END {
+    if (broken) exit 2
     if (blocked) exit (broken ? 2 : 0)
     if (!keys) exit render()
     if (broken || n || (getline key < keys) != 0) exit 2

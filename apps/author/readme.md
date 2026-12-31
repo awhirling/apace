@@ -37,7 +37,7 @@ EOF
 "$a" format "$out/draft.apace"
 ```
 
-If the original file has changed, even just its whitespace, `change` fails. Read the new focus and reconsider the edit. For a planner task with a saved base, you can [recheck concurrent edits](#recheck-concurrent-edits). Neither command publishes a result.
+If the original file has changed, even just its whitespace, `change` fails. Read the new focus and reconsider the edit. For a task with a saved base, you can [recheck concurrent edits](#recheck-concurrent-edits). Neither command publishes a result.
 
 ## Commands
 
@@ -50,23 +50,25 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `focus FILE TARGET [TASK]` | Show one definition, its dependencies' contracts and relevant record shapes. Include the task's grants and preservation rule when supplied. |
 | `change FILE` | Read an unscoped edit from stdin and print a canonical draft. |
 | `scalar FILE TARGET [DRAFT] [--json]` | Check a scalar function on all inputs, optionally comparing it with the same ID in a second program. |
+| `prove FILE TARGET [DRAFT] [--json]` | [Check a function with structured values](../../verification/scalar/readme.md#check-structured-values) or compare two versions. |
+| `package [--lock] ROOT [DEPENDENCY ...]` | [Build a local package](../package/readme.md) or print a proposed dependency lock. |
 | `scalar FILE --all [--json]` | [Check every scalar signature](../../verification/scalar/readme.md#check-all-scalar-functions) and list failures and incomplete checks by ID. |
-| `impact FILE DRAFT [--json]` | Compare the changed definitions and their callers by ID across two programs. |
+| `impact [--preserve] FILE DRAFT [--json]` | Compare edited functions and their callers. Use [`--preserve`](../../verification/scalar/readme.md#preserve-unchanged-callers) to infer preservation of unchanged callers in pure programs. |
 | `issue FILE [--request PATH]` | Read an issuer's task from stdin, resolve the grants and save the task. Print its version. Optionally retain the original request and clarifications from a file. |
 | `propose FILE TASK` | Read a change from stdin, check every write against the issued version and print a canonical draft. |
 | `diff FILE DRAFT [--json]` | Compare two [planner programs](../../verification/readme.md#accepted-source) and explain the verified changes. |
 | `diff FILE --task TASK [--json]` | Read a scoped change from stdin. Report its effects and whether they match the task. |
 | `adopt FILE REVIEWED TASK REPORT` | Record the issuer’s approval of a complete planner comparison under an existing task. |
-| `verify FILE TASK` | Check the same proposal against the issued writes and behavior. Print the draft only on success. Supports the [planner profile](../../verification/readme.md#accepted-source). |
+| `verify FILE TASK` | Check a [pure B refactor](#assign-a-refactor-in-the-inspector) or [planner task](../../verification/readme.md#accepted-source) against the issued writes and behavior. Print the draft only on success. |
 | `verify FILE TASK --adopt ADOPTION` | Recheck the proposal against the approved behavior and original write scope. |
-| `reconcile BASE HEAD DRAFT` | [Reapply a scalar refactor](../../verification/scalar/readme.md#reconcile-a-refactor-with-a-newer-program) to a newer program and check all affected callers. |
+| `reconcile [--preserve] BASE HEAD DRAFT` | [Reapply a refactor](../../verification/scalar/readme.md#reconcile-a-refactor-with-a-newer-program) to a newer program and check the result. |
 | `scalar --accord STORE SNAPSHOT TARGET [DRAFT_SNAPSHOT] [--json]` | [Check a stored program](../../verification/accord/readme.md#check-stored-programs) or compare a function across snapshots. Use `--all` for a single snapshot. |
 | `impact --accord STORE BASE_SNAPSHOT DRAFT_SNAPSHOT [--json]` | Check edited definitions and their callers in two stored programs. |
 | `reconcile --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT DRAFT` | [Prepare a refactor in Accord](../../verification/accord/readme.md#prepare-a-refactor) while keeping the newer source layout and attachments. |
 | `scalar --project STORE PROJECT BASE_REVISION TARGET [--json]` | Compare a helper at the base revision and the current head. |
 | `impact --project STORE PROJECT BASE_REVISION [--json]` | Check the affected definitions between that revision and the current head. |
 | `reconcile --project STORE PROJECT BASE_REVISION DRAFT` | [Check a refactor against the current head](../../verification/accord/readme.md#work-from-an-earlier-revision) and print the parent revision, current snapshot and candidate snapshot. |
-| `rebase BASE HEAD TASK` | Read the original scoped change, reconcile its writes with the current planner, and check the combined draft. |
+| `rebase BASE HEAD TASK` | Read the original scoped change, reconcile its writes with the current program, and check the combined draft. |
 | `format FILE` | Print indented source. |
 | `compact FILE` | Print indented source with short byte arrays written as quoted text. |
 | `canon FILE` | Print the single ID-sorted stream that compiler B reads. |
@@ -111,7 +113,7 @@ Use a full `@ID` for ambiguous labels. The first line carries the same snapshot 
 
 ## Check a function
 
-To [follow a whole change through its callers](../../verification/scalar/readme.md#follow-a-change-through-its-callers), use `apace-author impact FILE DRAFT [--json]`. It reports which affected scalar functions kept their behavior, which changed and where the checker could not reach a verdict.
+To [follow a whole change through its callers](../../verification/scalar/readme.md#follow-a-change-through-its-callers), use `apace-author impact FILE DRAFT [--json]`. It reports which affected functions kept their behavior, which changed and where the checker could not reach a verdict.
 
 The inspector checks whether a byte range fits within a file. Verify the subtraction in `fits` for every possible combination of file length, offset and size.
 
@@ -119,7 +121,7 @@ The inspector checks whether a byte range fits within a file. Verify the subtrac
 apps/author/apace-author scalar apps/inspect/inspect.apace fits
 ```
 
-This proves that the function cannot fault on any of its inputs. Its guarantee is `true`, so it leaves the answer open. [Compare it with a draft](../../verification/scalar/readme.md#compare-two-versions) to see which answers would change if an empty range at the end stopped fitting.
+This proves the subtraction is safe and the result agrees with the contract's overflow-checked end offset. [Compare it with a draft](../../verification/scalar/readme.md#compare-two-versions) that rejects an empty range at the end of a file.
 
 The scalar checker also [follows calls to other scalar functions](../../verification/scalar/readme.md#follow-calls-through-the-compiler). It checks each helper on its own inputs before checking how the caller uses it. If a helper cannot be verified, the report identifies that helper and leaves the caller's verdict open.
 
@@ -149,6 +151,42 @@ Try `"$a" diff verification/fixtures/base.apace verification/tests/weaker.apace`
 Add `--json` for [replayable findings](../../verification/readme.md#behavioral-diffs). A complete comparison returns zero even if the behavior changed. Incomplete comparisons and faults return nonzero. A report never publishes a draft.
 
 If a draft came first, the issuer can [approve its verified behavior](../../verification/adoption/readme.md) with `adopt`. An implementation author can then rewrite it within the same task. Each rewrite must preserve the reviewed inputs, permitted results and actual answers. A weaker guarantee counts as a change even when every answer agrees.
+
+## Assign a refactor in the inspector
+
+The inspector accepts an empty range at the end of a file. Give an agent permission to rewrite the bounds check while protecting that answer and every other one.
+
+```sh
+set -eu
+a=apps/author/apace-author
+out=$(mktemp -d)
+export APACE_TASK_DIR="$out/tasks"
+apps/inspect/build.sh --source > "$out/base"
+"$a" focus "$out/base" fits > "$out/focus"
+cat "$out/focus"
+rev=$(awk 'NR==1 {print $2}' "$out/focus")
+task=$("$a" issue "$out/base" <<EOF
+(task bounds (base $rev) (mode develop) (write fits body) (preserve exports))
+EOF
+)
+"$a" focus "$out/base" fits "$task"
+cat > "$out/proposal" <<EOF
+(change $rev (task $task)
+  (set fits (body (and (le size used) (le offset (sub used size))))))
+EOF
+"$a" diff "$out/base" --task "$task" --json < "$out/proposal"
+"$a" verify "$out/base" "$task" < "$out/proposal" > "$out/verified"
+echo "(change $rev (set fits (label range_fits)))" | "$a" change "$out/base" > "$out/head"
+"$a" rebase "$out/base" "$out/head" "$task" < "$out/proposal" > "$out/combined"
+```
+
+At issuance the tool compiles the complete program. It resolves each grant to an ID and checks the starting contract of each function open to a body or contract edit. The report on stderr names the selected scalar or structured check. An unsupported check, failed contract or process import stops issuance. A label-only grant needs no contract proof. Keep the saved base and the task version together.
+
+`propose` checks the writes. `diff --task` also reports the decision and affected definitions. `verify` prints a program only if each semantic edit preserves admission, allowed results and returned answers. In this example the checker covers every triple of 32-bit inputs to `fits`. Six callers retain their behavior by [preservation](../../verification/scalar/readme.md#preserve-unchanged-callers). Their own contracts could still have faults.
+
+`rebase` checks the original proposal and the candidate at the newer head. A conflicting write, changed behavior or incomplete check leaves stdout empty. The [regression test](../../verification/scalar/tests/application.sh) also tries a matching contract and body that refuse the exact end of a file. The checker rejects them at `(0, 0, 0)`.
+
+These tasks allow exact refactors of existing functions in pure B streams. Repair cases and `adopt` are specific to planners. Verification grants no approval to publish. You can also [run the same commands on Accord snapshots](../../verification/accord/readme.md#check-an-issued-task).
 
 ## Issue a task and check a proposal
 

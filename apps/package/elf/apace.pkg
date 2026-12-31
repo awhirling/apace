@@ -1,0 +1,10 @@
+(package 0 @88452edc774c49da8c0ce053e9159a28
+  (label elf_machine)
+  (requires
+    (need @8c8ee6a5b01942f69dda58b1f6462a21 (1 1 0) (2 0 0)
+      (imports @08bb0cd517cb432b1923fe815d3ae2b4 @a5afc2a160ce49e7bb1e92208ee3b6c7)))
+  (modules
+    (module @7a1c89c53cf74c10b3567179d2c6db3e
+      (label header)
+      (members @32d0bf5092ee2a60c1f2d4ef16aabe5e)
+      (share) (expose))))

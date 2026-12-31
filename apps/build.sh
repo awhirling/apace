@@ -16,8 +16,12 @@ lib=$out/lib
 author=$lib/apps/author
 verify=$lib/verification
 mkdir -p "$out/bin" "$author" "$verify/scalar" "$verify/adoption" "$verify/accord"
+mkdir "$lib/apps/package"
+cp "$root"/apps/package/package.sh "$root"/apps/package/package.awk "$lib/apps/package/"
+cp -R "$root/stdlib" "$lib/"
 cp "$root/license.md" "$out/"
-cp "$root/apps/author/apace-author" "$root/apps/author/diff.awk" "$author/"
+cp "$root/apps/author/apace-author" "$root/apps/author/diff.awk" "$root/apps/author/forms.awk" "$author/"
+cp "$root/verification/scalar/probe.apace" "$verify/scalar/"
 cp "$root/verification/accord/snapshots.sh" "$verify/accord/"
 cp "$root"/verification/scalar/*.sh "$root"/verification/scalar/*.awk "$verify/scalar/"
 cp "$root"/verification/adoption/adopt.sh "$root"/verification/adoption/parts.awk "$verify/adoption/"

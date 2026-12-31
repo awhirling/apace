@@ -1,0 +1,32 @@
+(apace 0)
+
+(fn @95419d276e1542ffa8252b4e6553ada4
+  (label locate_zero)
+  (export run)
+  (contract
+    (in (src (array u8 4)) (used u32))
+    (out (pair u8 (pair (array u8 4) u32)))
+    (require (le used (u32 4)))
+    (ensure
+      (let size (second (second result))
+        (if (eq used (u32 4))
+          (let dst (first (second result))
+            (and (and (eq (first result) 0) (eq size (u32 4)))
+              (and (eq (bor (at dst 1) (bor (at dst 2) (at dst 3))) 0)
+                (eq (at dst 0)
+                  (if (eq (at src 0) 0) 0
+                  (if (eq (at src 1) 0) 1
+                  (if (eq (at src 2) 0) 2
+                  (if (eq (at src 3) 0) 3 4))))))))
+          (and (eq (first result) 1) (eq size (u32 0)))))))
+  (body
+    (use decode @a146009d1144448185d3a3f06c93bd7c)
+    (use encode @a5afc2a160ce49e7bb1e92208ee3b6c7)
+    (use locate (of @80abff2db1d84549a91fc0a3d78dbc76 u8))
+    (if (eq used (u32 4))
+      (match (call decode src (u32 0))
+        (none (pair 1 (pair src (u32 4))))
+        ((some word)
+          (let pos (match (call locate (call encode word) 0) (none (u32 4)) ((some i) i))
+            (pair 0 (pair (call encode pos) (u32 4))))))
+      (pair 1 (pair src (u32 0))))))

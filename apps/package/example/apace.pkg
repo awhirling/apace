@@ -1,0 +1,12 @@
+(package 0 @eba96ac18f1d4b1e8064a267d6ebf469
+  (label field_reader)
+  (requires
+    (need @8c8ee6a5b01942f69dda58b1f6462a21 (1 0 0) (2 0 0)
+      (imports @a146009d1144448185d3a3f06c93bd7c @a5afc2a160ce49e7bb1e92208ee3b6c7))
+    (need @d24ee00b62a44a2688538823b786d85d (1 0 0) (2 0 0)
+      (imports @80abff2db1d84549a91fc0a3d78dbc76)))
+  (modules
+    (module @4d34bba071ff44609d460b874808f041
+      (label header)
+      (members @95419d276e1542ffa8252b4e6553ada4)
+      (share) (expose))))

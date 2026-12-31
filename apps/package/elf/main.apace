@@ -1,0 +1,23 @@
+(apace 0)
+
+(fn @32d0bf5092ee2a60c1f2d4ef16aabe5e
+  (label read_machine)
+  (export run)
+  (contract
+    (in (src (array u8 4)) (used u32))
+    (out (pair u8 (pair (array u8 4) u32)))
+    (require (le used (len src)))
+    (ensure
+      (let size (second (second result))
+        (if (eq used (len src))
+          (let dst (first (second result))
+            (and (and (eq (first result) 0) (eq size (u32 4)))
+              (and (eq (at dst 0) (at src 2))
+                (and (eq (at dst 1) (at src 3)) (eq (bor (at dst 2) (at dst 3)) 0)))))
+          (and (eq (first result) 1) (eq size (u32 0)))))))
+  (body
+    (use decode @08bb0cd517cb432b1923fe815d3ae2b4)
+    (use encode @a5afc2a160ce49e7bb1e92208ee3b6c7)
+    (match (call decode src used (u32 2))
+      (none (pair 1 (pair src (u32 0))))
+      ((some machine) (pair 0 (pair (call encode machine) (u32 4)))))))

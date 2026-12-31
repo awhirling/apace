@@ -1,0 +1,25 @@
+(apace 0)
+
+(fn @80abff2db1d84549a91fc0a3d78dbc76
+  (label find_first)
+  (export find_first)
+  (contract
+    (params t)
+    (in (xs (array (param t) 4)) (wanted (param t)))
+    (out (option u32))
+    (require true)
+    (ensure
+      (let first_index
+        (if (eq (at xs 0) wanted) (u32 0)
+        (if (eq (at xs 1) wanted) (u32 1)
+        (if (eq (at xs 2) wanted) (u32 2)
+        (if (eq (at xs 3) wanted) (u32 3) (len xs)))))
+        (match result
+          (none (eq first_index (len xs)))
+          ((some i) (and (gt (len xs) i) (eq i first_index)))))))
+  (body
+    (loop (answer (as (option u32) none)) (i (range (u32 4)))
+      (next (match answer
+        ((some first_hit) answer)
+        (none (if (eq (at xs i) wanted) (some i) answer))))
+      (finish answer))))

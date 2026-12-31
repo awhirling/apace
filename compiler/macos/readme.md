@@ -59,7 +59,7 @@ An older compiler can generate different instructions. This route trusts it to b
 
 Both routes leave the assembled source, fixture objects and three signed compilers in a fresh private directory under `TMPDIR` (default `/tmp`). The build prints the directory on success and removes its own partial output on failure. The tests use a separate temporary directory.
 
-The three compiler objects match in all 167,848 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
+The three compiler objects match in all 168,508 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
 
 ## Compile a program on the Mac
 
@@ -86,10 +86,18 @@ set -eu
 out=$(mktemp -d /tmp/apace-source.XXXXXXXX)
 compiler/macos/build.sh assemble > "$out/mac.apace"
 apps/author/apace-author list "$out/mac.apace"
-apps/author/apace-author focus "$out/mac.apace" compile
+apps/author/apace-author focus "$out/mac.apace" resolve_names
 ```
 
 B reads one canonical stream. The [assembly rules](assemble.sed) preserve [Linux B](../b.apace) on disk. They replace scanner and grammar helpers, remove unused Linux encoding helpers and adapt `compile` to the Mac front end, optimizer and emitter. The script sorts the combined definitions by ID with the stream header first. The [input manifest](sha256sums) and the digest of the assembled source guard against accidental changes to the splice points.
+
+Edit these passes directly in [frontend.apace](frontend.apace). The Mac process compiler uses the same definitions.
+
+- `check_grammar` assigns roles, checks the shape of each node and collects definitions and the entry point.
+- `resolve_names` checks scopes and links references to bindings. It uses the name table slots at function nodes to record whether a function has one caller.
+- `type_schedule` packs signatures and body expressions at opposite ends of one array. `scheduled_node` visits definitions first, then reads each group in postorder.
+
+For the pinned build, `apace-author focus` prints 5,028 bytes for `check_grammar`, 11,166 for `resolve_names` and 1,379 for `type_schedule`. The remaining `compile` focus is 241,255 bytes. To repeat the measurement after a change, run `apps/author/apace-author focus "$out/mac.apace" resolve_names | wc -c` for each label.
 
 For local edits, `compiler/macos/build.sh assemble --draft` prints the current stream without checking digests. This mode only emits source. Keep the original file boundaries when applying edits.
 
@@ -102,6 +110,8 @@ Run [tests/run.sh](tests/run.sh) with a native compiler path. It checks 15 exact
 [Registers](tests/registers.apace) checks promotion, adjacent reuse, the branch barrier and the resulting byte offsets. It checks that a scalar return can reuse the result of a call on fallthrough and reloads the result if another branch reaches the return. It distinguishes comparisons consumed only by a branch from live booleans and conditions at a join. [Updates](tests/updates.apace) builds a 16 MiB array with repeated literal writes and a dynamic final update. Allocating a separate buffer per update would exceed B’s storage cap. [Aliases](tests/aliases.apace) exercises borrowed input, a conditional initializer, a private call and both dynamic and constant bounds failures.
 
 [Layout](tests/layout.apace) checks frame order, equal sizes, an empty frame, an intervening type declaration and an offset inside a 16 MiB frame. It also checks the smallest and largest pending-write logs and the largest aligned byte offset. Inputs 1 through 4 must fail the `log_base` precondition (68) before arithmetic can fail (70).
+
+The same fixture checks the last partial word of a byte fill. Five bytes at offset 4,294,967,291 place that word at the largest representable offset. Moving the start one byte higher must fail the precondition in both `fill_words` and `fill_row` (inputs 5 and 6, exit 68). Aligned byte counts and word fills need no padding address. Run `apps/author/apace-author scalar "$work/mac.apace" fill_padding` to verify the shared address calculation for all admitted inputs.
 
 [Accumulation](tests/accumulate.apace) checks unchanged iterations, repeated byte indices, word writes, reads of the original state, a loop that needs earlier writes and a `stop` that swaps two values. Input 1 fails the last byte index before a later division by zero. Input 2 reaches that division.
 
@@ -117,7 +127,7 @@ Run [tests/run.sh](tests/run.sh) with a native compiler path. It checks 15 exact
 
 [Control flow](tests/flow.apace) tries all 16 combinations of four boolean inputs, compares a stored boolean with a branch result and passes eight arguments to a leaf. The other inputs exercise contracts, skipped and taken faults, a changing loop state, a zero-length array and cases where a disjunction or a narrowing conversion still needs a check.
 
-The [front-end test](tests/frontend.apace) checks all 88 keyword codes and the remaining [token cases](tests/tokens.txt) with a newline and again at end of input. It covers similar spellings, 128- and 129-byte names, identifiers containing invalid bytes, definition IDs, integer overflow and leading zeroes. Its loop matches an optional record and calls a later definition. It checks `child_role` at the two largest `u32` indices. It also checks operand roles and arity errors for pair, array and binary operations, the byte literal boundary, all 1,024 entries of a sorted ID table and a missing ID on either side.
+The [front-end test](tests/frontend.apace) checks all 88 keyword codes and the remaining [token cases](tests/tokens.txt) with a newline and again at end of input. It covers similar spellings, 128- and 129-byte names, identifiers containing invalid bytes, definition IDs, integer overflow and leading zeroes. Its loop matches an optional record and calls a later definition. It checks `child_role` at the two largest `u32` indices. It also checks operand roles and arity errors for pair, array and binary operations, the byte literal boundary, all 1,024 entries of a sorted ID table and a missing ID on either side. A mixed set of roles checks that scheduling skips metadata and preserves the order within each group.
 
 [Little-endian reads and writes](tests/words.apace) compares ordinary and staged stores at every valid byte offset in an eight-byte array. The next component of the staged pair must still see the old byte. A different shift must keep its original result. The test also uses colliding names, reuses the loop names after their scope ends, and exercises a reader without a proven bound. Input 5 fails a staged store, 6 fails an unproven read, 7 fails the reader contract and 8 fails an ordinary store.
 

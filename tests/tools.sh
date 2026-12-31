@@ -33,6 +33,12 @@ cp "$root/verification/tests/changed.apace" bug
 cp "$root/verification/fixtures/a.apace" fixed
 
 apace-author check reverse
+apace-author prove reverse reverse_input
+apace-author package "$root/apps/package/example" +std_bounds +std_sequence +std_binary > linked
+apace-author prove linked encode_u32_le
+apace-author build linked reader
+printf 'xy\000z' | ./reader > answer
+printf '\002\000\000\000' | cmp - answer
 apace-author build reverse "stream program"
 printf ab | "./stream program" > actual
 printf ba | cmp - actual
@@ -61,6 +67,15 @@ printf '(change %s (set low_bits (body (rem n 16))))\n' "$rev" |
     apace-author change helpers > draft
 apace-author reconcile helpers helpers draft > candidate
 cmp candidate draft
+task=$(printf '(task mask (base %s) (mode develop) (write low_bits body) (preserve exports))\n' "$rev" |
+    apace-author issue helpers)
+printf '(change %s (task %s) (set low_bits (body (rem n 16))))\n' "$rev" "$task" |
+    apace-author verify helpers "$task" > candidate
+cmp candidate draft
+"$root/verification/scalar/tests/callers.sh" 4 mask > mask
+"$root/verification/scalar/tests/callers.sh" 4 equivalent > equivalent
+apace-author impact --preserve mask equivalent --json > result
+grep -Fq '"preserved":3,"established":1,"refuted":0,"unknown":0' result
 
 # A scalar helper in a large process should use the same compilation limits
 # as its executable. An import change cannot switch targets during comparison.
@@ -78,6 +93,12 @@ printf '(change %s (set low_bits (body (rem n 16))))\n' "$rev" |
     apace-author change large-process > large-draft
 apace-author impact large-process large-draft --json > result
 grep -Fq '"established":1,"refuted":0,"unknown":0' result
+if apace-author impact --preserve large-process large-draft --json > result; then exit 1; fi
+grep -Fq '"reason":"process"' result
+if printf '(task mask (base %s) (mode develop) (write low_bits body) (preserve exports))\n' "$rev" |
+   apace-author issue large-process > result 2> error; then exit 1; fi
+test ! -s result
+grep -Fq 'pure program' error
 apace-author reconcile large-process large-process large-draft > combined
 cmp combined large-draft
 reject_cross_target() {

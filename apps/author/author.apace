@@ -354,7 +354,11 @@
 (fn @64271eeedd34c747a8c363b23fc4b287
   (label task_mode)
   (export)
-  (contract (in (mode u8)) (out bool) (require true) (ensure true))
+  (contract
+    (in (mode u8))
+    (out bool)
+    (require true)
+    (ensure (eq result (or (eq mode 103) (or (eq mode 114) (eq mode 117))))))
   (body (or (eq mode 117) (or (eq mode 103) (eq mode 114)))))
 
 (fn @65e6fcf7ebe15103dcb8b798aca6f464
@@ -611,19 +615,31 @@
 (fn @a17e0000000000000000000000000006
   (label space)
   (export)
-  (contract (in (ch u8)) (out bool) (require true) (ensure true))
+  (contract
+    (in (ch u8))
+    (out bool)
+    (require true)
+    (ensure (eq result (or (or (eq ch 32) (eq ch 13)) (and (le 9 ch) (le ch 10))))))
   (body (or (eq ch 32) (or (eq ch 9) (or (eq ch 10) (eq ch 13))))))
 
 (fn @a17e0000000000000000000000000007
   (label digit)
   (export)
-  (contract (in (ch u8)) (out bool) (require true) (ensure true))
+  (contract
+    (in (ch u8))
+    (out bool)
+    (require true)
+    (ensure (eq result (and (eq (shr ch 4) 3) (le (band ch 15) 9)))))
   (body (and (le 48 ch) (le ch 57))))
 
 (fn @a17e0000000000000000000000000008
   (label letter)
   (export)
-  (contract (in (ch u8)) (out bool) (require true) (ensure true))
+  (contract
+    (in (ch u8))
+    (out bool)
+    (require true)
+    (ensure (eq result (or (eq ch 95) (and (gt ch 96) (not (gt ch 122)))))))
   (body (or (eq ch 95) (and (le 97 ch) (le ch 122)))))
 
 (fn @a17e0000000000000000000000000009
@@ -1027,7 +1043,11 @@
 (fn @a17e000000000000000000000000000c
   (label name_token)
   (export)
-  (contract (in (k u8)) (out bool) (require true) (ensure true))
+  (contract
+    (in (k u8))
+    (out bool)
+    (require true)
+    (ensure (eq result (if (le k 9) (eq k 3) true))))
   (body (or (eq k 3) (gt k 9))))
 
 (fn @a17e000000000000000000000000000d

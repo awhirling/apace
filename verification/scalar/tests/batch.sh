@@ -25,6 +25,8 @@ match() {
 
 src=$cases/calls.apace
 check "$src" 0 1 6 0 0
+grep -Fq '"established_literal_true":0' "$work/report"
+grep -Fq '"guarantee":"expression"' "$work/report"
 for label in choose keep predecessor successor zero restore; do match "$src" "$label" 0; done
 "$a" scalar - --all --json < "$src" > "$work/stdin"
 cmp "$work/report" "$work/stdin"
@@ -44,6 +46,11 @@ grep -Fq '"reason":"ensure"' "$work/report"
 # A refutation alone must give a failing exit status. The repeated
 # label is deliberate. Targets in a batch are selected by stable ID.
 src=$cases/impact.apace
+check "$src" 0 1 5 0 0
+grep -Fq '"established_literal_true":5' "$work/report"
+grep -Fq '"guarantee":"literal_true"' "$work/report"
+"$a" scalar "$src" low_bits > "$work/single"
+grep -Fq 'No faults for 256 admitted inputs. The guarantee permits every result.' "$work/single"
 "$a" focus "$src" unused > "$work/focus"
 base=$(awk 'NR==1 {print $2}' "$work/focus")
 printf '(change %s (set unused (label odd)) (set unused (body (add n 1))))\n' "$base" |

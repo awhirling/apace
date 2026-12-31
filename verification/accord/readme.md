@@ -14,6 +14,26 @@ apace-author impact --accord "$store" "$base" "$draft" --json
 
 Use `--all` in place of the helper for a single snapshot. Accord verifies each complete snapshot before Apace checks its combined program. If both inputs name the same snapshot, the command reads it once and uses that verified copy for both inputs. After a refactor it always reads back the saved candidate, even if the key is unchanged. These checks leave the project head alone. Report identifiers describe the recovered programs and can be the same for two different file layouts. Use `accord diff` to inspect changes to the layout, ordinary files or executable flags.
 
+## Check an issued task
+
+For an [exact refactor](../../apps/author/readme.md#assign-a-refactor-in-the-inspector), use `--accord STORE SNAPSHOT` in place of the original file. These commands read the combined program from the store. Issue against the snapshot handle from that focus. A checkout with different whitespace can have a different handle.
+
+```sh
+out=$(mktemp -d)
+apace-author focus --accord "$store" "$base" low_bits > "$out/focus"
+rev=$(awk 'NR==1 {print $2}' "$out/focus")
+task=$(apace-author issue --accord "$store" "$base" <<EOF
+(task mask (base $rev) (mode develop) (write low_bits body) (preserve exports))
+EOF
+)
+echo "(change $rev (task $task) (set low_bits (body (rem n 16))))" > "$out/change"
+apace-author diff --accord "$store" "$base" --task "$task" --json < "$out/change"
+apace-author verify --accord "$store" "$base" "$task" < "$out/change" > "$out/draft"
+apace-author rebase --accord "$store" "$base" "$head" "$task" < "$out/change" > "$out/combined"
+```
+
+`rebase` prints canonical source. It leaves the store and project head unchanged. For an unscoped comparison or merge, `impact` and `reconcile` also accept `--preserve` before `--accord` or `--project`.
+
 ## Prepare a refactor
 
 Use `apace-author reconcile --accord` to check a refactor against a newer snapshot. Both keys must name **snapshots**. The draft is a complete program file based on the original snapshot. Pass `-` for standard input. Install Accord on your path or set `ACCORD` to the executable.

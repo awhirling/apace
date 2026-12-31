@@ -11,6 +11,8 @@ FNR == 1 {
     id = $2
     present[id] = 1
     record[side,id] = $0
+    if ($1 == "(fn" && substr($0, 1, index($0, " (require ")) ~ /\((array|pair|option) | @[^ ]+\)/)
+        product[id] = 1
     kind[side,id] = $1
     label[id] = substr($4, 1, length($4)-1)
     export_name[side,id] = ($5 == "(export" ? $6 : "")
@@ -20,12 +22,30 @@ FNR == 1 {
         if (!linked[d,id]++) back[d,++degree[d]] = id
     }
 }
-function reason(id) {
-    if (!length(record[1,id])) return "new_definition"
+function reason(id,    a,b) {
+    if (!length(record[1,id])) {
+        # Only private functions called from the draft qualify. The compiler
+        # rejects cycles, so a chain of extracted functions ends at an old ID.
+        if (preserve && kind[2,id] == "(fn" && !export_name[2,id] && degree[id]) {
+            role[id] = "extracted"
+            return product[id] ? "prove" : "check"
+        }
+        return "new_definition"
+    }
     if (!length(record[2,id])) return "removed_definition"
     if (kind[1,id] != kind[2,id]) return "definition_kind"
+    if (preserve && role[id] == "edited") {
+        a = record[1,id]
+        b = record[2,id]
+        # Strip only the leading display label. Keep every resolved use,
+        # export, contract, shape and body byte in the comparison.
+        sub(/ \(label [^ ]+\)/, "", a)
+        sub(/ \(label [^ ]+\)/, "", b)
+        if (a == b) return "label"
+    }
     if (kind[1,id] == "(type") return "record"
     if (export_name[1,id] != export_name[2,id]) return "export"
+    if (product[id]) return "product"
     return "compare"
 }
 END {
@@ -43,5 +63,8 @@ END {
             queue[++last] = id
         }
     }
-    for (id in role) print id, label[id], role[id], reason(id)
+    for (id in role) {
+        action = reason(id)
+        print id, label[id], role[id], action
+    }
 }

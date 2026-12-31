@@ -36,6 +36,7 @@ for suite do
         author)
             apps/author/tests/run.sh
             apps/author/tests/rebase.sh
+            apps/package/tests/run.sh
             verification/adoption/tests.sh ;;
         inspect) apps/inspect/tests/run.sh ;;
         tools) tests/tools.sh "$compiler" ;;
@@ -66,6 +67,8 @@ for suite do
             done
             sh verification/tests/run.sh "$verify"
             verification/scalar/tests/run.sh
+            verification/scalar/tests/product.sh
+            verification/scalar/tests/application.sh
             verification/translation/run.sh ;;
         examples)
             # The release and host proofs rerun their own prerequisites.

@@ -14,8 +14,11 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 
 - Build on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source). For compiler work on Linux, [build D2](compiler/linux/readme.md) from B2.
 - [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
+- [Build a local package](apps/package/readme.md) with pinned dependencies and generic functions from the bundled libraries.
 - [Build a native CLI](compiler/process/readme.md) that reads arguments and files using the experimental process target.
 - [Check a function](verification/scalar/readme.md) on every input or [check all scalar functions](verification/scalar/readme.md#check-all-scalar-functions) in a program.
+- [Verify small arrays, records, pairs and options](verification/scalar/readme.md#check-structured-values) and [read a failing example](verification/scalar/structured.md).
+- [Assign a refactor in the full inspector](apps/author/readme.md#assign-a-refactor-in-the-inspector) and check the result against a concurrent edit.
 - [Compare two drafts](apps/author/readme.md#see-what-changed) to see which inputs, guarantees and answers changed.
 - [Combine concurrent edits](verification/scalar/readme.md#reconcile-a-refactor-with-a-newer-program) and verify a refactor against the latest callers.
 - [Verify a bug fix](apps/author/readme.md#verify-a-bug-fix) that lets exact-fit writes succeed and preserves every other case.
@@ -53,6 +56,8 @@ tests/run.sh "$b/b2"            # Linux x86-64
 To run individual suites, add one or more of `author`, `inspect`, `apx`, `verification`, `examples` and [`conformance`](compiler/conformance/readme.md). The APX and inspector tests need `xxd`. The inspector also needs `truncate`. The release and service examples need `xxd` and OpenSSL 3 or later on your path. They use local fixtures and do not deploy a service.
 
 Run `tests/run.sh PATH_TO_COMPILER_B process` separately for the native process target, including the [file-based inspector](apps/inspect/readme.md#open-a-file-by-name). It needs the platform assembler and linker, `xxd` and `truncate`.
+
+The [private edit benchmark](verification/benchmark/readme.md) checks 100 scripted edits against expected outcomes and measures how quickly the verifier decides each one.
 
 Run `tests/run.sh PATH_TO_COMPILER_B tools` to exercise the four commands from a [moved installation](tests/tools.sh).
 

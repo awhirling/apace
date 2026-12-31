@@ -19,6 +19,7 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   format   Print readable source
   compact  Print short byte arrays as quoted text
   canon    Print compiler input
+  package  Assemble a local project with pinned dependencies
   list     Show the snapshot, labels and IDs
   callers  List direct and transitive callers of TARGET and unused aliases
   focus    Show TARGET and its dependencies, optionally under TASK
@@ -27,34 +28,39 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   propose  Check a change from stdin against TASK and print a draft
   diff     Compare FILE with a draft or a scoped change, without publishing
   scalar   Verify scalar functions or compare one with a draft
+  prove    Check a function with small arrays, records, pairs or options
   impact   Compare edited definitions and their callers across two programs
   adopt    Approve a reviewed planner diff under an issued task
-  reconcile  Recheck a scalar refactor against a newer program
-  rebase   Apply a scoped change to a newer planner and recheck the result
+  reconcile  Recheck a refactor against a newer program
+  rebase   Apply a scoped change to a newer program and recheck the result
   verify   Print a draft only if it also passes TASK's behavioral checks
   check    Compile the source without running it
   build    Create a native executable at a new path
 
 Usage: apace-author bytes LENGTH < INPUT
+       apace-author package [--lock] ROOT [DEPENDENCY ...]
        apace-author diff FILE DRAFT [--json]
        apace-author diff FILE --task TASK [--json] < CHANGE
        apace-author adopt FILE REVIEWED TASK REPORT
        apace-author verify FILE TASK --adopt ADOPTION < CHANGE
-       apace-author reconcile BASE HEAD DRAFT
-       apace-author reconcile --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT DRAFT
-       apace-author reconcile --project STORE PROJECT BASE_REVISION DRAFT
+       apace-author reconcile [--preserve] BASE HEAD DRAFT
+       apace-author reconcile [--preserve] --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT DRAFT
+       apace-author reconcile [--preserve] --project STORE PROJECT BASE_REVISION DRAFT
        apace-author rebase BASE HEAD TASK < CHANGE
+       apace-author rebase --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT TASK < CHANGE
        apace-author scalar FILE TARGET [DRAFT] [--json]
+       apace-author prove FILE TARGET [DRAFT] [--json]
        apace-author scalar FILE --all [--json]
        apace-author scalar --accord STORE SNAPSHOT TARGET [DRAFT_SNAPSHOT] [--json]
        apace-author scalar --accord STORE SNAPSHOT --all [--json]
        apace-author scalar --project STORE PROJECT BASE_REVISION TARGET [--json]
-       apace-author impact FILE DRAFT [--json]
-       apace-author impact --accord STORE BASE_SNAPSHOT DRAFT_SNAPSHOT [--json]
-       apace-author impact --project STORE PROJECT BASE_REVISION [--json]
+       apace-author impact [--preserve] FILE DRAFT [--json]
+       apace-author impact [--preserve] --accord STORE BASE_SNAPSHOT DRAFT_SNAPSHOT [--json]
+       apace-author impact [--preserve] --project STORE PROJECT BASE_REVISION [--json]
        apace-author build FILE OUTPUT
 
 Use - for one input file when stdin is free.
+For focus, issue, propose, verify and diff --task, FILE may be --accord STORE SNAPSHOT.
 TARGET is a label or @ID. TASK is the version returned by issue.
 All commands leave the original file untouched.
 EOF
@@ -63,6 +69,14 @@ version=_
 target=_
 json=0
 command=${1:-}
+case $command:${2:-} in
+    focus:--accord|issue:--accord|propose:--accord|verify:--accord|diff:--accord|rebase:--accord)
+        exec "$here/../../verification/accord/snapshots.sh" "$@" ;;
+    impact:--preserve|reconcile:--preserve)
+        case ${3:-} in
+            --accord|--project) exec "$here/../../verification/accord/snapshots.sh" "$@" ;;
+        esac ;;
+esac
 case ${1:-} in
     -h|--help|help) usage; exit 0 ;;
     bytes)
@@ -125,6 +139,8 @@ case ${1:-} in
             ''|*[!a-z0-9_@]*|[0-9]*) echo "Expected a label or @ID." >&2; exit 2 ;;
         esac ;;
     change) mode=e ;;
+    package) shift; exec "$here/../package/package.sh" "$@" ;;
+    prove) shift; exec "$here/../../verification/scalar/prove.sh" "$@" ;;
     scalar|impact|reconcile)
         shift
         if [ "${1:-}" = --accord ] || [ "${1:-}" = --project ]; then
@@ -217,6 +233,9 @@ if [ "$mode" != raw ]; then snapshot=s$(fingerprint "$work/source"); fi
 if [ "$command" = rebase ]; then
     # Use the same author and checker for the entire comparison.
     cp "$bin/author" "$bin/check" "$work"
+    for tool in byte-expand byte-origin compiler scalar; do
+        if [ -x "$bin/$tool" ]; then cp "$bin/$tool" "$work"; fi
+    done
     bin=$work
     checker=$work/check
     cat < "$3" > "$work/current"
@@ -380,13 +399,13 @@ source_offset() {
 }
 
 case $mode in
-    i|c|p|a|l|f|e) expand_bytes "$work/source" "$2" ;;
+    i|c|p|a|l|f|e|u|g|r) expand_bytes "$work/source" "$2" ;;
 esac
 case $mode in d|raw) ;; *) append_source ;; esac
 if [ -f "$work/task" ]; then cat "$work/task" >> "$work/request"; fi
 if [ "$mode" = e ] || [ "$mode" = r ]; then
     cat > "$work/change"
-    if [ "$mode" = e ]; then expand_bytes "$work/change" change; fi
+    expand_bytes "$work/change" change
     cat "$work/change" >> "$work/request"
 fi
 
@@ -471,6 +490,54 @@ else
     fi
     "$reader" < "$work/request" > "$work/output" 2> "$work/error" || diagnose "$?" "$2"
 fi
+# Select a verifier from the original program only, after the author has
+# checked the snapshot, task version and every requested part. Planner
+# functions all return optional bytes. A B stream entry returns a pair.
+profile=planner
+scalar=$here/../../verification/scalar
+case $command:$mode in
+    issue:u|verify:r|diff:r|rebase:r)
+        export APACE_AUTHOR_BUILD="$bin"
+        "$here/apace-author" canon "$work/source" > "$work/base"
+        if awk '$1=="(fn" && !/ \(out \(option u8\)\) \(require / { stream=1 }
+                END { exit !stream }' "$work/base"; then
+            profile=stream
+            if [ "$mode" = u ]; then record=$work/output; else record=$work/task; fi
+            IFS= read -r task < "$record"
+            case $task in
+                *' (preserve exports exact))') ;;
+                *) echo 'Only exact refactors are supported for B programs. Repair cases require a planner.' >&2; exit 1 ;;
+            esac
+            original=$work/source
+            if [ -f "$work/source.quoted" ]; then original=$work/source.quoted; fi
+        fi ;;
+esac
+if [ "$profile" = stream ]; then
+    case $command in
+        issue) sh "$scalar/task.sh" "$original" "$work/output" >&2 ;;
+        verify|rebase)
+            "$scalar/impact.sh" --preserve "$original" "$work/output" >&2
+            if [ "$command" = verify ]; then cat "$work/output"; exit 0; fi ;;
+        diff)
+            if [ "$json" = 0 ]; then
+                echo "Task $version  Writes authorized. Exact preservation required."
+                "$scalar/impact.sh" --preserve "$original" "$work/output"
+            else
+                rc=0
+                "$scalar/impact.sh" --preserve "$original" "$work/output" --json > "$work/report" || rc=$?
+                awk -v task="$version" -v rc="$rc" '
+                    NR != 1 || !/^\{.*\}$/ { exit 2 }
+                    {
+                        decision = !rc ? "established" : (/"refuted":[1-9]/ ? "refuted" : "unknown")
+                        printf "{\"task\":\"%s\",\"scope\":\"authorized\",\"decision\":\"%s\",%s\n", task, decision, substr($0,2)
+                    }
+                    END { if (NR != 1) exit 2 }
+                ' "$work/report"
+                exit "$rc"
+            fi
+            exit 0 ;;
+    esac
+fi
 if [ "$command" = diff ]; then
     if [ "$mode" = r ]; then verify_task "$work/task"; fi
     draft=s$(fingerprint "$work/output")
@@ -501,7 +568,7 @@ if [ "$command" = diff ]; then
     exit 0
 fi
 if [ "$mode" = u ]; then
-    verify_task "$work/output"
+    if [ "$profile" = planner ]; then verify_task "$work/output"; fi
     if [ "$#" = 4 ]; then cat < "$4" >> "$work/output"; fi
     version=t$(fingerprint "$work/output")
     mkdir -p "$tasks"
@@ -521,8 +588,6 @@ if [ "$1" = verify ]; then verify_task "$work/task"; fi
 if [ "$command" = rebase ]; then
     # The ordinary proposal above checked the task and every explicit set
     # against the original bytes. Resolve conflicts using expanded parts.
-    export APACE_AUTHOR_BUILD="$bin"
-    "$here/apace-author" canon "$work/source" > "$work/base"
     "$here/apace-author" canon "$work/current" > "$work/head"
     IFS= read -r task < "$work/task"
     case $task in
@@ -561,6 +626,12 @@ if [ "$command" = rebase ]; then
         esac
         exit 1
     }
+    if [ "$profile" = stream ]; then
+        echo 'Current head.' >&2
+        "$scalar/impact.sh" --preserve "$work/current" "$work/candidate" >&2
+        cat "$work/candidate"
+        exit 0
+    fi
     # Match a single complete verdict, including the kind of comparison.
     check_start() {
         "$checker" < "$1" > "$work/verdict" || fail_native "$?"

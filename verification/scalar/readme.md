@@ -1,4 +1,4 @@
-# Check scalar functions
+# Check functions and refactors
 
 `apace-author scalar` checks a function in a complete Apace program, including private helpers. With a second program it also checks that the function accepts the same inputs, permits the same results and returns the same answers.
 
@@ -18,7 +18,27 @@ inspect=apps/inspect/inspect.apace
 | `permission` | 16,777,216 | Three bytes, a bit mask and a conditional |
 | `fits` | 79,228,162,514,264,337,593,543,950,336 | Three 32-bit words and a guarded subtraction |
 
-These three functions have `(ensure true)`. A single check establishes that their bodies run without faults on all admitted inputs. It cannot establish that the returned answers implement the intended policy. For that, write a stronger guarantee or compare with a trusted implementation.
+Each guarantee specifies the answer independently of the body. For example, `fits` checks a subtraction against an addition guarded against overflow. The checker proves they agree for every file length, offset and size.
+
+## Check structured values
+
+Use `prove FILE TARGET [DRAFT] [--json]` for small fixed arrays, nominal records, pairs and options in compiler B programs. These examples check a complete stream entry, a nested array update and a record constructor.
+
+```sh
+apps/author/apace-author prove docs/fixtures/reverse.apace reverse_input
+apps/author/apace-author prove compiler/fixtures/borrow.apace main
+apps/author/apace-author prove verification/scalar/checker.apace choice
+```
+
+The [host adapter](product.sh) compiles the whole source and checks each reachable helper on its own domain. The [translation](product.awk) represents a value by its scalar components. It tracks the active branch, checks array indices and callee requirements, and evaluates discarded operands. A loop needs a literal range of at most 64 iterations and a single `next` step. Unsupported operations and exceeded budgets return `unknown`. This relies on the translation, compiler and scalar checker. It checks source behavior and makes no claim about generated instructions.
+
+The scalar program takes both the inputs and an arbitrary prospective result. The guarantee must evaluate safely on every such result at an admitted input. For a comparison the scalar program distinguishes the actual answer, another permitted answer and a forbidden answer. Comparing these classifications checks both the returned value and the full set of permitted results. An absent option ignores its payload.
+
+The limit is eight scalar parameters in total, including the prospective result. Each group of four adjacent bytes in an array occupies one word, low byte first. Other array elements, record fields, pair components and option tags and payloads take separate parameters in source order. Products have at most 64 components. The scalar worker's own limits still apply. The JSON `projection` contains the worker's counts and example **for these scalar parameters**, which can include several encodings of a single input. The outer verdict applies to the selected source function.
+
+Read the [source-level example](structured.md) for the original argument names, returned values, failed guarantee and helper evidence. The outer `translation` fingerprint covers the scalar worker, form reader, lowering, replay rules and probe template.
+
+When a single check with `(require true)` reaches the solver's work limit, the adapter can retry with a separate boolean for each distinct equality test between input words. All actual inputs produce one of the tested truth assignments. Some assignments may be impossible, so only a successful universal proof transfers. The adapter discards failed retries. A successful retry has `"abstract_equalities":true` in JSON. This is how the two [generic search](../../stdlib/std_sequence/sequence.apace) instances can be checked without enumerating keys.
 
 ## Check a helper inside a process
 
@@ -36,6 +56,8 @@ apps/author/apace-author scalar verification/scalar/tests/calls.apace --all --js
 `--all` compiles the whole source once. It selects every function whose arguments and result use only `bool`, `u8` and `u32`, including functions without arguments. It reports each one by stable ID. A failure in one function leaves the other results available. To see a successful check's input counts, run `scalar FILE @ID` or use the JSON report.
 
 The summary counts established, refuted and unknown verdicts separately. Functions with structured arguments or results are counted as non-scalar and excluded. A scalar signature with too many arguments, an unsupported body or a helper the checker cannot verify stays in the report as unknown. Record declarations have no verdict.
+
+`established_literal_true` counts established functions whose guarantee is exactly `(ensure true)`. They run without faults on admitted inputs but may return any value of the declared type. Individual reports mark these guarantees as `literal_true` and other expressions as `expression`. The latter can still be weak or tautological. Two-version reports include both `guarantee` and `guarantee_after` and check the actual answers even when either guarantee permits every result.
 
 Success requires at least one selected function and an established verdict for every selection. Any refutation, unknown or empty selection returns status 1. A passing batch establishes only the selected contracts. It says nothing about the rest of the program or any file operations.
 
@@ -104,11 +126,10 @@ CHANGE
 
 ```text
 fits · 79,228,162,514,264,337,593,543,950,336 inputs checked
-Answers changed  4,294,967,296
-Example  (0, 0, 0)  true -> false
+Draft  The guarantee rejects the returned value false at (0, 0, 0).
 ```
 
-There is one changed answer for each possible file length. The comparison returns 1. Selecting `@f2598645df89594f8c859467e670d2cf` instead of `fits` gives the same result. The selection resolves against the original program once. Renaming a function in the draft preserves its ID.
+There is one violation for each possible file length. The JSON report counts 4,294,967,296 failing inputs. The comparison returns 1. Selecting `@f2598645df89594f8c859467e670d2cf` instead of `fits` gives the same result. The selection resolves against the original program once. Renaming a function in the draft preserves its ID.
 
 Use `-` for one program on stdin. Add `--json` at the end for a machine-readable report. Counts are decimal integers and can exceed 64 bits. Use an integer-preserving reader.
 
@@ -159,9 +180,19 @@ EOF
 
 The wider mask changes 128 answers in `low_bits`, eight in `selected` and eight in its caller `enabled`. For input `(16, true)`, `enabled` now returns true. The checker proves that `odd` still gives the same answers for all 256 inputs. It reads only the lowest bit.
 
-A difference or an incomplete comparison returns status 1. Each affected function gets its own verdict, so an unsupported caller leaves the other results available. New and removed IDs, changed exports, record edits and functions outside the scalar profile give `unknown`. Two identical canonical programs need no comparisons. A successful report makes no claim about unchanged, unrelated definitions, process effects or authorization to accept the change.
+A difference or an incomplete comparison returns status 1. Each affected function gets its own verdict, so an unsupported caller leaves the other results available. Structured signatures use [`prove`](#check-structured-values). Scalar signatures use `scalar`. New and removed IDs, changed exports, record edits and functions outside the selected profile give `unknown`. Two identical canonical programs need no comparisons. A successful report makes no claim about unchanged, unrelated definitions, process effects or authorization to accept the change.
 
-Add `--json` to get the two snapshot handles, checker fingerprint, counts by verdict and a stable ID-ordered `definitions` array. Each entry has a role (`edited` or `dependent`) and a `result` with the ordinary comparison or an explanation of missing coverage. The adapter [collects dependencies](dependencies.awk) and [finds the affected definitions](impact.awk) in the compiler-checked streams. It runs the same Apace checker as `scalar` on each selected pair.
+Add `--json` to get the two snapshot handles, checker fingerprint, counts by verdict and a stable ID-ordered `definitions` array. Each entry has a role (`edited` or `dependent`) and a `result` with the ordinary comparison or an explanation of missing coverage. The adapter [collects dependencies](dependencies.awk) and [finds the affected definitions](impact.awk) in the compiler-checked streams.
+
+## Preserve unchanged callers
+
+Use `impact --preserve FILE DRAFT` or `reconcile --preserve BASE HEAD DRAFT` for a pure refactor when callers are too large to check directly. Each existing function with a semantic edit must pass a direct comparison. Pure B callers that see the same admission and answers at every changed call keep their existing behavior, including any existing faults. Use the default check to establish the callers' own contracts as well.
+
+The report lists direct checks first, followed by inferred results, each group in ID order. `preserved` includes unchanged callers and label-only edits. The `basis` field distinguishes `calls` from `label`. A rename must leave every other canonical part unchanged, including local bindings. Reusing a label is safe because calls identify their targets by ID. Any failed or incomplete edit leaves inferred verdicts unknown. The complete reserved system import excludes process programs from this mode. An ordinary definition with the same ID remains eligible.
+
+An extracted helper must be private, have a fresh ID and be called from the draft. The report gives it the role `extracted` and checks its contract over its own domain. The old caller still has to agree on every input. A new unused function, a removed definition, a changed export or an ID collision at the new head blocks reconciliation. An [issued task](../../apps/author/readme.md#assign-a-refactor-in-the-inspector) grants writes to existing parts only.
+
+Run [the inspector test](tests/application.sh) from the repository root. It reverses the order of the bounds checks in `fits`, merges that change with a concurrent rename, checks all six callers for preservation, then builds and runs the result on ELF and APX files. A second proposal changes both the contract and body to reject exact end offsets. That proposal produces no merged source.
 
 ## Reconcile a refactor with a newer program
 
@@ -185,11 +216,11 @@ The result keeps the original ID, the name `nibble` and the remainder operation.
 
 The merge always runs. If both canonical inputs of the second comparison match the first pair byte for byte, `reconcile` reuses that successful result within this invocation. A change to either program requires a fresh check. Comparing a file to an identical copy also requires just one compilation. The checker still examines the selected functions and reports any faults.
 
-The [author](../../apps/author/author.apace) matches IDs and treats a label, contract and body as separate parts. Identical edits agree. Different edits to the same part conflict. A refactor can replace existing parts only. Other edits at the head survive. Use `impact` separately to review the head itself.
+The [author](../../apps/author/author.apace) matches IDs and treats a label, contract and body as separate parts. Identical edits agree. Different edits to the same part conflict. The default mode can replace existing parts only. Other edits at the head survive. Use `impact` separately to review the head itself.
 
 Even independent edits can disagree about behavior. Suppose a draft replaces `selected`'s call to `low_bits` with its original mask of 15, while the current version widens the helper's mask to 31. Both edits fit together structurally. The [second check](tests/reconcile.sh) finds eight changed answers in `selected` and eight in `enabled`. The command reports an example and emits no program.
 
-A conflict, failed compilation, changed behavior or unknown verdict stops the operation. All three canonical programs together must fit one author request. Success prints a canonical draft and leaves every file untouched. This is an unscoped check for scalar refactors. No permission or approval follows from it. For an issued planner task use [rebase](../../apps/author/readme.md#recheck-concurrent-edits).
+A conflict, failed compilation, changed behavior or unknown verdict stops the operation. All three canonical programs together must fit one author request. Success prints a canonical draft and leaves every file untouched. No permission or approval follows from it. Use `rebase` for an issued [pure B](../../apps/author/readme.md#assign-a-refactor-in-the-inspector) or [planner](../../apps/author/readme.md#recheck-concurrent-edits) task.
 
 ## Check a compiler helper with six arguments
 

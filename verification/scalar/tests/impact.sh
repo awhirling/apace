@@ -81,9 +81,52 @@ change '(add (fn helper (export) (contract (in (x u8)) (out u8) (require true) (
 reject "$src" "$draft" --json
 counts 4 0 1
 has '"reason":"new_definition"'
+"$a" impact --preserve "$src" "$draft" --json > "$out"
+counts 2 0 0
+has '"preserved":3'
+has '"label":"helper","role":"extracted"'
+cp "$draft" "$work/extracted"
 reject "$draft" "$src" --json
 counts 4 0 1
 has '"reason":"removed_definition"'
+# A matching result at the call site cannot excuse a helper fault outside
+# the caller's range. It must hold over the helper's own domain.
+change '(add (fn helper (export) (contract (in (x u8)) (out u8) (require true) (ensure true))
+    (body (if (le x 15) x (add x 1))))) (set low_bits (body (call helper (band n 15))))'
+reject --preserve "$src" "$draft" --json
+has '"reason":"body_fault"'
+has '"input":[255]'
+change '(add (fn unused_helper (export) (contract (in (x u8)) (out u8) (require true) (ensure true)) (body x)))'
+reject --preserve "$src" "$draft" --json
+has '"reason":"new_definition"'
+# Duplicate display labels leave ID references intact. Retargeting a use
+# behind the same alias is a semantic change, even with a simultaneous rename.
+change '(set low_bits (label odd))'
+"$a" impact --preserve "$src" "$draft" --json > "$out"
+counts 0 0 0
+has '"preserved":4'
+has '"basis":"label"'
+"$a" reconcile --preserve "$src" "$draft" "$work/extracted" > "$work/merged"
+grep -Fq '(label helper)' "$work/merged"
+test "$(grep -c '(label odd)' "$work/merged")" = 2
+sed '/(label helper)/s/(label helper)/(label conflict)/' "$work/extracted" > "$work/collision"
+if "$a" reconcile --preserve "$src" "$work/collision" "$work/extracted" > "$out" 2> "$work/err"; then exit 1; fi
+test ! -s "$out"
+grep -Fq 'New helper ID already in use' "$work/err"
+change '(set selected (label odd)) (set selected (body (use mask unused) (gt (call mask n) 0)))'
+reject --preserve "$src" "$draft" --json
+has '"reason":"returned"'
+has '"input":[128],"before":false,"after":true'
+# ID 1 is only reserved together with the complete system import.
+for variant in mask equivalent; do
+    verification/scalar/tests/callers.sh 4 "$variant" > "$work/$variant"
+done
+"$a" impact --preserve "$work/mask" "$work/equivalent" --json > "$out"
+counts 1 0 0
+has '"preserved":3'
+cat docs/fixtures/reverse.apace compiler/process/import.apace > "$work/process"
+reject --preserve "$work/process" "$work/process" --json
+has '"reason":"process"'
 table=compiler/fixtures/table.apace
 "$a" focus "$table" entry > "$work/record"
 printf '(change %s (set entry (label cell)))\n' "$(awk 'NR==1 {print $2}' "$work/record")" |

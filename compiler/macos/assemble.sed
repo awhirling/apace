@@ -11,9 +11,15 @@
 /(label compile) / {
  # Scan and classify each token directly in the input.
  s/(let chunk (loop (part (fill u8 129 0)).* (let a (call atom (first chunk) len_token)/(let chunk (call atom input pos used c) (let len_token (second chunk) (let a (first chunk)/
- # Pack signature and body work in postorder at opposite ends of one array.
- s/(use shift_bit /(use typed_role @c68d978bd98d9b5b30701a1894eddc43) (use scheduled_node @0e1ce423e551d7ccd40d8f1f690f3f75) &/
- s/(let inferpass /(let schedule (loop (jobs (pair (pair (u32 0) (u32 0)) (fill u32 524424 (u32 0)))) (index (range nodes)) (let i (at post index) (let role (at roles i) (let front (first (first jobs)) (let back (second (first jobs)) (if (or (eq role 81) (eq role 108)) (next (pair (pair (add front (u32 1)) (second (first jobs))) (put (second jobs) front i))) (if (call typed_role role) (next (pair (pair (first (first jobs)) (add back (u32 1))) (put (second jobs) (sub (sub nodes (u32 1)) back) i))) (next (pair (pair (first (first jobs)) (second (first jobs))) (second jobs))))))))) (finish jobs)) (let signature_end (add defined (first (first schedule))) (let typed_end (add signature_end (second (first schedule))) &/
+ # Keep the grammar, scope checks and type schedule in frontend.apace.
+ s/(use child_role @[^)]*) (use shape_error @[^)]*)/(use check_grammar @a39d1c1ce3a3bea5eb89aba70ac8e01e) (use resolve_names @e03c445b2fcae80efcf1ab132f08f4b1)/
+ s/(let grammarpass (loop (grammar .* (if (eq (first (first grammarpass)) 0)/(let grammarpass (call check_grammar input used nodes loc up kinds val arity ordinal) (if (eq (first (first grammarpass)) 0)/
+ s/(let namespass (loop (names .* (if (eq (first (first namespass)) 0)/(let namespass (call resolve_names input nodes loc up kinds val ends ordinal roles defns defined) (if (eq (first (first namespass)) 0)/
+ # Reuse the previous-name entries at function nodes to track unique callers.
+ s/(let link (first (second (second namespass)))/& (let callers (second (first (second namespass)))/
+ s/ (let message (call diagnostic (first namespass))/)&/
+ s/(use shift_bit /(use type_schedule @961ddd902ded6a1bc3ad74b3c6923051) (use scheduled_node @0e1ce423e551d7ccd40d8f1f690f3f75) &/
+ s/(let inferpass /(let schedule (call type_schedule nodes post roles) (let signature_end (add defined (first (first schedule))) (let typed_end (add signature_end (second (first schedule))) &/
  s/ (let message (call diagnostic (first graphpass))/)))&/
  s/(eq position (mul nodes (u32 3)))/(eq position typed_end)/
  s/(let first_pass (gt nodes position) (let signatures (gt (mul nodes (u32 2)) position) (let order (if first_pass position (sub position (if signatures nodes (mul nodes (u32 2))))) (let i (at post order)/(let i (call scheduled_node position defined signature_end nodes defns (second schedule))/
@@ -87,29 +93,7 @@
  s/(next (pair (pair (pair (if (eq more 0)/(let resume_phase (call next_phase more path tag code number parent_op) (next (pair (pair (pair (if (eq resume_phase 0)/
  s/(pair more (first (second cmd)))/(pair resume_phase (first (second cmd)))/
  s/ (finish (pair (pair 4 (pair used 2)) lower))/))&/
- # Skip bookkeeping on operators and ordinary expressions.
- s/(let fail_code /(if (eq want 92) (next (pair (pair (put (first (first grammar)) i want) (second (first grammar))) (pair (first (second grammar)) (second (second grammar))))) (let fail_code /
- s/(if (and (eq want 91) /(if (eq want 82) (next (pair (pair (put (first (first grammar)) i want) (second (first grammar))) (pair (first (second grammar)) (second (second grammar))))) (if (and (eq want 91) /
- s/ (finish (pair (if (eq (at arity (u32 0))/)) (finish (pair (if (eq (at arity (u32 0))/
- # Index visible names by length and first byte. Search sorted definition IDs.
- s/(use typed_role /(use live_head @d9913eb0272f6e05529e62284bf88e5e) (use name_key @915ba5ee664075f5c50130d4bf58d7d4) (use definition_index @1698f1b5e1eaa448ac79a2cbcb2a56ef) (use typed_role /
- s/(names (pair (pair (u32 0) (pair (fill u32 524424 (u32 0)) (fill u32 524424 (u32 0))))/(names (pair (pair (fill u32 4128 (u32 0)) (fill u32 524424 (u32 0)))/
- s/(let previous (first (second (first names))) (let expires (second (second (first names)))/(let previous (second (first names))/
- s/(let trimmed (loop (prior active).* (finish (u32 0))) (let block /(if (or (eq role 92) (or (eq role 91) (or (and (eq role 81) (not (eq k 1))) (and (eq role 82) (and (or (eq k 0) (or (eq k 2) (or (eq k 22) (or (eq k 23) (eq k 47))))) (and (eq part 14) (not (eq (at kinds (add parent (u32 1))) 24)))))))) (next (pair (pair (first (first names)) (second (first names))) (pair (first (second names)) (pair (first (second (second names))) (second (second (second names))))))) (let block /
- s/(let live (if block item_binding (if opens binding trimmed)) (let declaration /(let declaration /
- s/(let found (if (or declaration refname) (loop (sym live)/(let pool (if (or declaration refname) (call live_head (at active (call name_key i input loc val)) i roles up ends previous) (u32 0)) (let found (if (or declaration refname) (loop (sym (if opens binding pool))/
- s/(eq sym binding)) trimmed (at previous sym)/(eq sym binding)) pool (at previous sym)/
- s/(loop (unused (u32 0)) (j (range defined)).* (finish (u32 0))) (u32 0)) (if (and declaration /(call definition_index input here defns defined loc) (u32 0)) (if (and declaration /
- s/(next (pair (pair (if (or (eq role 83).* (at ends fun))))) (pair (put (first (second names)) /(if (and refname (and (eq role 82) (not opens))) (next (pair (pair (first (first names)) (second (first names))) (pair (put (first (second names)) i (if (eq (at roles found) 112) found (add found (u32 1)))) (pair fun part)))) (let publishes (or (eq role 83) (or (eq role 85) (eq role 112))) (let insert (if publishes i (if (eq role 98) (u32 0) binding)) (let bucket (if (eq insert (u32 0)) (u32 0) (call name_key insert input loc val)) (let second_key (if block (call name_key item_binding input loc val) (u32 0)) (let prior (if publishes pool (if (eq insert (u32 0)) (u32 0) (call live_head (at active bucket) i roles up ends previous))) (let prior_item (if block (if (eq bucket second_key) insert (call live_head (at active second_key) i roles up ends previous)) (u32 0)) (next (pair (pair (put (put (first (first names)) bucket insert) second_key item_binding) (put (put (second (first names)) insert prior) item_binding prior_item)) (pair (put (first (second names)) /
- s/ (finish (pair (pair 0 (pair (u32 0) 0)) names)/)))))) (finish (pair (pair 0 (pair (u32 0) 0)) names)/
- # Role 86 identifies an actual call. Function nodes never hold a local name
- # link, so use their 'previous' entries to index the sole call or a duplicate.
- s/(if (and refname (and (eq role 82) (not opens)))/(if (eq role 86) (let callee (at link (add found (u32 1))) (next (pair (pair (first (first names)) (put (second (first names)) callee (if (eq (at previous callee) (u32 0)) parent (u32 4294967295)))) (pair (put (first (second names)) i callee) (pair fun part))))) &/
- s/ (finish (pair (pair 0 (pair (u32 0) 0)) names)/)&/
- s/(let link (first (second (second namespass)))/& (let callers (second (first (second namespass)))/
- s/ (let message (call diagnostic (first namespass))/)&/
- # Skip metadata in type scheduling, staging and slot assignment.
- s/(call typed_role role)/(and (not (eq role 92)) (call typed_role role))/
+ # Skip metadata in staging and slot assignment.
  s/(let role (at roles i) (let op (if (eq (at kinds i) 0) /(let role (at roles i) (if (eq role 82) (let op (if (eq (at kinds i) 0) /
  s/(and (eq role 82) (and (gt update (u32 0)) (not (eq (at staged update) 2))))/(and (gt update (u32 0)) (not (eq (at staged update) 2)))/
  s/)))))) (finish (pair (pair 0 (pair (u32 0) 0)) staging)/ (next (pair (first staging) (pair (first (second staging)) (second (second staging)))))))))))) (finish (pair (pair 0 (pair (u32 0) 0)) staging)/

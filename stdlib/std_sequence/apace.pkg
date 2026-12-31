@@ -1,0 +1,8 @@
+(package 0 @d24ee00b62a44a2688538823b786d85d
+  (label std_sequence)
+  (requires)
+  (modules
+    (module @ee22ab1cd9c044cc840ed90c1cadf8b8
+      (label search)
+      (members @80abff2db1d84549a91fc0a3d78dbc76)
+      (share) (expose))))

@@ -1,5 +1,7 @@
 # Apace 0 · Standard library
 
+Try the [bundled source packages](../apps/package/readme.md#bundled-packages) for working fixed-size examples on compiler B. The [ELF example](../apps/package/readme.md#read-a-little-endian-elf-field) reads a 16-bit machine number from the bootstrap executable. It passes the actual byte count to `read_u16_le` so a short read cannot silently supply a zero high byte.
+
 Design draft for the [package system](packages.md). The [worked cases](standard-library-examples.md) include three source packages and a client that reads a field from an [APX image](apx.md#bytes-on-disk).
 
 **Give an agent a small set of precise operations it can find by the promises it needs.** An inspector wants to read four bytes without assuming that the file is complete. A compiler wants to emit the same four bytes. Both can use the same definition of little-endian order in their contracts, even if their implementations share no code.

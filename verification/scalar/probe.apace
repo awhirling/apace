@@ -1,0 +1,2 @@
+(apace 0)
+(fn @e05140c21a6cb3feb5c841de45306d46 (label proof_entry) (export run) (contract (in (src (array u8 0)) (n u32)) (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true)) (body (pair 0 (pair src (u32 0)))))

@@ -5,7 +5,9 @@ set -eu
 umask 077
 export LC_ALL=C
 here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
-usage() { echo 'Usage: apace-author reconcile BASE HEAD DRAFT' >&2; exit 2; }
+usage() { echo 'Usage: apace-author reconcile [--preserve] BASE HEAD DRAFT' >&2; exit 2; }
+mode=
+if [ "${1:-}" = --preserve ]; then mode=--preserve; shift; fi
 [ "$#" = 3 ] || usage
 stdin=0
 for path do
@@ -30,7 +32,7 @@ copy_source "$1" base
 copy_source "$2" head
 copy_source "$3" draft
 compare() {
-    if "$here/impact.sh" "$work/$1.canon" "$work/$2.canon" > "$work/report"; then
+    if "$here/impact.sh" ${mode:+"$mode"} "$work/$1.canon" "$work/$2.canon" > "$work/report"; then
         printf '%s  ' "$3" >&2
         head -n 1 "$work/report" >&2
     else
@@ -40,15 +42,41 @@ compare() {
     fi
 }
 compare base draft 'Original proposal.'
+# The native merge pairs existing IDs. For an approved extraction give
+# it identical copies of the new private helper on all three sides.
+# Keep the actual base and head intact for both behavioral checks.
+merge_base=$work/base.canon
+merge_head=$work/head.canon
+if [ -n "$mode" ]; then
+    awk 'NR==FNR { old[$2]=1; next } !($2 in old)' "$merge_base" "$work/draft.canon" > "$work/additions"
+    if [ -s "$work/additions" ]; then
+        awk 'NR==FNR { added[$2]=$0; next }
+            $2 in added {
+                if ($0 != added[$2]) {
+                    print "Conflict. New helper ID already in use at the head.", $2 > "/dev/stderr"
+                    exit 1
+                }
+                delete added[$2]
+            }
+            END { for (id in added) print added[id] }
+        ' "$work/additions" "$merge_head" > "$work/missing"
+        cat "$merge_base" "$work/additions" > "$work/before"
+        cat "$merge_head" "$work/missing" > "$work/after"
+        merge_base=$work/merge-base
+        merge_head=$work/merge-head
+        "$a" canon "$work/before" > "$merge_base"
+        "$a" canon "$work/after" > "$merge_head"
+    fi
+fi
 # The author reads three complete canonical programs. Its token positions
 # name parts of the same source, even if the order of declarations changed.
 printf '(q _ _ label use body focus index ())\n' > "$work/header"
 {
-    cat "$work/header" "$work/base.canon"
+    cat "$work/header" "$merge_base"
     printf '\000'
     cat "$work/draft.canon"
     printf '\000'
-    cat "$work/head.canon"
+    cat "$merge_head"
 } > "$work/join"
 "$work/author" < "$work/join" > "$work/result.canon" 2> "$work/error" || {
     rc=$?
@@ -68,7 +96,7 @@ printf '(q _ _ label use body focus index ())\n' > "$work/header"
                     printf "Conflict in %s %s. %s\n", label, $2, reason
                     exit
                 }
-            ' "$work/base.canon" >&2 ;;
+            ' "$merge_base" >&2 ;;
         *) echo 'Could not reconcile the sources.' >&2 ;;
     esac
     exit 1

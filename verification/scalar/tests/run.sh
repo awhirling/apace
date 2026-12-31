@@ -60,22 +60,22 @@ snapshot=$(awk 'NR == 1 { print $2 }' "$work/focus")
 "$author" change "$digit" > "$draft" <<EOF
 (change $snapshot (set digit (body (and (le 49 ch) (le ch 57)))))
 EOF
-reject refuted returned "$digit" digit "$draft"
-has '"returned":1,'
-has '"input":[48],"before":true,"after":false'
+reject refuted ensure "$digit" digit "$draft"
+has '"failing_inputs":1,'
+has '"input":[48],"returned":false'
 
 established "$inspect" permission
 has '"checked":16777216,"admitted":16777216}'
 sed 's/) 45 letter/) 46 letter/' "$inspect" > "$draft"
-reject refuted returned "$inspect" @89f6729eb1f8569da83c9e742f58429e "$draft"
-has '"returned":1679616,'
+reject refuted ensure "$inspect" @89f6729eb1f8569da83c9e742f58429e "$draft"
+has '"failing_inputs":1679616,'
 established "$inspect" aligned
 established "$inspect" fits
 has '"checked":79228162514264337593543950336,'
 sed 's/(le offset used)/(gt used offset)/' "$inspect" > "$draft"
-reject refuted returned "$inspect" fits - < "$draft"
-has '"returned":4294967296,'
-has '"input":[0, 0, 0],"before":true,"after":false'
+reject refuted ensure "$inspect" fits - < "$draft"
+has '"failing_inputs":4294967296,'
+has '"input":[0, 0, 0],"returned":false'
 sed 's/(and (le offset used) (le size (sub used offset)))/(le size (sub used offset))/' "$inspect" > "$draft"
 reject refuted body_fault "$inspect" fits "$draft"
 has '"side":"draft"'
@@ -350,6 +350,11 @@ has '"checked":340282366920938463463374607431768211456,"admitted":17014118361892
 established compiler/conformance/packets.apace marker
 has '"checked":65536,"admitted":65536}'
 compiler/macos/build.sh assemble --draft > "$work/mac.apace"
+for fn in close_copy copy_width immediate_words; do established "$work/mac.apace" "$fn"; done
+for fn in kind_width barrel_stages; do established verification/scalar/checker.apace "$fn"; done
+for fn in digit space letter task_mode name_token; do established apps/author/author.apace "$fn"; done
+apps/inspect/build.sh --source > "$work/inspector.apace"
+established "$work/inspector.apace" mach_zero
 established "$work/mac.apace" fault_at
 has '"checked":4294967296,"admitted":8}'
 established "$work/mac.apace" log_base

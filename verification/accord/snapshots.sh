@@ -12,15 +12,23 @@ usage() {
     echo '       apace-author scalar --project STORE PROJECT BASE_REVISION TARGET [--json]' >&2
     echo '       apace-author impact --project STORE PROJECT BASE_REVISION [--json]' >&2
     echo '       apace-author reconcile --project STORE PROJECT BASE_REVISION DRAFT' >&2
+    echo '       apace-author rebase --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT TASK < CHANGE' >&2
+    echo '       apace-author COMMAND --accord STORE SNAPSHOT [ARGUMENTS]' >&2
     exit 2
 }
 [ "$#" -ge 2 ] || usage
 action=$1
-mode=$2
-shift 2
+shift
+preserve=
+if [ "$1" = --preserve ]; then preserve=--preserve; shift; fi
+mode=${1:-}
 case $mode in --accord|--project) ;; *) usage ;; esac
+shift
 json=
 case $action:$# in
+    focus:3|focus:4|issue:2|issue:4|verify:3|propose:3|diff:4|diff:5|rebase:4)
+        [ "$mode" = --accord ] || usage
+        if [ "$action" = diff ] && [ "$3" != --task ]; then usage; fi ;;
     reconcile:4|impact:3) ;;
     scalar:4)
         if [ "$mode" = --accord ] && [ "$4" = --json ]; then json=--json; fi ;;
@@ -74,6 +82,16 @@ second_input() {
     fi
 }
 case $action in
+    focus|issue|verify|propose|diff|rebase)
+        # Authoring against stored bytes has the same stdout as against
+        # a file. It never imports the candidate or advances a project.
+        shift 2
+        if [ "$action" = rebase ]; then
+            second_input "$1" head
+            set -- "$work/head" "$2"
+        fi
+        "$here/../../apps/author/apace-author" "$action" "$work/base" "$@"
+        exit ;;
     scalar)
         if [ "$#" = 5 ] || { [ "$#" = 4 ] && [ -z "$json" ]; }; then
             [ "$3" != --all ] || usage
@@ -86,12 +104,12 @@ case $action in
         exit ;;
     impact)
         second_input "$3" draft
-        "$here/../scalar/impact.sh" "$work/base" "$work/draft" ${json:+"$json"}
+        "$here/../scalar/impact.sh" ${preserve:+"$preserve"} "$work/base" "$work/draft" ${json:+"$json"}
         exit ;;
 esac
 head=$3
 second_input "$head" head
-"$here/../scalar/reconcile.sh" "$work/base" "$work/head" "$4" > "$work/verified"
+"$here/../scalar/reconcile.sh" ${preserve:+"$preserve"} "$work/base" "$work/head" "$4" > "$work/verified"
 result=$("$ac" apply-program "$store" "$head" "$work/verified")
 # Independently read back the candidate even when its key is unchanged.
 recover "$result" recovered

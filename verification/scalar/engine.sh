@@ -15,10 +15,12 @@ if [ -x "$bin/byte-expand" ]; then cp "$bin/byte-expand" "$bin/byte-origin" "$wo
 # The portable kit includes the process compiler and its exact reserved import.
 # Copy both before inspecting either side of a comparison.
 process_lib=$here/../../process/lib
-if [ -x "$process_lib/compiler" ] && [ -f "$process_lib/import.apace" ]; then
+if [ -x "$process_lib/compiler" ]; then
     cp "$process_lib/compiler" "$work/process-compiler"
-    cp "$process_lib/import.apace" "$work/import.apace"
+else
+    process_lib=$here/../../compiler/process
 fi
+cp "$process_lib/import.apace" "$work/import.apace"
 export APACE_AUTHOR_BUILD="$work"
 
 batch=0
@@ -52,16 +54,21 @@ check_program() {
     fi
     "$author" canon "$work/$2" > "$work/$2.canon" ||
         unknown invalid_program "Cannot read the $2 program."
-    if [ -f "$work/import.apace" ]; then
-        sed -n '2p' "$work/$2.canon" > "$work/prefix"
-        profile=stream
-        if cmp -s "$work/prefix" "$work/import.apace"; then profile=process; fi
-        if [ "$2" = base ]; then
-            base_profile=$profile
-            if [ "$profile" = process ]; then mv "$work/process-compiler" "$work/compiler"; fi
-        elif [ "$profile" != "$base_profile" ]; then
-            unknown target_mismatch "Both versions must target the same execution environment."
+    # ID 1 is also a legal ordinary definition. Only the complete reserved
+    # import at the start of the canonical stream selects process semantics.
+    sed -n '2p' "$work/$2.canon" > "$work/prefix"
+    profile=stream
+    if cmp -s "$work/prefix" "$work/import.apace"; then profile=process; fi
+    if [ "$2" = base ]; then
+        base_profile=$profile
+        if [ "$profile" = process ] && [ -f "$work/process-compiler" ]; then
+            mv "$work/process-compiler" "$work/compiler"
         fi
+    elif [ "$profile" != "$base_profile" ]; then
+        unknown target_mismatch "Both versions must target the same execution environment."
+    fi
+    if [ "${preserve:-0}" = 1 ] && [ "$profile" = process ]; then
+        unknown process "Caller preservation requires a pure program."
     fi
     if ! "$work/compiler" < "$work/$2.canon" > /dev/null 2> "$work/error"; then
         "$author" check "$work/$2" > /dev/null || :
@@ -135,6 +142,7 @@ run_worker() {
 report() {
     awk -v json="$json" -v target="$2" -v label="$3" -v base="$4" -v draft="$5" \
         -v checker="$checker" -v caller="$target" -v helper_side="$6" -v annotate="$batch" \
+        -v directory="$work" \
         -f "$here/report.awk" "$1"
 }
 # Validate each dependency over its own domain before checking call instances.

@@ -1,0 +1,11 @@
+(apace 0)
+
+(fn @e37263fb0fe6400889c85e4bc15a8408
+  (label range_fits)
+  (export range_fits)
+  (contract
+    (in (size u32) (start u32) (count u32))
+    (out bool)
+    (require true)
+    (ensure (eq result (and (le count (bnot start)) (le (add start count) size)))))
+  (body (and (le start size) (le count (sub size start)))))

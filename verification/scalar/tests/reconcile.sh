@@ -44,6 +44,19 @@ has 'Original proposal.  2 established'
 has 'Answers changed  8'
 has 'Example  (16, true)  true -> false'
 
+# A scoped rebase must also recheck composition at the current head,
+# even when the existing and proposed writes affect different bodies.
+export APACE_TASK_DIR="$work/tasks"
+task=$(printf '(task inline (base %s) (mode develop) (write selected body) (preserve exports))\n' "$base" |
+    "$a" issue "$src")
+printf '(change %s (task %s) (set selected (body (gt (band n 15) 0))))\n' "$base" "$task" > "$work/scoped"
+"$a" verify "$src" "$task" < "$work/scoped" > "$work/out" 2> "$work/err"
+cmp "$work/inline" "$work/out"
+if "$a" rebase "$src" "$work/changed" "$task" < "$work/scoped" > "$work/out" 2> "$work/err"; then exit 1; fi
+test ! -s "$work/out"
+has 'Current head.'
+has 'Answers changed  8'
+
 # Every new caller at the head is included, even when referenced by an
 # alias, named just like a different definition or outside the profile.
 make_draft more '(add (fn extra (export) (contract (in (x u8)) (out u8) (require true) (ensure true))
@@ -52,9 +65,14 @@ make_draft more '(add (fn extra (export) (contract (in (x u8)) (out u8) (require
 has 'Combined draft.  5 established'
 grep -Fq '(label extra)' "$work/out"
 grep -Fq '(body (rem n 16))' "$work/out"
-make_draft outside '(add (fn other (export)
+make_draft small '(add (fn other (export)
     (contract (in (x u8)) (out (array u8 1)) (require true) (ensure true))
     (body (put (bytes 1 "") 0 (call low_bits x)))))'
+"$a" reconcile "$src" "$work/small" "$work/proposed" > "$work/out" 2> "$work/err"
+has 'Combined draft.  5 established'
+make_draft outside '(add (fn other (export)
+    (contract (in (x u8)) (out (array u8 1024)) (require true) (ensure true))
+    (body (fill u8 1024 (call low_bits x)))))'
 reject outside proposed 'other  dependent  unknown'
 reject rename outside 'New definition.'
 # A type can remain unchanged in all three programs. It cannot be edited.

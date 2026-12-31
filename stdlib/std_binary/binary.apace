@@ -1,0 +1,64 @@
+(apace 0)
+
+(fn @08bb0cd517cb432b1923fe815d3ae2b4
+  (label read_u16_le)
+  (export read_u16_le)
+  (contract
+    (in (src (array u8 4)) (used u32) (pos u32))
+    (out (option u32))
+    (require true)
+    (ensure
+      (let valid (and (le used (len src)) (and (le pos (u32 2)) (le (add pos (u32 2)) used)))
+        (match result
+          (none (not valid))
+          ((some n)
+            (and valid
+              (eq n
+                (add (convert u32 (at src pos))
+                  (mul (convert u32 (at src (add pos (u32 1)))) (u32 256))))))))))
+  (body
+    (use fits @e37263fb0fe6400889c85e4bc15a8408)
+    (if (and (le used (len src)) (call fits used pos (u32 2)))
+      (some (bor (convert u32 (at src pos)) (shl (convert u32 (at src (add pos (u32 1)))) 8)))
+      none)))
+
+(fn @a146009d1144448185d3a3f06c93bd7c
+  (label read_u32_le)
+  (export read_u32_le)
+  (contract
+    (in (src (array u8 4)) (pos u32))
+    (out (option u32))
+    (require true)
+    (ensure
+      (match result
+        (none (gt pos (u32 0)))
+        ((some n)
+          (and (eq pos (u32 0))
+            (and (eq (band n (u32 255)) (convert u32 (at src 0)))
+              (and (eq (band (shr n 8) (u32 255)) (convert u32 (at src 1)))
+                (and (eq (band (shr n 16) (u32 255)) (convert u32 (at src 2)))
+                  (eq (shr n 24) (convert u32 (at src 3)))))))))))
+  (body
+    (use fits @e37263fb0fe6400889c85e4bc15a8408)
+    (if (call fits (len src) pos (u32 4))
+      (some
+        (loop (word (u32 0)) (i (range 4))
+          (next (bor word (shl (convert u32 (at src i)) (mul i 8))))
+          (finish word)))
+      none)))
+
+(fn @a5afc2a160ce49e7bb1e92208ee3b6c7
+  (label encode_u32_le)
+  (export encode_u32_le)
+  (contract
+    (in (word u32))
+    (out (array u8 4))
+    (require true)
+    (ensure
+      (eq word
+        (bor (bor (convert u32 (at result 0)) (shl (convert u32 (at result 1)) 8))
+          (bor (shl (convert u32 (at result 2)) 16) (shl (convert u32 (at result 3)) 24))))))
+  (body
+    (loop (bytes (fill u8 4 0)) (i (range 4))
+      (next (put bytes i (convert u8 (band (shr word (mul i 8)) (u32 255)))))
+      (finish bytes))))

@@ -34,19 +34,38 @@ prepare() (
         -v checker="$checker" -v annotate=1 -f "$here/report.awk" blocked > rejected || exit 1
     mv mixed ordered
 )
-prepare || {
-    : > "$work/ready"
-    : > "$work/rejected"
-}
-
 # Both batch commands select known IDs. Index each immutable program once.
 index_groups() (
     mkdir "$work/$1.parts"
     CDPATH='' cd "$work/$1.parts"
-    awk -v batch=1 -f "$here/dependencies.awk" -f "$here/closure.awk" ../ordered "../$1.canon"
+    awk -v batch=1 -v side="$1" -f "$here/dependencies.awk" -f "$here/closure.awk" ../ordered "../$1.canon"
 )
-index_groups base
-if [ "$both" = 1 ]; then index_groups draft; fi
+: > "$work/ready"
+: > "$work/rejected"
+if [ -s "$work/ordered" ]; then
+    prepare || {
+        : > "$work/ready"
+        : > "$work/rejected"
+    }
+    index_groups base
+    if [ "$both" = 1 ]; then index_groups draft; fi
+fi
+
+# A new private function has no old answer to compare. Use the draft
+# alone for the normal validity check, including its entire call closure.
+check_extracted() (
+    both=0
+    base=$draft
+    draft=
+    work=$work/extracted
+    mkdir -p "$work"
+    if [ ! -f "$work/base.canon" ]; then
+        ln -s ../draft.canon "$work/base.canon"
+        ln -s ../draft.parts "$work/base.parts"
+        ln -s ../scalar "$work/scalar"
+    fi
+    if [ "$2" = prove ]; then product "$1"; else compare_function "$1"; fi
+)
 
 print_detail() {
     while IFS= read -r line; do printf '  %s\n' "$line"; done < "$work/detail"
@@ -56,7 +75,7 @@ print_detail() {
 read_result() {
     IFS= read -r seen
     test "$seen" = "$1"
-    read -r verdict
+    read -r verdict guarantee
     if [ "$json" = 1 ]; then
         IFS= read -r detail
         test -n "$detail"
@@ -69,18 +88,25 @@ read_result() {
     fi
 }
 check_one() {
+    guarantee=
     if [ "$4" = ready ]; then
         read_result "$1" <&3
     elif [ "$4" = blocked ]; then
         read_result "$1" <&4
         test "$verdict" = unknown
-    elif [ "$4" = compare ]; then
+    elif [ "$4" = compare ] || [ "$4" = product ] || [ "$3" = extracted ]; then
         set +e
-        (set -e; compare_function "$1") > "$work/one"
+        (set -e
+         case $4 in
+             compare) compare_function "$1" ;;
+             product) product "$1" ;;
+             check|prove) check_extracted "$1" "$4" ;;
+             *) exit 2 ;;
+         esac) > "$work/one"
         rc=$?
         set -e
         {
-            read -r verdict
+            read -r verdict guarantee
             if [ "$json" = 1 ]; then
                 # Each machine result is exactly one line after the verdict.
                 IFS= read -r detail
@@ -114,7 +140,11 @@ check_one() {
         printf '%s{"target":"%s","label":"%s","role":"%s","result":%s}' "$comma" "$1" "$2" "$3" "$detail"
         comma=,
     elif [ "$both" = 0 ]; then
-        printf '%s  %s  %s\n' "$2" "$verdict" "$1"
+        note=
+        if [ "$verdict" = established ] && [ "$guarantee" = literal_true ]; then
+            note='  No faults. Any result allowed.'
+        fi
+        printf '%s  %s  %s%s\n' "$2" "$verdict" "$1" "$note"
         if [ "$verdict" != established ]; then print_detail; fi
     else
         printf '\n%s  %s  %s  %s\n' "$2" "$3" "$verdict" "$1"
@@ -126,29 +156,60 @@ established=0
 refuted=0
 unknown=0
 excluded=0
+unrestricted=0
 while read -r id name role action; do
     if [ "$action" = excluded ]; then excluded=$((excluded + 1)); continue; fi
     check_one "$id" "$name" "$role" "$action"
     case $verdict in
-        established) established=$((established + 1)) ;;
+        established)
+            established=$((established + 1))
+            if [ "$guarantee" = literal_true ]; then unrestricted=$((unrestricted+1)); fi ;;
         refuted) refuted=$((refuted + 1)) ;;
         unknown) unknown=$((unknown + 1)) ;;
         *) exit 2 ;;
     esac
 done < "$work/ordered" 3< "$work/ready" 4< "$work/rejected" > "$work/rows"
+preserved=0
+renamed=0
+if [ -f "$work/dependents" ]; then
+    # Do not infer anything until every changed definition has a verdict.
+    verdict=unknown
+    if [ "$refuted" = 0 ] && [ "$unknown" = 0 ]; then verdict=preserved; fi
+    while read -r id name role action; do
+        if [ "$verdict" = preserved ]; then preserved=$((preserved+1)); else unknown=$((unknown+1)); fi
+        basis=calls
+        if [ "$action" = label ]; then
+            basis=label
+            if [ "$verdict" = preserved ]; then renamed=$((renamed+1)); fi
+        fi
+        if [ "$json" = 1 ]; then
+            printf '%s{"target":"%s","label":"%s","role":"%s","result":{"status":"%s","basis":"%s"}}' "$comma" "$id" "$name" "$role" "$verdict" "$basis"
+            comma=,
+        else
+            printf '\n%s  %s  %s  %s\n' "$name" "$role" "$verdict" "$id"
+        fi
+    done < "$work/dependents" >> "$work/rows"
+fi
 if [ "$json" = 1 ]; then
     if [ "$both" = 1 ]; then
         printf '{"version":1,"base":"%s","draft":"%s","checker":"%s",' "$base" "$draft" "$checker"
     else
-        printf '{"version":1,"base":"%s","checker":"%s","excluded":%d,' "$base" "$checker" "$excluded"
+        printf '{"version":1,"base":"%s","checker":"%s","established_literal_true":%d,"excluded":%d,' "$base" "$checker" "$unrestricted" "$excluded"
     fi
+    if [ -f "$work/dependents" ]; then printf '"preserved":%d,' "$preserved"; fi
     printf '"established":%d,"refuted":%d,"unknown":%d,"definitions":[' "$established" "$refuted" "$unknown"
     cat "$work/rows"
     printf ']}\n'
 elif [ "$both" = 0 ]; then
     printf '%s established, %s refuted, %s unknown, %s non-scalar\n' "$established" "$refuted" "$unknown" "$excluded"
+    if [ "$unrestricted" -gt 0 ]; then printf 'Established with (ensure true)  %s\n' "$unrestricted"; fi
     cat "$work/rows"
 elif [ -s "$work/rows" ]; then
+    callers=$((preserved-renamed))
+    if [ "$renamed" = 1 ]; then printf '1 label-only edit, '
+    elif [ "$renamed" -gt 1 ]; then printf '%d label-only edits, ' "$renamed"; fi
+    if [ "$callers" = 1 ]; then printf '1 caller preserved, '
+    elif [ "$callers" -gt 1 ]; then printf '%d callers preserved, ' "$callers"; fi
     printf '%s established, %s refuted, %s unknown\n' "$established" "$refuted" "$unknown"
     cat "$work/rows"
 else

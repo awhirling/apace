@@ -52,6 +52,24 @@ expected=$(edit '(set low_bits (label nibble)) (set low_bits (body (rem n 16)))'
 test "$merged" = "$expected"
 test "$(tip)" = "$parent"
 
+# An issued task uses the same canonical bytes whether supplied directly
+# or read from the store. Rebase prints a draft without importing it.
+export APACE_TASK_DIR="$work/tasks"
+"$a" focus --accord "$store" "$original" low_bits > "$work/from-store"
+cmp "$work/focus" "$work/from-store"
+task=$(printf '(task rewrite (base %s) (mode develop) (write low_bits body) (preserve exports))\n' "$base" |
+    "$a" issue --accord "$store" "$original")
+printf '(change %s (task %s) (set low_bits (body (rem n 16))))\n' "$base" "$task" > "$work/change"
+"$a" verify --accord "$store" "$original" "$task" < "$work/change" > "$work/verified"
+cmp "$work/draft" "$work/verified"
+"$a" diff --accord "$store" "$original" --task "$task" --json < "$work/change" > "$work/scoped"
+grep -Fq '"decision":"established"' "$work/scoped"
+"$a" rebase --accord "$store" "$original" "$current" "$task" < "$work/change" > "$work/combined"
+cmp "$work/merged" "$work/combined"
+"$a" impact --preserve --accord "$store" "$original" "$proposed" --json > "$work/impact"
+grep -Fq '"preserved":3,"established":1' "$work/impact"
+test "$(tip)" = "$parent"
+
 # Resolve both snapshots in a single pass and leave stdin for the draft.
 "$a" reconcile --project "$store" "$project" "$first" - < "$work/draft" > "$work/observed" 2> "$work/report"
 printf '%s\n' "$parent" "$current" "$merged" > "$work/want"

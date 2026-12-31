@@ -1,7 +1,7 @@
 # The Apace worker resolves each call again by ID. A batch supplies the
 # ordered selection first, followed by one compiler-checked canonical file.
 batch && FILENAME == ARGV[1] {
-    if ($4 == "compare") {
+    if ($4 == "compare" || (!plan && ($4 == "product" || (side == "draft" && $3 == "extracted")))) {
         selected[++requests] = $1
         queued[$1] = 1
     }
