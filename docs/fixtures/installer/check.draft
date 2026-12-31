@@ -1,0 +1,52 @@
+(apace 0)
+
+(fn expect (export)
+  (contract (in (events (array u8 8192)) (answer (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let program (call cli_cmd (call t_path (bytes 8192 "model")))
+      (and (call t_context (call cli_cat (bytes 8192 "Events ") events))
+      (and (call t_input program events (u32 0))
+           (call t_is (call t_out) answer))))))
+
+(fn restart (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call expect (bytes 8192 "") (bytes 8192 "1----0"))
+    (and (call expect (bytes 8192 "C") (bytes 8192 "1----0"))
+    (and (call expect (bytes 8192 "P") (bytes 8192 "1P---5"))
+    (and (call expect (bytes 8192 "PA") (bytes 8192 "1P---5"))
+    (and (call expect (bytes 8192 "PXC") (bytes 8192 "1----0"))
+    (and (call expect (bytes 8192 "PC") (bytes 8192 "1-I--5"))
+    (and (call expect (bytes 8192 "PCXC") (bytes 8192 "1-I--5"))
+         (call expect (bytes 8192 "PCRC") (bytes 8192 "1----0")))))))))))
+
+(fn withdrawal (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call expect (bytes 8192 "PWC") (bytes 8192 "2----0"))
+    (and (call expect (bytes 8192 "PCWA") (bytes 8192 "2-I--5"))
+    (and (call expect (bytes 8192 "PCAWX") (bytes 8192 "2-IA-5"))
+    (and (call expect (bytes 8192 "PCAWFA") (bytes 8192 "2-I--5"))
+         (call expect (bytes 8192 "PCWRPC") (bytes 8192 "2----0"))))))))
+
+(fn shared_builds (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call expect (bytes 8192 "BPCR") (bytes 8192 "1---B3"))
+    (and (call expect (bytes 8192 "BPCARX") (bytes 8192 "1--AB5"))
+    (and (call expect (bytes 8192 "BPCARXF") (bytes 8192 "1---B3"))
+    (and (call expect (bytes 8192 "BPCARXFU") (bytes 8192 "1----0"))
+    (and (call expect (bytes 8192 "BPCARU") (bytes 8192 "1--A-5"))
+         (call expect (bytes 8192 "BPCARUF") (bytes 8192 "1----0")))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let build (call cli_add (call t_author (bytes 8192 "build"))
+                 (bytes 8192 "docs/fixtures/installer/model.apace"))
+      (and (call t_run (call cli_add build (call t_path (bytes 8192 "model"))) (u32 0))
+      (and (call restart)
+      (and (call withdrawal)
+      (and (call shared_builds)
+           (call cli_print (u32 1) (bytes 8192 "Installer model passed restart, withdrawal and retention cases.\n")))))))))

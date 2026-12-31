@@ -1,0 +1,428 @@
+(fn layout_slot (export)
+  (contract (in (id u32) (name u32) (kind u32) (node u32)) (out u32) (require true) (ensure true))
+  (body
+    (let j (call inc (const t_owned_count) id)
+      (call seq3
+        (call set2 (const t_slot_name) id j name)
+        (call set2 (const t_slot_form) id j kind)
+        (call set2 (const t_slot_node) id j node)))))
+
+(fn layout_owned (export)
+  (contract (in (id u32) (name u32) (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let inner (call atom x)
+    (let first_slot (add (call get (const t_owned_count) id) (u32 1))
+      (if (or (call op_is x (bytes 128 "vector")) (call op_is x (bytes 128 "slice")))
+        (call seq4
+          (call expect x (u32 2))
+          (call set2 (const t_owned_slot) id name first_slot)
+          (call layout_slot id name (call head x) x)
+          (call set (const t_collection_field) x (u32 1)))
+        (if (eq (call get (const t_record_layout) inner) (u32 0)) (u32 0)
+          (call seq4
+            (call set2 (const t_nested) id name inner)
+            (call set (const t_type_position) x (u32 1))
+            (call set2 (const t_owned_slot) id name first_slot)
+            (loop (last (u32 0)) (i (range (call get (const t_owned_count) inner)))
+              (let q (add i (u32 1))
+                (next (call layout_slot id name
+                  (call get2 (const t_slot_form) inner q)
+                  (call get2 (const t_slot_node) inner q))))
+              (finish last)))))))))
+
+(fn layout_members (export)
+  (contract (in (id u32) (r u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (checked (u32 0)) (i (range (sub (call arity r) (u32 1))))
+      (let f (call child r (add i (u32 2)))
+      (let name (call head f)
+      (let x (call child f (u32 2))
+        (if (or (eq name (u32 0))
+                (or (not (eq (call arity f) (u32 2))) (call has2 (const t_member) id name)))
+          (stop (call error_at f (call txt (bytes 128 "Expected a unique field name and type."))))
+          (let field_type (call set2 (const t_member) id name x)
+          (let owned (call layout_owned id name x)
+            (if (gt (call get (const t_owned_count) id) (u32 16))
+              (stop (call fail (call cat2 (call get (const t_label) id)
+                (call txt (bytes 128 ": At most 16 owned fields can be live.")))))
+              (next checked))))))))
+      (finish checked))))
+
+(fn layout (export)
+  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (body
+    (let p (call get (const t_declaration) id)
+    (let r (call child (call child p (u32 4)) (u32 2))
+      (if (or (not (call op_is r (bytes 128 "record"))) (call has (const t_record_shape) id))
+        (u32 0)
+        (call seq5
+          (call assign (const t_fn) id)
+          (call set (const t_record_shape) id r)
+          (call set (const t_record_type) id (call child p (u32 2)))
+          (call layout_members id r)
+          (if (eq (call get (const t_owned_count) id) (u32 0)) (u32 0)
+            (call seq2
+              (call set (const t_record_layout) id r)
+              (call set (const t_type_position) (call child p (u32 2)) (u32 1))))))))))
+
+(fn record_fields (export)
+  (contract (in (id u32) (r u32) (prefix u32)) (out u32) (require true) (ensure true))
+  (body
+    (let descriptor (call get (const t_runtime) (call txt (bytes 128 "cv_owner")))
+      (loop (text prefix) (i (range (sub (call arity r) (u32 1))))
+        (let f (call child r (add i (u32 2)))
+        (let name (call head f)
+          (if (and (call has2 (const t_owned_slot) id name)
+                   (not (call has2 (const t_nested) id name)))
+            (next (call cat6 text (call txt (bytes 128 " (")) name (call space) descriptor (call close)))
+            (next (call cat3 text (call space) (call render f))))))
+        (finish (call cat2 text (call txt (bytes 128 ")))"))))))))
+
+(fn record_decl (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let id (call item p (u32 2))
+    (let r (call get (const t_record_layout) id)
+      (if (eq r (u32 0)) (call emit (call render p))
+        (call seq5
+          (call assign (const t_fn) id)
+          (loop (last (u32 0)) (i (range (call get (const t_owned_count) id)))
+            (let j (add i (u32 1))
+            (let slot (call get2 (const t_slot_node) id j)
+              (next (call set2 (const t_slot_type) id j (call element (call child slot (u32 2)))))))
+            (finish last))
+          (call expect p (u32 4))
+          (call expect (call child p (u32 4)) (u32 2))
+          (if (not (call op_is (call child p (u32 4)) (bytes 128 "shape")))
+            (call error_at p (call txt (bytes 128 "Expected a record shape.")))
+            (let prefix (call cat5 (call txt (bytes 128 "(type ")) id (call space)
+                           (call render (call child p (u32 3))) (call txt (bytes 128 " (shape (record")))
+              (call emit (call record_fields id r prefix))))))))))
+
+(fn field_path (export)
+  (contract (in (v u32) (k u32) (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (cursor (pair v (pair k slot))) (depth (range (call g (const t_record_count))))
+      (let id (first (second cursor))
+      (let j (second (second cursor))
+      (let name (call get2 (const t_slot_name) id j)
+      (let inner (call get2 (const t_nested) id name)
+      (let text (call cat5 (call txt (bytes 128 "(field ")) (first cursor) (call space) name (call close))
+        (if (eq inner (u32 0)) (stop text)
+          (let start (call get2 (const t_owned_slot) id name)
+            (next (pair text (pair inner (add (sub j start) (u32 1))))))))))))
+      (finish (call fail (call txt (bytes 128 "Too many nested records.")))))))
+
+(fn project_owners (export)
+  (contract
+    (in (dst u32) (to u32) (src u32) (from u32) (inner u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (last (u32 0)) (i (range (call get (const t_owned_count) inner)))
+      (next (call set2 (const t_component) dst (add to i)
+        (call get2 (const t_component) src (add from i))))
+      (finish last))))
+
+(fn field_owner (export)
+  (contract (in (p u32) (b u32) (name u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (call kind b)
+    (let j (call get2 (const t_owned_slot) k name)
+    (let inner (call get2 (const t_nested) k name)
+      (if (eq inner (u32 0))
+        (call mark p (call get2 (const t_slot_form) k j) (call get2 (const t_slot_type) k j)
+          (call get2 (const t_component) (call own b) j))
+        (call seq2
+          (call project_owners p (u32 1) (call own b) j inner)
+          (call mark p (call txt (bytes 128 "record")) inner p))))))))
+
+(fn owner_kind (export)
+  (contract (in (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (call get (const t_record_layout) k) (u32 0))
+      (call txt (bytes 128 "record")) (call txt (bytes 128 "vector")))))
+
+(fn owner_type (export)
+  (contract (in (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (call get (const t_record_layout) k) (u32 0)) k
+      (call get (const t_runtime) (call txt (bytes 128 "cv_owner"))))))
+
+(fn linear (export)
+  (contract (in (p u32)) (out bool) (require true) (ensure true))
+  (body
+    (let kind (call form p)
+      (or (call is kind (bytes 128 "vector")) (call is kind (bytes 128 "record"))))))
+
+(fn transfer (export)
+  (contract (in (op u32) (k u32) (id u32) (b u32) (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq (call get (const t_record_layout) k) (u32 0)) (call event op id b p)
+      (loop (last (u32 0)) (i (range (call get (const t_owned_count) k)))
+        (next (call event op (call get2 (const t_component) id (add i (u32 1))) b p))
+        (finish last)))))
+
+(fn same_owner (export)
+  (contract (in (k u32) (a u32) (b u32)) (out bool) (require true) (ensure true))
+  (body
+    (if (eq (call get (const t_record_layout) k) (u32 0)) (eq a b)
+      (loop (matches true) (i (range (call get (const t_owned_count) k)))
+        (let j (add i (u32 1))
+          (if (eq (call get2 (const t_component) a j) (call get2 (const t_component) b j))
+            (next matches) (stop false)))
+        (finish matches)))))
+
+(fn same_value (export)
+  (contract (in (a u32) (b u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (call form a) (call form b))
+      (or (eq (call form a) (u32 0))
+          (and (eq (call kind a) (call kind b))
+            (call same_owner (call kind a) (call own a) (call own b)))))))
+
+(fn publish_owner (export)
+  (contract (in (id u32) (j u32) (o u32) (mutable u32)) (out u32) (require true) (ensure true))
+  (body
+    (call seq2
+      (call set2 (const t_returned_limit) id j (call get (const t_capacity) o))
+      (if (gt mutable (u32 0)) (call set (const t_escapes) o (u32 1))
+        (if (call has (const t_birth) o)
+          (call set2 (const t_returned_usage) id j (call get (const t_written) o))
+          (u32 0))))))
+
+(fn receive_owner (export)
+  (contract (in (id u32) (j u32) (o u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let capacity (call set (const t_capacity) o (call get2 (const t_returned_limit) id j))
+      (if (call has2 (const t_returned_usage) id j)
+        (call seq3
+          (call set (const t_birth) o (call g (const t_loop_id)))
+          (call set (const t_written) o (call get2 (const t_returned_usage) id j))
+          (if (gt (call get (const t_row_id) k) (u32 0))
+            (call blocks (call txt (bytes 128 "u32")) (call live_payload o k))
+            (call blocks k capacity)))
+        (call blocks k capacity)))))
+
+(fn new_record (export)
+  (contract (in (p u32) (k u32) (factory u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (last (u32 0)) (i (range (call get (const t_owned_count) k)))
+      (let j (add i (u32 1))
+      (let x (call inc (const t_last_identity) (u32 0))
+      (let component (call set2 (const t_component) p j x)
+      (let kind (call get2 (const t_slot_type) k j)
+      (let n
+        (if (call is factory (bytes 128 "row"))
+          (let limit (call get (const t_field_limit) (call get2 (const t_slot_node) k j))
+            (call blocks kind (call set (const t_capacity) x limit)))
+          (if (eq factory (u32 0)) (u32 0)
+            (call receive_owner factory j x kind)))
+        (next (call event (u32 2) x n p)))))))
+      (finish last))))
+
+(fn record_order_error (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body (call error_at p (call txt (bytes 128 "Supply every record field once in declaration order.")))))
+
+(fn accept_record_field (export)
+  (contract (in (p u32) (k u32) (q u32)) (out u32) (require true) (ensure true))
+  (body
+    (let name (call head q)
+    (let v (call child q (u32 2))
+    (let j (call get2 (const t_owned_slot) k name)
+    (let inner (call get2 (const t_nested) k name)
+      (if (gt inner (u32 0))
+        (if (and (call is (call form v) (bytes 128 "record")) (eq (call kind v) inner))
+          (call project_owners p j (call own v) (u32 1) inner)
+          (call error_at q
+            (call cat3 (call txt (bytes 128 "Expected an owned "))
+              (call get (const t_label) inner) (call txt (bytes 128 " record.")))))
+      (if (eq j (u32 0)) (call scalar v)
+        (let slot_form (call get2 (const t_slot_form) k j)
+        (let slot_type (call get2 (const t_slot_type) k j)
+          (if (and (eq (call form v) slot_form) (eq (call kind v) slot_type))
+            (call set2 (const t_component) p j (call own v))
+            (call error_at q
+              (call cat5 (call txt (bytes 128 "Expected an owned ")) slot_form
+                (call txt (bytes 128 " of ")) slot_type (call txt (bytes 128 ".")))))))))))))))
+
+(fn make_record_prefix (export)
+  (contract (in (p u32) (k u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq step (u32 0))
+      (call seq2
+        (call set (const t_type_position) (call child p (u32 2)) (u32 1))
+        (call cat2 (call txt (bytes 128 "(make ")) k))
+      (let q (call child p (add step (u32 2)))
+      (let accepted (call accept_record_field p k q)
+        (call cat6 (call get (const t_tmp) p) (call txt (bytes 128 " (")) (call head q)
+          (call space) (call code (call child q (u32 2))) (call close)))))))
+
+(fn walk_make_record (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (call item p (u32 2))
+    (let r (call get (const t_record_layout) k)
+      (if (not (eq (call arity p) (add (call arity r) (u32 1))))
+        (call record_order_error p)
+        (let text (call make_record_prefix p k step)
+        (let i (add step (u32 3))
+          (if (gt i (call arity p))
+            (call seq2
+              (call mark p (call txt (bytes 128 "record")) k p)
+              (call finish_expr p (call cat2 text (call close))))
+            (let q (call child p i)
+            (let expected (call head (call child r (sub i (u32 1))))
+              (if (and (eq (call arity q) (u32 2)) (eq (call head q) expected))
+                (call seq2 (call set (const t_tmp) p text) (call child q (u32 2)))
+                (call record_order_error q))))))))))))
+
+(fn record_ref (export)
+  (contract (in (p u32)) (out bool) (require true) (ensure true))
+  (body
+    (let kind (call form p)
+      (or (call is kind (bytes 128 "record")) (call is kind (bytes 128 "rowloan"))))))
+
+(fn binding_of (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let root (call get (const t_enclosing) p)
+      (if (eq root (u32 0)) p root))))
+
+(fn lent_field (export)
+  (contract (in (p u32) (k u32) (name u32) (j u32)) (out u32) (require true) (ensure true))
+  (body
+    (let inner (call get2 (const t_nested) k name)
+      (if (gt inner (u32 0))
+        (call mark p (call txt (bytes 128 "rowloan")) inner (u32 0))
+        (call seq3
+          (call mark p (call txt (bytes 128 "loan")) (call get2 (const t_slot_type) k j) (u32 0))
+          (call set (const t_lent_vector) p
+            (if (call is (call get2 (const t_slot_form) k j) (bytes 128 "vector")) (u32 1) (u32 0)))
+          (call set (const t_extent) p
+            (call get (const t_field_limit) (call get2 (const t_slot_node) k j))))))))
+
+(fn field_reference (export)
+  (contract (in (p u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (call kind b)
+    (let name (call item p (u32 3))
+    (let j (call get2 (const t_owned_slot) k name)
+      (if (or (not (call record_ref b)) (eq j (u32 0))) (u32 0)
+        (call seq2
+          (if (call is (call form b) (bytes 128 "rowloan"))
+            (call lent_field p k name j)
+            (call seq2
+              (call field_owner p b name)
+              (call set (const t_enclosing) p (call binding_of b))))
+          p)))))))
+
+(fn reference (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let base
+      (loop (cursor p) (depth (range (u32 257)))
+        (if (eq (call arity cursor) (u32 0)) (stop cursor)
+        (if (and (call op_is cursor (bytes 128 "field")) (eq (call arity cursor) (u32 3)))
+          (let inner (call child cursor (u32 2))
+            (next (call seq2 (call set (const t_outer_field) inner cursor) inner)))
+          (stop (u32 0))))
+        (finish (u32 0)))
+      (if (eq base (u32 0)) (u32 0)
+        (loop (state (pair base (call get (const t_active) (call atom base)))) (depth (range (u32 257)))
+          (let binding (second state)
+            (if (or (eq (first state) p) (eq binding (u32 0))) (stop binding)
+              (let outer (call get (const t_outer_field) (first state))
+                (next (pair outer (call field_reference outer binding))))))
+          (finish (u32 0)))))))
+
+(fn read_field (export)
+  (contract (in (p u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let checked (call expect p (u32 3))
+    (let name (call item p (u32 3))
+      (if (or (eq name (u32 0)) (call has2 (const t_owned_slot) (call kind b) name))
+        (call error_at p (call txt (bytes 128 "Read an owned field with a collection operation or unpack the record.")))
+        (call seq2
+          (if (call is (call form b) (bytes 128 "record"))
+            (call transfer (u32 5) (call kind b) (call own b) (call binding_of b) p)
+            (u32 0))
+          (call render p)))))))
+
+(fn bind_record_field (export)
+  (contract (in (b u32) (init u32) (k u32) (name u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call has2 (const t_owned_slot) k name)
+      (call seq2
+        (call field_owner b init name)
+        (call bind b (call form b) (call kind b) (call own b)))
+      (call seq2
+        (call bind b (u32 0) (u32 0) (u32 0))
+        (call track_array b (call get2 (const t_member) k name))))))
+
+(fn record_prefix (export)
+  (contract
+    (in (p u32) (init u32) (names u32) (k u32) (r u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let tmp (call cat2 (call txt (bytes 128 "cv_record")) (call num p))
+    (let open (call cat5 (call txt (bytes 128 "(let ")) tmp (call space) (call code init) (call space))
+      (loop (text open) (i (range (call arity names)))
+        (let b (call child names (add i (u32 1)))
+        (let name (call head (call child r (add i (u32 2))))
+        (let field (call bind_record_field b init k name)
+          (next (call cat8 text (call txt (bytes 128 "(let ")) (call atom b)
+            (call txt (bytes 128 " (field ")) tmp (call space) name (call txt (bytes 128 ") ")))))))
+        (finish text))))))
+
+(fn walk_unpack_record (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let names (call child p (u32 2))
+    (let init (call child p (u32 3))
+    (let continuation (call child p (u32 4))
+    (let k (call kind init)
+    (let r (call get (const t_record_layout) k)
+    (let n (sub (call arity r) (u32 1))
+      (if (not (eq n (call arity names)))
+        (call error_at names
+          (call cat3 (call txt (bytes 128 "Bind all ")) (call num n)
+            (call txt (bytes 128 " record fields in declaration order."))))
+      (if (eq step (u32 1))
+        (call seq2 (call set (const t_tmp) p (call record_prefix p init names k r)) continuation)
+        (let inherited (call inherit p continuation)
+        (let result_text
+          (loop (text (call code continuation)) (i (range n))
+            (let b (call child names (sub n i))
+              (next (call cat2 (call close_binding b text) (call close))))
+            (finish text))
+          (call finish_expr p
+            (call cat3 (call get (const t_tmp) p) result_text (call close)))))))))))))))
+
+(fn release_fields (export)
+  (contract (in (p u32) (k u32) (tmp u32) (t u32)) (out u32) (require true) (ensure true))
+  (body
+    (let n (call get (const t_owned_count) k)
+      (loop (text t) (i (range n))
+        (let j (sub n i)
+        (let field (call field_path tmp k j)
+        (let release (call invoke (call txt (bytes 128 "cv_release")) field)
+        (let name (call cat4 (call txt (bytes 128 "(let cv_drop")) (call num p)
+                             (call txt (bytes 128 "_")) (call num j))
+          (next (call cat6 name (call space) release (call space) text (call close)))))))
+        (finish text)))))
+
+(fn walk_discard_record (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child p (u32 2))
+    (let b (call child p (u32 3))
+    (let k (call kind a)
+      (if (eq step (u32 1))
+        (call seq2 (call transfer (u32 6) k (call own a) (u32 0) p) b)
+        (let inherited (call inherit p b)
+        (let tmp (call cat2 (call txt (bytes 128 "cv_record")) (call num p))
+        (let continuation (call release_fields p k tmp (call code b))
+          (call finish_expr p
+            (call cat7 (call txt (bytes 128 "(let ")) tmp (call space)
+              (call code a) (call space) continuation (call close))))))))))))

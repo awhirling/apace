@@ -65,14 +65,14 @@ For each of the five objects outside history, change a byte without changing the
 
 ## Run the transition model
 
-The [Apace fixture](fixtures/installer/model.apace) models one prepared request, one possible installation, one active call and one independent build pin. It assumes successful verification at revision 1 and loss of builder authority at revision 2. It never runs the reversal image. With [apace-author built](../apps/author/readme.md#build), run these checks at the repository root.
+The [Apace fixture](fixtures/installer/model.apace) models one prepared request, one possible installation, one active call and one independent build pin. It assumes successful verification at revision 1 and loss of builder authority at revision 2. It never runs the reversal image. With [the tools built](fixtures/readme.md), run these checks at the repository root.
 
 ```sh
-python3 docs/fixtures/release/check.py
-python3 docs/fixtures/installer/check.py
+.build/fixture-release
+.build/fixture-installer
 ```
 
-The first checks the signed records and object links. The [second](fixtures/installer/check.py) compiles the model and tests event sequences. Each invocation starts empty under revision 1. The letters below are local test inputs, up to 64 bytes per sequence.
+The first checks the signed records and object links. The [second](fixtures/installer/check.draft) compiles the model and tests event sequences. Each invocation starts empty under revision 1. The letters below are local test inputs, up to 64 bytes per sequence.
 
 | Event | Effect |
 |---|---|

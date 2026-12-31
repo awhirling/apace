@@ -1,0 +1,219 @@
+(fn fixed_leaf (export)
+  (contract (in (mode u32) (x u32) (pos u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (call atom x)
+      (if (call has (const t_record_layout) k)
+        (call error_at x (call txt (bytes 128 "An owned record cannot be a fixed array element.")))
+      (if (call has (const t_record_shape) k)
+        (call row_call mode k (call txt (bytes 128 "v")) pos value)
+      (if (call is mode (bytes 128 "zero"))
+        (if (call is k (bytes 128 "bool"))
+          (call txt (bytes 128 "false"))
+          (call cat3 (call txt (bytes 128 "(")) k (call txt (bytes 128 " 0)"))))
+      (if (call is mode (bytes 128 "write"))
+        (call invoke (call txt (bytes 128 "cv_write"))
+          (call cat5 (call txt (bytes 128 "v ")) pos (call space) (call encode value k)
+            (call txt (bytes 128 " true"))))
+        (let loaded
+          (call invoke (call txt (bytes 128 "cv_load"))
+            (call cat3 (call txt (bytes 128 "v ")) pos (call txt (bytes 128 " true"))))
+          (if (call is k (bytes 128 "bool"))
+            (call cat3 (call txt (bytes 128 "(gt ")) loaded (call txt (bytes 128 " (u32 0))")))
+          (if (call is k (bytes 128 "u8"))
+            (call cat3 (call txt (bytes 128 "(convert u8 ")) loaded (call close))
+            loaded))))))))))
+
+(fn fixed_tag (export)
+  (contract (in (pos u32) (present bool)) (out u32) (require true) (ensure true))
+  (body
+    (call invoke (call txt (bytes 128 "cv_write"))
+      (call cat3 (call txt (bytes 128 "v ")) pos
+        (if present (call txt (bytes 128 " (u32 1) true")) (call txt (bytes 128 " (u32 0) true")))))))
+
+(fn fixed_option (export)
+  (contract
+    (in (writing bool) (x u32) (pos u32) (value u32) (item u32) (payload u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if writing
+      (call cat3
+        (call cat5 (call txt (bytes 128 "(match ")) value (call txt (bytes 128 " (none "))
+          (call fixed_tag pos false) (call txt (bytes 128 ") ((some ")))
+        (call cat5 item (call txt (bytes 128 ") (and ")) (call fixed_tag pos true)
+          (call space) payload)
+        (call txt (bytes 128 ")))")))
+      (let tag
+        (call invoke (call txt (bytes 128 "cv_load"))
+          (call cat3 (call txt (bytes 128 "v ")) pos (call txt (bytes 128 " true"))))
+        (call cat7 (call txt (bytes 128 "(as ")) (call render x)
+          (call txt (bytes 128 " (if (eq ")) tag (call txt (bytes 128 " (u32 0)) none (some "))
+          payload (call txt (bytes 128 ")))")))))))
+
+(fn fixed_array (export)
+  (contract
+    (in (writing bool) (x u32) (index u32) (initial u32) (element u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let dst (call cat2 (call txt (bytes 128 "cv_array")) (call num x))
+    (let step
+      (if writing element
+        (call cat7 (call txt (bytes 128 "(put ")) dst (call space) index
+          (call space) element (call close)))
+      (call cat3
+        (call cat7 (call txt (bytes 128 "(loop (")) dst (call space) initial
+          (call txt (bytes 128 ") (")) index (call txt (bytes 128 " (range (u32 ")))
+        (call cat5 (call item x (u32 3)) (call txt (bytes 128 "))) (next ")) step
+          (call txt (bytes 128 ") (finish ")) dst)
+        (call txt (bytes 128 "))")))))))
+
+(fn fixed_push (export)
+  (contract
+    (in (parent u32) (x u32) (mode u32) (pos u32) (value u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (call seq6
+      (call set (const t_fixed_parent) x parent)
+      (call set (const t_fixed_mode) x mode)
+      (call set (const t_fixed_pos) x pos)
+      (call set (const t_fixed_value) x value)
+      (call set (const t_fixed_phase) x (u32 0))
+      x)))
+
+(fn fixed_descend (export)
+  (contract
+    (in (x u32) (phase u32) (child_node u32) (mode u32) (pos u32) (value u32))
+    (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let saved (call set (const t_fixed_phase) x phase)
+      (pair (call fixed_push x child_node mode pos value) (u32 0)))))
+
+(fn fixed_pair_step (export)
+  (contract
+    (in (x u32) (mode u32) (pos u32) (value u32) (phase u32) (part u32))
+    (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let a (call child x (u32 2))
+      (if (eq phase (u32 0))
+        (call fixed_descend x (u32 1) a mode pos
+          (call cat3 (call txt (bytes 128 "(first ")) value (call close)))
+      (if (eq phase (u32 1))
+        (let saved (call set (const t_fixed_left) x part)
+          (call fixed_descend x (u32 2) (call child x (u32 3)) mode
+            (call plus_words pos (call words a))
+            (call cat3 (call txt (bytes 128 "(second ")) value (call close))))
+        (pair (u32 0)
+          (call cat5
+            (if (call is mode (bytes 128 "write"))
+              (call txt (bytes 128 "(and ")) (call txt (bytes 128 "(pair ")))
+            (call get (const t_fixed_left) x) (call space) part (call close))))))))
+
+(fn fixed_array_step (export)
+  (contract
+    (in (x u32) (mode u32) (pos u32) (value u32) (phase u32) (part u32))
+    (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let a (call child x (u32 2))
+    (let writing (call is mode (bytes 128 "write"))
+    (let index (call cat2 (call txt (bytes 128 "cv_index")) (call num x))
+      (if (and (eq phase (u32 0)) (not writing))
+        (call fixed_descend x (u32 1) a (call txt (bytes 128 "zero")) (u32 0) (u32 0))
+      (if (eq phase (u32 2))
+        (pair (u32 0) (call fixed_array writing x index (call get (const t_fixed_left) x) part))
+        (let initial
+          (if writing (call txt (bytes 128 "true"))
+            (call cat7 (call txt (bytes 128 "(fill ")) (call render a) (call space)
+              (call item x (u32 3)) (call space) part (call close)))
+          (if (call is mode (bytes 128 "zero"))
+            (pair (u32 0) initial)
+            (let saved (call set (const t_fixed_left) x initial)
+              (call fixed_descend x (u32 2) a mode
+                (call cat7 (call txt (bytes 128 "(add ")) pos (call txt (bytes 128 " (mul "))
+                  index (call space) (call row_integer (call words a)) (call txt (bytes 128 "))")))
+                (call cat5 (call txt (bytes 128 "(at ")) value (call space) index (call close)))))))))))))
+
+(fn fixed_step (export)
+  (contract (in (x u32) (part u32)) (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let mode (call get (const t_fixed_mode) x)
+    (let pos (call get (const t_fixed_pos) x)
+    (let value (call get (const t_fixed_value) x)
+    (let phase (call get (const t_fixed_phase) x)
+      (if (gt (call atom x) (u32 0))
+        (pair (u32 0) (call fixed_leaf mode x pos value))
+      (if (call op_is x (bytes 128 "pair"))
+        (call fixed_pair_step x mode pos value phase part)
+      (if (call op_is x (bytes 128 "option"))
+        (if (call is mode (bytes 128 "zero"))
+          (pair (u32 0)
+            (call cat3 (call txt (bytes 128 "(as ")) (call render x) (call txt (bytes 128 " none)"))))
+          (let item (call cat2 (call txt (bytes 128 "cv_item")) (call num x))
+            (if (eq phase (u32 0))
+              (call fixed_descend x (u32 1) (call child x (u32 2)) mode
+                (call plus_words pos (u32 1)) item)
+              (pair (u32 0) (call fixed_option (call is mode (bytes 128 "write")) x pos value item part)))))
+      (if (call op_is x (bytes 128 "array"))
+        (call fixed_array_step x mode pos value phase part)
+        (pair (u32 0)
+          (call error_at x (call txt (bytes 128 "Expected a fixed-size ordinary field in a record element."))))))))))))))
+
+(fn field_io (export)
+  (contract
+    (in (mode u32) (x u32) (pos u32) (value u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let root (call fixed_push (u32 0) x mode pos value)
+      (loop (state (pair root (u32 0))) (i (range (u32 4294967295)))
+        (let node (first state)
+        (let step (call fixed_step node (second state))
+          (if (call failed) (stop (u32 0))
+          (if (gt (first step) (u32 0)) (next step)
+          (if (eq node root) (stop (second step))
+            (next (pair (call get (const t_fixed_parent) node) (second step))))))))
+        (finish (call fail (call txt (bytes 128 "Record element is too large."))))))))
+
+(fn fixed_parts (export)
+  (contract
+    (in (mode u32) (k u32) (writing bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (let shape_node (call get (const t_record_shape) k)
+    (let init (if writing (u32 0) (call cat2 (call txt (bytes 128 "(make ")) k))
+      (loop (state (pair init (u32 0))) (i (range (call arity shape_node)))
+        (if (eq i (u32 0)) (next state)
+          (let f (call child shape_node (add i (u32 1)))
+          (let x (call child f (u32 2))
+          (let name (call head f)
+          (let part (call field_io mode x
+                (call plus_words (call txt (bytes 128 "pos")) (second state))
+                (call cat3 (call txt (bytes 128 "(field row ")) name (call close)))
+          (let acc (first state)
+          (let result_text
+            (if writing
+              (if (eq acc (u32 0)) part
+                (call cat5 (call txt (bytes 128 "(and ")) acc (call space) part (call close)))
+              (call cat5 acc (call txt (bytes 128 " (")) name (call space) (call cat2 part (call close))))
+            (if (call failed) (stop (u32 0))
+              (next (pair result_text (add (second state) (call words x))))))))))))
+        (finish (if writing (first state) (call cat2 (first state) (call close)))))))))
+
+(fn fixed_codec (export)
+  (contract
+    (in (mode u32) (k u32) (name u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let writing (call is mode (bytes 128 "write"))
+    (let zero (call is mode (bytes 128 "zero"))
+    (let result_text (call fixed_parts mode k writing)
+    (let base
+      (if zero (call txt (bytes 128 "(in"))
+        (call cat3 (call txt (bytes 128 "(in (v "))
+          (call get (const t_runtime) (call txt (bytes 128 "cv_owner")))
+          (call txt (bytes 128 ") (pos u32)"))))
+    (let args (if writing (call cat4 base (call txt (bytes 128 " (row ")) k (call close)) base)
+    (let output_type (if writing (call txt (bytes 128 "bool")) k)
+    (let pre
+      (if zero (call txt (bytes 128 "true"))
+        (call cat3 (call txt (bytes 128 "(and (le pos (field v size)) (le "))
+          (call row_integer (call get (const t_stride) k))
+          (call txt (bytes 128 " (sub (field v size) pos)))"))))
+      (call codec_definition name args output_type pre result_text))))))))))

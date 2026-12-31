@@ -10,7 +10,7 @@ tmp=$(mktemp -d)
 "$a" focus "$src" digit --outline
 "$a" focus "$src" digit --expression 0.0 > "$tmp/lower"
 cat "$tmp/lower"
-base=$(awk 'NR==1 {print $2}' "$tmp/lower")
+read -r tag base rest < "$tmp/lower"
 echo '(gt ch 47)' | "$a" replace "$src" digit 0.0 "$base" > "$tmp/draft"
 "$a" check "$tmp/draft"
 "$a" focus "$tmp/draft" digit --body
@@ -33,7 +33,7 @@ src=docs/fixtures/reverse.apace
 tmp=$(mktemp -d)
 "$a" focus "$src" exchange --body > "$tmp/view"
 cat "$tmp/view"
-base=$(awk 'NR==1 {print $2}' "$tmp/view")
+read -r tag base rest < "$tmp/view"
 "$a" replace "$src" exchange 0 "$base" > "$tmp/draft" <<'EOF'
 (let* ((saved (at src 0))
        (right (put src 1 saved)))

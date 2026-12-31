@@ -1,0 +1,188 @@
+(fn op_predicate (export)
+  (contract (in (left u32) (right u32)) (out u32)
+    (require (gt right left)) (ensure true))
+  (body
+    (let count (call mem (u32 300))
+      (loop (slot (u32 301)) (i (range count))
+        (if (and (eq (call mem slot) left) (eq (call mem (add slot (u32 1))) right))
+          (stop (call mem (add slot (u32 2))))
+          (next (add slot (u32 3))))
+        (finish
+          (if (le (u32 8) count)
+            (call fail (bytes 8192 "Too many equality predicates."))
+            (let number (add count (u32 1))
+            (let name (call cli_cat (bytes 8192 "e") (call cli_num number))
+            (let id (call new_value (bytes 8192 "bool") name)
+              (if (and (call save slot left)
+                    (and (call save (add slot (u32 1)) right)
+                      (and (call save (add slot (u32 2)) id) (call save (u32 300) number))))
+                id
+                (call fail (bytes 8192 "Cannot record equality predicate."))))))))))))
+
+(fn op_abstracts (export)
+  (contract (in (op (array u8 8192)) (x u32) (y u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_eq op (bytes 8192 "eq"))
+      (and (call mode_abstract)
+        (and (not (eq x y))
+          (let bound (call last_input)
+            (and (and (le x bound) (le y bound))
+              (let k (call kind x)
+                (or (call cli_eq k (bytes 8192 "u8")) (call cli_eq k (bytes 8192 "u32")))))))))))
+
+(fn op_parameter (export)
+  (contract
+    (in (prefix (array u8 8192)) (number u32) (k (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let name (call cli_cat prefix (call cli_num number))
+      (call cli_cat name
+        (call cli_cat (bytes 8192 " ") (call cli_cat k (bytes 8192 ")")))))))
+
+(fn abstract_params (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let count (call mem (u32 300))
+    (let used
+      (loop (state (pair (u32 0) (fill u8 8192 0))) (i (range (call input_count)))
+        (let number (add i (u32 1))
+          (if (call projection_uses number)
+            (let arg (call op_parameter (bytes 8192 " (p") number (call parameter_kind number))
+              (next (pair (add (first state) (u32 1)) (call cli_cat (second state) arg))))
+            (next state)))
+        (finish state))
+      (if (or (eq count (u32 0)) (gt count (sub (u32 8) (first used))))
+        (let error (call fail (bytes 8192 "Cannot represent the equality predicates within eight inputs."))
+          (fill u8 8192 0))
+        (loop (text (second used)) (i (range count))
+          (let arg (call op_parameter (bytes 8192 " (e") (add i (u32 1)) (bytes 8192 "bool"))
+            (next (call cli_cat text arg)))
+          (finish text)))))))
+
+(fn op_binary_term (export)
+  (contract
+    (in (op (array u8 8192)) (left (array u8 8192)) (right (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let start (call cli_cat (bytes 8192 "(") (call cli_cat op (bytes 8192 " ")))
+    (let tail (call cli_cat (bytes 8192 " ") (call cli_cat right (bytes 8192 ")")))
+      (call cli_cat (call cli_cat start left) tail)))))
+
+(fn op_checked_math (export)
+  (contract (in (op (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (or (or (call cli_eq op (bytes 8192 "add")) (call cli_eq op (bytes 8192 "sub")))
+      (or (or (call cli_eq op (bytes 8192 "mul")) (call cli_eq op (bytes 8192 "div")))
+        (or (call cli_eq op (bytes 8192 "rem"))
+          (or (call cli_eq op (bytes 8192 "shl")) (call cli_eq op (bytes 8192 "shr"))))))))
+
+(fn op_binary (export)
+  (contract
+    (in (op (array u8 8192)) (x u32) (y u32) (guard (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (call op_abstracts op x y)
+      (if (gt x y) (call op_predicate y x) (call op_predicate x y))
+      (let comparison
+        (or (call cli_eq op (bytes 8192 "eq"))
+          (or (call cli_eq op (bytes 8192 "le")) (call cli_eq op (bytes 8192 "gt"))))
+      (let total
+        (or comparison
+          (or (call cli_eq op (bytes 8192 "band"))
+            (or (call cli_eq op (bytes 8192 "bor")) (call cli_eq op (bytes 8192 "bxor")))))
+        (if (or total (call op_checked_math op))
+          (let k (if comparison (bytes 8192 "bool") (call kind x))
+          (let expression (call op_binary_term op (call scalar x) (call scalar y))
+            (call bind k expression (if total (bytes 8192 "true") guard) total)))
+          (call fail (bytes 8192 "Unsupported expression."))))))))
+
+(fn op_index (export)
+  (contract (in (s (array u8 8192)) (n u32)) (out u32)
+    (require (le n (u32 64))) (ensure (le result n)))
+  (body
+    (let length (call cli_len s)
+    (let begin
+      (if (eq (at s 0) 40)
+        (if (eq (call find_text s (u32 0) (bytes 8192 "(u8 ")) (u32 0))
+          (u32 4)
+          (if (eq (call find_text s (u32 0) (bytes 8192 "(u32 ")) (u32 0))
+            (u32 5)
+            length))
+        (u32 0))
+    (let end
+      (if (eq begin (u32 0)) length
+        (if (eq (at s (sub length (u32 1))) 41) (sub length (u32 1)) (u32 0)))
+      (if (le end begin)
+        n
+        (loop (index (u32 0)) (i (range (sub end begin)))
+          (let digit (at s (add begin i))
+            (if (and (le 48 digit) (le digit 57))
+              (let number (add (mul index (u32 10)) (convert u32 (sub digit 48)))
+                (if (le n number) (stop n) (next number)))
+              (stop n)))
+          (finish index))))))))
+
+(fn op_replace (export)
+  (contract (in (x u32) (position u32) (z u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (updated (call new_value (bytes 8192 "array") (fill u8 8192 0))) (i (range (call width x)))
+      (let element (if (eq i position) z (call part x (add i (u32 1))))
+        (next (call add_part updated element)))
+      (finish updated))))
+
+(fn op_word (export)
+  (contract (in (number u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat (bytes 8192 "(u32 ") (call cli_cat (call cli_num number) (bytes 8192 ")")))))
+
+(fn op_dynamic_index (export)
+  (contract
+    (in (x u32) (index (array u8 8192)) (z u32) (guard (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let n (call width x)
+    (let test (call op_binary_term (bytes 8192 "gt") (call op_word n) index)
+      (if (not (call demand guard test))
+        (u32 0)
+        (let reading (eq z (u32 0))
+        (let start (if reading (call part x (u32 1)) (call new_value (bytes 8192 "array") (fill u8 8192 0)))
+          (loop (current start) (i (range n))
+            (if (and reading (eq i (u32 0)))
+              (next current)
+              (let choice (call op_binary_term (bytes 8192 "eq") index (call op_word i))
+              (let element (call part x (add i (u32 1)))
+                (if reading
+                  (next (call select_value choice element current))
+                  (next (call add_part current (call select_value choice z element)))))))
+            (finish current)))))))))
+
+(fn op_array (export)
+  (contract (in (x u32) (y u32) (z u32) (guard (array u8 8192))) (out u32)
+    (require true) (ensure true))
+  (body
+    (let n (call width x)
+      (if (or (or (eq n (u32 0)) (gt n (u32 64))) (not (call cli_eq (call kind x) (bytes 8192 "array"))))
+        (call fail (bytes 8192 "Unsupported empty array access."))
+        (let s (call scalar y)
+        (let position (call op_index s n)
+          (if (gt n position)
+            (if (eq z (u32 0))
+              (call part x (add position (u32 1)))
+              (call op_replace x position z))
+            (let index
+              (if (call cli_eq (call kind y) (bytes 8192 "u8"))
+                (call op_binary_term (bytes 8192 "convert") (bytes 8192 "u32") s)
+                s)
+              (call op_dynamic_index x index z guard)))))))))
+
+(fn project_operator (export)
+  (contract (in (op (array u8 8192)) (x u32) (y u32) (z u32) (guard (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (or (eq x (u32 0)) (eq y (u32 0)))
+      (call fail (bytes 8192 "Missing operand."))
+      (if (call cli_eq op (bytes 8192 "at"))
+        (call op_array x y (u32 0) guard)
+        (if (call cli_eq op (bytes 8192 "put"))
+          (if (eq z (u32 0)) (call fail (bytes 8192 "Missing replacement.")) (call op_array x y z guard))
+          (call op_binary op x y guard))))))

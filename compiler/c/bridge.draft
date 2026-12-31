@@ -1,0 +1,58 @@
+(fn bridge_match (export)
+  (contract (in (data (view u8)) (at_index u32) (text (view u8))) (out bool)
+    (require (le at_index (len data))) (ensure true))
+  (body
+    (and (le (len text) (sub (len data) at_index))
+      (loop (ok true) (i (range (len text)))
+        (if (eq (at data (add at_index i)) (at text i)) (next ok) (stop false))
+        (finish ok)))))
+
+(fn bridge_limits (export)
+  (contract (in (fd u32) (data (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let bytes_limit (bytes 22 "(gt n (u32 268435456))")
+    (let words_limit (bytes 14 "(u32 67108864)")
+    (let overflow (bytes 14 "(u32 67108865)")
+      (loop (start (u32 0)) (i (range (len data)))
+        (if (or (gt start i) (not (eq (at data i) 40))) (next start)
+          (let bytes_count (call bridge_match data i (view bytes_limit 0 (len bytes_limit)))
+          (let words (call bridge_match data i (view words_limit 0 (len words_limit)))
+            (if (or bytes_count (or words (call bridge_match data i (view overflow 0 (len overflow)))))
+              (let replacement
+                (if bytes_count (bytes 8192 "(gt n (u32 469762048))")
+                  (if words (bytes 8192 "(u32 117440512)") (bytes 8192 "(u32 117440513)")))
+                (if (and (call c_write fd (view data start (sub i start))) (call cli_print fd replacement))
+                  (next (add i (if bytes_count (len bytes_limit) (len words_limit)))) (stop false)))
+              (next start)))))
+        (finish (call c_write fd (view data start (sub (len data) start))))))))))
+
+(fn bridge_source (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) (bytes 8192 "compiler/b.apace") (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let data (call c_read fd)
+          (and (call io_close fd)
+          (and (le (second data) (len (first data)))
+            (let outfd (call io_open (call io_cwd) path (u32 2))
+              (if (eq outfd (u32 4294967295)) false
+                (let ok (call bridge_limits outfd (view (first data) 0 (second data)))
+                  (and (call io_close outfd) ok)))))))))))
+
+(fn build_bridge (export)
+  (contract (in (source (array u8 8192)) (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let b2 (call cli_join work (bytes 8192 "b2"))
+    (let program (call cli_join work (bytes 8192 "bridge.apace"))
+    (let bridge (call cli_join work (bytes 8192 "bridge"))
+    (let rebuilt (call cli_join work (bytes 8192 "rebuilt"))
+      (and (call cli_print (u32 2) (bytes 8192 "Rebuilding the larger bootstrap compiler with B2\n"))
+      (and (call host_b2 source work)
+      (and (call bridge_source program)
+      (and (call host_digest program (bytes 8192 "8bf2f5affdcc778b73e9fcae15f8fcfdf135d63e69029a11f2f7a031de6d4963"))
+      (and (call host_compile b2 program bridge)
+      (and (call host_digest bridge (bytes 8192 "f82b4e5c6be1fa602bd939fe288b9eaa862fa210e6b7f134d0d59a58aecab112"))
+      (and (call host_chmod bridge)
+      (and (call host_compile bridge program rebuilt)
+      (and (call host_compare bridge rebuilt)
+           (call io_unlink (call io_cwd) rebuilt false))))))))))))))))

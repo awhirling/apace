@@ -1,0 +1,525 @@
+(fn tree_snapshot (export)
+  (contract (in (tree (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call run_key
+      (call cli_add
+        (call cli_add
+          (call cli_add
+            (call cli_add
+              (call cli_add (call ac_repo (bytes 8192 "snapshot")) tree)
+              (bytes 8192 "--source"))
+            (bytes 8192 "code"))
+          (bytes 8192 "--file"))
+        (bytes 8192 "asset")))))
+
+(fn rewrite_program (export)
+  (contract
+    (in (base (array u8 8192)) (change (array u8 8192)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (let code (call cli_join (call ac_tree) (bytes 8192 "code"))
+    (let checked (call t_input
+                   (call cli_add
+                     (call t_author (bytes 8192 "change"))
+                     (call t_path (bytes 8192 "original")))
+                   (call cli_cat
+                     (bytes 8192 "(change ")
+                     (call cli_cat
+                       base
+                       (call cli_cat (bytes 8192 " ") (call cli_cat change (bytes 8192 ")\n")))))
+                   (u32 0))
+    (let copied (call save_as code) (call tree_snapshot (call ac_tree)))))))
+
+(fn refactor_scope (export)
+  (contract
+    (in
+      (base (array u8 8192))
+      (original (array u8 8192))
+      (current (array u8 8192))
+      (proposed (array u8 8192))
+      (parent (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Check the same assignment on a file and a stored program."))
+    (and (call t_run
+           (call cli_add (call ac_local (bytes 8192 "focus") original) (bytes 8192 "low_bits"))
+           (u32 0))
+    (and (call t_same (call t_path (bytes 8192 "focus")) (call t_out))
+         (let task (call key_with_input
+                     (call ac_local (bytes 8192 "issue") original)
+                     (call cli_cat
+                       (bytes 8192 "(task rewrite (base ")
+                       (call cli_cat
+                         base
+                         (bytes 8192 ") (mode develop) (write low_bits body) (preserve exports))\n"))))
+         (let change (call task_change base task (bytes 8192 "(set low_bits (body (rem n 16)))"))
+           (and (call t_input
+                  (call cli_add (call ac_local (bytes 8192 "verify") original) task)
+                  change
+                  (u32 0))
+           (and (call t_same (call t_path (bytes 8192 "draft")) (call t_out))
+           (and (call t_input
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add (call ac_local (bytes 8192 "diff") original) (bytes 8192 "--task"))
+                      task)
+                    (bytes 8192 "--json"))
+                  change
+                  (u32 0))
+           (and (call t_has (call t_out) (bytes 8192 "\"decision\":\"established\""))
+           (and (call t_input
+                  (call cli_add
+                    (call cli_add (call ac_local (bytes 8192 "rebase") original) current)
+                    task)
+                  change
+                  (u32 0))
+           (and (call t_same (call t_path (bytes 8192 "candidate/code")) (call t_out))
+           (and (call t_run
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add
+                        (call cli_add
+                          (call cli_add
+                            (call cli_add (call t_author (bytes 8192 "impact")) (bytes 8192 "--preserve"))
+                            (bytes 8192 "--accord"))
+                          (call ac_store))
+                        original)
+                      proposed)
+                    (bytes 8192 "--json"))
+                  (u32 0))
+           (and (call t_has (call t_out) (bytes 8192 "\"preserved\":3,\"established\":1"))
+                (call expect_head parent))))))))))))))))
+
+(fn witness (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "Example  (16, true)  true -> false")))
+
+(fn split_review (export)
+  (contract
+    (in
+      (original (array u8 8192))
+      (current (array u8 8192))
+      (expected (array u8 8192))
+      (wider (array u8 8192))
+      (latest (array u8 8192)))
+    (out (pair (array u8 8192) (array u8 8192)))
+    (require true)
+    (ensure true))
+  (body
+    (let context (call t_context
+                   (bytes 8192 "Keep the newer source layout, moved helper and binary attachment."))
+    (let folder (call t_path (bytes 8192 "project with spaces"))
+    (let created (call t_check (call ac_mkdir folder) folder)
+    (let separate (call split_source
+                    folder
+                    (call t_read (call t_path (bytes 8192 "current")))
+                    (bytes 8192 "(label nibble)")
+                    (bytes 8192 "(label nibble)")
+                    (bytes 8192 "(label   nibble)"))
+    (let attachment (call cli_join folder (bytes 8192 "asset"))
+    (let copied (call t_check
+                  (and (call cli_copy (call cli_join (call ac_tree) (bytes 8192 "asset")) attachment)
+                       (call ac_chmod attachment))
+                  attachment)
+    (let moved (call split_snapshot folder)
+    (let helper (call cli_join folder (bytes 8192 "helper"))
+    (let changed (call t_write
+                   helper
+                   (call t_replace
+                     (call t_read helper)
+                     (bytes 8192 "(band n 15)")
+                     (bytes 8192 "(rem n 16)")))
+    (let intended (call split_snapshot folder)
+    (let distinct (call t_check
+                    (not (call cli_eq moved intended))
+                    (bytes 8192 "Expected a new snapshot."))
+    (let local (call ac_local (bytes 8192 "reconcile") original)
+    (let run_ok (call t_file
+                  (call cli_add (call cli_add local moved) (bytes 8192 "-"))
+                  (call t_path (bytes 8192 "draft"))
+                  (u32 0))
+    (let verified (and (call t_is (call t_out) (call cli_cat intended (bytes 8192 "\n")))
+                  (and (call t_has (call t_err) (bytes 8192 "Original proposal."))
+                       (call t_has (call t_err) (bytes 8192 "Combined draft."))))
+    (let recovered (and (call t_run (call ac_program intended) (u32 0))
+                        (call t_same (call t_out) (call t_path (bytes 8192 "candidate/code"))))
+    (let replayed (call check_key
+                    (call run_key
+                      (call cli_add (call cli_add local current) (call t_path (bytes 8192 "draft"))))
+                    expected)
+    (let rejected (call expect_error
+                    (call witness)
+                    (call cli_add (call cli_add local wider) (call t_path (bytes 8192 "inline")))
+                    (bytes 8192 ""))
+    (let unchanged (call expect_head latest) (pair moved intended)))))))))))))))))))))
+
+(fn compare_report (export)
+  (contract
+    (in (local (pair (array u8 8192) u32)) (remote (pair (array u8 8192) u32)) (status u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_run local status)
+    (and (call save_as (call t_path (bytes 8192 "direct")))
+    (and (call t_run remote status) (call t_same (call t_path (bytes 8192 "direct")) (call t_out)))))))
+
+(fn compare_reads (export)
+  (contract
+    (in (latest (array u8 8192)) (original (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call start_probe (bytes 8192 "reads"))
+    (and (call compare_report
+           (call cli_add
+             (call cli_add
+               (call cli_add (call t_author (bytes 8192 "impact")) (call t_path (bytes 8192 "later")))
+               (call t_path (bytes 8192 "later")))
+             (bytes 8192 "--json"))
+           (call cli_add (call ac_at (bytes 8192 "impact") latest) (bytes 8192 "--json"))
+           (u32 0))
+    (and (call t_is (call t_path (bytes 8192 "reads")) (bytes 8192 "x"))
+    (and (call t_clear (call t_path (bytes 8192 "reads")))
+    (and (call check_key
+           (call run_key
+             (call cli_add
+               (call cli_add (call ac_local (bytes 8192 "reconcile") original) original)
+               (call t_path (bytes 8192 "original"))))
+           original)
+    (and (call t_is (call t_path (bytes 8192 "reads")) (bytes 8192 "xx")) (call stop_probe)))))))))
+
+(fn compare_reports (export)
+  (contract
+    (in
+      (original (array u8 8192))
+      (proposed (array u8 8192))
+      (wider (array u8 8192))
+      (initial (array u8 8192))
+      (latest (array u8 8192))
+      (separate (pair (array u8 8192) (array u8 8192))))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context
+           (bytes 8192 "Compare local and recovered reports, including witnesses and identifiers."))
+         (let local (call cli_add
+                      (call t_author (bytes 8192 "scalar"))
+                      (call t_path (bytes 8192 "original")))
+         (let remote (call ac_local (bytes 8192 "scalar") original)
+         (let impact (call t_author (bytes 8192 "impact"))
+           (and (call compare_report
+                  (call cli_add (call cli_add local (bytes 8192 "low_bits")) (bytes 8192 "--json"))
+                  (call cli_add (call cli_add remote (bytes 8192 "low_bits")) (bytes 8192 "--json"))
+                  (u32 0))
+           (and (call compare_report
+                  (call cli_add local (bytes 8192 "--all"))
+                  (call cli_add remote (bytes 8192 "--all"))
+                  (u32 0))
+           (and (call compare_report
+                  (call cli_add
+                    (call cli_add local (bytes 8192 "low_bits"))
+                    (call t_path (bytes 8192 "draft")))
+                  (call cli_add (call cli_add remote (bytes 8192 "low_bits")) proposed)
+                  (u32 0))
+           (and (call compare_report
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add impact (call t_path (bytes 8192 "current")))
+                      (call t_path (bytes 8192 "candidate/code")))
+                    (bytes 8192 "--json"))
+                  (call cli_add
+                    (call cli_add
+                      (call ac_local (bytes 8192 "impact") (first separate))
+                      (second separate))
+                    (bytes 8192 "--json"))
+                  (u32 0))
+           (and (call compare_report
+                  (call cli_add
+                    (call cli_add impact (call t_path (bytes 8192 "original")))
+                    (call t_path (bytes 8192 "later")))
+                  (call cli_add (call ac_local (bytes 8192 "impact") original) wider)
+                  (u32 1))
+           (and (call compare_report
+                  (call cli_add
+                    (call cli_add impact (call t_path (bytes 8192 "original")))
+                    (call t_path (bytes 8192 "later")))
+                  (call ac_at (bytes 8192 "impact") initial)
+                  (u32 1))
+           (and (call compare_report
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add local (bytes 8192 "low_bits"))
+                      (call t_path (bytes 8192 "later")))
+                    (bytes 8192 "--json"))
+                  (call cli_add
+                    (call cli_add (call cli_add remote (bytes 8192 "low_bits")) wider)
+                    (bytes 8192 "--json"))
+                  (u32 1))
+           (and (call compare_report
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add local (bytes 8192 "low_bits"))
+                      (call t_path (bytes 8192 "later")))
+                    (bytes 8192 "--json"))
+                  (call cli_add
+                    (call cli_add (call ac_at (bytes 8192 "scalar") initial) (bytes 8192 "low_bits"))
+                    (bytes 8192 "--json"))
+                  (u32 1))
+           (and (call compare_report
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add
+                        (call t_author (bytes 8192 "scalar"))
+                        (call t_path (bytes 8192 "later")))
+                      (bytes 8192 "nibble"))
+                    (call t_path (bytes 8192 "later")))
+                  (call cli_add (call ac_at (bytes 8192 "scalar") latest) (bytes 8192 "nibble"))
+                  (u32 0))
+           (and (call compare_report
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add impact (call t_path (bytes 8192 "later")))
+                      (call t_path (bytes 8192 "later")))
+                    (bytes 8192 "--json"))
+                  (call cli_add (call ac_at (bytes 8192 "impact") latest) (bytes 8192 "--json"))
+                  (u32 0))
+                (call compare_reads latest original)))))))))))))))))
+
+(fn reject_bad_requests (export)
+  (contract
+    (in
+      (original (array u8 8192))
+      (current (array u8 8192))
+      (initial (array u8 8192))
+      (latest (array u8 8192))
+      (wider (array u8 8192))
+      (separate (pair (array u8 8192) (array u8 8192))))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Reject malformed requests without moving the head."))
+         (let impact (call ac_local (bytes 8192 "impact") (first separate))
+           (and (call expect_error
+                  (call witness)
+                  (call cli_add
+                    (call ac_at (bytes 8192 "reconcile") initial)
+                    (call t_path (bytes 8192 "inline")))
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call cli_add
+                    (call ac_at (bytes 8192 "reconcile") original)
+                    (call t_path (bytes 8192 "draft")))
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add
+                        (call cli_add (call t_author (bytes 8192 "impact")) (bytes 8192 "--project"))
+                        (call ac_store))
+                      (call ac_author))
+                    initial)
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call cli_add (call ac_at (bytes 8192 "impact") initial) (bytes 8192 "--other"))
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call cli_add (call ac_at (bytes 8192 "scalar") initial) (bytes 8192 "--all"))
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call ac_at (bytes 8192 "scalar") initial)
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call cli_add
+                    (call cli_add (call ac_local (bytes 8192 "scalar") original) (bytes 8192 "--all"))
+                    wider)
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call cli_add (call ac_local (bytes 8192 "scalar") latest) (bytes 8192 "nibble"))
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call cli_add impact (bytes 8192 "invalid"))
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call cli_add (call cli_add impact (second separate)) (bytes 8192 "--other"))
+                  (bytes 8192 ""))
+           (and (call expect_error
+                  (bytes 8192 "")
+                  (call cli_add (call ac_local (bytes 8192 "reconcile") original) current)
+                  (bytes 8192 ""))
+                (call expect_head latest))))))))))))))))
+
+(fn check_new_head (export)
+  (contract
+    (in
+      (original (array u8 8192))
+      (proposed (array u8 8192))
+      (inline (array u8 8192))
+      (initial (array u8 8192))
+      (parent (array u8 8192))
+      (current (array u8 8192))
+      (expected (array u8 8192))
+      (wider (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Reject stale saves and unsafe inlining."))
+    (and (call ac_commit wider parent)
+         (let latest (call ac_head)
+           (and (call expect_error
+                  (bytes 8192 "stale parent")
+                  (call ac_advance (bytes 8192 "checkpoint") expected parent)
+                  (bytes 8192 ""))
+           (and (call export_to
+                  (call ac_program (call ac_resolve latest))
+                  (call t_path (bytes 8192 "later")))
+           (and (call export_to (call ac_program inline) (call t_path (bytes 8192 "inline")))
+           (and (call expect_error
+                  (call witness)
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add
+                        (call t_author (bytes 8192 "reconcile"))
+                        (call t_path (bytes 8192 "original")))
+                      (call t_path (bytes 8192 "later")))
+                    (call t_path (bytes 8192 "inline")))
+                  (bytes 8192 ""))
+           (and (call t_has (call t_err) (bytes 8192 "Original proposal.  2 established"))
+           (and (call expect_head latest)
+           (and (call cli_print
+                  (u32 1)
+                  (bytes 8192 "Accord preserved the newer attachment and rejected a stale save and an unsafe refactor.\n"))
+                (let separate (call split_review original current expected wider latest)
+                  (and (call cli_print
+                         (u32 1)
+                         (bytes 8192 "Accord reconciliation kept the newer file layout and left the head alone.\n"))
+                  (and (call compare_reports original proposed wider initial latest separate)
+                  (and (call reject_bad_requests original current initial latest wider separate)
+                       (call cli_print
+                         (u32 1)
+                         (bytes 8192 "Stored programs and local files gave the same scalar and impact reports.\n"))))))))))))))))))
+
+(fn refactor (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call ac_begin (bytes 8192 "Snapshot refactor"))
+         (let tree (call ac_tree)
+         (let asset (call cli_join tree (bytes 8192 "asset"))
+           (and (call cli_copy
+                  (bytes 8192 "verification/scalar/tests/impact.apace")
+                  (call cli_join tree (bytes 8192 "code")))
+           (and (call t_bytes asset (bytes 8192 "base\x00") (u32 5))
+                (let original (call tree_snapshot tree)
+                  (and (call ac_commit original (bytes 8192 "none"))
+                       (let initial (call ac_head)
+                         (and (call export_to
+                                (call ac_program original)
+                                (call t_path (bytes 8192 "original")))
+                              (let base (call ac_focus
+                                          (call cli_add
+                                            (call cli_add
+                                              (call t_author (bytes 8192 "focus"))
+                                              (call t_path (bytes 8192 "original")))
+                                            (bytes 8192 "low_bits")))
+                                (and (call save_as (call t_path (bytes 8192 "focus")))
+                                     (let rename (bytes 8192 "(set low_bits (label nibble))")
+                                     (let rewrite (bytes 8192 "(set low_bits (body (rem n 16)))")
+                                     (let proposed (call rewrite_program base rewrite)
+                                     (let inline (call rewrite_program
+                                                   base
+                                                   (bytes 8192 "(set selected (body (gt (band n 15) 0)))"))
+                                       (and (call t_bytes asset (bytes 8192 "later\x00\xff") (u32 7))
+                                       (and (call ac_chmod asset)
+                                            (let renamed (call rewrite_program base rename)
+                                              (and (call ac_commit renamed initial)
+                                                   (let parent (call ac_head)
+                                                   (let current (call ac_resolve parent)
+                                                     (and (call export_to
+                                                            (call ac_program current)
+                                                            (call t_path (bytes 8192 "current")))
+                                                     (and (call export_to
+                                                            (call ac_program proposed)
+                                                            (call t_path (bytes 8192 "draft")))
+                                                     (and (call t_run
+                                                            (call cli_add
+                                                              (call cli_add
+                                                                (call ac_repo (bytes 8192 "checkout"))
+                                                                current)
+                                                              (call t_path (bytes 8192 "candidate")))
+                                                            (u32 0))
+                                                     (and (call export_to
+                                                            (call cli_add
+                                                              (call cli_add
+                                                                (call cli_add
+                                                                  (call t_author (bytes 8192 "reconcile"))
+                                                                  (call t_path (bytes 8192 "original")))
+                                                                (call t_path (bytes 8192 "current")))
+                                                              (call t_path (bytes 8192 "draft")))
+                                                            (call t_path (bytes 8192 "candidate/code")))
+                                                     (and (call t_has
+                                                            (call t_err)
+                                                            (bytes 8192 "Combined draft.  4 established"))
+                                                          (let expected (call rewrite_program
+                                                                          base
+                                                                          (call cli_cat
+                                                                            rename
+                                                                            (call cli_cat
+                                                                              (bytes 8192 " ")
+                                                                              rewrite)))
+                                                            (and (call check_key
+                                                                   (call tree_snapshot
+                                                                     (call t_path
+                                                                       (bytes 8192 "candidate")))
+                                                                   expected)
+                                                            (and (call expect_head parent)
+                                                            (and (call refactor_scope
+                                                                   base
+                                                                   original
+                                                                   current
+                                                                   proposed
+                                                                   parent)
+                                                            (and (call t_file
+                                                                   (call cli_add
+                                                                     (call ac_at
+                                                                       (bytes 8192 "reconcile")
+                                                                       initial)
+                                                                     (bytes 8192 "-"))
+                                                                   (call t_path (bytes 8192 "draft"))
+                                                                   (u32 0))
+                                                            (and (call expect_keys
+                                                                   parent
+                                                                   current
+                                                                   expected)
+                                                            (and (call expect_head parent)
+                                                                 (let wider (call rewrite_program
+                                                                              base
+                                                                              (call cli_cat
+                                                                                rename
+                                                                                (bytes 8192 " (set low_bits (body (band n 31)))")))
+                                                                   (call check_new_head
+                                                                     original
+                                                                     proposed
+                                                                     inline
+                                                                     initial
+                                                                     parent
+                                                                     current
+                                                                     expected
+                                                                     wider)))))))))))))))))))))))))))))))))))))

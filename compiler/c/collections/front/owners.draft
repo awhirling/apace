@@ -1,0 +1,133 @@
+(fn form (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body (call get (const t_form) p)))
+
+(fn kind (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body (call get (const t_type_of) p)))
+
+(fn own (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body (call get (const t_owner) p)))
+
+(fn mark (export)
+  (contract (in (p u32) (tag u32) (k u32) (id u32)) (out u32) (require true) (ensure true))
+  (body
+    (call seq3 (call set (const t_form) p tag) (call set (const t_type_of) p k)
+      (call set (const t_owner) p id))))
+
+(fn inherit (export)
+  (contract (in (p u32) (q u32)) (out u32) (require true) (ensure true))
+  (body
+    (call seq2 (call mark p (call form q) (call kind q) (call own q))
+      (call set (const t_group) p (call get (const t_group) q)))))
+
+(fn append_owner (export)
+  (contract (in (p u32) (id u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let j (call inc (const t_count_owner) p)
+      (if (gt j (u32 16))
+        (call error_at p (call txt (bytes 128 "At most 16 owners can be returned together.")))
+        (call seq4
+          (call set (const t_form) p (call txt (bytes 128 "owners")))
+          (call set (const t_group) p p)
+          (call set2 (const t_origin) p j id)
+          (call set2 (const t_element_of) p j k))))))
+
+(fn same_group (export)
+  (contract (in (left u32) (right u32)) (out bool) (require true) (ensure true))
+  (body
+    (let a (call get (const t_group) left)
+    (let b (call get (const t_group) right)
+    (let n (call get (const t_count_owner) a)
+      (and (eq n (call get (const t_count_owner) b))
+        (loop (ok true) (i (range n))
+          (let j (add i (u32 1))
+          (let k (call get2 (const t_element_of) a j)
+            (if (and (eq k (call get2 (const t_element_of) b j))
+                     (call same_owner k (call get2 (const t_origin) a j) (call get2 (const t_origin) b j)))
+              (next ok)
+              (stop false))))
+          (finish ok))))))))
+
+(fn bind (export)
+  (contract (in (p u32) (tag u32) (k u32) (id u32)) (out u32) (require true) (ensure true))
+  (body
+    (let name (call atom p)
+    (let first_byte (at (call string_bytes name) 0)
+    (let current (call g (const t_loop_id))
+    (let frozen (call is tag (bytes 128 "slice"))
+      (if (or (gt 95 first_byte) (not (eq (call get (const t_active) name) (u32 0))))
+        (call error_at p (call txt (bytes 128 "Expected a fresh binding.")))
+        (call seq5
+          (call set (const t_active) name p)
+          (call mark p tag k id)
+          (if (call record_ref p) (call set (const t_shape) p (call get (const t_record_type) k)) (u32 0))
+          (if (and frozen (gt current (u32 0)))
+            (call set2 (const t_local_slice) current (call inc (const t_slice_count) current) p)
+            (u32 0))
+          (if (or frozen (call linear p)) (call transfer (u32 3) k id p p) (u32 0))))))))))
+
+(fn leave (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let current (call g (const t_loop_id))
+    (let frozen (call is (call form p) (bytes 128 "slice"))
+      (call seq3
+        (if (or frozen (call linear p))
+          (call transfer (u32 10) (call kind p) (call own p) p p)
+          (u32 0))
+        (if (and frozen (gt current (u32 0)))
+          (call set (const t_slice_count) current (sub (call get (const t_slice_count) current) (u32 1)))
+          (u32 0))
+        (call erase (const t_active) (call atom p)))))))
+
+(fn code (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let lowered (call get (const t_code) p)
+      (if (eq lowered (u32 0)) (call render p) lowered))))
+
+(fn scalar (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq (call form p) (u32 0)) (call code p)
+      (call error_at p (call txt (bytes 128 "An owner or a loan cannot be copied, projected or stored here."))))))
+
+(fn consume (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call linear p) (call code p)
+      (call error_at p (call txt (bytes 128 "Expected an owned vector or record."))))))
+
+(fn index_arg (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (call cat3 (if (call numeric p) (call txt (bytes 128 "(u32 ")) (call txt (bytes 128 "(convert u32 ")))
+      (call scalar p) (call close))))
+
+(fn encode (export)
+  (contract (in (s u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call is k (bytes 128 "bool"))
+      (call cat3 (call txt (bytes 128 "(if ")) s (call txt (bytes 128 " (u32 1) (u32 0))")))
+      (if (call is k (bytes 128 "u8"))
+        (call cat3 (call txt (bytes 128 "(convert u32 (as u8 ")) s (call txt (bytes 128 "))")))
+        (call cat3 (call txt (bytes 128 "(as u32 ")) s (call close))))))
+
+(fn read_binding (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let b (call reference p)
+      (if (or (eq (call form b) (u32 0)) (call record_ref b))
+        (call error_at p (call txt (bytes 128 "Expected a collection binding or field.")))
+        (if (call is (call form b) (bytes 128 "loan"))
+          b (call seq2 (call event (u32 5) (call own b) (call binding_of b) p) b))))))
+
+(fn finish_expr (export)
+  (contract (in (p u32) (s u32)) (out u32) (require true) (ensure true))
+  (body (call seq2 (call set (const t_code) p s) (u32 0))))
+
+(fn child_done (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body (call get (const t_step) p)))

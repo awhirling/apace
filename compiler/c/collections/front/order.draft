@@ -1,0 +1,92 @@
+(fn dependency_node (export)
+  (contract (in (id u32) (pass u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq pass (u32 2))
+      (call child (call get (const t_functions) id) (u32 6))
+      (call child (call child (call get (const t_declaration) id) (u32 4)) (u32 2)))))
+
+(fn dependency_start (export)
+  (contract (in (id u32) (pass u32) (parent u32)) (out u32) (require true) (ensure true))
+  (body
+    (let node (call dependency_node id pass)
+      (call seq5
+        (call set (const t_order_parent) id parent)
+        (call set (const t_order_node) id node)
+        (call set (const t_order_cursor) id (if (eq pass (u32 1)) node (u32 2)))
+        (call set2 (const t_order_seen) pass id (u32 1))
+        id))))
+
+(fn dependency_next (export)
+  (contract (in (id u32) (pass u32)) (out u32) (require true) (ensure true))
+  (body
+    (let node (call get (const t_order_node) id)
+    (let cursor (call get (const t_order_cursor) id)
+    (let end
+      (if (eq pass (u32 0)) (add (call arity node) (u32 1))
+      (if (eq pass (u32 1)) (call next_node node) (call arity node)))
+    (let definitions (if (eq pass (u32 2)) (const t_functions) (const t_declaration))
+      (if (le end cursor) (u32 0)
+        (loop (empty (u32 0)) (j (range (sub end cursor)))
+          (let i (add cursor j)
+          (let target
+            (if (eq pass (u32 0)) (call item (call child node i) (u32 2))
+            (if (eq pass (u32 1)) (call atom i)
+              (call item (call child node i) (u32 3))))
+            (if (call has definitions target)
+              (stop (call seq2 (call set (const t_order_cursor) id (add i (u32 1))) target))
+              (next empty))))
+          (finish empty)))))))))
+
+(fn dependency_cycle (export)
+  (contract (in (id u32) (pass u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq pass (u32 1))
+      (call fail (call txt (bytes 128 "Cyclic record element layout.")))
+      (let reason
+        (if (eq pass (u32 0))
+          (call txt (bytes 128 "Cyclic record layout at "))
+          (call txt (bytes 128 "Cycle in vector program at ")))
+        (call fail (call cat3 reason (call get (const t_label) id) (call txt (bytes 128 "."))))))))
+
+(fn dependency_walk (export)
+  (contract (in (root u32) (pass u32) (out_table u32) (written u32)) (out u32) (require true) (ensure true))
+  (body
+    (let first_id (call dependency_start root pass (u32 0))
+      (loop (state (pair first_id written)) (i (range (u32 1048577)))
+        (let id (first state)
+        (let count (second state)
+        (let target (call dependency_next id pass)
+          (if (call failed) (stop (u32 0))
+          (if (eq target (u32 0))
+            (let next_count (add count (u32 1))
+            (let parent (call get (const t_order_parent) id)
+            (let visited (call set2 (const t_order_seen) pass id (u32 2))
+            (let saved (if (eq pass (u32 0)) (u32 0) (call set out_table next_count id))
+              (if (eq parent (u32 0)) (stop next_count)
+                (next (pair parent next_count)))))))
+            (let mark (call get2 (const t_order_seen) pass target)
+              (if (eq mark (u32 2)) (next state)
+              (if (eq mark (u32 1)) (stop (call dependency_cycle target pass))
+                (next (pair (call dependency_start target pass id) count))))))))))
+        (finish (call fail (call txt (bytes 128 "Too many dependencies."))))))))
+
+(fn order_pass (export)
+  (contract
+    (in (pass u32) (in_table u32) (out_table u32) (count u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (written (u32 0)) (i (range count))
+      (let id (call get in_table (add i (u32 1)))
+        (if (call failed) (stop (u32 0))
+          (if (call has2 (const t_order_seen) pass id)
+            (next written)
+            (next (call dependency_walk id pass out_table written)))))
+      (finish (if (eq written count) (u32 1) (u32 0))))))
+
+(fn order_forms (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (let n (call g (const t_record_count))
+      (if (eq (call order_pass (u32 0) (const t_record_in) (const t_record_order) n) (u32 0)) (u32 0)
+      (if (eq (call order_pass (u32 1) (const t_record_in) (const t_record_order) n) (u32 0)) (u32 0)
+        (call order_pass (u32 2) (const t_function_in) (const t_function_order) (call g (const t_count))))))))

@@ -1,0 +1,1530 @@
+(apace 0)
+
+(fn plan (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call t_read (call cli_cat (bytes 8192 "verification/fixtures/") (call cli_cat name (bytes 8192 ".apace"))))))
+
+(fn sample (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call t_read (call cli_cat (bytes 8192 "verification/tests/") (call cli_cat name (bytes 8192 ".apace"))))))
+
+(fn worker (export)
+  (contract (in (name (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_cmd (call cli_join (call cli_arg (u32 1)) name))))
+
+(fn expect (export)
+  (contract (in (name (array u8 8192)) (request (array u8 8192)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call t_input (call worker name) request (u32 0))
+         (call t_is (call t_out) (call cli_cat expected (bytes 8192 "\n"))))))
+
+(fn evaluate (export)
+  (contract (in (source (array u8 8192)) (arguments (array u8 8192)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call expect (bytes 8192 "evaluate") (call cli_cat arguments (call cli_cat (bytes 8192 "\n") source)) expected)))
+
+(fn oracle (export)
+  (contract (in (source (array u8 8192)) (mode (array u8 8192)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call expect (bytes 8192 "oracle") (call cli_cat mode (call cli_cat (bytes 8192 "\n") source)) expected)))
+
+(fn verify (export)
+  (contract (in (source (array u8 8192)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call expect (bytes 8192 "check") source expected)))
+
+(fn intent (export)
+  (contract (in (rules (array u8 8192)) (source (array u8 8192)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call verify
+      (call cli_cat (bytes 8192 "(intent ") (call cli_cat rules (call cli_cat (bytes 8192 ")\n") source)))
+      expected)))
+
+(fn oracle_checks (export)
+  (contract (in (src (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call evaluate src (bytes 8192 "6 3 3") (bytes 8192 "some 6"))
+    (and (call evaluate src (bytes 8192 "6 3 4") (bytes 8192 "none"))
+    (and (call evaluate src (bytes 8192 "255 255 0") (bytes 8192 "some 255"))
+    (and (call evaluate src (bytes 8192 "255 255 1") (bytes 8192 "none"))
+    (and (call evaluate src (bytes 8192 "0 1 0") (bytes 8192 "outside_domain"))
+         (call oracle src (bytes 8192 "0") (bytes 8192 "matched 16777216")))))))))
+
+(fn oracles (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call oracle_checks (call plan (bytes 8192 "base")))
+    (and (call oracle_checks (call plan (bytes 8192 "a")))
+    (and (call oracle_checks (call plan (bytes 8192 "b")))
+    (and (call oracle_checks (call plan (bytes 8192 "diamond")))
+    (and (call evaluate
+      (call plan (bytes 8192 "ab"))
+      (bytes 8192 "6 3 4")
+      (bytes 8192 "fault call_require 6 3 4 482 316"))
+    (and (call oracle (call plan (bytes 8192 "ab")) (bytes 8192 "1") (bytes 8192 "matched 16777216"))
+         (call oracle (call sample (bytes 8192 "changed")) (bytes 8192 "0") (bytes 8192 "matched 0"))))))))))
+
+(fn decisions (export)
+  (contract (in (base (array u8 8192)) (bug (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call verify base (bytes 8192 "established 8421376 8421376"))
+    (and (call verify (call cli_cat base (call plan (bytes 8192 "a"))) (bytes 8192 "established exact 8421376 8421376"))
+    (and (call verify (call cli_cat base (call plan (bytes 8192 "b"))) (bytes 8192 "established exact 8421376 2829056"))
+    (and (call verify (call plan (bytes 8192 "ab")) (bytes 8192 "refuted call_require 0 0 1 476 310 5592320"))
+    (and (call verify
+      (call cli_cat (call plan (bytes 8192 "a")) (call plan (bytes 8192 "ab")))
+      (bytes 8192 "refuted call_require 0 0 1 1120 954 5592320"))
+    (and (call verify
+      (call cli_cat (call plan (bytes 8192 "b")) (call plan (bytes 8192 "ab")))
+      (bytes 8192 "refuted call_require 0 0 1 1116 950 5592320"))
+    (and (call verify bug (bytes 8192 "established 8421376 8421376"))
+    (and (call verify (call cli_cat base bug) (bytes 8192 "refuted result 0 0 0 865 0 32896"))
+    (and (call verify
+      (call cli_cat base (call sample (bytes 8192 "weaker")))
+      (bytes 8192 "refuted allowed 0 0 0 865 0 8421376"))
+    (and (call verify
+      (call cli_cat base (call sample (bytes 8192 "restricted")))
+      (bytes 8192 "refuted domain 0 0 1 841 0 5592320"))
+    (and (call verify (call sample (bytes 8192 "empty")) (bytes 8192 "refuted empty_domain 14"))
+         (call verify
+           (call cli_cat base (call sample (bytes 8192 "arg-order")))
+           (bytes 8192 "established exact 8421376 8421376")))))))))))))))
+
+(fn faults (export)
+  (contract (in (base (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call evaluate (call sample (bytes 8192 "hidden")) (bytes 8192 "6 3 4") (bytes 8192 "none"))
+    (and (call verify (call sample (bytes 8192 "hidden")) (bytes 8192 "refuted ensure 0 0 1 537 0 5592320"))
+    (and (call evaluate
+      (call sample (bytes 8192 "broken"))
+      (bytes 8192 "0 0 0")
+      (bytes 8192 "fault ensure 0 0 0 190 0"))
+    (and (call verify (call sample (bytes 8192 "broken")) (bytes 8192 "refuted ensure 0 0 0 184 0 32896"))
+    (and (call evaluate
+      (call sample (bytes 8192 "unsafe"))
+      (bytes 8192 "0 1 1")
+      (bytes 8192 "fault underflow 0 1 1 170 0"))
+    (and (call verify
+      (call cli_cat base (call sample (bytes 8192 "unsafe")))
+      (bytes 8192 "refuted underflow 0 1 0 845 0 8355840"))
+    (and (call evaluate (call sample (bytes 8192 "skip")) (bytes 8192 "0 0 0") (bytes 8192 "none"))
+    (and (call evaluate
+      (call sample (bytes 8192 "skip"))
+      (bytes 8192 "6 3 4")
+      (bytes 8192 "fault overflow 6 3 4 217 0"))
+    (and (call verify (call sample (bytes 8192 "skip")) (bytes 8192 "refuted overflow 1 0 0 211 0 16711680"))
+    (and (call evaluate (call sample (bytes 8192 "complement")) (bytes 8192 "0 0 0") (bytes 8192 "some 255"))
+    (and (call verify (call sample (bytes 8192 "complement")) (bytes 8192 "established 16777216 0"))
+    (and (call evaluate (call sample (bytes 8192 "partial")) (bytes 8192 "0 0 0") (bytes 8192 "none"))
+    (and (call verify (call sample (bytes 8192 "partial")) (bytes 8192 "unknown postcondition 174"))
+    (and (call evaluate (call sample (bytes 8192 "invalid")) (bytes 8192 "0 0 0") (bytes 8192 "invalid expression 193"))
+    (and (call verify (call sample (bytes 8192 "invalid")) (bytes 8192 "invalid expression 187"))
+    (and (call verify (call cli_cat base (call cli_cat base base)) (bytes 8192 "invalid declaration 1362"))
+         (call verify (bytes 8192 "(apace 0") (bytes 8192 "invalid input 8"))))))))))))))))))))
+
+(fn repair (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when (eq (sum sent count) size)) (expect (some size)))")))
+
+(fn extension (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(extend @027378efb0544b6e8ab934f4ae56f098 (when (gt sent size)) (expect none))")))
+
+(fn promise (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when (le sent size)) (expect (if (le (sum sent count) size) (some (add sent count)) none)))")))
+
+(fn last_case (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when (and (eq size 255) (and (eq sent 255) (eq count 255)))) (expect (some 0)))")))
+
+(fn varying_answer (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when (le sent size)) (expect (some count)))")))
+
+(fn repairs (export)
+  (contract (in (base (array u8 8192)) (bug (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call intent (call repair) bug (bytes 8192 "established intent 32896 0 32896"))
+    (and (call intent
+      (call repair)
+      (call cli_cat bug (call plan (bytes 8192 "a")))
+      (bytes 8192 "established repair 32896 0 32896"))
+    (and (call intent
+      (call extension)
+      (call cli_cat base (call plan (bytes 8192 "extended")))
+      (bytes 8192 "established repair 0 8355840 8355840"))
+    (and (call intent
+      (call cli_cat (call repair) (call cli_cat (bytes 8192 " ") (call extension)))
+      (call cli_cat bug (call plan (bytes 8192 "extended")))
+      (bytes 8192 "established repair 32896 8355840 8388736"))
+    (and (call evaluate (call plan (bytes 8192 "extended")) (bytes 8192 "6 7 0") (bytes 8192 "none"))
+    (and (call evaluate (call plan (bytes 8192 "extended")) (bytes 8192 "6 6 0") (bytes 8192 "some 6"))
+    (and (call intent (call repair) (call cli_cat bug bug) (bytes 8192 "refuted expected 0 0 0 93 0 256"))
+    (and (call intent (call extension) (call cli_cat base base) (bytes 8192 "refuted domain 0 1 0 929 0"))
+    (and (call intent
+      (call repair)
+      (call cli_cat bug (call plan (bytes 8192 "extended")))
+      (bytes 8192 "refuted domain 0 1 0 963 0"))
+    (and (call intent
+      (call extension)
+      (call cli_cat bug (call plan (bytes 8192 "extended")))
+      (bytes 8192 "refuted result 0 0 0 943 0"))
+    (and (call intent
+      (call repair)
+      (call cli_cat bug (call sample (bytes 8192 "weaker")))
+      (bytes 8192 "refuted allowed 0 0 0 973 0"))
+    (and (call intent
+      (call repair)
+      (call cli_cat bug (call plan (bytes 8192 "ab")))
+      (bytes 8192 "refuted call_require 0 0 1 1265 1099"))
+    (and (call intent
+      (call repair)
+      (call cli_cat bug (call sample (bytes 8192 "hidden")))
+      (bytes 8192 "refuted ensure 0 0 1 1326 0 5592320"))
+         (call intent
+           (call repair)
+           (call cli_cat bug (call sample (bytes 8192 "partial")))
+           (bytes 8192 "unknown postcondition 963")))))))))))))))))
+
+(fn permission_changes (export)
+  (contract (in (base (array u8 8192)) (bug (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call intent
+      (call promise)
+      (call cli_cat (call sample (bytes 8192 "weaker")) base)
+      (bytes 8192 "established repair 8421376 0 8421376"))
+    (and (call intent
+      (call promise)
+      (call cli_cat (call sample (bytes 8192 "weaker")) (call sample (bytes 8192 "weaker")))
+      (bytes 8192 "refuted allowed 0 0 0 942 0"))
+    (and (call intent
+      (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when (gt count (sub size sent))) (expect none))")
+      base
+      (bytes 8192 "refuted case_fault 0 1 0 67 0"))
+    (and (call intent
+      (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when (eq sent size)) (expect (some (add sent count))))")
+      base
+      (bytes 8192 "refuted case_fault 1 1 255 87 0"))
+    (and (call intent
+      (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when (eq (sum sent count) size)) (expect (some (add sent count))))")
+      (call cli_cat bug base)
+      (bytes 8192 "established repair 32896 0 32896"))
+         (call intent
+           (call cli_cat (call repair) (call cli_cat (bytes 8192 " ") (call repair)))
+           bug
+           (bytes 8192 "refuted overlap 0 0 0 192 0")))))))))
+
+(fn invalid_rules (export)
+  (contract (in (base (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call intent
+      (call cli_cat
+        (call extension)
+        (call cli_cat
+          (bytes 8192 " ")
+          (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when false) (expect none))")))
+      base
+      (bytes 8192 "refuted empty_case 87"))
+    (and (call intent
+      (call cli_cat (call extension) (call cli_cat (bytes 8192 " ") (call repair)))
+      base
+      (bytes 8192 "refuted no_change 87"))
+    (and (call intent
+      (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when true) (expect none))")
+      base
+      (bytes 8192 "refuted case_domain 0 1 0 71 0"))
+    (and (call intent
+      (bytes 8192 "(extend @027378efb0544b6e8ab934f4ae56f098 (when true) (expect none))")
+      base
+      (bytes 8192 "refuted case_domain 0 0 0 70 0"))
+    (and (call intent
+      (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when size) (expect none))")
+      base
+      (bytes 8192 "invalid expression 57"))
+    (and (call intent
+      (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when true) (expect result))")
+      base
+      (bytes 8192 "invalid expression 71"))
+    (and (call intent
+      (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when true) (expect (call step size sent count)))")
+      base
+      (bytes 8192 "invalid expression 71"))
+    (and (call intent
+      (bytes 8192 "(replace @5437a6b4c7da4297a4812cd11e503825 (when true) (expect none))")
+      base
+      (bytes 8192 "invalid intent 8"))
+    (and (call intent
+      (bytes 8192 "(replace @027378efb0544b6e8ab934f4ae56f098 (when true) (expect (some 1) none))")
+      base
+      (bytes 8192 "invalid intent 8"))
+         (call intent (call last_case) base (bytes 8192 "established intent 1 0 1")))))))))))))
+
+(fn selector_limits (export)
+  (contract (in (base (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call intent (call last_case) (call cli_cat base base) (bytes 8192 "refuted expected 255 255 255 121 0 256"))
+    (and (call intent (call varying_answer) base (bytes 8192 "established intent 8421376 0 8388480"))
+         (call intent (call varying_answer) (call cli_cat base base) (bytes 8192 "refuted expected 0 0 1 81 1 256"))))))
+
+(fn decision_tests (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let base (call plan (bytes 8192 "base"))
+    (let bug (call sample (bytes 8192 "changed"))
+      (and (call oracles)
+      (and (call decisions base bug)
+      (and (call faults base)
+      (and (call repairs base bug)
+      (and (call permission_changes base bug)
+      (and (call invalid_rules base)
+           (call selector_limits base)))))))))))
+
+(fn position (export)
+  (contract (in (text (array u8 8192)) (index u32) (delimiter u8)) (out u32)
+    (require true) (ensure true))
+  (body
+    (let n (call cli_len text)
+      (loop (left index) (i (range n))
+        (if (eq left (u32 0)) (stop i)
+          (next (if (eq (at text i) delimiter) (sub left (u32 1)) left)))
+        (finish n)))))
+
+(fn piece (export)
+  (contract (in (text (array u8 8192)) (index u32) (delimiter u8))
+    (out (array u8 8192)) (require (gt index (u32 0))) (ensure true))
+  (body
+    (let start (call position text (sub index (u32 1)) delimiter)
+    (let end (call position text index delimiter)
+    (let trim (and (gt end start) (eq (at text (sub end (u32 1))) delimiter))
+      (call t_slice text start (sub (sub end start) (if trim (u32 1) (u32 0)))))))))
+
+(fn line (export)
+  (contract (in (text (array u8 8192)) (index u32)) (out (array u8 8192))
+    (require (gt index (u32 0))) (ensure true))
+  (body
+    (let start (call position text (sub index (u32 1)) 10)
+    (let end (call position text index 10)
+      (call t_slice text start (sub end start))))))
+
+(fn lines_matching (export)
+  (contract (in (text (array u8 8192)) (prefix (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let n (call cli_len text)
+    (let m (call cli_len prefix)
+      (loop (total (u32 0)) (i (range n))
+        (let start (or (eq i (u32 0)) (eq (at text (sub i (u32 1))) 10))
+          (next (if (and (and start (le (add i m) n)) (call t_match_bytes text i prefix m))
+            (add total (u32 1)) total)))
+        (finish total))))))
+
+(fn costly (export)
+  (contract (in (source (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let test (bytes 8192 "(le sent size)")
+    (let index (call t_find source test)
+    (let tail (add index (call cli_len test))
+    (let nested
+      (loop (s test) (i (range (u32 200)))
+        (next (call cli_cat (bytes 8192 "(not ") (call cli_cat s (bytes 8192 ")"))))
+        (finish s))
+      (call cli_cat (call t_slice source (u32 0) index)
+        (call cli_cat nested (call t_slice source tail (sub (call cli_len source) tail))))))))))
+
+(fn exact_row (export)
+  (contract (in (file (array u8 8192)) (row (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let text (call cli_cat (bytes 8192 "\n") (call t_read file))
+    (let part (call cli_cat (bytes 8192 "\n") (call cli_cat row (bytes 8192 "\n")))
+      (call t_check (call t_contains text part) row)))))
+
+(fn finding (export)
+  (contract (in (row (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (call exact_row (call t_out) row)))
+
+(fn padding (export)
+  (contract (in (fd u32) (amount u32)) (out bool) (require true) (ensure true))
+  (body
+    (let block (fill u8 8192 32)
+      (loop (left amount) (i (range (u32 5)))
+        (if (le left (len block)) (stop (call io_write fd block left))
+          (if (call io_write fd block (len block)) (next (sub left (len block))) (stop false)))
+        (finish false)))))
+
+(fn diff_request (export)
+  (contract (in (before (array u8 8192)) (after (array u8 8192))
+                (extra_left bool) (extra_right bool) (spaces u32)) (out bool) (require true) (ensure true))
+  (body
+    (let path (call t_path (bytes 8192 "request"))
+    (let cleared (call t_clear path)
+    (let fd (call io_open (call io_cwd) path (u32 2))
+    (let sent
+      (and (call io_write fd (bytes 8192 "\x01") (u32 1))
+      (and (call cli_print fd before)
+      (and (call io_write fd (fill u8 8192 0) (if extra_left (u32 2) (u32 1)))
+      (and (call cli_print fd after)
+      (and (or (not extra_right) (call io_write fd (fill u8 8192 0) (u32 1)))
+           (call padding fd spaces))))))
+      (and (call t_check (and (call io_close fd) sent) path)
+           (call t_file (call worker (bytes 8192 "check")) path (u32 0)))))))))
+
+(fn compare (export)
+  (contract (in (before (array u8 8192)) (after (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call diff_request before after false false (u32 0))))
+
+(fn diagnostic (export)
+  (contract (in (prefix (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let text (call t_read (call t_out))
+    (let wanted (call cli_cat prefix (bytes 8192 " "))
+      (call t_check
+        (and (eq (call lines_matching text (bytes 8192 "")) (u32 1))
+             (eq (call t_find text wanted) (u32 0)))
+        prefix)))))
+
+(fn reject_pair (export)
+  (contract (in (before (array u8 8192)) (after (array u8 8192)) (prefix (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call compare before after)
+         (call diagnostic prefix))))
+
+(fn compare_domains (export)
+  (contract (in (base (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call compare (call sample (bytes 8192 "changed")) (call plan (bytes 8192 "a")))
+    (and (call t_is
+      (call t_out)
+      (call cli_cat
+        (bytes 8192 "diff 16777216 8421376 8421376 8421376 32896 1 1\nexport 14 75 102 112 122\ngained 0 0 0 257 257 0 0 257 1\nlost 0 0 0 257 257 0 0 257 1\n")
+        (bytes 8192 "added 32896 2 0 256 0 1 18 0 1\nremoved 32896 2 0 256 0 1 18 256 1\nreturned 32896 2 0 256 0 1 18 257 1\nend\n")))
+    (and (call compare base (call sample (bytes 8192 "changed")))
+    (and (call finding (bytes 8192 "returned 32896 2 0 0 256 18 1 257 1"))
+    (and (call compare base (call plan (bytes 8192 "extended")))
+    (and (call finding (bytes 8192 "diff 16777216 8421376 16777216 8421376 8355840 1 1"))
+    (and (call finding (bytes 8192 "gained 8355840 8 256 257 256 0 1 257 1"))
+    (and (call finding (bytes 8192 "added 0 0 0 257 257 0 0 257 1"))
+    (and (call finding (bytes 8192 "returned 0 0 0 257 257 0 0 257 1"))
+    (and (call compare base (call sample (bytes 8192 "restricted")))
+         (call finding (bytes 8192 "lost 5592320 4 1 256 257 1 0 257 1"))))))))))))))
+
+(fn compare_guarantees (export)
+  (contract (in (base (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call compare base (call sample (bytes 8192 "weaker")))
+    (and (call finding (bytes 8192 "diff 16777216 8421376 8421376 8421376 8421376 1 2"))
+    (and (call finding (bytes 8192 "added 8421376 7 0 0 0 0 0 256 256"))
+    (and (call finding (bytes 8192 "returned 0 0 0 257 257 0 0 257 1"))
+    (and (call compare (call sample (bytes 8192 "weaker")) base)
+    (and (call finding (bytes 8192 "removed 8421376 7 0 0 0 0 0 256 256"))
+    (and (call compare (call sample (bytes 8192 "open")) (call sample (bytes 8192 "open-none")))
+    (and (call finding (bytes 8192 "diff 16777216 8421376 8421376 8421376 2829056 2 2"))
+         (call finding (bytes 8192 "returned 2829056 3 0 0 256 16 1 257 1"))))))))))))
+
+(fn affine_program (export)
+  (contract (in (condition (array u8 8192)) (guarantee (array u8 8192)) (expression (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat
+      (bytes 8192 "(apace 0)\n(fn @027378efb0544b6e8ab934f4ae56f098 (label example) (export example)\n")
+      (call cli_cat
+        (bytes 8192 "  (contract (in (x u8) (y u8) (z u8)) (out (option u8))\n    (require ")
+        (call cli_cat
+          condition
+          (call cli_cat
+            (bytes 8192 ") (ensure ")
+            (call cli_cat guarantee (call cli_cat (bytes 8192 ")) (body ") (call cli_cat expression (bytes 8192 "))\n"))))))))))
+
+(fn affine_answers (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call compare
+      (call affine_program (bytes 8192 "true") (bytes 8192 "true") (bytes 8192 "(some z)"))
+      (call affine_program (bytes 8192 "true") (bytes 8192 "true") (bytes 8192 "(some 7)")))
+    (and (call finding (bytes 8192 "diff 16777216 16777216 16777216 16777216 16711680 2 2"))
+    (and (call finding (bytes 8192 "returned 16711680 0 0 0 7 8 0 257 1"))
+    (and (call compare
+      (call affine_program (bytes 8192 "true") (bytes 8192 "(eq result none)") (bytes 8192 "none"))
+      (call affine_program (bytes 8192 "true") (bytes 8192 "true") (bytes 8192 "(some z)")))
+    (and (call finding (bytes 8192 "diff 16777216 16777216 16777216 16777216 16777216 1 2"))
+    (and (call finding (bytes 8192 "added 16777216 15 0 256 0 1 8 0 256"))
+         (call reject_pair
+           (call affine_program (bytes 8192 "true") (bytes 8192 "true") (bytes 8192 "(some z)"))
+           (call affine_program (bytes 8192 "false") (bytes 8192 "true") (bytes 8192 "none"))
+           (bytes 8192 "refuted empty_domain"))))))))))
+
+(fn diff_callers (export)
+  (contract (in (base (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let diamond (call plan (bytes 8192 "diamond"))
+      (and (call compare diamond (call t_replace diamond (bytes 8192 "(add sent count)") (bytes 8192 "(add count sent)")))
+      (and (call finding (bytes 8192 "diff 16777216 8421376 8421376 8421376 0 1 1"))
+      (and (call t_check
+        (eq (call lines_matching (call t_read (call t_out)) (bytes 8192 "caller 0 ")) (u32 3))
+        (bytes 8192 "caller count"))
+      (and (call t_check
+        (eq (call lines_matching (call t_read (call t_out)) (bytes 8192 "caller 1 ")) (u32 3))
+        (bytes 8192 "caller count"))
+      (and (call compare base base)
+           (call t_check
+             (eq (call lines_matching (call t_read (call t_out)) (bytes 8192 "")) (u32 8))
+             (bytes 8192 "unchanged row count"))))))))))
+
+(fn decimal (export)
+  (contract (in (text (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (loop (n (u32 0)) (i (range (call cli_len text)))
+      (let c (at text i)
+        (if (and (le 48 c) (le c 57))
+          (next (add (mul n (u32 10)) (convert u32 (sub c 48))))
+          (stop (u32 4294967295))))
+      (finish n))))
+
+(fn partial_counts (export)
+  (contract (in (report (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let head (call piece report (u32 1) 10)
+    (let row (call piece report (u32 7) 10)
+    (let examined (call decimal (call piece head (u32 2) 32))
+    (let changed (call decimal (call piece head (u32 6) 32))
+      (and (call cli_eq (call piece head (u32 1) 32) (bytes 8192 "diff"))
+      (and (call cli_eq (call piece row (u32 1) 32) (bytes 8192 "returned"))
+      (and (and (gt examined (u32 0)) (gt (u32 16777216) examined))
+      (and (and (gt changed (u32 0)) (le changed examined))
+      (and (eq (call decimal (call piece row (u32 2) 32)) changed)
+      (and (call cli_eq (call piece row (u32 3) 32) (bytes 8192 "0"))
+      (and (call cli_eq (call piece row (u32 7) 32) (bytes 8192 "0"))
+           (call cli_eq (call piece row (u32 8) 32) (bytes 8192 "0")))))))))))))))
+
+(fn diff_failures (export)
+  (contract (in (base (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call reject_pair base (call plan (bytes 8192 "ab")) (bytes 8192 "refuted call_require 0 0 1"))
+    (and (call reject_pair (call plan (bytes 8192 "ab")) base (bytes 8192 "refuted baseline 0 0 1"))
+    (and (call reject_pair base (call sample (bytes 8192 "hidden")) (bytes 8192 "refuted ensure"))
+    (and (call reject_pair base (call sample (bytes 8192 "partial")) (bytes 8192 "unknown postcondition"))
+    (and (call reject_pair
+      base
+      (call t_replace base (bytes 8192 "(export plan_write)") (bytes 8192 "(export another)"))
+      (bytes 8192 "interface"))
+         (call reject_pair
+           base
+           (call t_replace base (bytes 8192 "@0273") (bytes 8192 "@1273"))
+           (bytes 8192 "interface")))))))))
+
+(fn diff_boundaries (export)
+  (contract (in (base (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call reject_pair (call cli_cat base base) base (bytes 8192 "invalid declaration"))
+    (and (call reject_pair base (call cli_cat base base) (bytes 8192 "invalid declaration"))
+    (and (call reject_pair
+      (call cli_cat (call line base (u32 1)) (call line base (u32 2)))
+      (call cli_cat (call line base (u32 3)) base)
+      (bytes 8192 "invalid declaration"))
+    (and (call diff_request base base true false (u32 0))
+    (and (call diagnostic (bytes 8192 "invalid"))
+    (and (call diff_request base base false true (u32 0))
+    (and (call diagnostic (bytes 8192 "invalid"))
+    (and (call diff_request base (bytes 8192 "") false false (u32 32768))
+         (call diagnostic (bytes 8192 "unknown token_limit"))))))))))))
+
+(fn diff_tests (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let base (call plan (bytes 8192 "base"))
+      (and (call compare_domains base)
+      (and (call compare_guarantees base)
+      (and (call affine_answers)
+      (and (call diff_callers base)
+      (and (call compare base (call costly (call sample (bytes 8192 "changed"))))
+      (and (call t_check (call partial_counts (call t_read (call t_out))) (bytes 8192 "partial report counts"))
+      (and (call diff_failures base)
+           (call diff_boundaries base)))))))))))
+
+(fn edit (export)
+  (contract (in (index u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call t_path (call cli_cat (bytes 8192 "edit") (call cli_num index)))))
+
+(fn set_edit (export)
+  (contract (in (index u32) (source (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (call t_write (call edit index) source)))
+
+(fn read_edit (export)
+  (contract (in (index u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call t_read (call edit index))))
+
+(fn session_tool (export)
+  (contract (in) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call cli_cmd (bytes 8192 ".build/verification-session")) (call cli_arg (u32 1)))))
+
+(fn session_files (export)
+  (contract (in (count u32) (graph bool)) (out (pair (array u8 8192) u32))
+    (require true) (ensure true))
+  (body
+    (let base (call session_tool)
+    (let start (if graph (call cli_add base (bytes 8192 "--graph")) base)
+      (loop (cmd start) (i (range count))
+        (next (call cli_add cmd (call edit (add i (u32 1)))))
+        (finish cmd))))))
+
+(fn retain (export)
+  (contract (in (src (array u8 8192)) (dst (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let cwd (call io_cwd)
+      (call t_check (call io_move cwd src cwd dst (u32 1)) dst))))
+
+(fn replay (export)
+  (contract (in (request u32) (from u32) (to u32)) (out bool) (require true) (ensure true))
+  (body
+    (let base (if (eq from (u32 0)) (bytes 8192 "") (call read_edit from))
+    (let target (call read_edit to)
+    (let expected (call line (call t_read (call t_path (bytes 8192 "warm"))) request)
+      (and (call t_input (call worker (bytes 8192 "check")) (call cli_cat base target) (u32 0))
+           (call t_is (call t_out) expected)))))))
+
+(fn history (export)
+  (contract (in (count u32) (trace (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let warm (call t_path (bytes 8192 "warm"))
+    (and (call t_run (call session_files count false) (u32 0))
+    (and (call t_is (call t_err) trace)
+    (and (call retain (call t_out) warm)
+    (and (call t_check (eq (call lines_matching (call t_read warm) (bytes 8192 "")) count) warm)
+         (loop (prior (u32 0)) (i (range count))
+           (let request (add i (u32 1))
+             (if (call replay request prior request)
+               (let established (eq (call t_find (call t_read (call t_out)) (bytes 8192 "established ")) (u32 0))
+                 (next (if established request prior)))
+               (stop false)))
+           (finish true)))))))))
+
+(fn large_edit (export)
+  (contract (in (index u32) (source (array u8 8192)) (n u32)) (out bool) (require true) (ensure true))
+  (body
+    (let name (call edit index)
+    (let cleared (call t_clear name)
+    (let fd (call io_open (call io_cwd) name (u32 2))
+    (let sent (and (call cli_print fd source) (call padding fd (sub n (call cli_len source))))
+      (call t_check (and (call io_close fd) sent) name)))))))
+
+(fn failed_combinations (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call set_edit (u32 1) (call plan (bytes 8192 "base")))
+    (and (call set_edit (u32 2) (call plan (bytes 8192 "a")))
+    (and (call set_edit (u32 3) (call plan (bytes 8192 "ab")))
+    (and (call set_edit (u32 4) (call plan (bytes 8192 "b")))
+    (and (call set_edit (u32 5) (call plan (bytes 8192 "ab")))
+    (and (call set_edit (u32 6) (call sample (bytes 8192 "b-swapped")))
+    (and (call set_edit (u32 7) (call plan (bytes 8192 "b")))
+    (and (call history
+      (u32 7)
+      (call cli_cat
+        (bytes 8192 "request=1 head=0 cold\nrequest=2 head=1 public=check-body helper=reuse\nrequest=3 head=2 public=check-helper-dependency helper=check-contract\n")
+        (call cli_cat
+          (bytes 8192 "request=4 head=2 public=check-body helper=check-contract\nrequest=5 head=4 public=check-body helper=reuse\n")
+          (bytes 8192 "request=6 head=4 public=reuse-helper-contract helper=check-body\nrequest=7 head=6 public=reuse-helper-contract helper=derive-from-contract\n"))))
+    (and (call exact_row (call t_path (bytes 8192 "warm")) (bytes 8192 "refuted call_require 0 0 1 1120 954 5592320"))
+         (call exact_row (call t_path (bytes 8192 "warm")) (bytes 8192 "refuted call_require 0 0 1 1116 950 5592320")))))))))))))
+
+(fn moved_helper (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let base (call plan (bytes 8192 "base"))
+    (let header (call line base (u32 1))
+    (let caller (call line base (u32 2))
+    (let helper (call line base (u32 3))
+    (let renamed
+      (call cli_cat
+        header
+        (call cli_cat
+          (call t_replace helper (bytes 8192 "(label advance)") (bytes 8192 "(label next_offset)"))
+          (call t_replace caller (bytes 8192 "(body ") (bytes 8192 "(body    "))))
+    (let dangling
+      (call cli_cat header (call cli_cat caller (call t_replace helper (bytes 8192 "@5437") (bytes 8192 "@6437"))))
+    (let rebound (call t_replace base (bytes 8192 "@5437") (bytes 8192 "@6437"))
+    (let interface (call t_replace base (bytes 8192 "(export plan_write)") (bytes 8192 "(export changed)"))
+      (and (call set_edit (u32 1) base)
+      (and (call set_edit (u32 2) renamed)
+      (and (call set_edit (u32 3) dangling)
+      (and (call set_edit (u32 4) interface)
+      (and (call set_edit (u32 5) (call sample (bytes 8192 "invalid")))
+      (and (call set_edit (u32 6) (call sample (bytes 8192 "partial")))
+      (and (call set_edit (u32 7) (call sample (bytes 8192 "weaker")))
+      (and (call set_edit (u32 8) (call sample (bytes 8192 "changed")))
+      (and (call set_edit (u32 9) (call sample (bytes 8192 "hidden")))
+      (and (call set_edit (u32 10) (call sample (bytes 8192 "late")))
+      (and (call set_edit (u32 11) (call sample (bytes 8192 "private")))
+      (and (call set_edit (u32 12) rebound)
+      (and (call history
+        (u32 12)
+        (call cli_cat
+          (bytes 8192 "request=1 head=0 cold\nrequest=2 head=1 public=reuse helper=reuse\nrequest=3 head=2 validation\nrequest=4 head=2 validation\n")
+          (call cli_cat
+            (bytes 8192 "request=5 head=2 validation\nrequest=6 head=2 validation\nrequest=7 head=2 public=compare-contract helper=reuse\n")
+            (call cli_cat
+              (bytes 8192 "request=8 head=2 public=compare-contract helper=reuse\nrequest=9 head=2 public=check-failed-helper helper=check-body\n")
+              (call cli_cat
+                (bytes 8192 "request=10 head=2 public=check-body helper=reuse\nrequest=11 head=2 public=reuse-helper-contract helper=check-body\n")
+                (bytes 8192 "request=12 head=11 public=check-body helper=check-new\n"))))))
+           (let failure (call line (call t_read (call t_path (bytes 8192 "warm"))) (u32 10))
+           (let offset (call piece failure (u32 6) 32)
+           (let number (call decimal offset)
+             (call t_check
+               (call cli_eq
+                 failure
+                 (call cli_cat (bytes 8192 "refuted ensure 6 3 4 ") (call cli_cat (call cli_num number) (bytes 8192 " 0 1\n"))))
+               (bytes 8192 "private failure offset"))))))))))))))))))))))))))))
+
+(fn unrestricted (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call set_edit (u32 1) (call sample (bytes 8192 "open")))
+    (and (call set_edit (u32 2) (call sample (bytes 8192 "open-none")))
+    (and (call set_edit (u32 3) (call sample (bytes 8192 "open")))
+    (and (call history
+      (u32 3)
+      (bytes 8192 "request=1 head=0 cold\nrequest=2 head=1 public=compare-answers helper=check-body\nrequest=3 head=1 public=reuse helper=reuse\n"))
+         (call exact_row (call t_path (bytes 8192 "warm")) (bytes 8192 "refuted result 0 0 0 729 0 2829056"))))))))
+
+(fn empty_callers (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let program (call sample (bytes 8192 "inline"))
+    (let alone (call cli_cat (call line program (u32 1)) (call line program (u32 2)))
+    (let cost (call cli_cat alone (call costly (call line program (u32 3))))
+      (and (call set_edit (u32 1) alone)
+      (and (call set_edit (u32 2) program)
+      (and (call set_edit (u32 3) alone)
+      (and (call set_edit (u32 4) (call plan (bytes 8192 "b")))
+      (and (call set_edit (u32 5) (call plan (bytes 8192 "ab")))
+      (and (call history
+        (u32 5)
+        (call cli_cat
+          (bytes 8192 "request=1 head=0 cold\nrequest=2 head=1 public=reuse helper=check-new\nrequest=3 head=2 public=reuse helper=absent\n")
+          (bytes 8192 "request=4 head=3 public=check-body helper=check-new\nrequest=5 head=4 public=check-body helper=reuse\n")))
+      (and (call set_edit (u32 1) program)
+      (and (call set_edit (u32 2) cost)
+      (and (call set_edit (u32 3) program)
+      (and (call history
+        (u32 3)
+        (bytes 8192 "request=1 head=0 cold\nrequest=2 head=1 public=reuse helper=check-contract\nrequest=3 head=1 public=reuse helper=reuse\n"))
+           (call exact_row (call t_path (bytes 8192 "warm")) (bytes 8192 "unknown check_limit 13650688")))))))))))))))))
+
+(fn interactive (export)
+  (contract (in (count u32)) (out bool) (require true) (ensure true))
+  (body
+    (let paths
+      (loop (text (bytes 8192 "")) (i (range count))
+        (let file (call edit (add i (u32 1)))
+          (next (call cli_cat text (call cli_cat file (bytes 8192 "\n")))))
+        (finish text))
+      (call t_input (call session_tool) paths (u32 0)))))
+
+(fn forged (export)
+  (contract (in (index u32) (source (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let count (call cli_len source)
+    (let zeros (fill u8 8192 0)
+    (let first_copy (copy zeros 1 (view source 0 count))
+    (let both (copy first_copy (add count (u32 2)) (view source 0 count))
+      (call t_bytes (call edit index) both (mul (u32 2) (add count (u32 1))))))))))
+
+(fn snapshot_boundaries (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let program (call sample (bytes 8192 "inline"))
+    (let alone (call cli_cat (call line program (u32 1)) (call line program (u32 2)))
+    (let n (call cli_num (call cli_len alone))
+    (let splice (call cli_cat (call line (call sample (bytes 8192 "open-none")) (u32 3)) alone)
+    (let base (call plan (bytes 8192 "base"))
+      (and (call forged (u32 1) alone)
+      (and (call set_edit (u32 2) (call cli_cat base base))
+      (and (call set_edit (u32 3) alone)
+      (and (call set_edit (u32 4) splice)
+      (and (call large_edit (u32 5) (bytes 8192 "") (u32 32767))
+      (and (call forged (u32 6) alone)
+      (and (call set_edit (u32 7) alone)
+      (and (call interactive (u32 7))
+      (and (call t_is
+        (call t_out)
+        (call cli_cat
+          (bytes 8192 "invalid input 0\ninvalid declaration 681\nestablished 8421376 0\ninvalid declaration ")
+          (call cli_cat
+            n
+            (call cli_cat
+              (bytes 8192 "\nunknown input_limit 32766\ninvalid input ")
+              (call cli_cat n (bytes 8192 "\nestablished exact 8421376 0\n"))))))
+           (call exact_row (call t_err) (bytes 8192 "request=7 head=3 public=reuse helper=absent"))))))))))))))))))
+
+(fn session_limits (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let base (call plan (bytes 8192 "base"))
+      (and (call large_edit (u32 1) (bytes 8192 "") (u32 32767))
+      (and (call set_edit (u32 2) base)
+      (and (call large_edit (u32 3) base (sub (u32 32767) (call cli_len base)))
+      (and (call set_edit (u32 4) base)
+      (and (call t_run (call session_files (u32 4) false) (u32 0))
+      (and (call t_is
+        (call t_out)
+        (bytes 8192 "unknown input_limit 32766\nestablished 8421376 8421376\nunknown input_limit 32766\nestablished exact 8421376 8421376\n"))
+           (call exact_row (call t_err) (bytes 8192 "request=3 head=2 input=too-large")))))))))))
+
+(fn histories (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call failed_combinations)
+    (and (call moved_helper)
+    (and (call unrestricted)
+    (and (call empty_callers)
+    (and (call snapshot_boundaries)
+         (call session_limits))))))))
+
+(fn graph_run (export)
+  (contract (in (count u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (call t_run (call session_files count true) (u32 0))
+    (and (call retain (call t_out) (call t_path (bytes 8192 "warm")))
+         (call retain (call t_err) (call t_path (bytes 8192 "trace")))))))
+
+(fn reverse_definitions (export)
+  (contract (in (source (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let count (call lines_matching source (bytes 8192 ""))
+      (loop (text (call line source (u32 1))) (i (range (sub count (u32 1))))
+        (next (call cli_cat text (call line source (sub count i))))
+        (finish text)))))
+
+(fn graph_block (export)
+  (contract (in (fd u32) (prefix (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let empty (bytes 8192 "")
+      (loop (offset (u32 0)) (i (range (u32 64)))
+        (let moved (call io_seek fd offset (u32 0))
+        (let part (call io_read fd (u32 8192))
+        (let n (second part)
+        (let first_row (call t_find (first part) prefix)
+          (if (or (not moved) (gt n (u32 8192))) (stop empty)
+          (if (and (gt n first_row) (or (gt (u32 4096) first_row) (gt (u32 8192) n)))
+            (let rows (call t_slice (first part) first_row (sub n first_row))
+            (let end (call t_find rows (bytes 8192 "\nrequest="))
+              (stop (if (eq end (u32 4294967295)) (if (gt (u32 8192) n) rows empty)
+                (call t_slice rows (u32 0) (add end (u32 1)))))))
+            (if (gt (u32 8192) n) (stop empty) (next (add offset (u32 4096))))))))))
+        (finish empty)))))
+
+(fn graph_rows (export)
+  (contract (in (path (array u8 8192)) (request u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let fd (call t_open path)
+    (let prefix (call cli_cat (bytes 8192 "graph request=")
+                  (call cli_cat (call cli_num request) (bytes 8192 " ")))
+    (let rows (call graph_block fd prefix)
+    (let valid (call t_check (and (call io_close fd) (not (eq (at rows 0) 0))) prefix)
+      (call t_replace rows prefix (bytes 8192 ""))))))))
+
+(fn row (export)
+  (contract (in (request u32) (name (array u8 8192)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let rows (call graph_rows (call t_path (bytes 8192 "trace")) request)
+    (let prefix (call cli_cat (bytes 8192 "id=") (call cli_cat name (bytes 8192 " ")))
+    (let valid (call t_check (eq (call lines_matching rows prefix) (u32 1)) prefix)
+    (let pos (call t_find rows prefix)
+    (let tail (call t_slice rows pos (sub (call cli_len rows) pos))
+      (call t_check (call t_contains (call line tail (u32 1)) expected) expected))))))))
+
+(fn normalized_graph (export)
+  (contract (in (rows (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (text (bytes 8192 "")) (i (range (call lines_matching rows (bytes 8192 ""))))
+      (let row_text (call line rows (add i (u32 1)))
+      (let end (call t_find row_text (bytes 8192 " reused="))
+      (let start (call t_find row_text (bytes 8192 " admitted="))
+      (let fields (call t_slice row_text (u32 0) end)
+      (let counts (call t_slice row_text start (sub (call cli_len row_text) start))
+        (next (call cli_cat text (call cli_cat fields counts))))))))
+      (finish text))))
+
+(fn compare_fresh (export)
+  (contract (in (request u32)) (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call session_files (u32 0) true) (call edit request))
+    (let ran (call t_run cmd (u32 0))
+    (let warm (call graph_rows (call t_path (bytes 8192 "trace")) request)
+    (let cold (call graph_rows (call t_err) (u32 1))
+      (call t_check (call cli_eq (call normalized_graph warm) (call normalized_graph cold))
+        (bytes 8192 "Fresh graph does not match incremental graph."))))))))
+
+(fn shared_edits (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let source (call plan (bytes 8192 "shared"))
+    (let header (call line source (u32 1))
+    (let caller (call line source (u32 2))
+    (let leaf (call line source (u32 3))
+    (let probe (call line source (u32 4))
+    (let spare (call line source (u32 5))
+    (let base (call cli_cat header (call cli_cat caller leaf))
+    (let tight (call plan (bytes 8192 "b"))
+    (let guarded
+      (call t_replace
+        probe
+        (bytes 8192 "(call step size sent count)")
+        (bytes 8192 "(if (gt count (sub size sent)) none (call step size sent count))"))
+    (let rebound
+      (call t_replace
+        probe
+        (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+        (bytes 8192 "@8042fded96374985bd73544ddcd82be5"))
+    (let unused (call t_replace rebound (bytes 8192 "(call step size sent count)") (bytes 8192 "none"))
+    (let changed (call t_replace spare (bytes 8192 "(body none)") (bytes 8192 "(body (some 0))"))
+    (let stale
+      (call t_replace
+        (call t_replace rebound (bytes 8192 "(sent u8)") (bytes 8192 "(other u8)"))
+        (bytes 8192 "(le sent size)")
+        (bytes 8192 "(le other size)"))
+    (let cycle
+      (call t_replace leaf (bytes 8192 "(body ") (bytes 8192 "(body (use back @691ad62c5d3443c9b9c36a6100fe62ae) "))
+    (let deep
+      (call t_replace
+        (call t_replace
+          spare
+          (bytes 8192 "(body none)")
+          (bytes 8192 "(body (use again @691ad62c5d3443c9b9c36a6100fe62ae) (call again size sent count))"))
+        (bytes 8192 "(require true)")
+        (bytes 8192 "(require (le sent size))"))
+      (and (call set_edit (u32 1) source)
+      (and (call set_edit (u32 2) (call reverse_definitions source))
+      (and (call set_edit (u32 3) (call cli_cat tight (call cli_cat probe spare)))
+      (and (call set_edit (u32 4) (call cli_cat base (call cli_cat guarded spare)))
+      (and (call set_edit (u32 5) (call cli_cat tight (call cli_cat guarded spare)))
+      (and (call set_edit (u32 6) (call cli_cat base (call cli_cat unused spare)))
+      (and (call set_edit (u32 7) (call cli_cat base unused))
+      (and (call set_edit (u32 8) (call cli_cat base (call cli_cat rebound spare)))
+      (and (call set_edit (u32 9) (call cli_cat base (call cli_cat rebound changed)))
+      (and (call set_edit (u32 10) (call cli_cat base (call cli_cat stale changed)))
+      (and (call set_edit
+        (u32 11)
+        (call cli_cat
+          base
+          (call cli_cat
+            probe
+            (call t_replace
+              spare
+              (bytes 8192 "@8042fded96374985bd73544ddcd82be5")
+              (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae")))))
+      (and (call set_edit
+        (u32 12)
+        (call cli_cat header (call cli_cat caller (call cli_cat cycle (call cli_cat probe spare)))))
+      (and (call set_edit
+        (u32 13)
+        (call cli_cat
+          base
+          (call cli_cat
+            (call t_replace
+              probe
+              (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+              (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae"))
+            spare)))
+      (and (call set_edit (u32 14) (call cli_cat base (call cli_cat probe deep)))
+      (and (call set_edit (u32 15) (call cli_cat base (call cli_cat rebound changed)))
+      (and (call set_edit (u32 16) (call plan (bytes 8192 "base")))
+           (call graph_run (u32 16)))))))))))))))))))))))))))))))))))
+
+(fn shared_edges (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call row
+      (u32 1)
+      (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+      (bytes 8192 "callers=@027378efb0544b6e8ab934f4ae56f098,@691ad62c5d3443c9b9c36a6100fe62ae "))
+    (and (call row
+      (u32 2)
+      (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+      (bytes 8192 "callers=@691ad62c5d3443c9b9c36a6100fe62ae,@027378efb0544b6e8ab934f4ae56f098 reused=both check=reuse "))
+    (and (call row
+      (u32 4)
+      (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae")
+      (bytes 8192 "reused=contract check=check-body "))
+    (and (call row
+      (u32 5)
+      (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae")
+      (bytes 8192 "reused=both check=check-helper-dependency "))
+    (and (call row (u32 5) (bytes 8192 "@8042fded96374985bd73544ddcd82be5") (bytes 8192 "reused=both check=reuse "))
+    (and (call row
+      (u32 6)
+      (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae")
+      (bytes 8192 "binds=@8042fded96374985bd73544ddcd82be5 "))
+    (and (call row (u32 6) (bytes 8192 "@8042fded96374985bd73544ddcd82be5") (bytes 8192 "callers=- "))
+    (and (call row
+      (u32 8)
+      (bytes 8192 "@8042fded96374985bd73544ddcd82be5")
+      (bytes 8192 "callers=@691ad62c5d3443c9b9c36a6100fe62ae "))
+    (and (call row
+      (u32 8)
+      (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+      (bytes 8192 "callers=@027378efb0544b6e8ab934f4ae56f098 "))
+    (and (call row
+      (u32 9)
+      (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae")
+      (bytes 8192 "reused=both check=check-helper-dependency "))
+    (and (call row (u32 9) (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098") (bytes 8192 "reused=both check=reuse "))
+    (and (call row
+      (u32 14)
+      (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae")
+      (bytes 8192 "callers=@8042fded96374985bd73544ddcd82be5 "))
+         (call row
+           (u32 15)
+           (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae")
+           (bytes 8192 "reused=contract check=check-body "))))))))))))))))
+
+(fn shared_graph (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call shared_edits)
+    (and (call replay (u32 3) (u32 2) (u32 3))
+    (and (call t_is (call t_out) (bytes 8192 "refuted call_require 0 0 1 1608 1951 5592320\n"))
+    (and (call t_check
+      (eq (call lines_matching (call t_read (call t_path (bytes 8192 "warm"))) (bytes 8192 "established")) (u32 10))
+      (bytes 8192 "ten established requests"))
+    (and (call t_check
+      (eq (call lines_matching (call t_read (call t_path (bytes 8192 "warm"))) (bytes 8192 "invalid declaration")) (u32 4))
+      (bytes 8192 "four invalid declarations"))
+    (and (call t_check
+      (eq (call t_find (call line (call t_read (call t_path (bytes 8192 "warm"))) (u32 10)) (bytes 8192 "invalid expression ")) (u32 0))
+      (bytes 8192 "invalid expression expected"))
+    (and (call shared_edges)
+    (and (call t_has
+      (call t_path (bytes 8192 "trace"))
+      (bytes 8192 "\nrequest=15 head=14 public=reuse helper=multiple\n"))
+    (and (call evaluate (call read_edit (u32 2)) (bytes 8192 "6 3 3") (bytes 8192 "some 6"))
+    (and (call compare_fresh (u32 2))
+    (and (call compare_fresh (u32 5))
+    (and (call compare_fresh (u32 9))
+         (call compare_fresh (u32 16))))))))))))))))
+
+(fn wide_masks (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let source (call plan (bytes 8192 "shared"))
+    (let header (call line source (u32 1))
+    (let caller
+      (call t_replace
+        (call line source (u32 2))
+        (bytes 8192 "(body ")
+        (bytes 8192 "(body (use inspect @691ad62c5d3443c9b9c36a6100fe62ae) "))
+    (let leaf (call line source (u32 3))
+    (let probe (call piece source (u32 4) 10)
+    (let spare (call line source (u32 5))
+    (let probes
+      (loop (rows (bytes 8192 "")) (i (range (u32 6)))
+        (let id (call cli_num (add (u32 8042) i))
+          (next (call cli_cat rows (call t_replace spare (bytes 8192 "8042") id))))
+        (finish rows))
+    (let high (call cli_cat header (call cli_cat caller (call cli_cat leaf (call cli_cat probes probe))))
+    (let low
+      (call cli_cat
+        header
+        (call cli_cat
+          probe
+          (call cli_cat
+            (bytes 8192 "\r\n")
+            (call cli_cat caller (call cli_cat leaf (call cli_cat probes (bytes 8192 "\n\n")))))))
+    (let tight (call cli_cat (call plan (bytes 8192 "b")) (call cli_cat probes probe))
+      (and (call set_edit (u32 1) high)
+      (and (call set_edit (u32 2) high)
+      (and (call set_edit (u32 3) low)
+      (and (call set_edit (u32 4) tight)
+      (and (call graph_run (u32 4))
+      (and (call row
+        (u32 2)
+        (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+        (bytes 8192 "callers=@027378efb0544b6e8ab934f4ae56f098,@691ad62c5d3443c9b9c36a6100fe62ae reused=both check=reuse "))
+      (and (call row
+        (u32 3)
+        (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+        (bytes 8192 "callers=@691ad62c5d3443c9b9c36a6100fe62ae,@027378efb0544b6e8ab934f4ae56f098 reused=both check=reuse "))
+      (and (call row
+        (u32 2)
+        (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098")
+        (bytes 8192 "binds=@5437a6b4c7da4297a4812cd11e503825,@691ad62c5d3443c9b9c36a6100fe62ae "))
+      (and (call row
+        (u32 3)
+        (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098")
+        (bytes 8192 "binds=@691ad62c5d3443c9b9c36a6100fe62ae,@5437a6b4c7da4297a4812cd11e503825 "))
+      (and (call replay (u32 4) (u32 3) (u32 4))
+           (call t_is (call t_out) (bytes 8192 "refuted call_require 0 0 1 2499 3850 5592320\n"))))))))))))))))))))))))
+
+(fn active_index (export)
+  (contract (in (dir (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) dir (u32 1))
+    (let opened (call t_check (call io_names fd) dir)
+    (let folder
+      (loop (found (bytes 8192 "")) (i (range (u32 4096)))
+        (let name (call io_next)
+          (if (eq (second name) (u32 0)) (stop found)
+          (if (eq (call t_find (first name) (bytes 8192 "apace-session.")) (u32 0))
+            (if (eq (at found 0) 0) (next (first name)) (stop (bytes 8192 "")))
+            (next found))))
+        (finish (bytes 8192 "")))
+    (let valid (call t_check (and (call io_end) (not (eq (at folder 0) 0))) dir)
+    (let path (call cli_join (call cli_join dir folder) (bytes 8192 "index"))
+    (let complete (call t_check (eq (call t_size path) (u32 14336)) path)
+      path))))))))
+
+(fn live_request (export)
+  (contract (in (send u32) (receive u32) (index u32) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let request (call cli_cat (call edit index) (bytes 8192 "\n"))
+      (and (call t_check (call cli_print send request) request)
+        (let answer (call io_read receive (u32 8192))
+          (call t_check (and (eq (second answer) (call cli_len expected))
+                             (call cli_eq (first answer) expected)) expected))))))
+
+(fn corrupt_index (export)
+  (contract (in (index (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let cleared (call t_clear index)
+    (let fd (call io_open (call io_cwd) index (u32 2))
+    (let sent (call padding fd (u32 14336))
+      (call t_check (and (call io_close fd) sent) index))))))
+
+(fn change_index (export)
+  (contract (in (send u32) (receive u32) (dir (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call set_edit (u32 1) (call plan (bytes 8192 "base")))
+    (and (call live_request send receive (u32 1) (bytes 8192 "established 8421376 8421376\n"))
+    (and (call set_edit (u32 1) (call plan (bytes 8192 "ab")))
+    (let index (call active_index dir)
+      (and (call t_write index (bytes 8192 "damaged"))
+      (and (call set_edit (u32 2) (call plan (bytes 8192 "a")))
+      (and (call live_request send receive (u32 2) (bytes 8192 "established exact 8421376 8421376\n"))
+      (and (call t_check (call io_unlink (call io_cwd) index false) index)
+      (and (call live_request send receive (u32 1)
+             (bytes 8192 "refuted call_require 0 0 1 1120 954 5592320\n"))
+      (and (call corrupt_index index)
+           (call live_request send receive (u32 1)
+             (bytes 8192 "refuted call_require 0 0 1 1120 954 5592320\n"))))))))))))))
+
+(fn index_recovery (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let dir (call t_path (bytes 8192 "session"))
+    (let created (call t_check (call io_mkdir (call io_cwd) dir (u32 448)) dir)
+    (let ready (call t_check (call io_setenv (bytes 8192 "TMPDIR") dir) dir)
+    (let cmd (call session_tool)
+    (let input (call io_pipe)
+    (let output (call io_pipe)
+    (let log (call t_path (bytes 8192 "session.log"))
+    (let fd (call io_open (call io_cwd) log (u32 2))
+    (let child (call io_spawn (first cmd) (second cmd) (first input) (second output) fd)
+    (let valid (call t_check (not (eq child (u32 4294967295))) (bytes 8192 "Start interactive session"))
+      (and (call io_close (first input))
+      (and (call io_close (second output))
+      (and (call io_close fd)
+      (and (call change_index (second input) (first output) dir)
+      (and (call io_close (second input))
+      (and (call io_close (first output))
+      (and (call t_check (eq (call io_wait child) (u32 0)) log)
+      (and (call exact_row log (bytes 8192 "request=2 head=1 index=rebuild"))
+      (and (call exact_row log (bytes 8192 "request=3 head=2 index=rebuild"))
+           (call exact_row log (bytes 8192 "request=4 head=2 index=rebuild")))))))))))))))))))))))
+
+(fn graphs (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call shared_graph)
+    (and (call wide_masks)
+         (call index_recovery)))))
+
+(fn before (export)
+  (contract (in (text (array u8 8192)) (key (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body (call t_slice text (u32 0) (call t_find text key))))
+
+(fn chain_id (export)
+  (contract (in (index u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let zeros (bytes 8192 "@00000000000000000000000000000000")
+    (let digits (call cli_num index)
+    (let n (call cli_len digits)
+      (copy zeros (sub (u32 33) n) (view digits 0 n)))))))
+
+(fn chain_body (export)
+  (contract (in (index u32) (fanout bool)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let expression
+      (if fanout
+        (bytes 8192 "(if (and (eq (call step size sent count) none) (eq (call step size sent count) none)) (call step size sent count) none)")
+        (bytes 8192 "(call step size sent (add (add count count) (add count count)))"))
+      (call cli_cat (bytes 8192 "(use step ")
+        (call cli_cat (call chain_id (add index (u32 1)))
+          (call cli_cat (bytes 8192 ") ") expression))))))
+
+(fn chain (export)
+  (contract (in (depth u32) (fanout bool))
+    (out (array u8 8192)) (require (le depth (u32 18))) (ensure true))
+  (body
+    (let signature (bytes 8192 ") (contract (in (size u8) (sent u8) (count u8)) (out (option u8)) (require true) (ensure true)) (body ")
+      (loop (source (bytes 8192 "(apace 0)\n")) (i (range depth))
+        (let index (add i (u32 1))
+        (let start (call cli_cat (bytes 8192 "(fn ") (call chain_id index))
+        (let function_label (call cli_cat (bytes 8192 " (label f") (call cli_num index))
+        (let public (if (eq i (u32 0)) (bytes 8192 ") (export plan_write") (bytes 8192 ") (export"))
+        (let declaration (call cli_cat start (call cli_cat function_label (call cli_cat public signature)))
+        (let value (if (eq index depth) (bytes 8192 "none") (call chain_body index fanout))
+          (next (call cli_cat source
+            (call cli_cat declaration (call cli_cat value (bytes 8192 "))\n")))))))))))
+        (finish source)))))
+
+(fn nested_call (export)
+  (contract (in (opened (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let caller
+      (call cli_cat
+        (call before (call line opened (u32 2)) (bytes 8192 "(if (eq (call test "))
+        (bytes 8192 "(call write size sent (if (eq (call test size sent count) none) 0 count))))\n"))
+    (let commit
+      (call t_replace
+        (call line opened (u32 5))
+        (bytes 8192 "(call step size sent count)")
+        (bytes 8192 "(if (gt count (sub size sent)) none (call step size sent (sub (sub size sent) count)))"))
+      (call cli_cat
+        (call line opened (u32 1))
+        (call cli_cat
+          caller
+          (call cli_cat (call line opened (u32 3)) (call cli_cat (call line opened (u32 4)) commit))))))))
+
+(fn nested_and_deep (export)
+  (contract (in (opened (array u8 8192)) (tight (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let nested (call nested_call opened)
+    (let linear (call chain (u32 18) false)
+    (let wide (call chain (u32 13) true)
+      (and (call evaluate tight (bytes 8192 "6 3 4") (bytes 8192 "fault call_require 6 3 4 577 920"))
+      (and (call evaluate nested (bytes 8192 "6 3 4") (bytes 8192 "some 6"))
+      (and (call evaluate nested (bytes 8192 "6 3 2") (bytes 8192 "some 4"))
+      (and (call evaluate linear (bytes 8192 "0 0 0") (bytes 8192 "none"))
+      (and (call evaluate linear (bytes 8192 "6 3 4") (bytes 8192 "fault overflow 6 3 4 789 499"))
+      (and (call evaluate wide (bytes 8192 "0 0 0") (bytes 8192 "unknown work_limit 0 0 0 0 0"))
+      (and (call verify wide (bytes 8192 "unknown check_limit 0"))
+           (call oracle tight (bytes 8192 "1") (bytes 8192 "matched 16777216"))))))))))))))
+
+(fn invalid_bindings (export)
+  (contract (in (source (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let header (call line source (u32 1))
+    (let caller (call line source (u32 2))
+    (let leaf (call line source (u32 3))
+    (let probe (call line source (u32 4))
+    (let commit (call line source (u32 5))
+      (and (call verify
+        (call cli_cat
+          header
+          (call cli_cat
+            caller
+            (call cli_cat
+              (call t_replace leaf (bytes 8192 "(body ") (bytes 8192 "(body (use back @027378efb0544b6e8ab934f4ae56f098) "))
+              (call cli_cat probe commit))))
+        (bytes 8192 "invalid declaration 0"))
+      (and (call verify
+        (call cli_cat
+          header
+          (call cli_cat
+            caller
+            (call cli_cat
+              leaf
+              (call cli_cat
+                probe
+                (call t_replace
+                  commit
+                  (bytes 8192 "(call step ")
+                  (bytes 8192 "(use back @027378efb0544b6e8ab934f4ae56f098) (call step "))))))
+        (bytes 8192 "invalid declaration 0"))
+      (and (call verify
+        (call cli_cat
+          header
+          (call cli_cat
+            (call t_replace
+              caller
+              (bytes 8192 "(body ")
+              (bytes 8192 "(body (use absent @00000000000000000000000000000001) "))
+            (call cli_cat leaf (call cli_cat probe commit))))
+        (bytes 8192 "invalid declaration 0"))
+      (and (call verify
+        (call t_replace source (bytes 8192 "(use write ") (bytes 8192 "(use test "))
+        (bytes 8192 "invalid declaration 0"))
+      (and (call verify
+        (call t_replace source (bytes 8192 "(use write ") (bytes 8192 "(use sent "))
+        (bytes 8192 "invalid declaration 0"))
+      (and (call verify
+        (call t_replace source (bytes 8192 "(call write size sent count)") (bytes 8192 "(call write size count)"))
+        (bytes 8192 "invalid expression 403"))
+      (and (call verify
+        (call t_replace source (bytes 8192 "(call write size sent count)") (bytes 8192 "(call write size sent none)"))
+        (bytes 8192 "invalid expression 403"))
+           (call verify
+             (call t_replace
+               source
+               (bytes 8192 "(call write size sent count)")
+               (bytes 8192 "(call unknown size sent count)"))
+             (bytes 8192 "invalid expression 403"))))))))))))))))
+
+(fn unique_answer (export)
+  (contract (in (diamond (array u8 8192)) (tight (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let swapped
+      (call t_replace
+        diamond
+        (bytes 8192 "(some (add sent count)))))\n")
+        (bytes 8192 "(some (add count sent)))))\n"))
+    (let broken
+      (call cli_cat
+        (call line diamond (u32 1))
+        (call cli_cat
+          (call line diamond (u32 2))
+          (call cli_cat
+            (call cli_cat (call before (call line diamond (u32 3)) (bytes 8192 "(body ")) (bytes 8192 "(body none))\n"))
+            (call cli_cat (call line diamond (u32 4)) (call line diamond (u32 5))))))
+    (let aliases
+      (call t_replace
+        diamond
+        (bytes 8192 "(use write @8042fded96374985bd73544ddcd82be5)")
+        (bytes 8192 "(use write @691ad62c5d3443c9b9c36a6100fe62ae)"))
+    (let public
+      (call t_replace
+        (call plan (bytes 8192 "shared"))
+        (bytes 8192 "(use step @5437a6b4c7da4297a4812cd11e503825) (call step")
+        (bytes 8192 "(use step @027378efb0544b6e8ab934f4ae56f098) (call step"))
+      (and (call set_edit (u32 1) diamond)
+      (and (call set_edit (u32 2) swapped)
+      (and (call set_edit (u32 3) broken)
+      (and (call set_edit (u32 4) tight)
+      (and (call set_edit (u32 5) aliases)
+      (and (call set_edit (u32 6) public)
+      (and (call graph_run (u32 6))
+      (and (call t_is
+        (call t_path (bytes 8192 "warm"))
+        (call cli_cat
+          (bytes 8192 "established 8421376 25264128\nestablished exact 8421376 25264128\nrefuted ensure 0 0 0 1827 2131 2829056\n")
+          (bytes 8192 "refuted call_require 0 0 1 1803 2146 5592320\nestablished exact 8421376 25264128\nestablished exact 8421376 33619968\n")))
+      (and (call row
+        (u32 1)
+        (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098")
+        (bytes 8192 "binds=@691ad62c5d3443c9b9c36a6100fe62ae,@8042fded96374985bd73544ddcd82be5 "))
+      (and (call row
+        (u32 1)
+        (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+        (bytes 8192 "callers=@691ad62c5d3443c9b9c36a6100fe62ae,@8042fded96374985bd73544ddcd82be5 "))
+      (and (call row (u32 2) (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae") (bytes 8192 "check=reuse "))
+      (and (call row (u32 2) (bytes 8192 "@8042fded96374985bd73544ddcd82be5") (bytes 8192 "check=reuse "))
+      (and (call row (u32 2) (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098") (bytes 8192 "check=reuse-helper-contract "))
+      (and (call row
+        (u32 5)
+        (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098")
+        (bytes 8192 "binds=@691ad62c5d3443c9b9c36a6100fe62ae "))
+      (and (call row (u32 5) (bytes 8192 "@8042fded96374985bd73544ddcd82be5") (bytes 8192 "callers=- "))
+      (and (call row
+        (u32 6)
+        (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098")
+        (bytes 8192 "callers=@691ad62c5d3443c9b9c36a6100fe62ae "))
+      (and (call replay (u32 3) (u32 2) (u32 3))
+           (call replay (u32 4) (u32 2) (u32 4)))))))))))))))))))))))))
+
+(fn open_answer (export)
+  (contract (in (opened (array u8 8192)) (different (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let moved (call reverse_definitions opened)
+    (let commuted (call t_replace opened (bytes 8192 "(add sent count)") (bytes 8192 "(add count sent)"))
+      (and (call set_edit (u32 1) opened)
+      (and (call set_edit (u32 2) moved)
+      (and (call set_edit (u32 3) different)
+      (and (call set_edit (u32 4) commuted)
+      (and (call graph_run (u32 4))
+      (and (call t_is
+        (call t_path (bytes 8192 "warm"))
+        (bytes 8192 "established 8421376 25264128\nestablished exact 8421376 25264128\nrefuted result 0 0 0 1280 0 2829056\nestablished exact 8421376 25264128\n"))
+      (and (call row
+        (u32 2)
+        (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098")
+        (bytes 8192 "binds=@8042fded96374985bd73544ddcd82be5,@691ad62c5d3443c9b9c36a6100fe62ae callers=- reused=both check=reuse "))
+      (and (call row
+        (u32 2)
+        (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+        (bytes 8192 "callers=@8042fded96374985bd73544ddcd82be5,@691ad62c5d3443c9b9c36a6100fe62ae reused=both check=reuse "))
+      (and (call row
+        (u32 4)
+        (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098")
+        (bytes 8192 "reused=both check=compare-answers "))
+      (and (call row
+        (u32 4)
+        (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae")
+        (bytes 8192 "reused=both check=check-helper-dependency "))
+      (and (call row
+        (u32 4)
+        (bytes 8192 "@8042fded96374985bd73544ddcd82be5")
+        (bytes 8192 "reused=both check=check-helper-dependency "))
+           (call replay (u32 3) (u32 2) (u32 3)))))))))))))))))
+
+(fn reordered_bindings (export)
+  (contract (in (opened (array u8 8192)) (different (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let reordered
+      (call t_replace
+        opened
+        (bytes 8192 "(use test @691ad62c5d3443c9b9c36a6100fe62ae) (use write @8042fded96374985bd73544ddcd82be5)")
+        (bytes 8192 "(use save @8042fded96374985bd73544ddcd82be5) (use unused @5437a6b4c7da4297a4812cd11e503825) (use ask @691ad62c5d3443c9b9c36a6100fe62ae)"))
+    (let new_ask (call t_replace reordered (bytes 8192 "call test") (bytes 8192 "call ask"))
+    (let new_save (call t_replace new_ask (bytes 8192 "call write") (bytes 8192 "call save"))
+    (let new_move (call t_replace new_save (bytes 8192 "step") (bytes 8192 "move"))
+    (let new_max_bytes (call t_replace new_move (bytes 8192 "size") (bytes 8192 "max_bytes"))
+    (let new_cursor (call t_replace new_max_bytes (bytes 8192 "sent") (bytes 8192 "cursor"))
+    (let new_length (call t_replace new_cursor (bytes 8192 "count") (bytes 8192 "length"))
+    (let renamed (call reverse_definitions new_length)
+      (and (call set_edit (u32 1) opened)
+      (and (call set_edit (u32 2) renamed)
+      (and (call set_edit (u32 3) different)
+      (and (call set_edit (u32 4) opened)
+      (and (call graph_run (u32 4))
+      (and (call t_is
+        (call t_path (bytes 8192 "warm"))
+        (bytes 8192 "established 8421376 25264128\nestablished exact 8421376 25264128\nrefuted result 0 0 0 1426 0 2829056\nestablished exact 8421376 25264128\n"))
+      (and (call row
+        (u32 2)
+        (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098")
+        (bytes 8192 "binds=@8042fded96374985bd73544ddcd82be5,@691ad62c5d3443c9b9c36a6100fe62ae,@5437a6b4c7da4297a4812cd11e503825 callers=- reused=none check=reuse "))
+      (and (call row
+        (u32 2)
+        (bytes 8192 "@5437a6b4c7da4297a4812cd11e503825")
+        (bytes 8192 "callers=@8042fded96374985bd73544ddcd82be5,@691ad62c5d3443c9b9c36a6100fe62ae reused=none check=reuse "))
+      (and (call row
+        (u32 4)
+        (bytes 8192 "@027378efb0544b6e8ab934f4ae56f098")
+        (bytes 8192 "binds=@691ad62c5d3443c9b9c36a6100fe62ae,@8042fded96374985bd73544ddcd82be5 callers=- reused=none check=reuse "))
+      (and (call row
+        (u32 2)
+        (bytes 8192 "@691ad62c5d3443c9b9c36a6100fe62ae")
+        (bytes 8192 "binds=@5437a6b4c7da4297a4812cd11e503825 callers=@027378efb0544b6e8ab934f4ae56f098 reused=none check=reuse "))
+      (and (call row
+        (u32 2)
+        (bytes 8192 "@8042fded96374985bd73544ddcd82be5")
+        (bytes 8192 "binds=@5437a6b4c7da4297a4812cd11e503825 callers=@027378efb0544b6e8ab934f4ae56f098 reused=none check=reuse "))
+      (and (call replay (u32 2) (u32 1) (u32 2))
+           (call replay (u32 3) (u32 2) (u32 3))))))))))))))))))))))))
+
+(fn swapped_targets (export)
+  (contract (in (opened (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let caller
+      (call cli_cat
+        (call before (call line opened (u32 2)) (bytes 8192 "(if (eq (call test "))
+        (bytes 8192 "(if (eq (call test size sent count) (some 0)) (call write size sent count) none)))\n"))
+    (let probe
+      (call cli_cat (call before (call line opened (u32 4)) (bytes 8192 "(body ")) (bytes 8192 "(body (some 0)))\n"))
+    (let commit
+      (call cli_cat
+        (call before (call line opened (u32 5)) (bytes 8192 "(body "))
+        (bytes 8192 "(body (some sent)))\n"))
+    (let choice (call cli_cat (call line opened (u32 1)) (call cli_cat caller (call cli_cat probe commit)))
+    (let exchange
+      (call t_replace
+        choice
+        (bytes 8192 "(use test @691ad62c5d3443c9b9c36a6100fe62ae) (use write @8042fded96374985bd73544ddcd82be5)")
+        (bytes 8192 "(use write @691ad62c5d3443c9b9c36a6100fe62ae) (use test @8042fded96374985bd73544ddcd82be5)"))
+    (let one
+      (call cli_cat
+        (call line opened (u32 1))
+        (call cli_cat
+          (call t_replace caller (bytes 8192 "(some 0)") (bytes 8192 "(some 1)"))
+          (call cli_cat probe commit)))
+    (let another (call t_replace choice (bytes 8192 "(some sent)") (bytes 8192 "(some count)"))
+      (and (call set_edit (u32 1) choice)
+      (and (call set_edit (u32 2) exchange)
+      (and (call set_edit (u32 3) one)
+      (and (call set_edit (u32 4) another)
+      (and (call graph_run (u32 4))
+      (and (call t_is
+        (call t_path (bytes 8192 "warm"))
+        (bytes 8192 "established 8421376 16842752\nrefuted result 1 1 0 923 0 8355840\nrefuted result 0 0 0 923 0 8421376\nrefuted result 0 0 1 923 0 8388480\n"))
+      (and (call replay (u32 2) (u32 1) (u32 2))
+      (and (call replay (u32 3) (u32 1) (u32 3))
+           (call replay (u32 4) (u32 1) (u32 4)))))))))))))))))))
+
+(fn calls (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let diamond (call plan (bytes 8192 "diamond"))
+    (let tight
+      (call cli_cat
+        (call line diamond (u32 1))
+        (call cli_cat
+          (call line diamond (u32 2))
+          (call cli_cat
+            (call line (call plan (bytes 8192 "b")) (u32 3))
+            (call cli_cat (call line diamond (u32 4)) (call line diamond (u32 5))))))
+    (let opened
+      (call t_replace
+        diamond
+        (bytes 8192 "(ensure (eq result (if (le (sum sent count) size) (some (add sent count)) none)))")
+        (bytes 8192 "(ensure true)"))
+    (let different
+      (call t_replace
+        opened
+        (bytes 8192 "(body (if (gt count (sub size sent)) none (some (add sent count))))")
+        (bytes 8192 "(body none)"))
+      (and (call nested_and_deep opened tight)
+      (and (call invalid_bindings diamond)
+      (and (call unique_answer diamond tight)
+      (and (call open_answer opened different)
+      (and (call reordered_bindings opened different)
+           (call swapped_targets opened))))))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (if (eq (call io_argc) (u32 2))
+      (and (call t_context (bytes 8192 "Planner decisions"))
+      (and (call decision_tests)
+      (and (call t_context (bytes 8192 "Behavioral differences"))
+      (and (call diff_tests)
+      (and (call t_context (bytes 8192 "Edit histories"))
+      (and (call histories)
+      (and (call t_context (bytes 8192 "Graph updates and index recovery"))
+      (and (call graphs)
+      (and (call t_context (bytes 8192 "Transitive calls"))
+      (and (call calls)
+           (call cli_print
+             (u32 1)
+             (bytes 8192 "Planner decisions, comparisons, edit histories, graphs and calls passed.\n"))))))))))))
+      (call t_usage (bytes 8192 "Usage: verification-tests WORKER_DIRECTORY")))))

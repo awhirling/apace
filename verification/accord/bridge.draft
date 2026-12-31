@@ -1,0 +1,104 @@
+(fn ac_slice (export)
+  (contract
+    (in (data (array u8 8192)) (start u32) (end u32))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (let empty (bytes 8192 "")
+      (if (and (le start end) (and (le end (len data)) (gt (len data) (sub end start))))
+        (copy empty 0 (view data start (sub end start)))
+        empty))))
+
+(fn ac_index (export)
+  (contract
+    (in (data (array u8 8192)) (word (array u8 8192)) (start u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (let n (call cli_len data)
+    (let width (call cli_len word)
+      (if (gt start n)
+        n
+        (loop
+          (absent n)
+          (i (range (sub n start)))
+          (let pos (add start i)
+            (if (gt width (sub n pos))
+              (stop absent)
+              (if
+                (loop
+                  (ok true)
+                  (j (range width))
+                  (if (eq (at data (add pos j)) (at word j)) (next ok) (stop false))
+                  (finish ok))
+                (stop pos)
+                (next absent))))
+          (finish absent)))))))
+
+(fn ac_line (export)
+  (contract
+    (in (data (array u8 8192)) (prefix (array u8 8192)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (let full (call cli_cat (bytes 8192 "\n") data)
+    (let marker (call cli_cat (bytes 8192 "\n") prefix)
+    (let pos (call ac_index full marker (u32 0))
+      (if (eq pos (call cli_len full))
+        (bytes 8192 "")
+        (let start (add pos (call cli_len marker))
+          (call ac_slice full start (call ac_index full (bytes 8192 "\n") start)))))))))
+
+(fn ac_strip (export)
+  (contract (in (data (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let n (call cli_len data)
+      (if (and (gt n (u32 0)) (eq (at data (sub n (u32 1))) 10)) (put data (sub n (u32 1)) 0) data))))
+
+(fn ac_mkdir (export)
+  (contract (in (dir (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (call io_mkdir (call io_cwd) dir (u32 448))))
+
+(fn ac_command (export)
+  (contract (in (op (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call cli_cmd (call cli_env (bytes 8192 "ACCORD"))) op)))
+
+(fn ac_chmod (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+      (and (not (eq fd (u32 4294967295)))
+           (let ok (call io_chmod fd (u32 448)) (and (call io_close fd) ok))))))
+
+(fn ac_cmp (export)
+  (contract (in (left (array u8 8192)) (right (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (eq
+      (call cli_run
+        (call cli_add
+          (call cli_add (call cli_add (call cli_cmd (bytes 8192 "cmp")) (bytes 8192 "-s")) left)
+          right)
+        (bytes 8192 "/dev/null")
+        (bytes 8192 "/dev/null")
+        (bytes 8192 "-"))
+      (u32 0))))
+
+(fn ac_workers (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let dir (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD"))
+      (if (eq (at dir 0) 0) (bytes 8192 "apps/author/.build") dir))))
+
+(fn ac_task_path (export)
+  (contract (in (version (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let configured (call cli_env (bytes 8192 "APACE_TASK_DIR"))
+    (let dir (if (eq (at configured 0) 0)
+               (call cli_join (call ac_workers) (bytes 8192 "tasks"))
+               configured)
+      (call cli_join dir version)))))

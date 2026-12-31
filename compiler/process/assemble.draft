@@ -1,0 +1,63 @@
+(apace 0)
+
+(fn append_file (export)
+  (contract (in (dest u32) (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let src (call io_open (call io_cwd) name (u32 0))
+      (if (eq src (u32 4294967295)) false
+        (let ok (call cli_stream src dest)
+          (and (call io_close src) ok))))))
+
+(fn profile_input (export)
+  (contract (in (path (array u8 8192)) (base (array u8 8192)) (mac bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let dest (call io_open (call io_cwd) path (u32 2))
+      (if (eq dest (u32 4294967295)) false
+        (let rules (if mac (bytes 8192 "compiler/process/macos/profile.txt")
+                          (bytes 8192 "compiler/process/linux/profile.txt"))
+        (let writer (if mac (bytes 8192 "compiler/process/macos/process.apace")
+                           (bytes 8192 "compiler/process/linux/object.apace"))
+        (let ok
+          (and (call append_file dest (bytes 8192 "compiler/process/import.apace"))
+          (and (call append_file dest rules)
+          (and (call append_file dest (bytes 8192 "compiler/process/frames.txt"))
+          (and (call append_file dest base)
+          (and (call append_file dest (bytes 8192 "compiler/process/frames.apace"))
+               (call append_file dest writer))))))
+          (and (call io_close dest) ok))))))))
+
+(fn assemble_target (export)
+  (contract (in (work (array u8 8192)) (target (array u8 8192)) (mac bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let base (call cli_join work (bytes 8192 "base"))
+    (let request (call cli_join work (bytes 8192 "request"))
+    (let source (call cli_join work (bytes 8192 "source"))
+    (let dash (bytes 8192 "-")
+    (let command (call cli_add (call cli_cmd (bytes 8192 ".build/c")) (bytes 8192 "assemble"))
+    (let expected
+      (if mac (bytes 8192 "80c4a018ef5fc963c624f03d2cafcd836cbebbf0ca153cf02b5988c72cc52d01")
+              (bytes 8192 "66bf2e521caecea0f97fb1331342339a1bbd542d0696a7aaa31499d3609b5f8e"))
+      (and (eq (call cli_run (call cli_add command target) dash base dash) (u32 0))
+      (and (call profile_input request base mac)
+      (and (eq (call cli_run (call cli_cmd (bytes 8192 ".build/profile")) request source dash) (u32 0))
+      (and (call cli_eq (call cli_digest source) expected)
+           (call cli_copy source dash)))))))))))))
+
+(fn assemble_main (export)
+  (contract (in (target (array u8 8192))) (out u8) (require true) (ensure (le result 2)))
+  (body
+    (let mac (call cli_eq target (bytes 8192 "macos"))
+      (if (and (eq (call io_argc) (u32 2)) (or mac (call cli_eq target (bytes 8192 "linux"))))
+        (let work (call cli_temp (fill u8 8192 0))
+        (let ok (and (not (eq (at work 0) 0)) (call assemble_target work target mac))
+          (if (and (call cli_remove work) ok) 0
+            (let logged (call cli_print (u32 2)
+              (bytes 8192 "Cannot reproduce the pinned process compiler source.\n")) 1))))
+        (let logged (call cli_print (u32 2) (bytes 8192 "Usage: .build/assemble linux|macos\n")) 2)))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (call assemble_main (call cli_arg (u32 1))) (pair input (u32 0)))))

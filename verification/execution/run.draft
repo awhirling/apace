@@ -1,0 +1,172 @@
+(apace 0)
+
+(fn build (export)
+  (contract (in (source (array u8 8192)) (image (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call t_run (call cli_add (call cli_add (call t_author (bytes 8192 "build")) source) image) (u32 0))))
+
+(fn run_input (export)
+  (contract (in (image (array u8 8192)) (data (array u8 8192)) (n u32) (status u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call t_bytes (call t_path (bytes 8192 "input")) data n)
+    (and (call t_file (call cli_cmd image) (call t_path (bytes 8192 "input")) status)
+         (call t_is (call t_err) (bytes 8192 ""))))))
+
+(fn probe (export)
+  (contract (in (image (array u8 8192)) (data (array u8 8192)) (n u32) (status u32) (expected (array u8 8192)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call run_input image data n status)
+         (call t_equal (call t_out) expected count))))
+
+(fn decimal_examples (export)
+  (contract (in (image (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call probe image (bytes 8192 "") (u32 0) (u32 67) (bytes 8192 "") (u32 0))
+    (and (call probe image (bytes 8192 "d") (u32 1) (u32 0) (bytes 8192 "") (u32 0))
+    (and (call probe image (bytes 8192 "d0") (u32 2) (u32 0) (bytes 8192 "\x00") (u32 1))
+    (and (call probe image (bytes 8192 "d01") (u32 3) (u32 0) (bytes 8192 "") (u32 0))
+    (and (call probe image (bytes 8192 "d255") (u32 4) (u32 0) (bytes 8192 "\xff") (u32 1))
+    (and (call probe image (bytes 8192 "d256") (u32 4) (u32 0) (bytes 8192 "") (u32 0))
+    (and (call probe image (bytes 8192 "d999") (u32 4) (u32 0) (bytes 8192 "") (u32 0))
+    (and (call probe image (bytes 8192 "d1x9") (u32 4) (u32 0) (bytes 8192 "") (u32 0))
+         (call probe image (bytes 8192 "d1234") (u32 5) (u32 67) (bytes 8192 "") (u32 0))))))))))))
+
+(fn id_and_append_examples (export)
+  (contract (in (image (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call probe
+      image
+      (bytes 8192 "i0123456789abcdef0123456789abcdef")
+      (u32 33)
+      (u32 0)
+      (bytes 8192 "\x01")
+      (u32 1))
+    (and (call probe
+      image
+      (bytes 8192 "i0123456789abcdef0123456789abcdeF")
+      (u32 33)
+      (u32 0)
+      (bytes 8192 "\x00")
+      (u32 1))
+    (and (call probe image (bytes 8192 "i0123456789abcdef0123456789abcde") (u32 32) (u32 67) (bytes 8192 "") (u32 0))
+    (and (call probe image (bytes 8192 "i0123456789abcdef0123456789abcdef0") (u32 34) (u32 64) (bytes 8192 "") (u32 0))
+    (and (call probe image (bytes 8192 "a\n\x14\x1e\x01c") (u32 6) (u32 0) (bytes 8192 "\nc\x1e\x02") (u32 4))
+    (and (call probe image (bytes 8192 "a\n\x14\x1e\x03c") (u32 6) (u32 0) (bytes 8192 "") (u32 0))
+         (call probe image (bytes 8192 "a\n\x14\x1e\x04c") (u32 6) (u32 68) (bytes 8192 "") (u32 0))))))))))
+
+(fn decimal_answers (export)
+  (contract (in (width u32) (padding u8)) (out (pair (array u8 8192) u32))
+    (require (le width (u32 3))) (ensure true))
+  (body
+    (loop (state (pair (fill u8 8192 padding) (u32 0))) (value (range (u32 256)))
+      (let digits (call cli_num value)
+      (let data (first state)
+      (let pos (second state)
+        (if (eq (call cli_len digits) width)
+          (let row (copy data pos (view digits 0 width))
+            (next (pair (put row (add pos (u32 3)) (convert u8 value)) (add pos (u32 4)))))
+          (next state)))))
+      (finish state))))
+
+(fn decimal_sweep (export)
+  (contract (in (image (array u8 8192)) (padding u8)) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (width (range (if (eq padding 0) (u32 4) (u32 3))))
+      (let expected (call decimal_answers width padding)
+      (let data (put (put (fill u8 8192 0) 0 (convert u8 width)) 1 padding)
+        (if (call probe image data (u32 2) (u32 0) (first expected) (second expected))
+          (next ok) (stop false))))
+      (finish ok))))
+
+(fn valid_digit (export)
+  (contract (in (byte u8)) (out bool) (require true) (ensure true))
+  (body
+    (let alphabet (bytes 16 "0123456789abcdef")
+      (loop (valid false) (i (range (len alphabet)))
+        (if (eq (at alphabet i) byte) (stop true) (next valid))
+        (finish valid)))))
+
+(fn id_rows (export)
+  (contract (in (fd u32) (count u32) (substitutions bool)) (out bool) (require true) (ensure true))
+  (body
+    (let part (call io_read fd count)
+      (and (eq (second part) count)
+        (loop (valid true) (i (range count))
+          (let byte (convert u8 (rem i (u32 256)))
+          (let accept (and (or substitutions (le (u32 256) i)) (call valid_digit byte))
+            (if (eq (at (first part) i) (if accept 1 0)) (next valid) (stop false))))
+          (finish valid))))))
+
+(fn id_sweep (export)
+  (contract (in (image (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call run_input image (bytes 8192 "\x04") (u32 2) (u32 0))
+    (let fd (call io_open (call io_cwd) (call t_out) (u32 0))
+    (let ok (and (eq (call t_size (call t_out)) (u32 8704))
+              (and (call id_rows fd (u32 8192) true)
+                   (call id_rows fd (u32 512) false)))
+      (call t_check (and (call io_close fd) ok) (bytes 8192 "ID digit substitutions and prefix validity")))))))
+
+(fn sweep (export)
+  (contract (in (image (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call decimal_sweep image 0)
+    (and (call decimal_sweep image 57)
+    (and (call decimal_sweep image 255)
+    (and (call cli_print (u32 1) (bytes 8192 "All 16,843,009 decimal prefixes and alternate padding checks passed.\n"))
+    (and (call id_sweep image)
+    (and (call probe image (bytes 8192 "\x05\x00") (u32 2) (u32 0) (bytes 8192 "\x00\x00\x0c\x00") (u32 4))
+         (call probe image (bytes 8192 "\x06\x00") (u32 2) (u32 0) (bytes 8192 "\x00\x00\x03\x00") (u32 4))))))))))
+
+(fn mutations (export)
+  (contract (in (examples (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call t_run (call cli_add (call t_author (bytes 8192 "canon")) examples) (u32 0))
+         (let source (call t_read (call t_out))
+         (let overflow (call t_path (bytes 8192 "overflow"))
+         (let zero (call t_path (bytes 8192 "zero"))
+           (and (call t_write
+             (call t_path (bytes 8192 "overflow.apace"))
+             (call t_replace source (bytes 8192 "(and (eq acc 25) (gt digit 5))") (bytes 8192 "false")))
+           (and (call build (call t_path (bytes 8192 "overflow.apace")) overflow)
+           (and (call probe overflow (bytes 8192 "d256") (u32 4) (u32 70) (bytes 8192 "") (u32 0))
+           (and (call t_write
+             (call t_path (bytes 8192 "zero.apace"))
+             (call t_replace source (bytes 8192 "(and (gt length 1) (eq (at bytes 0) 48))") (bytes 8192 "false")))
+           (and (call build (call t_path (bytes 8192 "zero.apace")) zero)
+                (call probe zero (bytes 8192 "d01") (u32 3) (u32 69) (bytes 8192 "") (u32 0)))))))))))))
+
+(fn combined (export)
+  (contract (in (examples (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let reverse (call t_read (bytes 8192 "docs/fixtures/reverse.apace"))
+    (let fragment (call t_replace reverse (bytes 8192 "(apace 0)\n") (bytes 8192 ""))
+    (let joined (call cli_cat (call t_read examples) fragment)
+    (let private (call t_replace joined (bytes 8192 "(export run)") (bytes 8192 "(export)"))
+    (let dest (call io_open (call io_cwd) (call t_path (bytes 8192 "combined")) (u32 2))
+    (let source (call io_open (call io_cwd) (bytes 8192 "verification/execution/sweep.apace") (u32 0))
+    (let ok (and (call cli_print dest private) (call cli_stream source dest))
+    (let closed (call io_close source)
+      (call t_check (and (call io_close dest) (and closed ok)) (bytes 8192 "assemble sweep input"))))))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let examples (bytes 8192 "verification/execution/examples.apace")
+    (let image (call t_path (bytes 8192 "example"))
+    (let batch (call t_path (bytes 8192 "sweep"))
+      (and (call build examples image)
+      (and (call t_run
+        (call cli_add (call cli_add (call t_author (bytes 8192 "scalar")) examples) (bytes 8192 "id_step"))
+        (u32 0))
+      (and (call combined examples)
+      (and (call build (call t_path (bytes 8192 "combined")) batch)
+      (and (call decimal_examples image)
+      (and (call id_and_append_examples image)
+      (and (call sweep batch)
+      (and (call cli_print (u32 1) (bytes 8192 "ID substitutions, append checks and all pure reversal inputs passed.\n"))
+      (and (call mutations examples)
+           (call cli_print (u32 1) (bytes 8192 "Decimal overflow and postcondition faults reproduced.\n"))))))))))))))))

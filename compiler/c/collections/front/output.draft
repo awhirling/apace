@@ -1,0 +1,74 @@
+(fn collect_definition (export)
+  (contract (in (id u32) (text u32)) (out u32) (require true) (ensure true))
+  (body
+    (let i (call inc (const t_emitted) (u32 0))
+      (if (gt i (u32 4096)) (call fail (call txt (bytes 128 "Too many generated definitions.")))
+        (call seq2 (call set (const t_emitted_id) i id) (call set (const t_definition) id text))))))
+
+(fn collect_library (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (loop (last (u32 0)) (i (range (call g (const t_forms))))
+      (let p (call get (const t_roots) (add i (u32 1)))
+        (if (le (call g (const t_user_start)) p) (stop last)
+          (next (call collect_definition (call item p (u32 2)) (call render p)))))
+      (finish last))))
+
+(fn id_before (export)
+  (contract (in (left u32) (right u32)) (out bool) (require true) (ensure true))
+  (body
+    (let a (call string_bytes left)
+    (let b (call string_bytes right)
+      (loop (equal true) (i (range (u32 33)))
+        (if (eq (at a i) (at b i)) (next equal) (stop (gt (at b i) (at a i))))
+        (finish false))))))
+
+(fn insert_position (export)
+  (contract (in (ids (array u32 4096)) (used u32) (id u32))
+    (out u32) (require (le used (len ids))) (ensure (le result used)))
+  (body
+    (loop (bounds (pair (u32 0) used)) (pass (range (u32 14)))
+      (let low (first bounds)
+      (let high (second bounds)
+      (let mid (shr (add low high) 1)
+        (if (eq low high) (stop low)
+          (if (call id_before id (at ids mid))
+            (next (pair low mid))
+            (next (pair (add mid (u32 1)) high)))))))
+      (finish (first bounds)))))
+
+(fn sorted_definitions (export)
+  (contract (in (count u32)) (out u32) (require (le count (u32 4096))) (ensure true))
+  (body
+    (let order
+      (loop (ids (fill u32 4096 (u32 0))) (i (range count))
+        (let id (call get (const t_emitted_id) (add i (u32 1)))
+        (let start (call insert_position ids i id)
+          (next (put (copy ids (add start (u32 1)) (view ids start (sub i start))) start id))))
+        (finish ids))
+      (loop (text (call txt (bytes 128 "(apace 0)\n"))) (i (range count))
+        (next (call cat3 text (call get (const t_definition) (at order i)) (call newline)))
+        (finish text)))))
+
+(fn save_report (export)
+  (contract (in (work (array u8 8192)) (name (array u8 8192)) (text u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) (call cli_join work name) (u32 2))
+      (if (eq fd (u32 4294967295)) false
+        (let ok (or (eq text (u32 0)) (eq (call write_text fd text) (u32 1)))
+          (and (call io_close fd) ok))))))
+
+(fn publish_pass (export)
+  (contract (in (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let updates (call g (const t_updates))
+      (and (call save_report work (bytes 8192 "updates") updates)
+        (or (gt updates (u32 0))
+          (let library (call collect_library)
+            (and (not (call failed))
+              (let complete (call sorted_definitions (call g (const t_emitted)))
+                (and (not (call failed))
+                (and (call save_report work (bytes 8192 "events") (call g (const t_events)))
+                (and (call save_report work (bytes 8192 "sites") (call g (const t_sites)))
+                     (eq (call write_text (u32 1) complete) (u32 1)))))))))))))

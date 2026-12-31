@@ -1,0 +1,226 @@
+(fn collision_cases (export)
+  (contract
+    (in
+      (revision (array u8 8192))
+      (parent (array u8 8192))
+      (rename (array u8 8192))
+      (rewrite (array u8 8192))
+      (label_edit (array u8 8192))
+      (body_edit (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Reject conflicting assignments and incomplete snapshot replies."))
+         (let rebase (call ac_at (bytes 8192 "rebase") revision)
+         (let edit (call cli_add rebase rewrite)
+           (and (call export_to
+                  (call cli_add (call ac_repo (bytes 8192 "verify-store")) (bytes 8192 "--manifest"))
+                  (call t_path (bytes 8192 "before")))
+           (and (call expect_error
+                  (bytes 8192 "Conflict. This part changed")
+                  (call cli_add rebase rename)
+                  (call t_replace label_edit (bytes 8192 "nibble") (bytes 8192 "mask")))
+           (and (call expect_error
+                  (bytes 8192 "outside")
+                  edit
+                  (call t_replace body_edit (bytes 8192 "(body (rem n 16))") (bytes 8192 "(label mask)")))
+           (and (call expect_error
+                  (bytes 8192 "refuted")
+                  edit
+                  (call t_replace body_edit (bytes 8192 "rem n 16") (bytes 8192 "rem n 15")))
+           (and (call start_probe (bytes 8192 "resolve"))
+           (and (call expect_error
+                  (bytes 8192 "Expected the base snapshot")
+                  (call cli_add (call ac_at (bytes 8192 "focus") revision) (bytes 8192 "low_bits"))
+                  (bytes 8192 ""))
+           (and (call stop_probe)
+           (and (call start_probe (bytes 8192 "apply"))
+           (and (call expect_error (bytes 8192 "differs from the verified result") edit body_edit)
+           (and (call stop_probe)
+           (and (call t_run
+                  (call cli_add
+                    (call cli_add (call ac_repo (bytes 8192 "verify-store")) (bytes 8192 "--expect"))
+                    (call t_path (bytes 8192 "before")))
+                  (u32 0))
+                (call expect_head parent)))))))))))))))))
+
+(fn verify_assignment (export)
+  (contract
+    (in (revision (array u8 8192)) (rewrite (array u8 8192)) (body_edit (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "The second author still sees the old label."))
+    (and (call export_to
+           (call cli_add
+             (call cli_add (call ac_at (bytes 8192 "focus") revision) (bytes 8192 "low_bits"))
+             rewrite)
+           (call t_path (bytes 8192 "scoped")))
+    (and (call t_run
+           (call cli_add
+             (call cli_add
+               (call cli_add (call t_author (bytes 8192 "focus")) (call t_path (bytes 8192 "program")))
+               (bytes 8192 "low_bits"))
+             rewrite)
+           (u32 0))
+    (and (call t_same (call t_path (bytes 8192 "scoped")) (call t_out))
+    (and (call t_input
+           (call cli_add (call ac_at (bytes 8192 "propose") revision) rewrite)
+           body_edit
+           (u32 0))
+    (and (call save_as (call t_path (bytes 8192 "proposal")))
+    (and (call t_input
+           (call cli_add (call ac_at (bytes 8192 "verify") revision) rewrite)
+           body_edit
+           (u32 0))
+    (and (call t_same (call t_path (bytes 8192 "proposal")) (call t_out))
+    (and (call t_has (call t_out) (bytes 8192 "(label low_bits)"))
+    (and (call t_input
+           (call cli_add
+             (call cli_add
+               (call cli_add (call ac_at (bytes 8192 "diff") revision) (bytes 8192 "--task"))
+               rewrite)
+             (bytes 8192 "--json"))
+           body_edit
+           (u32 0))
+         (call t_has (call t_out) (bytes 8192 "\"decision\":\"established\""))))))))))))))
+
+(fn accept_assignment (export)
+  (contract
+    (in
+      (revision (array u8 8192))
+      (parent (array u8 8192))
+      (renamed (array u8 8192))
+      (rewrite (array u8 8192))
+      (body_edit (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Preserve the newer name, spacing and executable attachment."))
+    (and (call t_input
+           (call cli_add (call ac_at (bytes 8192 "rebase") revision) rewrite)
+           body_edit
+           (u32 0))
+         (let candidate (call third_key parent renamed)
+           (and (call expect_head parent)
+           (and (call t_run
+                  (call cli_add
+                    (call cli_add (call ac_repo (bytes 8192 "checkout")) candidate)
+                    (call t_path (bytes 8192 "review")))
+                  (u32 0))
+                (let helper (call t_read (call cli_join (call ac_tree) (bytes 8192 "helper")))
+                (let edited (call t_replace
+                              (call t_replace
+                                helper
+                                (bytes 8192 "(label low_bits)")
+                                (bytes 8192 "(label nibble)"))
+                              (bytes 8192 "(band n 15)")
+                              (bytes 8192 "(rem n 16)"))
+                  (and (call t_is (call t_path (bytes 8192 "review/helper")) edited)
+                  (and (call t_same
+                         (call t_path (bytes 8192 "review/callers"))
+                         (call cli_join (call ac_tree) (bytes 8192 "callers")))
+                  (and (call t_same
+                         (call t_path (bytes 8192 "review/asset"))
+                         (call cli_join (call ac_tree) (bytes 8192 "asset")))
+                       (let info (call io_lookup (call io_cwd) (call t_path (bytes 8192 "review/asset")))
+                         (and (call t_check
+                                (eq (band (field info mode) (u32 64)) (u32 64))
+                                (bytes 8192 "Expected an executable attachment."))
+                         (and (call ac_commit candidate parent)
+                         (and (call check_key (call ac_resolve (call ac_head)) candidate)
+                         (and (call expect_error
+                                (bytes 8192 "stale parent")
+                                (call ac_advance (bytes 8192 "checkpoint") renamed parent)
+                                (bytes 8192 ""))
+                              (call cli_print
+                                (u32 1)
+                                (bytes 8192 "Two scoped tasks shared one Accord revision and preserved the newer label and source layout.\n")))))))))))))))))))
+
+(fn concurrent (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call ac_begin (bytes 8192 "Two assignments at one revision"))
+    (and (call export_to
+           (call cli_add
+             (call t_author (bytes 8192 "canon"))
+             (bytes 8192 "verification/scalar/tests/impact.apace"))
+           (call t_path (bytes 8192 "program")))
+         (let tree (call ac_tree)
+           (and (call split_source
+                  tree
+                  (call t_read (call t_path (bytes 8192 "program")))
+                  (bytes 8192 "(label low_bits)")
+                  (bytes 8192 "(contract ")
+                  (bytes 8192 "(contract    "))
+                (let asset (call cli_join tree (bytes 8192 "asset"))
+                  (and (call t_bytes asset (bytes 8192 "fixture\x00\xff") (u32 9))
+                  (and (call ac_chmod asset)
+                       (let original (call split_snapshot tree)
+                         (and (call ac_commit original (bytes 8192 "none"))
+                              (let revision (call ac_head)
+                              (let base (call ac_focus
+                                          (call cli_add
+                                            (call ac_at (bytes 8192 "focus") revision)
+                                            (bytes 8192 "low_bits")))
+                                (and (call t_write
+                                       (call t_path (bytes 8192 "request"))
+                                       (bytes 8192 "Give the helper a shorter name.\n"))
+                                     (let issuance (call ac_at (bytes 8192 "issue") revision)
+                                     (let rename (call key_with_input
+                                                   (call cli_add
+                                                     (call cli_add issuance (bytes 8192 "--request"))
+                                                     (call t_path (bytes 8192 "request")))
+                                                   (call cli_cat
+                                                     (bytes 8192 "(task rename (base ")
+                                                     (call cli_cat
+                                                       base
+                                                       (bytes 8192 ") (mode develop) (write low_bits label) (preserve exports))\n"))))
+                                     (let rewrite (call key_with_input
+                                                    issuance
+                                                    (call cli_cat
+                                                      (bytes 8192 "(task rewrite (base ")
+                                                      (call cli_cat
+                                                        base
+                                                        (bytes 8192 ") (mode develop) (write low_bits body) (preserve exports))\n"))))
+                                     (let label_edit (call task_change
+                                                       base
+                                                       rename
+                                                       (bytes 8192 "(set low_bits (label nibble))"))
+                                     (let body_edit (call task_change
+                                                      base
+                                                      rewrite
+                                                      (bytes 8192 "(set low_bits (body (rem n 16)))"))
+                                       (and (call t_input
+                                              (call cli_add
+                                                (call ac_at (bytes 8192 "rebase") revision)
+                                                rename)
+                                              label_edit
+                                              (u32 0))
+                                            (let renamed (call third_key revision original)
+                                              (and (call expect_head revision)
+                                              (and (call ac_commit renamed revision)
+                                                   (let parent (call ac_head)
+                                                     (and (call t_check
+                                                            (not (call cli_eq parent revision))
+                                                            (bytes 8192 "Expected a new parent."))
+                                                     (and (call verify_assignment
+                                                            revision
+                                                            rewrite
+                                                            body_edit)
+                                                     (and (call collision_cases
+                                                            revision
+                                                            parent
+                                                            rename
+                                                            rewrite
+                                                            label_edit
+                                                            body_edit)
+                                                          (call accept_assignment
+                                                            revision
+                                                            parent
+                                                            renamed
+                                                            rewrite
+                                                            body_edit))))))))))))))))))))))))))))

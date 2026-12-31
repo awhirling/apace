@@ -1,0 +1,118 @@
+(fn byte_budget (export)
+  (contract (in (s (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (loop (state (pair (u32 0) (u32 0))) (i (range (call cli_len s)))
+      (let ch (at s i)
+        (if (or (gt i (u32 11)) (or (gt 48 ch) (gt ch 57)))
+          (stop (call fail (call txt (bytes 128 "Expected a decimal heap budget in bytes."))))
+          (let part (add (mul (second state) (u32 10)) (convert u32 (sub ch 48)))
+          (let blocks (add (mul (first state) (u32 10)) (div part (u32 512)))
+            (next (pair blocks (rem part (u32 512))))))))
+      (finish (first state)))))
+
+(fn read_limits (export)
+  (contract (in (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let first_root (call g (const t_forms))
+      (and (eq (call parse_file (call cli_join work (bytes 8192 "bounds"))) (u32 1))
+        (loop (ok true) (i (range (sub (call g (const t_forms)) first_root)))
+          (let p (call get (const t_roots) (add (add i first_root) (u32 1)))
+          (let which (if (call op_is p (bytes 128 "field")) (const t_field_limit) (const t_table_bound))
+          (let value (call set which (call number (call child p (u32 2))) (call number (call child p (u32 3))))
+            (next ok))))
+          (finish ok))))))
+
+(fn emit_limit (export)
+  (contract (in (tag u32) (p u32) (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (call append_line (const t_updates)
+      (call cat5 tag (call num p) (call space) (call num n) (call close)))))
+
+(fn update_table (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let maximum (call get (const t_table_max) p)
+    (let writes (call get (const t_written) p)
+    (let needed (if (and (not (call has (const t_escapes) p)) (gt maximum writes)) writes maximum)
+      (if (eq needed (call get (const t_table_bound) p)) (u32 0)
+        (call emit_limit (call txt (bytes 128 "(table ")) p needed)))))))
+
+(fn update_limits (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (let start (call g (const t_user_start))
+    (let end (call g (const t_user_end))
+      (loop (last (u32 0)) (i (range (add (sub end start) (u32 1))))
+        (let p (add start i)
+        (let needed (call get (const t_needed_limit) p)
+          (if (gt needed (u32 0))
+            (if (gt needed (call get (const t_field_limit) p))
+              (next (call emit_limit (call txt (bytes 128 "(field ")) p needed))
+              (next last))
+            (if (call has (const t_table_max) p)
+              (next (call update_table p)) (next last)))))
+        (finish last))))))
+
+(fn lower_declarations (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let n (call g (const t_record_count))
+    (let layouts
+      (loop (last (u32 0)) (i (range n))
+        (if (call failed) (stop (u32 0))
+          (next (call layout (call get (const t_record_order) (add i (u32 1))))))
+        (finish last))
+    (let records
+      (loop (last (u32 0)) (i (range n))
+        (if (call failed) (stop (u32 0))
+          (let id (call assign (const t_fn) (call get (const t_record_in) (add i (u32 1))))
+            (next (call record_decl (call get (const t_declaration) id)))))
+        (finish last))
+    (let headers
+      (loop (last (u32 0)) (i (range (call g (const t_count))))
+        (if (call failed) (stop (u32 0))
+          (next (call signature (call get (const t_function_in) (add i (u32 1))))))
+        (finish last))
+      (not (call failed))))))))
+
+(fn lower_bodies (export)
+  (contract (in (blocks u32)) (out bool) (require true) (ensure true))
+  (body
+    (let budget (call seq2 (call assign (const t_fn) (u32 0))
+          (call event (u32 0) blocks (u32 0) (call g (const t_header_node))))
+    (let functions
+      (loop (last (u32 0)) (i (range (call g (const t_count))))
+        (if (call failed) (stop (u32 0))
+          (let id (call assign (const t_fn) (call get (const t_function_order) (add i (u32 1))))
+          (let root (call begin_fn id)
+            (if (eq (call walk_expression root) (u32 0))
+              (stop (u32 0))
+              (next (call end_fn id))))))
+        (finish last))
+      (and (not (call failed))
+        (let queued (call emit_codecs)
+          (and (not (call failed)) (eq (call check_types) (u32 1)))))))))
+
+(fn lower_program (export)
+  (contract (in (lib (array u8 8192)) (work (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (and (eq (call text_init) (u32 1))
+    (and (eq (call tables_init) (u32 1))
+    (and (eq (call register_program lib work) (u32 1))
+    (and (call read_limits work)
+    (and (eq (call order_forms) (u32 1))
+    (and (call lower_declarations)
+    (and (call lower_bodies (call byte_budget (call cli_arg (u32 2))))
+      (let updates (call update_limits)
+        (and (not (call failed)) (call publish_pass work))))))))))))
+
+(fn lower_forms (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let ok
+      (and (eq (call io_argc) (u32 3))
+        (call lower_program (call cli_dir (call cli_exe)) (call cli_arg (u32 1))))
+      (pair (if ok 0 1) (pair input (u32 0))))))

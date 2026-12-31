@@ -1,9 +1,9 @@
 # Compiler conformance
 
-Run the same two Apace programs and independent reference calculations on either target. Build [Compiler C](../c/readme.md#build-and-use-c2) and run the Python 3 driver from the repository root.
+Run the same two Apace programs and independent reference calculations on either target. After building [Compiler C](../c/readme.md#build-and-use-c2) and the [native tests](../../readme.md#running-the-tests), run the driver from the repository root.
 
 ```sh
-compiler/conformance/run.py "$work/c2"
+.build/conformance "$work/c2"
 ```
 
 The driver checks output bytes, exit status and empty stderr. It uses a private temporary directory and needs no installed Apace tools. A failure names the batch or the exact input to replay.
@@ -12,9 +12,11 @@ The [repository test runner](../../readme.md#running-the-tests) also includes [t
 
 ## Packets
 
-Each batch covers all 65,536 ordered byte pairs. [The generator](run.py) adds a 32-bit word and an alignment byte to each pair. It mixes deterministic samples with unsigned boundaries, including sums just below, at and above the largest word. Pass `16` after the compiler path to rotate every pair through all 16 selections, covering 1,048,576 packets.
+Each batch covers all 65,536 ordered byte pairs. [The generator](run.draft) adds a 32-bit word and an alignment byte to each pair. It mixes deterministic samples with unsigned boundaries, including sums just below, at and above the largest word. Pass `16` after the compiler path to rotate every pair through all 16 selections, covering 1,048,576 packets.
 
-[The program](packets.apace) reads little-endian words at all four alignments. For each packet it writes a saturating sum and two shifted words, with two padding bytes. One pad comes from a borrowed input after a private call, the other from the original loop state during a staged write. Computing their value exercises checked byte arithmetic and short-circuit division. The reference uses wider arithmetic to compute the expected bytes directly.
+[The program](packets.apace) reads little-endian words at all four alignments. For each packet it writes a saturating sum and two shifted words, with two padding bytes. One pad comes from a borrowed input after a private call, the other from the original loop state during a staged write. Computing their value exercises checked byte arithmetic and short-circuit division.
+
+The native driver seeds each batch with its number. The `advance` helper computes the next sample as `16807 × seed mod 2147483647`. Splitting the seed at 127,773 keeps both products within a word because `2147483647 = 16807 × 127773 + 2836`. The reference computes shifts by multiplying or dividing by powers of two and uses word arithmetic for the padding bytes. On a mismatch it reports the batch, input pair and zero-based byte within the response.
 
 ## Write order
 

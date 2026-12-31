@@ -1,0 +1,239 @@
+(fn host_error (export)
+  (contract (in (message (array u8 8192))) (out bool) (require true) (ensure (not result)))
+  (body
+    (let logged (call cli_print (u32 2) message)
+    (let ended (call cli_print (u32 2) (bytes 8192 "\n"))
+      false))))
+
+(fn host_run (export)
+  (contract (in (cmd (pair (array u8 8192) u32))) (out bool) (require true) (ensure true))
+  (body
+    (or (eq (call io_run (first cmd) (second cmd) (u32 0) (u32 2) (u32 2)) (u32 0))
+        (call host_error (call cli_cat (bytes 8192 "Command failed: ") (first cmd))))))
+
+(fn host_test (export)
+  (contract (in (name (array u8 8192)) (arg (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (call host_run (call cli_add (call cli_cmd (call cli_join (bytes 8192 ".build") name)) arg))))
+
+(fn host_make (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call io_mkdir (call io_cwd) path (u32 448))))
+
+(fn host_rm (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (and (eq (at path 0) 47) (gt (call cli_len path) (u32 1)))
+      (call host_run (call cli_add (call cli_add (call cli_cmd (bytes 8192 "rm")) (bytes 8192 "-rf")) path)))))
+
+(fn host_publish (export)
+  (contract (in (work (array u8 8192)) (ok bool)) (out u8) (require true) (ensure (le result 1)))
+  (body
+    (if (eq (at work 0) 0)
+      (let failed (call host_error (bytes 8192 "Could not create a private build directory.")) 1)
+      (if (and ok (and (call cli_print (u32 1) work) (call cli_print (u32 1) (bytes 8192 "\n")))) 0
+        (let removed (call host_rm work)
+        (let failed (call host_error (bytes 8192 "Build failed.")) 1))))))
+
+(fn host_chmod (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let ok (call io_chmod fd (u32 448))
+          (and (call io_close fd) ok))))))
+
+(fn host_compare (export)
+  (contract (in (a (array u8 8192)) (b (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call host_run (call cli_add (call cli_add (call cli_cmd (bytes 8192 "cmp")) a) b))))
+
+(fn host_digest (export)
+  (contract (in (path (array u8 8192)) (expected (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (or (and (eq (call cli_len expected) (u32 64)) (call cli_eq (call cli_digest path) expected))
+        (call host_error (call cli_cat (bytes 8192 "Wrong digest for ") path)))))
+
+(fn host_b2 (export)
+  (contract (in (source (array u8 8192)) (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let dest (call cli_join work (bytes 8192 "b2"))
+      (and (call cli_copy source dest)
+      (and (call host_digest dest (bytes 8192 "bb7180d6dc02129755a7c3c33efa33866e2980cc4febbe9d73f5ed85484bd874"))
+           (call host_chmod dest))))))
+
+(fn host_compile (export)
+  (contract (in (compiler (array u8 8192)) (source (array u8 8192)) (dest (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let diagnostic (call cli_cat dest (bytes 8192 ".diagnostic"))
+    (let code (call cli_run (call cli_cmd compiler) source dest diagnostic)
+    (let err (call io_lookup (call io_cwd) diagnostic)
+    (let image (call io_lookup (call io_cwd) dest)
+    (let valid
+      (and (eq code (u32 0))
+      (and (and (field err valid) (eq (bor (field err size_lo) (field err size_hi)) (u32 0)))
+           (and (field image valid) (gt (field image size_lo) (u32 0)))))
+      (if valid (call io_unlink (call io_cwd) diagnostic false)
+        (let dump (if (field err valid)
+          (call host_run (call cli_add (call cli_add (call cli_add (call cli_cmd (bytes 8192 "od"))
+            (bytes 8192 "-An")) (bytes 8192 "-tx1")) diagnostic)) false)
+          (call host_error (call cli_cat (bytes 8192 "Compilation failed for ") source)))))))))))
+
+(fn host_block (export)
+  (contract (in (path (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let empty (fill u8 8192 0)
+    (let fail (pair empty (u32 4294967295))
+    (let fd (call io_open (call io_cwd) path (u32 0))
+      (if (eq fd (u32 4294967295)) fail
+        (let data
+          (loop (acc (pair empty (u32 0))) (i (range (u32 8193)))
+            (let used (second acc)
+            (let part (call io_read fd (u32 8192))
+            (let count (second part)
+              (if (eq count (u32 0)) (stop acc)
+                (if (gt count (sub (len empty) used)) (stop fail)
+                  (let current (first acc) (next (pair (copy current used (view (first part) 0 count)) (add used count)))))))))
+            (finish fail))
+          (if (call io_close fd) data fail))))))))
+
+(fn host_arm64 (export)
+  (contract (in (program (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let archs (call cli_cat program (bytes 8192 ".archs"))
+    (let command (call cli_add (call cli_add (call cli_cmd (bytes 8192 "lipo")) (bytes 8192 "-archs")) program)
+    (let status (call cli_run command (bytes 8192 "-") archs (bytes 8192 "-"))
+    (let result_bytes (call host_block archs)
+      (and (call io_unlink (call io_cwd) archs false)
+      (and (and (eq status (u32 0)) (eq (second result_bytes) (u32 6)))
+           (call cli_eq (first result_bytes) (bytes 8192 "arm64\n"))))))))))
+
+(fn host_link (export)
+  (contract (in (exe (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let clang (call cli_add (call cli_cmd (bytes 8192 "xcrun")) (bytes 8192 "clang"))
+    (let arch (call cli_add (call cli_add clang (bytes 8192 "-arch")) (bytes 8192 "arm64"))
+    (let target (call cli_add arch (bytes 8192 "-mmacosx-version-min=11.0"))
+    (let flags (call cli_add target (bytes 8192 "-Wl,-adhoc_codesign"))
+    (let object (call cli_add flags (call cli_cat exe (bytes 8192 ".o")))
+    (let verify (call cli_add (call cli_cmd (bytes 8192 "codesign")) (bytes 8192 "--verify"))
+      (and (call host_run (call cli_add (call cli_add object (bytes 8192 "-o")) exe))
+      (and (call host_run (call cli_add (call cli_add verify (bytes 8192 "--strict")) exe))
+           (call host_arm64 exe)))))))))))
+
+(fn host_relative (export)
+  (contract (in (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len name)
+      (loop (start (u32 0)) (i (range (add n (u32 1))))
+        (if (or (eq i n) (eq (at name i) 47))
+          (let length (sub i start)
+            (if (or (eq length (u32 0))
+                    (and (eq (at name start) 46)
+                      (or (eq length (u32 1)) (and (eq length (u32 2)) (eq (at name (add start (u32 1))) 46)))))
+              (stop false)
+              (next (add i (u32 1)))))
+          (next start))
+        (finish true)))))
+
+(fn host_stage (export)
+  (contract (in (name (array u8 8192)) (root (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call host_relative name)
+      (let dest (call cli_join root name)
+      (let parent (call cli_dir dest)
+        (if (call cli_exists dest) (call host_compare name dest)
+          (and (or (call cli_exists parent)
+                   (call host_run (call cli_add (call cli_add (call cli_cmd (bytes 8192 "mkdir")) (bytes 8192 "-p")) parent)))
+            (call cli_copy name dest))))))))
+
+(fn host_record (export)
+  (contract (in (line (view u8)) (base (array u8 8192)) (logfd u32) (stage bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (gt (len line) (u32 66))
+    (and (and (eq (at line 64) 32) (eq (at line 65) 32))
+      (let empty (fill u8 8192 0) (let hash (copy empty 0 (view line 0 64))
+      (let size (sub (len line) (u32 66))
+      (let name (copy empty 0 (view line 66 size))
+        (and (and (eq (call cli_len name) size) (call host_relative name))
+          (if stage (call host_stage name base)
+            (and (call host_digest (call cli_join base name) hash)
+              (or (eq logfd (u32 4294967295))
+                (and (call cli_print logfd name) (call cli_print logfd (bytes 8192 ": OK\n")))))))))))))))
+
+(fn host_records (export)
+  (contract (in (path (array u8 8192)) (base (array u8 8192)) (logfd u32) (stage bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let data (call host_block path)
+    (let n (second data)
+      (and (and (gt n (u32 0)) (le n (u32 8192)))
+        (loop (start (u32 0)) (i (range n))
+          (if (eq (at (first data) i) 10)
+            (if (call host_record (view (first data) start (sub i start)) base logfd stage)
+              (next (add i (u32 1))) (stop false))
+            (next start))
+          (finish (eq start n))))))))
+
+(fn host_manifest (export)
+  (contract (in (path (array u8 8192)) (base (array u8 8192)) (logfd u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (call host_records path base logfd false)
+        (call host_error (call cli_cat (bytes 8192 "Could not verify ") path)))))
+
+(fn host_manifest_copy (export)
+  (contract (in (path (array u8 8192)) (dest (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call host_stage path dest)
+      (call host_records path dest (u32 4294967295) true))))
+
+(fn host_inputs (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let base (bytes 8192 ".")
+    (let skip (u32 4294967295)
+      (and (call host_manifest (bytes 8192 "compiler/macos/sha256sums") base skip)
+      (and (call host_manifest (bytes 8192 "compiler/sha256sums") base skip)
+           (call host_manifest (bytes 8192 "bootstrap/seed/0/sha256sums") base skip)))))))
+
+(fn host_stem (export)
+  (contract (in (i u32)) (out (array u8 8192)) (require (gt (u32 16) i)) (ensure true))
+  (body
+    (if (eq i (u32 0)) (bytes 8192 "reverse")
+    (if (eq i (u32 1)) (bytes 8192 "staged")
+    (if (eq i (u32 2)) (bytes 8192 "bump")
+    (if (eq i (u32 3)) (bytes 8192 "rotate")
+    (if (eq i (u32 4)) (bytes 8192 "reordered")
+    (if (eq i (u32 5)) (bytes 8192 "words")
+    (if (eq i (u32 6)) (bytes 8192 "reads")
+    (if (eq i (u32 7)) (bytes 8192 "borrow")
+    (if (eq i (u32 8)) (bytes 8192 "faults")
+    (if (eq i (u32 9)) (bytes 8192 "options")
+    (if (eq i (u32 10)) (bytes 8192 "table")
+    (if (eq i (u32 11)) (bytes 8192 "records")
+    (if (eq i (u32 12)) (bytes 8192 "planner")
+    (if (eq i (u32 13)) (bytes 8192 "expander")
+    (if (eq i (u32 14)) (bytes 8192 "b")
+      (bytes 8192 "inspect"))))))))))))))))))
+
+(fn host_fixture (export)
+  (contract (in (i u32)) (out (array u8 8192)) (require (gt (u32 16) i)) (ensure true))
+  (body
+    (if (eq i (u32 0)) (bytes 8192 "docs/fixtures/reverse.apace")
+    (if (eq i (u32 1)) (bytes 8192 "docs/fixtures/staged.apace")
+    (if (eq i (u32 2)) (bytes 8192 "bootstrap/fixtures/bump.apace")
+    (if (eq i (u32 3)) (bytes 8192 "bootstrap/fixtures/rotate.apace")
+    (if (eq i (u32 4)) (bytes 8192 "compiler/fixtures/reordered.apace")
+    (if (eq i (u32 5)) (bytes 8192 "compiler/fixtures/words.apace")
+    (if (eq i (u32 6)) (bytes 8192 "compiler/fixtures/reads.apace")
+    (if (eq i (u32 7)) (bytes 8192 "compiler/fixtures/borrow.apace")
+    (if (eq i (u32 8)) (bytes 8192 "compiler/fixtures/faults.apace")
+    (if (eq i (u32 9)) (bytes 8192 "compiler/fixtures/options.apace")
+    (if (eq i (u32 10)) (bytes 8192 "compiler/fixtures/table.apace")
+    (if (eq i (u32 11)) (bytes 8192 "compiler/fixtures/records.apace")
+    (if (eq i (u32 12)) (bytes 8192 "bootstrap/planner.apace")
+    (if (eq i (u32 13)) (bytes 8192 "bootstrap/expander.apace")
+    (if (eq i (u32 14)) (bytes 8192 "compiler/b.apace")
+      (bytes 8192 "apps/inspect/inspect.apace"))))))))))))))))))

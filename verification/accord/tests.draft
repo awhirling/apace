@@ -1,0 +1,493 @@
+(apace 0)
+
+(fn round_trip (export)
+  (contract (in (name (array u8 8192)) (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call t_context
+           (call cli_cat (bytes 8192 "Reproduce the ") (call cli_cat name (bytes 8192 " source."))))
+         (let folder (call t_path name)
+           (and (call ac_mkdir folder)
+           (and (call cli_copy path (call cli_join folder (bytes 8192 "source")))
+           (and (call export_to
+                  (call cli_add (call t_author (bytes 8192 "canon")) path)
+                  (call t_path (bytes 8192 "expected")))
+                (let snapshot (call run_key
+                                (call cli_add
+                                  (call cli_add
+                                    (call cli_add (call ac_repo (bytes 8192 "snapshot")) folder)
+                                    (bytes 8192 "--source"))
+                                  (bytes 8192 "source")))
+                  (and (call t_run (call ac_program snapshot) (u32 0))
+                  (and (call t_same (call t_path (bytes 8192 "expected")) (call t_out))
+                       (let copy_dir (call t_path (call cli_cat name (bytes 8192 "-copy")))
+                         (and (call t_run
+                                (call cli_add
+                                  (call cli_add (call ac_repo (bytes 8192 "checkout")) snapshot)
+                                  copy_dir)
+                                (u32 0))
+                              (call t_same path (call cli_join copy_dir (bytes 8192 "source")))))))))))))))
+
+(fn private_accord (export)
+  (contract (in (compiler (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Build Accord and exercise both source readers."))
+         (let build (call cli_join (call cli_arg (u32 1)) (bytes 8192 "tools/compile.sh"))
+         (let compile_args (call cli_add (call cli_cmd build) (call t_path (bytes 8192 "target")))
+           (and (call t_run
+                  (call cli_add
+                    (call cli_add (call exercise_tool (bytes 8192 "build-process")) compiler)
+                    (call t_path (bytes 8192 "target")))
+                  (u32 0))
+           (and (call t_run (call cli_add compile_args (call t_path (bytes 8192 "accord"))) (u32 0))
+           (and (call io_setenv (bytes 8192 "ACCORD") (call t_path (bytes 8192 "accord/accord")))
+           (and (call ac_begin (bytes 8192 "Planner checkpoints"))
+                (let host (if (call io_darwin) (bytes 8192 "macos") (bytes 8192 "linux"))
+                  (and (call export_to
+                         (call cli_add
+                           (call cli_add (call exercise_tool (bytes 8192 "c")) (bytes 8192 "assemble"))
+                           host)
+                         (call t_path (bytes 8192 "compiler.apace")))
+                  (and (call round_trip
+                         (bytes 8192 "compiler")
+                         (call t_path (bytes 8192 "compiler.apace")))
+                  (and (call round_trip (bytes 8192 "author") (bytes 8192 "apps/author/author.apace"))
+                  (and (call export_to
+                         (call cli_add compile_args (bytes 8192 "--source"))
+                         (call t_path (bytes 8192 "full.apace")))
+                  (and (call round_trip (bytes 8192 "native") (call t_path (bytes 8192 "full.apace")))
+                       (call cli_print
+                         (u32 1)
+                         (bytes 8192 "Compiler C, author and Accord source round trips passed.\n")))))))))))))))))
+
+(fn planner_save (export)
+  (contract
+    (in (contents (array u8 8192)) (extra bool))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (let ready (call t_write (call cli_join (call ac_tree) (bytes 8192 "planner.apace")) contents)
+    (let args (call cli_add
+                (call cli_add
+                  (call cli_add (call ac_repo (bytes 8192 "snapshot")) (call ac_tree))
+                  (bytes 8192 "--source"))
+                (bytes 8192 "planner.apace"))
+    (let snapshot (call run_key
+                    (if extra
+                      (call cli_add (call cli_add args (bytes 8192 "--file")) (bytes 8192 "guide"))
+                      args))
+    (let saved (call ac_commit snapshot (call ac_head)) (call ac_head)))))))
+
+(fn demo (export)
+  (contract (in (op (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call cli_add (call exercise_tool (bytes 8192 "accord-demo")) op) (call ac_store))))
+
+(fn prepare (export)
+  (contract
+    (in (base (array u8 8192)) (parent (array u8 8192)) (task (array u8 8192)) (event (array u8 8192)))
+    (out (pair (array u8 8192) u32))
+    (require true)
+    (ensure true))
+  (body
+    (call cli_add
+      (call cli_add
+        (call cli_add
+          (call cli_add
+            (call cli_add (call cli_add (call demo (bytes 8192 "prepare")) (call ac_project)) base)
+            parent)
+          task)
+        (call ac_author))
+      event)))
+
+(fn checkpoint (export)
+  (contract
+    (in (task (array u8 8192)) (record_key (array u8 8192)))
+    (out (pair (array u8 8192) u32))
+    (require true)
+    (ensure true))
+  (body
+    (call cli_add
+      (call cli_add (call cli_add (call demo (bytes 8192 "checkpoint")) (call ac_project)) task)
+      record_key)))
+
+(fn replay (export)
+  (contract
+    (in (record_key (array u8 8192)))
+    (out (pair (array u8 8192) u32))
+    (require true)
+    (ensure true))
+  (body
+    (call cli_add (call demo (bytes 8192 "replay")) record_key)))
+
+(fn refuse (export)
+  (contract
+    (in (reason (array u8 8192)) (args (pair (array u8 8192) u32)) (data (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (let prior (call ac_head) (and (call expect_error reason args data) (call expect_head prior)))))
+
+(fn altered (export)
+  (contract
+    (in (saved (array u8 8192)) (name (array u8 8192)) (value (array u8 8192)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (let prefix (call cli_cat name (bytes 8192 " "))
+    (let previous (call ac_line saved prefix)
+    (let found (call t_check (gt (call cli_len previous) (u32 0)) prefix)
+    (let updated (call t_replace
+                   saved
+                   (call cli_cat
+                     (bytes 8192 "\n")
+                     (call cli_cat prefix (call cli_cat previous (bytes 8192 "\n"))))
+                   (call cli_cat
+                     (bytes 8192 "\n")
+                     (call cli_cat prefix (call cli_cat value (bytes 8192 "\n")))))
+    (let changed (call t_check
+                   (not (call cli_eq updated saved))
+                   (bytes 8192 "Expected an altered record."))
+    (let ready (call t_write (call t_path (bytes 8192 "altered")) updated)
+      (call run_key (call cli_add (call ac_repo (bytes 8192 "put")) (call t_path (bytes 8192 "altered"))))))))))))
+
+(fn reset_parent (export)
+  (contract
+    (in
+      (base (array u8 8192))
+      (original (array u8 8192))
+      (task (array u8 8192))
+      (event (array u8 8192))
+      (change (array u8 8192))
+      (record_key (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Restore a stale parent and reject a future base."))
+         (let other (call planner_save (call t_read (bytes 8192 "verification/fixtures/b.apace")) false)
+           (and (call refuse (bytes 8192 "Stale parent") (call prepare base base task event) change)
+           (and (call refuse (bytes 8192 "(0, 0, 1)") (call prepare base other task event) change)
+           (and (call t_run (call ac_advance (bytes 8192 "restore") base other) (u32 0))
+                (let restored (call ac_head)
+                  (and (call t_check
+                         (not (call cli_eq restored base))
+                         (bytes 8192 "Expected the restore to create a new revision."))
+                  (and (call check_key (call ac_resolve restored) original)
+                  (and (call refuse
+                         (bytes 8192 "stale parent")
+                         (call checkpoint task record_key)
+                         (bytes 8192 ""))
+                  (and (call t_run (call cli_add (call ac_repo (bytes 8192 "get")) record_key) (u32 0))
+                       (let previous (call t_read (call t_out))
+                         (and (call t_write
+                                (call t_path (bytes 8192 "duplicate"))
+                                (call cli_cat
+                                  previous
+                                  (call cli_cat
+                                    (bytes 8192 "base ")
+                                    (call cli_cat base (bytes 8192 "\n")))))
+                         (and (call refuse
+                                (bytes 8192 "duplicate field")
+                                (call replay
+                                  (call run_key
+                                    (call cli_add
+                                      (call ac_repo (bytes 8192 "put"))
+                                      (call t_path (bytes 8192 "duplicate")))))
+                                (bytes 8192 ""))
+                              (call refuse
+                                (bytes 8192 "not an ancestor")
+                                (call replay (call altered previous (bytes 8192 "base") restored))
+                                (bytes 8192 "")))))))))))))))))
+
+(fn planner_layout (export)
+  (contract
+    (in (base (array u8 8192)) (task (array u8 8192)) (event (array u8 8192)) (change (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Reject changes to the file set and source layout."))
+    (and (call t_write (call cli_join (call ac_tree) (bytes 8192 "guide")) (bytes 8192 "guide\n"))
+         (let source (call t_read (call t_path (bytes 8192 "start")))
+         (let extra (call planner_save source true)
+           (and (call refuse
+                  (bytes 8192 "canonical planner.apace")
+                  (call prepare base extra task event)
+                  change)
+                (let crlf (call t_replace source (bytes 8192 "(apace 0)\n") (bytes 8192 "(apace 0)\r\n"))
+                (let layout (call planner_save crlf false)
+                  (call refuse
+                    (bytes 8192 "canonical planner.apace")
+                    (call prepare base layout task event)
+                    change))))))))))
+
+(fn verify_receipt (export)
+  (contract
+    (in
+      (base (array u8 8192))
+      (task (array u8 8192))
+      (event (array u8 8192))
+      (record_key (array u8 8192))
+      (candidate (array u8 8192))
+      (recovered (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Replay the same event after another checkpoint."))
+    (and (call export_to (call checkpoint task record_key) (call t_path (bytes 8192 "receipt")))
+         (let revision (call ac_head)
+           (and (call check_key (call ac_resolve revision) candidate)
+           (and (call t_run (call cli_add (call ac_history (bytes 8192 "receipt")) event) (u32 0))
+           (and (call t_same (call t_path (bytes 8192 "receipt")) (call t_out))
+           (and (call t_run (call cli_add (call ac_repo (bytes 8192 "get")) revision) (u32 0))
+           (and (call t_has
+                  (call t_out)
+                  (call cli_cat (bytes 8192 "(checkpoint ") (call cli_cat record_key (bytes 8192 ")"))))
+           (and (call t_input (call prepare base revision task (call ac_id)) recovered (u32 0))
+           (and (call t_is (call t_out) (bytes 8192 ""))
+           (and (call t_has (call t_err) (bytes 8192 "Unchanged"))
+           (and (call expect_head revision)
+                (let later (call planner_save
+                             (call t_read (bytes 8192 "verification/fixtures/base.apace"))
+                             false)
+                  (and (call t_run (call checkpoint task record_key) (u32 0))
+                  (and (call check_key
+                         (call t_field (call t_out) (bytes 8192 "revision"))
+                         (call cli_cat (bytes 8192 "\"") (call cli_cat revision (bytes 8192 "\""))))
+                  (and (call check_key
+                         (call t_field (call t_out) (bytes 8192 "head"))
+                         (call cli_cat (bytes 8192 "\"") (call cli_cat later (bytes 8192 "\""))))
+                       (call expect_head later)))))))))))))))))))
+
+(fn reject_alteration (export)
+  (contract
+    (in
+      (record_data (array u8 8192))
+      (name (array u8 8192))
+      (task (array u8 8192))
+      (original (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (call refuse
+      (bytes 8192 "did not reproduce")
+      (call checkpoint task (call altered record_data name original))
+      (bytes 8192 ""))))
+
+(fn replay_independent (export)
+  (contract
+    (in
+      (base (array u8 8192))
+      (original (array u8 8192))
+      (task (array u8 8192))
+      (event (array u8 8192))
+      (record_key (array u8 8192))
+      (record_data (array u8 8192))
+      (change (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context
+           (bytes 8192 "Replay without the original files and reject altered proof records."))
+    (and (call t_run
+           (call cli_add
+             (call ac_repo (bytes 8192 "get"))
+             (call ac_line record_data (bytes 8192 "proposal ")))
+           (u32 0))
+    (and (call t_is (call t_out) change)
+         (let recovered (call t_read (call t_out))
+         (let cwd (call io_cwd)
+         (let grant (call ac_task_path task)
+           (and (call io_move cwd grant cwd (call t_path (bytes 8192 "grant")) (u32 1))
+           (and (call t_clear (call t_path (bytes 8192 "request")))
+           (and (call t_clear (call t_path (bytes 8192 "start")))
+                (let candidate (call run_key (call replay record_key))
+                  (and (call t_run (call ac_program candidate) (u32 0))
+                  (and (call t_is
+                         (call t_out)
+                         (call t_replace
+                           (call t_read (bytes 8192 "verification/fixtures/a.apace"))
+                           (bytes 8192 "(label advance)")
+                           (bytes 8192 "(label next_write)")))
+                  (and (call refuse
+                         (bytes 8192 "missing or changed")
+                         (call checkpoint task record_key)
+                         (bytes 8192 ""))
+                  (and (call io_move cwd (call t_path (bytes 8192 "grant")) cwd grant (u32 1))
+                  (and (call refuse
+                         (bytes 8192 "different project")
+                         (call cli_add
+                           (call cli_add
+                             (call cli_add (call demo (bytes 8192 "checkpoint")) (call ac_id))
+                             task)
+                           record_key)
+                         (bytes 8192 ""))
+                  (and (call reject_alteration record_data (bytes 8192 "candidate") task original)
+                  (and (call reject_alteration record_data (bytes 8192 "checker") task original)
+                  (and (call reject_alteration record_data (bytes 8192 "apace-read") task original)
+                  (and (call reject_alteration
+                         record_data
+                         (bytes 8192 "apace-declarations")
+                         task
+                         original)
+                       (call verify_receipt base task event record_key candidate recovered))))))))))))))))))))))
+
+(fn renamed_parent (export)
+  (contract
+    (in
+      (base (array u8 8192))
+      (original (array u8 8192))
+      (rev (array u8 8192))
+      (task (array u8 8192))
+      (change (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Verify an issued edit after renaming a helper."))
+    (and (call t_input
+           (call cli_add (call t_author (bytes 8192 "change")) (call t_path (bytes 8192 "start")))
+           (call cli_cat
+             (bytes 8192 "(change ")
+             (call cli_cat rev (bytes 8192 " (set advance (label next_write)))\n")))
+           (u32 0))
+         (let parent (call planner_save (call t_read (call t_out)) false)
+         (let event (call ac_id)
+         (let record_key (call key_with_input (call prepare base parent task event) change)
+           (and (call expect_head parent)
+           (and (call t_run (call cli_add (call ac_repo (bytes 8192 "get")) record_key) (u32 0))
+           (and (call t_has
+                  (call t_out)
+                  (call cli_cat (bytes 8192 "\nbase ") (call cli_cat base (bytes 8192 "\n"))))
+           (and (call t_has
+                  (call t_out)
+                  (call cli_cat (bytes 8192 "\nparent ") (call cli_cat parent (bytes 8192 "\n"))))
+           (and (call t_has
+                  (call t_out)
+                  (call cli_cat (bytes 8192 "\nevent ") (call cli_cat event (bytes 8192 "\n"))))
+           (and (call t_has (call t_out) (bytes 8192 "\nestablished exact 8421376 8421376\n"))
+                (call replay_independent
+                  base
+                  original
+                  task
+                  event
+                  record_key
+                  (call t_read (call t_out))
+                  change))))))))))))))
+
+(fn planner_exact (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Prepare a planner checkpoint without advancing the project."))
+         (let source (bytes 8192 "verification/fixtures/base.apace")
+         (let base (call planner_save (call t_read source) false)
+         (let original (call ac_resolve base)
+           (and (call export_to (call ac_program original) (call t_path (bytes 8192 "start")))
+           (and (call t_same (call t_path (bytes 8192 "start")) source)
+                (let rev (call ac_focus
+                           (call cli_add
+                             (call cli_add
+                               (call t_author (bytes 8192 "focus"))
+                               (call t_path (bytes 8192 "start")))
+                             (bytes 8192 "plan_write")))
+                  (and (call t_write
+                         (call t_path (bytes 8192 "request"))
+                         (bytes 8192 "Remove the redundant check.\n\n"))
+                       (let grant (call cli_cat
+                                    (bytes 8192 "(task remove_guard (base ")
+                                    (call cli_cat
+                                      rev
+                                      (bytes 8192 ") (mode develop)\n  (write plan_write body) (preserve exports))\n")))
+                       (let task (call key_with_input
+                                   (call cli_add
+                                     (call cli_add
+                                       (call cli_add
+                                         (call t_author (bytes 8192 "issue"))
+                                         (call t_path (bytes 8192 "start")))
+                                       (bytes 8192 "--request"))
+                                     (call t_path (bytes 8192 "request")))
+                                   grant)
+                       (let change (call task_change
+                                     rev
+                                     task
+                                     (bytes 8192 "(set plan_write (body (call step size sent count)))"))
+                       (let event (call ac_id)
+                       (let args (call prepare base base task event)
+                         (and (call refuse
+                                (bytes 8192 "outside")
+                                args
+                                (call task_change
+                                  rev
+                                  task
+                                  (bytes 8192 "(set advance (label next_write))")))
+                              (let record_key (call key_with_input args change)
+                                (and (call expect_head base)
+                                (and (call reset_parent base original task event change record_key)
+                                (and (call planner_layout base task event change)
+                                     (call renamed_parent base original rev task change)))))))))))))))))))))
+
+(fn planner_repair (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call t_context (bytes 8192 "Replay an exact-fit repair."))
+         (let bad (bytes 8192 "verification/tests/changed.apace")
+         (let base (call planner_save (call t_read bad) false)
+         (let rev (call ac_focus
+                    (call cli_add
+                      (call cli_add (call t_author (bytes 8192 "focus")) bad)
+                      (bytes 8192 "plan_write")))
+         (let grant (call cli_cat
+                      (bytes 8192 "(task repair (base ")
+                      (call cli_cat
+                        rev
+                        (call cli_cat
+                          (bytes 8192 ") (mode develop)\n  (write plan_write contract body) (preserve exports)\n")
+                          (bytes 8192 "  (replace plan_write (when (eq (sum sent count) size)) (expect (some size))))\n"))))
+         (let task (call key_with_input (call cli_add (call t_author (bytes 8192 "issue")) bad) grant)
+         (let edits (call cli_cat
+                      (bytes 8192 "(set plan_write\n    (contract (in (size u8) (sent u8) (count u8)) (out (option u8))\n")
+                      (call cli_cat
+                        (bytes 8192 "      (require (le sent size))\n      (ensure (eq result\n")
+                        (call cli_cat
+                          (bytes 8192 "        (if (le (sum sent count) size) (some (add sent count)) none)))))\n")
+                          (bytes 8192 "  (set plan_write (body (call step size sent count)))"))))
+         (let record_key (call key_with_input
+                           (call prepare base base task (call ac_id))
+                           (call task_change rev task edits))
+           (and (call t_run (call cli_add (call ac_repo (bytes 8192 "get")) record_key) (u32 0))
+           (and (call t_has (call t_out) (bytes 8192 "\nestablished repair 32896 0 32896\n"))
+                (let fixed (call run_key (call replay record_key))
+                  (and (call t_run (call ac_program fixed) (u32 0))
+                  (and (call t_same (call t_out) (bytes 8192 "verification/fixtures/a.apace"))
+                  (and (call expect_head base)
+                  (and (call t_run
+                         (call cli_add
+                           (call ac_history (bytes 8192 "verify-history"))
+                           (bytes 8192 "--full"))
+                         (u32 0))
+                       (call cli_print
+                         (u32 1)
+                         (bytes 8192 "Accord planner checkpoint and evidence replay passed.\n")))))))))))))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let concurrent_only (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "--concurrent"))
+    (let single (or concurrent_only (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "--refactor")))
+      (if (not (eq (call io_argc) (u32 2)))
+        (call t_usage (bytes 8192 "Usage: accord-tests ACCORD_CHECKOUT | --refactor | --concurrent"))
+        (if single
+          (if (eq (at (call cli_env (bytes 8192 "ACCORD")) 0) 0)
+            (call t_usage (bytes 8192 "Set ACCORD to a built Accord command."))
+            (if concurrent_only (call concurrent) (call refactor)))
+          (if
+            (not (call cli_exists (call cli_join (call cli_arg (u32 1)) (bytes 8192 "tools/compile.sh"))))
+            (call t_usage (bytes 8192 "Pass the path of an Accord checkout."))
+            (and (call private_accord (call cli_join (call ac_workers) (bytes 8192 "compiler")))
+            (and (call planner_exact) (and (call planner_repair) (and (call refactor) (call concurrent))))))))))))

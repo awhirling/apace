@@ -1,0 +1,289 @@
+(fn row_integer (export)
+  (contract (in (n u32)) (out u32) (require true) (ensure true))
+  (body (call cat3 (call txt (bytes 128 "(u32 ")) (call num n) (call close))))
+
+(fn row_primitive (export)
+  (contract (in (k u32)) (out bool) (require true) (ensure true))
+  (body
+    (or (call is k (bytes 128 "u8"))
+        (or (call is k (bytes 128 "u32")) (call is k (bytes 128 "bool"))))))
+
+(fn row_is_wide (export)
+  (contract (in (k u32)) (out bool) (require true) (ensure true))
+  (body
+    (or (call is k (bytes 128 "u32")) (gt (call get (const t_stride) k) (u32 0)))))
+
+(fn wide (export)
+  (contract (in (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call row_is_wide k) (call txt (bytes 128 "true")) (call txt (bytes 128 "false")))))
+
+(fn max_words (export)
+  (contract (in (k u32) (limit u32)) (out u32) (require true) (ensure true))
+  (body
+    (let stride (call get (const t_stride) k)
+      (if (eq stride (u32 0)) limit
+        (if (gt limit (div (u32 4294967295) stride))
+          (call fail (call txt (bytes 128 "Record vector limit exceeds the word index range. Bound its length with min or a guard.")))
+          (mul limit stride))))))
+
+(fn blocks (export)
+  (contract (in (k u32) (limit u32)) (out u32) (require true) (ensure true))
+  (body
+    (let n (call max_words k limit)
+    (let unit (if (call row_is_wide k) (u32 128) (u32 512))
+      (if (eq n (u32 0)) (u32 0) (add (u32 1) (div (sub n (u32 1)) unit)))))))
+
+(fn plus_words (export)
+  (contract (in (pos u32) (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq n (u32 0)) pos
+      (call cat5 (call txt (bytes 128 "(add ")) pos (call space) (call row_integer n) (call close)))))
+
+(fn scaled (export)
+  (contract (in (k u32) (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (let stride (call get (const t_stride) k)
+      (if (or (le stride (u32 1)) (call has (const t_row_id) k)) n
+        (call invoke (call txt (bytes 128 "cv_offset"))
+          (call cat3 n (call space) (call row_integer stride)))))))
+
+(fn count_of (export)
+  (contract (in (k u32) (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (let stride (call get (const t_stride) k)
+      (if (or (le stride (u32 1)) (call has (const t_row_id) k)) n
+        (call cat5 (call txt (bytes 128 "(div ")) n (call space) (call row_integer stride) (call close))))))
+
+(fn add_row_words (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt a (sub (u32 4294967295) b))
+      (call fail (call txt (bytes 128 "Record element size exceeds the word index range.")))
+      (add a b))))
+
+(fn row_element_key (export)
+  (contract (in (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (call atom x)
+      (if (call has (const t_record_layout) k)
+        (call seq2 (call set (const t_type_position) x (u32 1)) (call get (const t_row_key) k))
+        (if (or (call row_primitive k) (call has (const t_stride) k))
+          k
+          (call fail (call txt (bytes 128 "Expected u8, u32, bool or a record element."))))))))
+
+(fn owned_field_words (export)
+  (contract (in (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (call row_element_key (call child x (u32 2)))
+    (let stride (call get (const t_stride) k)
+    (let limit (call get (const t_field_limit) x)
+      (if (and (gt stride (u32 0)) (gt limit (div (u32 4294967295) stride)))
+        (call error_at x (call txt (bytes 128 "Nested row storage exceeds the word index range.")))
+        (let packed (call has (const t_row_id) k)
+        (let n (if (eq stride (u32 0)) limit (mul stride limit))
+          (call seq3
+            (call set (const t_field_element) x k)
+            (call set (const t_field_units) x (if packed limit n))
+            (if packed (call add_row_words (u32 3) n)
+              (let size (if (or (call row_is_wide k) (eq n (u32 0))) n
+                          (add (u32 1) (div (sub n (u32 1)) (u32 4))))
+                (call add_row_words (u32 2) size))))))))))))
+
+(fn words (export)
+  (contract (in (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call has (const t_field_words) x) (call get (const t_field_words) x)
+      (call error_at x (call txt (bytes 128 "Expected a fixed-size ordinary field in a record element."))))))
+
+(fn ordinary_field_words (export)
+  (contract (in (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child x (u32 2))
+    (let b (call child x (u32 3))
+    (let n (call arity x)
+      (if (and (call op_is x (bytes 128 "pair")) (eq n (u32 3)))
+        (call add_row_words (call words a) (call words b))
+      (if (and (call op_is x (bytes 128 "option")) (eq n (u32 2)))
+        (call add_row_words (u32 1) (call words a))
+      (if (and (call op_is x (bytes 128 "array")) (and (eq n (u32 3)) (call numeric b)))
+        (let width (call words a)
+        (let count (call number b)
+          (if (and (gt width (u32 0)) (gt count (div (u32 4294967295) width)))
+            (call error_at x (call txt (bytes 128 "Expected a fixed-size ordinary field in a record element.")))
+            (mul width count))))
+        (call error_at x (call txt (bytes 128 "Expected a fixed-size ordinary field in a record element.")))))))))))
+
+(fn measure_field (export)
+  (contract (in (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let end (call next_node x)
+      (loop (ok (u32 0)) (i (range (sub end x)))
+        (let p (sub end (add i (u32 1)))
+        (let k (call atom p)
+          (if (call failed) (stop (u32 0))
+            (if (gt (call arity p) (u32 0))
+              (next (call set (const t_field_words) p
+                (if (call has (const t_collection_field) p)
+                  (call owned_field_words p)
+                  (call ordinary_field_words p))))
+              (if (call row_primitive k)
+                (next (call set (const t_field_words) p (u32 1)))
+                (if (call has (const t_stride) k)
+                  (next (call set (const t_field_words) p (call get (const t_stride) k)))
+                  (next ok)))))))
+        (finish (call words x))))))
+
+(fn measure_record (export)
+  (contract (in (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let r (call get (const t_record_shape) k)
+    (let size
+      (loop (total (u32 0)) (i (range (sub (call arity r) (u32 1))))
+        (let f (call child r (add i (u32 2)))
+          (if (call failed) (stop (u32 0))
+            (next (call add_row_words total (call measure_field (call child f (u32 2)))))))
+        (finish total))
+    (let stride (call set (const t_stride) k (if (eq size (u32 0)) (u32 1) size))
+      (if (not (call has (const t_record_layout) k)) stride
+        (let key (call cat2 (call txt (bytes 128 "rows:")) k)
+          (call seq3
+            (call set (const t_row_key) k key)
+            (call set (const t_row_id) key k)
+            (if (eq stride (u32 4294967295))
+              (call fail (call txt (bytes 128 "Record and directory exceed the word index range.")))
+              (call set (const t_stride) key (add stride (u32 1))))))))))))
+
+(fn need_row_fields (export)
+  (contract (in (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let r (call get (const t_record_shape) k)
+      (loop (ok (u32 0)) (i (range (sub (call next_node r) r)))
+        (let dep (call atom (add r i))
+          (if (call has (const t_record_shape) dep)
+            (next (call set (const t_needs_stride) dep (u32 1))) (next ok)))
+        (finish ok)))))
+
+(fn pending_stride (export)
+  (contract (in (k u32)) (out bool) (require true) (ensure true))
+  (body (and (call has (const t_needs_stride) k) (not (call has (const t_stride) k)))))
+
+(fn row_words (export)
+  (contract (in (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call has (const t_stride) k) (call get (const t_stride) k)
+      (let n (call g (const t_record_count))
+      (let marked (call set (const t_needs_stride) k (u32 1))
+      (let needs
+        (loop (progress (u32 0)) (i (range n))
+          (let id (call get (const t_record_order) (sub n i))
+            (if (call pending_stride id) (next (call need_row_fields id)) (next progress)))
+          (finish progress))
+        (loop (progress (u32 0)) (i (range n))
+          (let id (call get (const t_record_order) (add i (u32 1)))
+            (if (call failed) (stop (u32 0))
+              (if (call pending_stride id) (next (call measure_record id)) (next progress))))
+          (finish (call get (const t_stride) k)))))))))
+
+(fn ordinary_element (export)
+  (contract (in (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call has (const t_record_layout) k)
+      (call fail (call txt (bytes 128 "An owned record cannot be a fixed array element.")))
+      (if (call has (const t_record_shape) k) (call seq2 (call row_words k) k)
+        (if (call row_primitive k) k
+          (call fail (call txt (bytes 128 "Expected u8, u32, bool or a record element."))))))))
+
+(fn element (export)
+  (contract (in (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (call atom x)
+      (if (call has (const t_record_layout) k)
+        (call seq2 (call row_words k) (call row_element_key x))
+        (call ordinary_element k)))))
+
+(fn codec_id (export)
+  (contract (in (serial u32)) (out u32) (require true) (ensure true))
+  (body
+    (let digits (bytes 128 "@00000000000000000000000000000000")
+      (call txt
+        (loop (st (pair digits serial)) (i (range (u32 10)))
+          (let n (second st)
+          (let d (add 48 (convert u8 (rem n (u32 10))))
+          (let text (put (first st) (sub (u32 32) i) d)
+            (if (le n (u32 9)) (stop text)
+              (next (pair text (div n (u32 10))))))))
+          (finish (first st)))))))
+
+(fn fresh_codec_id (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (loop (empty (u32 0)) (i (range (u32 1048576)))
+      (let id (call codec_id (call inc (const t_generated) (u32 0)))
+        (if (or (call has (const t_used_id) id) (call has (const t_hidden) id))
+          (next empty)
+          (stop id)))
+      (finish (call fail (call txt (bytes 128 "Cannot allocate a row helper ID.")))))))
+
+(fn queue_codec (export)
+  (contract (in (mode u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let id (call fresh_codec_id)
+    (let name (call cat4 (call txt (bytes 128 "cv_")) mode (call txt (bytes 128 "_"))
+                           (call num (call g (const t_generated))))
+    (let index (call inc (const t_queued) (u32 0))
+      (call seq5
+        (call set (const t_codec_name) index name)
+        (call set (const t_codec_mode) index mode)
+        (call set (const t_codec_record) index k)
+        (call set (const t_runtime) name id)
+        (call set2 (const t_codec) mode k name)))))))
+
+(fn row_call (export)
+  (contract
+    (in (mode u32) (k u32) (v u32) (pos u32) (value u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let existing (call get2 (const t_codec) mode k)
+    (let name (if (eq existing (u32 0)) (call queue_codec mode k) existing)
+    (let args (if (call is mode (bytes 128 "zero")) (u32 0)
+                (call cat3 v (call space) pos))
+      (call invoke name
+        (if (call is mode (bytes 128 "write")) (call cat3 args (call space) value) args)))))))
+
+(fn codec_definition (export)
+  (contract
+    (in (name u32) (args u32) (output u32) (pre u32) (expr u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let id (call g (const t_fn))
+    (let header
+      (call cat8 (call txt (bytes 128 "(fn ")) id (call txt (bytes 128 " (label ")) name
+             (call txt (bytes 128 ") (export) (contract ")) args (call txt (bytes 128 ") (out ")) output)
+      (call emit
+        (call cat8 header (call txt (bytes 128 ") (require ")) pre
+            (call txt (bytes 128 ") (ensure true)) (body")) (call get (const t_imports) id)
+            (call space) expr (call txt (bytes 128 "))"))))))))
+
+(fn emit_codec (export)
+  (contract (in (index u32)) (out u32) (require true) (ensure true))
+  (body
+    (let mode (call get (const t_codec_mode) index)
+    (let name (call get (const t_codec_name) index)
+    (let k (call get (const t_codec_record) index)
+    (let id (call assign (const t_fn) (call get (const t_runtime) name))
+      (if (call has (const t_record_layout) k)
+        (call packed_codec mode k name)
+        (call fixed_codec mode k name))))))))
+
+(fn emit_codecs (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (let prior (call g (const t_fn))
+    (let count
+      (loop (n (u32 0)) (i (range (add (mul (u32 4) (call g (const t_record_count))) (u32 1))))
+        (if (or (call failed) (eq n (call g (const t_queued)))) (stop n)
+          (let index (add n (u32 1))
+            (next (call seq2 (call emit_codec index) index))))
+        (finish (call fail (call txt (bytes 128 "Too many row helpers.")))))
+      (call seq2 (call assign (const t_fn) prior) count)))))

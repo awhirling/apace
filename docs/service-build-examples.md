@@ -2,11 +2,13 @@
 
 The [reference build](service-build.md) starts with the [canonical source](fixtures/service-build/writer.apace) and two selected roots. It must reproduce the [plan](fixtures/service-build/writer.plan), all 331 bytes of the [original image](fixtures/service/writer.apx.hex) and the complete [build record](fixtures/service-build/writer.apb).
 
+After [building the tools](fixtures/readme.md), run this from the repository root.
+
 ```sh
-python3 docs/fixtures/service-build/check.py
+.build/fixture-service-build
 ```
 
-Run from the repository root. The [fixture script](fixtures/service-build/check.py) uses Python 3 to check the source forms and expand the [instruction templates](fixtures/service-build/x86_64.txt) into bytes in memory. It never loads the resulting program. The source uses proposed effects and commit forms outside compiler C's current language.
+The [fixture checker](fixtures/service-build/check.draft) validates the source forms and expands the [instruction templates](fixtures/service-build/x86_64.txt) into bytes in memory. It never loads the resulting program. The source uses proposed effects and commit forms outside compiler C's current language.
 
 ## Following the request
 
@@ -75,6 +77,6 @@ The original recipe is 251 bytes including LF. Its digest is `hc4cedd6539b73ed3e
 
 Start with the two-slot variant. Both slots can accept six bytes. Change the slot position at file byte 56 from 1 to 0 and update the image digest in the APB. A shape check still passes. Rebuilding first disagrees at the image. Now change the plan's site row to `(site 0 0 6 2)` and update the plan digest too. The plan, image and record now agree with one another. Rebuilding from source first disagrees at the plan. The source still names `tx`.
 
-The script runs both cases and the comparisons above. Run the [service reader](fixtures/service/check.py) and [host model](fixtures/host/check.py) separately to check their respective boundaries.
+The checker runs both cases and the comparisons above. Run the [service reader](fixtures/service/check.draft) and [host model](fixtures/host/check.draft) separately to check their respective boundaries.
 
 During design, a separate x86-64 emulator exercised the generated images for all 104 widths. For each width use one message with successive byte values, every cursor, every legal positive advance and the three zero-progress answers. This covered 5,460 requests, 209,300 completions and 104 silent finishes. These temporary tests supply examples of behavior. A [native service claim](service-build.md#independent-checking) still needs an argument covering all inputs and allowed machine states.

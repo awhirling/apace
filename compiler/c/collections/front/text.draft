@@ -1,0 +1,292 @@
+(fn text_init (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (if
+      (and (call io_resize (u32 0) (u32 0))
+      (and (call io_resize (u32 0) (u32 8193))
+        (loop (ok true) (i (range (u32 3)))
+          (let slot (add (u32 1) i)
+            (if (and (call io_resize slot (u32 64))
+                     (call io_poke (u32 0) (u32 0) slot (u32 64)))
+              (next ok) (stop false)))
+          (finish ok))))
+      (u32 1) (u32 0))))
+
+(fn text_ok (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (eq (call io_peek (u32 0) (u32 0) (u32 0)) (u32 0))))
+
+(fn text_error (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (let flagged (call io_poke (u32 0) (u32 0) (u32 0) (u32 1)) (u32 0))))
+
+(fn text_reserve (export)
+  (contract
+    (in (slot u32) (row u32) (buf (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let capacity (call io_peek_with (u32 0) (u32 0) slot buf)
+      (or (gt capacity row)
+        (and (le capacity (u32 4194304))
+          (let size (mul capacity (u32 2))
+            (and (call io_resize slot size)
+                 (call io_poke_with (u32 0) (u32 0) slot size buf))))))))
+
+(fn token_size (export)
+  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (body (add (band id (u32 127)) (u32 1))))
+
+(fn token_start (export)
+  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (body (shl (shr (band id (u32 1073741823)) 7) 3)))
+
+(fn token_char (export)
+  (contract (in (pos u32) (buf (array u8 8192))) (out u32) (require true) (ensure true))
+  (body (call io_peek_with (u32 1) (shr pos 7) (band pos (u32 127)) buf)))
+
+(fn token_matches (export)
+  (contract
+    (in (id u32) (s (array u8 128)) (buf (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call token_size id)
+    (let start (call token_start id)
+      (and (or (eq n (len s)) (eq (at s n) 0))
+        (loop (equal true) (i (range n))
+          (if (eq (convert u32 (at s i)) (call token_char (add start i) buf))
+            (next equal) (stop false))
+          (finish equal)))))))
+
+(fn is (export)
+  (contract (in (id u32) (s (array u8 128))) (out bool) (require true) (ensure true))
+  (body
+    (if (eq id (u32 0)) (eq (at s 0) 0)
+      (and (eq (shr id 30) (u32 1))
+           (call token_matches id s (fill u8 8192 0))))))
+
+(fn string_bytes (export)
+  (contract (in (id u32)) (out (array u8 128)) (require true) (ensure true))
+  (body
+    (let buf (fill u8 8192 0)
+    (let start (call token_start id)
+    (let n (if (eq (shr id 30) (u32 1)) (call token_size id) (u32 0))
+      (loop (s (fill u8 128 0)) (i (range n))
+        (next (put s i (convert u8 (call token_char (add start i) buf))))
+        (finish s)))))))
+
+(fn token_insert (export)
+  (contract
+    (in (s (array u8 128)) (n u32) (bucket u32) (word u32) (buf (array u8 8192)))
+    (out u32) (require (and (gt n (u32 0)) (le n (len s)))) (ensure true))
+  (body
+    (let units (call io_peek_with (u32 0) (u32 0) (u32 5) buf)
+    (let after (add units (shr (add n (u32 7)) 3))
+    (let start (shl units 3)
+    (let id (bor (u32 1073741824) (bor (shl units 7) (sub n (u32 1))))
+      (if
+        (and (le after (u32 8388608))
+        (and (call text_reserve (u32 1) (shr (sub after (u32 1)) 4) buf)
+        (and
+          (loop (ok true) (i (range n))
+            (let pos (add start i)
+              (if (call io_poke_with (u32 1) (shr pos 7) (band pos (u32 127))
+                    (convert u32 (at s i)) buf)
+                (next ok) (stop false)))
+            (finish ok))
+        (and (call io_poke_with (u32 0) (u32 0) (u32 5) after buf)
+             (call io_poke_with (u32 0) bucket word id buf)))))
+        id (call text_error))))))))
+
+(fn txt (export)
+  (contract (in (s (array u8 128))) (out u32) (require true) (ensure true))
+  (body
+    (let n
+      (loop (end (len s)) (i (range (len s)))
+        (if (eq (at s i) 0) (stop i) (next end))
+        (finish end))
+      (if (eq n (u32 0)) (u32 0)
+        (let mask (u32 1048575)
+        (let hash
+          (loop (h (u32 0)) (i (range n))
+            (next (band (add (mul h (u32 131)) (convert u32 (at s i))) mask))
+            (finish h))
+        (let buf (fill u8 8192 0)
+          (loop (start hash) (i (range (u32 1048576)))
+            (let pos (band (add start i) mask)
+            (let bucket (add (u32 1) (shr pos 7))
+            (let word (band pos (u32 127))
+            (let id (call io_peek_with (u32 0) bucket word buf)
+              (if (eq id (u32 0)) (stop (call token_insert s n bucket word buf))
+              (if (call token_matches id s buf) (stop id) (next start)))))))
+            (finish (call text_error))))))))))
+
+(fn space (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call txt (bytes 128 " "))))
+
+(fn close (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call txt (bytes 128 ")"))))
+
+(fn num (export)
+  (contract (in (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (let digits (call cli_num n)
+    (let empty (fill u8 128 0)
+      (call txt (copy empty 0 (view digits 0 10)))))))
+
+(fn rope_row (export)
+  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (body (shr (band id (u32 2147483647)) 5)))
+
+(fn rope_word (export)
+  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (body (shl (band id (u32 31)) 2)))
+
+(fn text_size (export)
+  (contract (in (id u32) (buf (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (if (eq id (u32 0)) (u32 0)
+    (if (eq (shr id 30) (u32 1)) (call token_size id)
+      (call io_peek_with (u32 2) (call rope_row id) (add (call rope_word id) (u32 2)) buf)))))
+
+(fn text_length (export)
+  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (body (call text_size id (fill u8 8192 0))))
+
+(fn cat2 (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq a (u32 0)) b
+    (if (eq b (u32 0)) a
+      (let buf (fill u8 8192 0)
+      (let index (call io_peek_with (u32 0) (u32 0) (u32 6) buf)
+      (let row (call rope_row index)
+      (let word (call rope_word index)
+      (let left (call text_size a buf)
+      (let right (call text_size b buf)
+        (if
+          (and (le left (sub (u32 4294967295) right))
+          (and (call text_reserve (u32 2) row buf)
+          (and (call io_poke_with (u32 2) row word a buf)
+          (and (call io_poke_with (u32 2) row (add word (u32 1)) b buf)
+          (and (call io_poke_with (u32 2) row (add word (u32 2)) (add left right) buf)
+               (call io_poke_with (u32 0) (u32 0) (u32 6) (add index (u32 1)) buf))))))
+          (bor (u32 2147483648) index) (call text_error))))))))))))
+
+(fn cat3 (export)
+  (contract (in (a u32) (b u32) (c u32)) (out u32) (require true) (ensure true))
+  (body (call cat2 (call cat2 a b) c)))
+
+(fn cat4 (export)
+  (contract (in (a u32) (b u32) (c u32) (d u32)) (out u32) (require true) (ensure true))
+  (body (call cat2 (call cat2 a b) (call cat2 c d))))
+
+(fn cat5 (export)
+  (contract (in (a u32) (b u32) (c u32) (d u32) (e u32)) (out u32) (require true) (ensure true))
+  (body (call cat2 (call cat3 a b c) (call cat2 d e))))
+
+(fn cat6 (export)
+  (contract (in (a u32) (b u32) (c u32) (d u32) (e u32) (f u32)) (out u32) (require true) (ensure true))
+  (body (call cat2 (call cat3 a b c) (call cat3 d e f))))
+
+(fn cat7 (export)
+  (contract
+    (in (a u32) (b u32) (c u32) (d u32) (e u32) (f u32) (g u32))
+    (out u32) (require true) (ensure true))
+  (body (call cat2 (call cat4 a b c d) (call cat3 e f g))))
+
+(fn cat8 (export)
+  (contract
+    (in (a u32) (b u32) (c u32) (d u32) (e u32) (f u32) (g u32) (h u32))
+    (out u32) (require true) (ensure true))
+  (body (call cat2 (call cat4 a b c d) (call cat4 e f g h))))
+
+(fn starts_with (export)
+  (contract (in (id u32) (prefix (array u8 128))) (out bool) (require true) (ensure true))
+  (body
+    (let s (call string_bytes id)
+      (loop (ok true) (i (range (len prefix)))
+        (if (eq (at prefix i) 0) (stop true)
+          (if (eq (at s i) (at prefix i)) (next ok) (stop false)))
+        (finish ok)))))
+
+(fn text_start (export)
+  (contract (in (stack u32) (id u32) (buf (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call io_poke_with stack (u32 0) (u32 0) (u32 2) buf)
+    (and (call io_poke_with stack (u32 0) (u32 1) (u32 0) buf)
+         (call io_poke_with stack (u32 0) (u32 2) id buf)))))
+
+(fn text_descend (export)
+  (contract
+    (in (stack u32) (top u32) (node u32) (buf (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let row (call rope_row node)
+    (let word (call rope_word node)
+    (let higher (add top (u32 1))
+      (and (call text_reserve stack (shr higher 7) buf)
+      (and (call io_poke_with stack (shr top 7) (band top (u32 127))
+             (call io_peek_with (u32 2) row (add word (u32 1)) buf) buf)
+           (call io_poke_with stack (shr higher 7) (band higher (u32 127))
+             (call io_peek_with (u32 2) row word buf) buf))))))))
+
+(fn text_leaf_byte (export)
+  (contract
+    (in (stack u32) (top u32) (id u32) (buf (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let pos (call io_peek_with stack (u32 0) (u32 1) buf)
+    (let after (add pos (u32 1))
+    (let last (eq after (call token_size id))
+      (if
+        (and (call io_poke_with stack (u32 0) (u32 0)
+               (if last (sub top (u32 1)) top) buf)
+             (call io_poke_with stack (u32 0) (u32 1)
+               (if last (u32 0) after) buf))
+        (call token_char (add (call token_start id) pos) buf)
+        (call text_error)))))))
+
+(fn text_next_byte (export)
+  (contract
+    (in (stack u32) (buf (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (top (call io_peek_with stack (u32 0) (u32 0) buf))
+      (depth (range (u32 1073741824)))
+      (let id (call io_peek_with stack (shr top 7) (band top (u32 127)) buf)
+        (if (eq (shr id 30) (u32 1))
+          (stop (call text_leaf_byte stack top id buf))
+          (if (and (eq (shr id 31) (u32 1))
+                   (call text_descend stack top id buf))
+            (next (add top (u32 1))) (stop (call text_error)))))
+      (finish (call text_error)))))
+
+(fn text_write_block (export)
+  (contract
+    (in (fd u32) (n u32)) (out bool)
+    (require (le n (u32 8192))) (ensure true))
+  (body
+    (loop (data (fill u8 8192 0)) (i (range n))
+      (let ch (call text_next_byte (u32 3) data)
+        (if (or (eq ch (u32 0)) (gt ch (u32 255))) (stop false)
+          (next (put data i (convert u8 ch)))))
+      (finish (call io_write fd data n)))))
+
+(fn write_text (export)
+  (contract (in (fd u32) (id u32)) (out u32) (require true) (ensure true))
+  (body
+    (let buf (fill u8 8192 0)
+    (let n (call text_size id buf)
+      (if
+        (and (call text_ok)
+        (and (call text_start (u32 3) id buf)
+          (loop (left n) (block (range (u32 524289)))
+            (if (eq left (u32 0)) (stop true)
+              (let size (if (gt left (len buf)) (len buf) left)
+                (if (call text_write_block fd size)
+                  (next (sub left size)) (stop false))))
+            (finish false))))
+        (u32 1) (call text_error))))))

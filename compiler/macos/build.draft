@@ -1,0 +1,200 @@
+(apace 0)
+
+(fn mac_sources (export)
+  (contract (in) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let base (call cli_add (call cli_cmd (bytes 8192 "sort")) (bytes 8192 "-"))
+    (let driver (call cli_add base (bytes 8192 "compiler/macos/driver.apace"))
+    (let frontend (call cli_add driver (bytes 8192 "compiler/macos/frontend.apace"))
+    (let arm (call cli_add frontend (bytes 8192 "compiler/macos/arm64.apace"))
+    (let macho (call cli_add arm (bytes 8192 "compiler/macos/macho.apace"))
+    (let optimize (call cli_add macho (bytes 8192 "compiler/macos/optimize.apace"))
+    (let layout (call cli_add optimize (bytes 8192 "compiler/macos/layout.apace"))
+    (let memory (call cli_add layout (bytes 8192 "compiler/macos/memory.apace"))
+      (call cli_add memory (bytes 8192 "compiler/macos/words.apace"))))))))))))
+
+(fn mac_assemble (export)
+  (contract (in (work (array u8 8192)) (program (array u8 8192)) (draft bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let base (call cli_join work (bytes 8192 "base"))
+    (let shared
+      (bytes 8192 "^\\(apace 0\\)$|^\\(fn @[0-9a-f]{32} \\(label (shift_bit|take_octet|diagnostic|array_words|transfer)\\) ")
+    (let select (call cli_add (call cli_add (call cli_cmd (bytes 8192 "grep")) (bytes 8192 "-E")) shared)
+    (let err (bytes 8192 "-")
+      (and (or draft (call host_inputs))
+      (and (eq (call cli_run select (bytes 8192 "compiler/b.apace") base err) (u32 0))
+      (and (eq (call cli_run (call mac_sources) base program err) (u32 0))
+      (and (call io_unlink (call io_cwd) base false)
+           (or draft (call host_digest program
+             (bytes 8192 "9101a37a5f52a9a3dedc93a8e5d8de8949e5bd227efe48a4a19808a8d6dca99f")))))))))))))
+
+(fn mac_cross (export)
+  (contract
+    (in (work (array u8 8192)) (source (array u8 8192)) (program (array u8 8192))
+        (object (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let b (call cli_join work (bytes 8192 "b2"))
+    (let cross (call cli_join work (bytes 8192 "cross"))
+      (and (call host_b2 source work)
+      (and (call host_compile b program cross)
+      (and (call host_digest cross
+             (bytes 8192 "9ad1da1c748ea2b53fefc0f446ba01cd67c28a49d0c5a930e44b150432bdc5f2"))
+      (and (call host_chmod cross)
+           (call host_compile cross program object)))))))))
+
+(fn mac_cross_fixtures (export)
+  (contract (in (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let cross (call cli_join work (bytes 8192 "cross"))
+      (and (call host_test (bytes 8192 "diagnostics") cross)
+      (and
+        (loop (ok true) (i (range (u32 16)))
+          (let name (call cli_cat (call host_stem i) (bytes 8192 ".cross.o"))
+            (if (call host_compile cross (call host_fixture i) (call cli_join work name))
+              (next ok) (stop false)))
+          (finish ok))
+      (and (call io_unlink (call io_cwd) cross false)
+           (call io_unlink (call io_cwd) (call cli_join work (bytes 8192 "b2")) false)))))))
+
+(fn mac_first_object (export)
+  (contract
+    (in (work (array u8 8192)) (mode (array u8 8192)) (source (array u8 8192))
+        (program (array u8 8192)) (object (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call cli_eq mode (bytes 8192 "bootstrap"))
+      (and (call host_compare (call cli_join source (bytes 8192 "mac.apace")) program)
+           (call cli_copy (call cli_join source (bytes 8192 "mac0.o")) object))
+    (if (call cli_eq mode (bytes 8192 "cross"))
+      (call mac_cross work source program object)
+      (let start (call cli_join work (bytes 8192 "start"))
+        (and (call host_compile source program (call cli_join work (bytes 8192 "start.o")))
+        (and (call host_link start)
+             (call host_compile start program object))))))))
+
+(fn mac_self_build (export)
+  (contract (in (work (array u8 8192)) (program (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let zero (call cli_join work (bytes 8192 "mac0"))
+    (let one (call cli_join work (bytes 8192 "mac1"))
+    (let two (call cli_join work (bytes 8192 "mac2"))
+    (let ext (bytes 8192 ".o")
+      (and (call host_link zero)
+      (and (call host_compile zero program (call cli_cat one ext))
+      (and (call host_compare (call cli_cat zero ext) (call cli_cat one ext))
+      (and (call host_link one)
+      (and (call host_compile one program (call cli_cat two ext))
+      (and (call host_compare (call cli_cat one ext) (call cli_cat two ext))
+           (call host_link two)))))))))))))
+
+(fn mac_reference (export)
+  (contract
+    (in (work (array u8 8192)) (source (array u8 8192)) (bootstrap bool)
+        (i u32) (object (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if bootstrap
+      (let name (call cli_cat (call host_stem i) (bytes 8192 ".cross.o"))
+        (call host_compare (call cli_join source name) object))
+      (let reference (call cli_join work (bytes 8192 "reference.o"))
+      (let start (call cli_join work (bytes 8192 "start"))
+        (and (call host_compile start (call host_fixture i) reference)
+        (and (call host_compare reference object)
+             (call io_unlink (call io_cwd) reference false))))))))
+
+(fn mac_native_fixtures (export)
+  (contract (in (work (array u8 8192)) (source (array u8 8192)) (bootstrap bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let compiler (call cli_join work (bytes 8192 "mac2"))
+      (and
+        (loop (ok true) (i (range (u32 16)))
+          (let name (call cli_cat (call host_stem i) (bytes 8192 ".o"))
+          (let object (call cli_join work name)
+            (if (and (call host_compile compiler (call host_fixture i) object)
+                     (call mac_reference work source bootstrap i object))
+              (next ok) (stop false))))
+          (finish ok))
+        (or bootstrap
+          (and (call io_unlink (call io_cwd) (call cli_join work (bytes 8192 "start")) false)
+               (call io_unlink (call io_cwd) (call cli_join work (bytes 8192 "start.o")) false)))))))
+
+(fn mac_rebuild (export)
+  (contract
+    (in (work (array u8 8192)) (mode (array u8 8192)) (source (array u8 8192))
+        (program (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let object (call cli_join work (bytes 8192 "mac0.o"))
+      (and (call mac_first_object work mode source program object)
+      (and (call host_digest object
+             (bytes 8192 "5c17532ab805b5dec58e155b250895f45399cf30741834d9390f2ed728378776"))
+        (if (call cli_eq mode (bytes 8192 "cross"))
+          (call mac_cross_fixtures work)
+          (and (call mac_self_build work program)
+               (call mac_native_fixtures work source (call cli_eq mode (bytes 8192 "bootstrap"))))))))))
+
+(fn mac_build (export)
+  (contract (in (mode (array u8 8192)) (source (array u8 8192))) (out u8)
+    (require true) (ensure true))
+  (body
+    (let work (call cli_temp (fill u8 8192 0))
+      (if (eq (at work 0) 0) 1
+        (let program (call cli_join work (bytes 8192 "mac.apace"))
+        (let assemble (call cli_eq mode (bytes 8192 "assemble"))
+        (let draft (and assemble (call cli_eq source (bytes 8192 "--draft")))
+        (let ready (call mac_assemble work program draft)
+          (if assemble
+            (let printed (and ready (call cli_copy program (bytes 8192 "-")))
+              (if (and (call cli_remove work) printed) 0 1))
+            (call host_publish work (and ready (call mac_rebuild work mode source program))))))))))))
+
+(fn mac_usage (export)
+  (contract (in) (out u8) (require true) (ensure (eq result 2)))
+  (body
+    (let reported (call host_error
+      (bytes 8192 "Usage: .build/macos assemble [--draft] | cross LINUX_B2 | bootstrap CROSS_DIRECTORY | native MAC_COMPILER"))
+      2)))
+
+(fn mac_start (export)
+  (contract (in (mode (array u8 8192)) (arg (array u8 8192))) (out u8)
+    (require true) (ensure true))
+  (body
+    (let source (if (eq (at arg 0) 47) arg (call cli_temp_path (first (call io_getcwd)) arg))
+    (let info (call io_lookup (call io_cwd) source)
+    (let bootstrap (call cli_eq mode (bytes 8192 "bootstrap"))
+    (let kind (if bootstrap (u32 16384) (u32 32768))
+      (if (and (field info valid) (eq (band (field info mode) (u32 61440)) kind))
+        (call mac_build mode source)
+        (let prefix (if bootstrap (bytes 8192 "Missing cross directory ") (bytes 8192 "Missing compiler "))
+        (let reported (call host_error (call cli_cat prefix source)) 1)))))))))
+
+(fn mac_main (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let n (call io_argc)
+    (let mode (call cli_arg (u32 1))
+    (let source (if (eq n (u32 3)) (call cli_arg (u32 2)) (fill u8 8192 0))
+    (let cross (call cli_eq mode (bytes 8192 "cross"))
+      (if (call cli_eq mode (bytes 8192 "assemble"))
+        (if (or (eq n (u32 2)) (and (eq n (u32 3)) (call cli_eq source (bytes 8192 "--draft"))))
+          (call mac_build mode source) (call mac_usage))
+      (if (or (eq (at source 0) 0)
+              (not (or cross (or (call cli_eq mode (bytes 8192 "native"))
+                                 (call cli_eq mode (bytes 8192 "bootstrap"))))))
+        (call mac_usage)
+      (if (eq cross (call io_darwin))
+        (let reported (call host_error
+          (if cross (bytes 8192 "Run cross on Linux x86-64.")
+                    (bytes 8192 "Run the native build on Apple silicon."))) 1)
+        (call mac_start mode source))))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (pair (if (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C")) (call mac_main) 1)
+          (pair input (u32 0)))))

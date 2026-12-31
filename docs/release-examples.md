@@ -88,12 +88,12 @@ Replaying revision 1 cannot restore authority. A different proof cannot repair t
 
 ## Repeat the fixture checks
 
-From the repository root, with OpenSSL supporting Ed25519, run the [offline check](fixtures/release/check.py).
+After [building the tools](fixtures/readme.md), run the [offline check](fixtures/release/check.draft).
 
 ```sh
-python3 docs/fixtures/release/check.py
+.build/fixture-release
 ```
 
 It checks these two snapshot bodies, seven signatures, grants, the pinned selection and the object links through the APV header. It neither enrolls a key nor executes the image. Its pins describe these fixtures only.
 
-The rebuild, source evaluation and symbolic replay used temporary tools during design. A separate x86-64 emulator also ran all 65,793 strings at each of two placements, including one with workspace ending at 2³². These runs cross-check the modeled paths. Additional tests covered competing signed selections, duplicate statements, wrong roles, expiry, withdrawal and both stack limits. The script does not repeat these tests. A maintained Apace checker, independent validation of its machine model and a production host remain open.
+The rebuild, source evaluation and symbolic replay used temporary tools during design. A separate x86-64 emulator also ran all 65,793 strings at each of two placements, including one with workspace ending at 2³². These runs cross-check the modeled paths. Additional tests covered competing signed selections, duplicate statements, wrong roles, expiry, withdrawal and both stack limits. The checker does not repeat these tests. A general checker, independent validation of its machine model and a production host remain open.

@@ -1,0 +1,383 @@
+(apace 0)
+
+(type assignment
+  (shape (record (base (array u8 8192)) (revision (array u8 8192)) (task (array u8 8192)))))
+
+(fn bug (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (bytes 8192 "verification/tests/changed.apace")))
+
+(fn reviewed (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (bytes 8192 "verification/fixtures/a.apace")))
+
+(fn original (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (bytes 8192 "verification/fixtures/base.apace")))
+
+(fn empty (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (fill u8 8192 0)))
+
+(fn admit (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (bytes 8192 "(le sent size)")))
+
+(fn answer (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (bytes 8192 "(if (le (sum sent count) size) (some (add sent count)) none)")))
+
+(fn promise (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_cat (bytes 8192 "(eq result ") (call cli_cat (call answer) (bytes 8192 ")")))))
+
+(fn delegate (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (bytes 8192 "(call step size sent count)")))
+
+(fn guarded (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (bytes 8192 "(if (gt count (sub size sent)) none (call step size sent count))")))
+
+(fn handle (export)
+  (contract (in (kind u8)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let value (call t_slice (call t_read (call t_out)) (u32 0) (u32 65))
+    (let checked (call t_check (eq (at value 0) kind) (bytes 8192 "wrong identifier kind"))
+    (let line (call t_is (call t_out) (call cli_cat value (bytes 8192 "\n")))
+      value)))))
+
+(fn issue_task (export)
+  (contract (in (base (array u8 8192)) (mode u8)) (out $assignment) (require true) (ensure true))
+  (body
+    (let listed (call t_run (call cli_add (call t_author (bytes 8192 "list")) base) (u32 0))
+    (let revision (call t_slice (call t_read (call t_out)) (u32 7) (u32 65))
+    (let repair (bytes 8192 "(replace plan_write (when (eq (sum sent count) size)) (expect (some size)))")
+    (let rules (if (eq mode 1) repair (call empty))
+    (let task (call cli_cat (bytes 8192 "(task repair (base ")
+               (call cli_cat revision
+                 (call cli_cat (bytes 8192 ") (mode develop) (write plan_write contract body) (preserve exports) ")
+                               (call cli_cat rules (bytes 8192 ")\n")))))
+    (let cmd (call cli_add (call t_author (bytes 8192 "issue")) base)
+    (let full (if (eq mode 2)
+                (let file (call t_path (bytes 8192 "request"))
+                (let wrote (call t_write file (call cli_cat repair (bytes 8192 "\n")))
+                  (call cli_add (call cli_add cmd (bytes 8192 "--request")) file)))
+                cmd)
+    (let issued (call t_input full task (u32 0))
+      (make $assignment (base base) (revision revision) (task (call handle 116)))))))))))))
+
+(fn proposal (export)
+  (contract
+    (in (a $assignment) (pre (array u8 8192)) (post (array u8 8192))
+        (body_text (array u8 8192)) (extra (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat (bytes 8192 "(change ")
+    (call cli_cat (field a revision)
+    (call cli_cat (bytes 8192 " (task ")
+    (call cli_cat (field a task)
+    (call cli_cat (bytes 8192 ")\n  (set plan_write (contract (in (size u8) (sent u8) (count u8)) (out (option u8)) (require ")
+    (call cli_cat pre
+    (call cli_cat (bytes 8192 ") (ensure ")
+    (call cli_cat post
+    (call cli_cat (bytes 8192 ")))\n  (set plan_write (body ")
+    (call cli_cat body_text
+    (call cli_cat (bytes 8192 ")) ")
+    (call cli_cat extra (bytes 8192 ")\n")))))))))))))))
+
+(fn fix (export)
+  (contract (in (a $assignment)) (out (array u8 8192)) (require true) (ensure true))
+  (body (call proposal a (call admit) (call promise) (call delegate) (call empty))))
+
+(fn report (export)
+  (contract
+    (in (a $assignment) (other (array u8 8192)) (status u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call t_author (bytes 8192 "diff")) (field a base))
+    (let ran (call t_run (call cli_add (call cli_add cmd other) (bytes 8192 "--json")) status)
+    (let value (call t_field (call t_out) (bytes 8192 "report"))
+    (let checked (call t_check
+          (and (eq (call cli_len value) (u32 67))
+            (and (eq (at value 0) 34) (and (eq (at value 1) 100) (eq (at value 66) 34))))
+          (bytes 8192 "report identifier"))
+      (call t_slice value (u32 1) (u32 65))))))))
+
+(fn adoption (export)
+  (contract
+    (in (a $assignment) (file (array u8 8192)) (key (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call t_author (bytes 8192 "adopt")) (field a base))
+      (call cli_add (call cli_add (call cli_add cmd file) (field a task)) key))))
+
+(fn adopt (export)
+  (contract (in (a $assignment) (file (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let key (call report a file (u32 0))
+    (let ran (call t_run (call adoption a file key) (u32 0))
+      (call handle 97)))))
+
+(fn verify (export)
+  (contract
+    (in (a $assignment) (approval (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cli_add (call t_author (bytes 8192 "verify")) (field a base)) (field a task))
+      (if (eq (at approval 0) 0) cmd
+        (call cli_add (call cli_add cmd (bytes 8192 "--adopt")) approval)))))
+
+(fn accept (export)
+  (contract
+    (in (a $assignment) (approval (array u8 8192)) (change (array u8 8192)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call t_input (call verify a approval) change (u32 0))
+    (and (call t_is (call t_err)
+           (call cli_cat (bytes 8192 "established adoption ") (call cli_cat approval (bytes 8192 "\n"))))
+         (call t_same (call t_out) expected)))))
+
+(fn reject (export)
+  (contract
+    (in (cmd (pair (array u8 8192) u32)) (input (array u8 8192)) (reason (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call t_input cmd input (u32 1))
+    (and (call t_is (call t_out) (call empty))
+         (call t_has (call t_err) reason)))))
+
+(fn reject_file (export)
+  (contract
+    (in (a $assignment) (file (array u8 8192)) (reason (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body (call reject (call adoption a file (call report a file (u32 0))) (call empty) reason)))
+
+(fn mismatch (export)
+  (contract
+    (in (a $assignment) (cmd (pair (array u8 8192) u32))
+        (skip (array u8 8192)) (reason (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let prefix (call cli_cat (bytes 8192 "(if ") (call cli_cat skip (bytes 8192 " none ")))
+    (let post (call cli_cat (bytes 8192 "(eq result ")
+                (call cli_cat prefix (call cli_cat (call answer) (bytes 8192 "))"))))
+    (let body_text (call cli_cat prefix (call cli_cat (call delegate) (bytes 8192 ")")))
+      (call reject cmd (call proposal a (call admit) post body_text (call empty)) reason))))))
+
+(fn reject_rewrites (export)
+  (contract (in (a $assignment) (approval (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call verify a approval)
+    (let wrong_task (call t_replace (call fix a) (field a task) (bytes 8192 "tbad"))
+      (and (call mismatch a cmd (bytes 8192 "(and (eq size 6) (and (eq sent 6) (eq count 0)))")
+                                (bytes 8192 "refuted result 6 6 0"))
+      (and (call mismatch a cmd (bytes 8192 "(and (eq size 6) (and (eq sent 3) (eq count 2)))")
+                                (bytes 8192 "refuted result 6 3 2"))
+      (and (call reject cmd (call proposal a (call admit) (bytes 8192 "true") (call delegate) (call empty))
+                             (bytes 8192 "refuted allowed"))
+      (and (call reject cmd (call proposal a (bytes 8192 "true") (call promise)
+                               (bytes 8192 "(if (gt sent size) none (call step size sent count))") (call empty))
+                             (bytes 8192 "refuted domain"))
+      (and (call reject cmd (call proposal a (call admit) (call promise) (bytes 8192 "none") (call empty))
+                             (bytes 8192 "refuted ensure"))
+      (and (call reject cmd (call proposal a (call admit) (call promise) (call delegate)
+                               (bytes 8192 "(set advance (label advance))"))
+                             (bytes 8192 "outside the issued task"))
+           (call reject cmd wrong_task (bytes 8192 "mismatched task"))))))))))))
+
+(fn decision_race (export)
+  (contract
+    (in (a $assignment) (key (array u8 8192)) (evidence (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let cmd (call adoption a (call reviewed) key)
+    (let output (call t_path (bytes 8192 "concurrent"))
+    (let fd (call io_open (call io_cwd) output (u32 2))
+    (let pid (call io_spawn (first cmd) (second cmd) (u32 0) fd (u32 2))
+    (let closed (call t_check (call io_close fd) output)
+    (let second_run (call t_file (call adoption a (bytes 8192 "-") key) (call reviewed) (u32 0))
+    (let waited (call t_check (eq (call io_wait pid) (u32 0)) (bytes 8192 "concurrent adoption"))
+    (let identical (call t_same (call t_out) output)
+    (let approval (call handle 97)
+    (let saved (call cli_join (call cli_env (bytes 8192 "APACE_TASK_DIR")) approval)
+    (let header (call cli_cat (bytes 8192 "apace-adoption 1 ")
+                   (call cli_cat (field a task) (bytes 8192 "\n")))
+    (let checked (call t_is saved (call cli_cat header
+                    (call cli_cat evidence (call t_read (call reviewed)))))
+      approval))))))))))))))
+
+(fn concurrent_decisions (export)
+  (contract (in (a $assignment)) (out bool) (require true) (ensure true))
+  (body
+    (let key (call report a (call reviewed) (u32 0))
+    (let changed (call t_check
+          (call cli_eq (call t_field (call t_out) (bytes 8192 "changed")) (bytes 8192 "32896"))
+          (bytes 8192 "wrong count of changed inputs"))
+    (let evidence (call t_read (call t_out))
+    (let simple (call verify a (call empty))
+    (let change (call fix a)
+      (and (call reject simple change (bytes 8192 "refuted result"))
+      (and (call reject (call verify a key) change (bytes 8192 "Expected an adoption ID"))
+        (let approval (call decision_race a key evidence)
+          (and (call reject simple change (bytes 8192 "refuted result"))
+          (and (call accept a approval change (call reviewed))
+          (and (call accept a approval
+                  (call proposal a (call admit) (call promise) (call guarded) (call empty)) (call original))
+               (call reject_rewrites a approval))))))))))))))
+
+(fn variant (export)
+  (contract
+    (in (name (array u8 8192)) (old (array u8 8192)) (fresh (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let path (call t_path name)
+    (let text (call t_read (call reviewed))
+    (let found (call t_check (call t_contains text old) old)
+    (let written (call t_write path (call t_replace text old fresh))
+      path))))))
+
+(fn costly_variant (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let deep
+      (loop (expr (call admit)) (i (range (u32 200)))
+        (next (call cli_cat (bytes 8192 "(not ") (call cli_cat expr (bytes 8192 ")"))))
+        (finish expr))
+    (let text (call t_read (call reviewed))
+    (let pos (call t_find text (call admit))
+    (let rest (add pos (call cli_len (call admit)))
+    (let updated (call cli_cat (call t_slice text (u32 0) pos)
+                  (call cli_cat deep (call t_slice text rest (sub (call cli_len text) rest))))
+    (let path (call t_path (bytes 8192 "costly"))
+    (let written (call t_write path updated)
+      path)))))))))
+
+(fn eligibility (export)
+  (contract (in (a $assignment)) (out bool) (require true) (ensure true))
+  (body
+    (let key (call report a (call reviewed) (u32 0))
+    (let renamed (call variant (bytes 8192 "renamed")
+                   (bytes 8192 "(label advance)") (bytes 8192 "(label helper)"))
+    (let replaced (call variant (bytes 8192 "replaced")
+                    (bytes 8192 "@5437") (bytes 8192 "@6437"))
+    (let interface (call variant (bytes 8192 "interface")
+                     (bytes 8192 "(export plan_write)") (bytes 8192 "(export changed)"))
+    (let reason (bytes 8192 "complete comparison")
+      (and (call reject_file a renamed (bytes 8192 "outside the issued task"))
+      (and (call reject_file a replaced (bytes 8192 "same definition IDs"))
+      (and (call reject_file a (call bug) (bytes 8192 "no behavioral change"))
+      (and (call reject_file a (bytes 8192 "verification/tests/restricted.apace") (bytes 8192 "drops admitted inputs"))
+      (and (call reject (call adoption a interface key) (call empty) reason)
+      (and (call reject (call adoption a (bytes 8192 "verification/fixtures/ab.apace") key) (call empty) reason)
+      (and (call reject (call adoption a (bytes 8192 "verification/tests/partial.apace") key) (call empty) reason)
+        (let costly (call costly_variant)
+        (let partial (call report a costly (u32 1))
+          (and (call t_check
+                 (call cli_eq (call t_field (call t_out) (bytes 8192 "coverage")) (bytes 8192 "\"partial\""))
+                 (bytes 8192 "wrong coverage after reaching the check limit"))
+          (and (call reject (call adoption a costly partial) (call empty) reason)
+               (call reject (call adoption (call issue_task (call bug) 1) (call reviewed) key)
+                            (call empty) (bytes 8192 "without replace or extend"))))))))))))))))))))
+
+(fn alternate_checker (export)
+  (contract
+    (in (cmd (pair (array u8 8192) u32)) (change (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let var (bytes 8192 "APACE_AUTHOR_BUILD")
+    (let env (call cli_env var)
+    (let bin (if (eq (at env 0) 0) (bytes 8192 "apps/author/.build") env)
+    (let name (bytes 8192 "APACE_TEST_CHECKER")
+    (let alt (call t_path (bytes 8192 "alternate"))
+    (let cp (call cli_cmd (bytes 8192 "cp"))
+      (and (call t_check (call io_mkdir (call io_cwd) alt (u32 448)) alt)
+      (and (call t_run (call cli_add (call cli_add cp (call cli_join bin (bytes 8192 "author"))) alt) (u32 0))
+      (and (call t_run (call cli_add (call cli_add cp (call cli_exe)) (call cli_join alt (bytes 8192 "check"))) (u32 0))
+      (and (call io_setenv name (call cli_join bin (bytes 8192 "check")))
+      (and (call io_setenv var alt)
+      (and (call reject cmd change (bytes 8192 "comparison has changed"))
+      (and (call io_setenv name (call empty))
+           (call io_setenv var env))))))))))))))))
+
+(fn changed_records (export)
+  (contract
+    (in (a $assignment) (approval (array u8 8192)) (key (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let tasks (call cli_env (bytes 8192 "APACE_TASK_DIR"))
+    (let task (call cli_join tasks (field a task))
+    (let file (call cli_join tasks approval)
+    (let record (call t_read file)
+    (let altered (call t_replace record (bytes 8192 "\"changed\":32896") (bytes 8192 "\"changed\":1"))
+    (let cmd (call verify a approval)
+    (let change (call fix a)
+      (and (call t_clear file)
+      (and (call reject cmd change (bytes 8192 "Unknown adoption"))
+      (and (call t_write file altered)
+      (and (call reject cmd change (bytes 8192 "stored adoption has changed"))
+      (and (call reject (call adoption a (call reviewed) key) (call empty) (bytes 8192 "Cannot store"))
+      (and (call t_write file record)
+      (and (call t_write task (call cli_cat (call t_read task) (bytes 8192 "altered request\n")))
+           (call reject cmd change (bytes 8192 "stored task has changed"))))))))))))))))))
+
+(fn changed_evidence (export)
+  (contract (in (a $assignment)) (out bool) (require true) (ensure true))
+  (body
+    (let approval (call adopt a (call reviewed))
+    (let key (call report a (call reviewed) (u32 0))
+    (let change (call fix a)
+    (let noted (call issue_task (call bug) 2)
+    (let path (call t_path (bytes 8192 "stale"))
+    (let stale (make $assignment (base path) (revision (field a revision)) (task (field a task)))
+    (let reason (bytes 8192 "comparison has changed")
+      (and (call reject (call verify noted approval) change reason)
+      (and (call reject (call adoption a (call original) key) (call empty) (bytes 8192 "does not match"))
+      (and (call t_write path (call cli_cat (call t_read (call bug)) (bytes 8192 "\n")))
+      (and (call reject (call verify stale approval) change reason)
+      (and (call alternate_checker (call verify a approval) change)
+           (call changed_records a approval key)))))))))))))))
+
+(fn extended_domain (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let file (bytes 8192 "verification/fixtures/extended.apace")
+    (let a (call issue_task (call bug) 2)
+    (let approval (call adopt a file)
+    (let change (call proposal a (bytes 8192 "true") (call promise)
+                  (bytes 8192 "(if (gt sent size) none (call step size sent count))") (call empty))
+      (and (call accept a approval change file)
+           (call reject (call verify a approval) (call fix a) (bytes 8192 "refuted domain")))))))))
+
+(fn weaker_guarantee (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let file (bytes 8192 "verification/tests/weaker.apace")
+    (let a (call issue_task (call original) 0)
+    (let approval (call adopt a file)
+    (let change (call proposal a (call admit) (bytes 8192 "true") (call guarded) (call empty))
+      (and (call accept a approval change file)
+           (call reject (call verify a approval)
+             (call proposal a (call admit) (call promise) (call guarded) (call empty))
+             (bytes 8192 "refuted allowed")))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let here (call cli_exe)
+      (if (call cli_eq here (call cli_join (call cli_dir here) (bytes 8192 "check")))
+        (eq (call io_run (call cli_env (bytes 8192 "APACE_TEST_CHECKER"))
+              (u32 1) (u32 0) (u32 1) (u32 2)) (u32 0))
+        (let records (call t_path (bytes 8192 "issuer records"))
+        (let configured (call io_setenv (bytes 8192 "APACE_TASK_DIR") records)
+        (let a (call issue_task (call bug) 0)
+          (and configured
+          (and (call t_context (bytes 8192 "concurrent adoption and rewrites"))
+          (and (call concurrent_decisions a)
+          (and (call t_context (bytes 8192 "eligibility and task scope"))
+          (and (call eligibility a)
+          (and (call t_context (bytes 8192 "extended domain and weaker guarantees"))
+          (and (call extended_domain)
+          (and (call weaker_guarantee)
+          (and (call t_context (bytes 8192 "changed evidence"))
+               (call changed_evidence a)))))))))))))))))

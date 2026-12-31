@@ -1,0 +1,916 @@
+(apace 0)
+
+(type plan
+  (shape
+    (record
+      (width u32)
+      (count u32)
+      (slot u32)
+      (first_limit u32)
+      (last_limit u32)
+      (continuation (array u8 8192)))))
+
+(fn turn_id (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (bytes 8192 "@be1846a3ca87418fb34ed07cef5ed514")))
+
+(fn commit_id (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (bytes 8192 "@8a8c2c5849bd4b688d9cd2aa03a8c697")))
+
+(fn position (export)
+  (contract (in (src (array u8 8192)) (start u32) (part (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let n (call cli_len src)
+      (if (gt start n) (u32 4294967295) (call t_locate src n start part (call cli_len part))))))
+
+(fn section (export)
+  (contract (in (src (array u8 8192)) (start u32) (end u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (and (le start end) (gt (len src) end)) (call t_slice src start (sub end start)) (bytes 8192 ""))))
+
+(fn line (export)
+  (contract (in (src (array u8 8192)) (start u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body (call section src start (call position src start (bytes 8192 "\n")))))
+
+(fn digit (export)
+  (contract (in (c u8)) (out bool) (require true) (ensure true))
+  (body (and (le 48 c) (le c 57))))
+
+(fn hex_digit (export)
+  (contract (in (c u8)) (out u8) (require true) (ensure true))
+  (body (if (call digit c) (sub c 48) (if (and (le 97 c) (le c 102)) (sub c 87) 255))))
+
+(fn hex_pair (export)
+  (contract (in (src (array u8 8192)) (i u32)) (out u8) (require (le i (u32 8190))) (ensure true))
+  (body
+    (let hi (call hex_digit (at src i))
+    (let lo (call hex_digit (at src (add i (u32 1))))
+    (let valid (call t_check (and (le hi 15) (le lo 15)) (bytes 8192 "Invalid hexadecimal field."))
+      (bor (shl hi 4) lo))))))
+
+(fn positive (export)
+  (contract (in (src (array u8 8192)) (prefix (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let p (call t_find src prefix)
+      (if (gt p (u32 8191)) (u32 0)
+        (let start (add p (call cli_len prefix))
+          (loop (value (u32 0)) (i (range (sub (len src) start)))
+            (let c (at src (add start i))
+              (if (not (call digit c)) (stop value)
+                (let d (convert u32 (sub c 48))
+                  (if (gt value (div (sub (u32 4294967295) d) (u32 10))) (stop (u32 0))
+                    (next (add (mul value (u32 10)) d))))))
+            (finish (u32 0))))))))
+
+(fn valid_id (export)
+  (contract (in (id (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (at id 0) 64)
+      (loop (ok true) (i (range (u32 32)))
+        (if (le (call hex_digit (at id (add i (u32 1)))) 15) (next ok) (stop false))
+        (finish ok)))))
+
+(fn ordered (export)
+  (contract (in (a (array u8 8192)) (b (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok false) (i (range (u32 33)))
+      (if (eq (at a i) (at b i)) (next ok) (stop (gt (at b i) (at a i))))
+      (finish false))))
+
+(fn source_label (export)
+  (contract (in (line (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let name (call section line (u32 45) (call position line (u32 45) (bytes 8192 ")")))
+      (if
+        (and (gt (call cli_len name) (u32 0))
+          (loop (ok true) (i (range (call cli_len name)))
+            (let c (at name i)
+              (if (or (eq c 95) (or (and (le 97 c) (le c 122)) (and (gt i (u32 0)) (call digit c))))
+                (next ok)
+                (stop false)))
+            (finish true)))
+        (call cli_cat (bytes 8192 "(label ") (call cli_cat name (bytes 8192 ")")))
+        (bytes 8192 "")))))
+
+(fn slots (export)
+  (contract (in (plan $plan)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let first_name
+      (if (eq (field plan slot) (u32 0)) (bytes 8192 "(tx (write ") (bytes 8192 "(audit (write "))
+    (let second_name
+      (if (eq (field plan slot) (u32 0)) (bytes 8192 " (audit (write ") (bytes 8192 " (tx (write "))
+    (let one
+      (call cli_cat first_name (call cli_cat (call cli_num (field plan first_limit)) (bytes 8192 "))")))
+      (if (eq (field plan count) (u32 1)) one
+        (call cli_cat one
+        (call cli_cat second_name
+        (call cli_cat (call cli_num (field plan last_limit))
+          (bytes 8192 "))"))))))))))
+
+(fn checked_form (export)
+  (contract (in (actual (array u8 8192)) (pattern (array u8 8192)) (plan $plan))
+    (out bool) (require true) (ensure true))
+  (body
+    (let new_label (call source_label actual)
+    (let old_label (call source_label pattern)
+    (let size (call cli_num (field plan width))
+    (let named (call t_replace pattern old_label new_label)
+    (let linked
+      (call t_replace named (bytes 8192 "@70a3d476cf704d909f3546336d13a7cb") (field plan continuation))
+    (let array_size
+      (call t_replace
+        linked
+        (bytes 8192 "(array u8 6)")
+        (call cli_cat (bytes 8192 "(array u8 ") (call cli_cat size (bytes 8192 ")"))))
+    (let sized
+      (call t_replace
+        array_size
+        (bytes 8192 "(u32 6)")
+        (call cli_cat (bytes 8192 "(u32 ") (call cli_cat size (bytes 8192 ")"))))
+    (let form (call t_replace sized (bytes 8192 "(tx (write 6))") (call slots plan))
+      (and (gt (call cli_len new_label) (u32 0)) (call cli_eq form actual))))))))))))
+
+(fn find_form (export)
+  (contract (in (source (array u8 8192)) (id (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let p (call t_find source (call cli_cat (bytes 8192 "(fn ") (call cli_cat id (bytes 8192 " "))))
+      (if (and (gt p (u32 0)) (and (gt (len source) p) (eq (at source (sub p (u32 1))) 10)))
+        (call line source p)
+        (bytes 8192 "")))))
+
+(fn lower (export)
+  (contract (in (base (array u8 8192)) (source (array u8 8192)))
+    (out (pair bool $plan)) (require true) (ensure true))
+  (body
+    (let first_form (call line source (u32 10))
+    (let second_start (add (u32 11) (call cli_len first_form))
+    (let second_form (call line source second_start)
+    (let last_start (add (add second_start (u32 1)) (call cli_len second_form))
+    (let third_form (call line source last_start)
+    (let a (call t_slice first_form (u32 4) (u32 33))
+    (let b (call t_slice second_form (u32 4) (u32 33))
+    (let c (call t_slice third_form (u32 4) (u32 33))
+    (let continuation
+      (if (and (not (call cli_eq a (call turn_id))) (not (call cli_eq a (call commit_id)))) a
+      (if (and (not (call cli_eq b (call turn_id))) (not (call cli_eq b (call commit_id)))) b
+        c))
+    (let turn (call find_form source (call turn_id))
+    (let width (call positive turn (bytes 8192 "(array u8 "))
+    (let tx (call positive turn (bytes 8192 "(tx (write "))
+    (let audit (call positive turn (bytes 8192 "(audit (write "))
+    (let audit_first
+      (gt (call t_find turn (bytes 8192 "(tx (write ")) (call t_find turn (bytes 8192 "(audit (write ")))
+    (let plan
+      (make $plan
+        (width width)
+        (count (if (eq audit (u32 0)) (u32 1) (u32 2)))
+        (slot (if audit_first (u32 1) (u32 0)))
+        (first_limit (if audit_first audit tx))
+        (last_limit (if audit_first tx audit))
+        (continuation continuation))
+    (let valid
+      (and (eq (call t_find source (bytes 8192 "(apace 0)\n")) (u32 0))
+      (and (eq (call cli_len source) (add (add last_start (u32 1)) (call cli_len third_form)))
+      (and (call valid_id a)
+      (and (call valid_id b)
+      (and (call valid_id c)
+      (and (call ordered a b)
+      (and (call ordered b c)
+      (and (gt width (u32 0))
+      (and (le width (u32 104))
+      (and (le width tx)
+      (and (call checked_form turn (call find_form base (call turn_id)) plan)
+      (and
+        (call checked_form
+          (call find_form source (call commit_id))
+          (call find_form base (call commit_id))
+          plan)
+        (call checked_form (call find_form source continuation) (call line base (u32 10)) plan)))))))))))))
+      (pair valid plan)))))))))))))))))))
+
+(fn encode (export)
+  (contract (in (plan $plan)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let width (call cli_num (field plan width))
+    (let extra
+      (if (eq (field plan count) (u32 2))
+        (call cli_cat (bytes 8192 "(slot 1 write 0 ")
+        (call cli_cat (call cli_num (field plan last_limit))
+          (bytes 8192 ")\n")))
+        (bytes 8192 ""))
+    (let header
+      (call cli_cat (bytes 8192 "(plan suffix 0 (prefix ")
+      (call cli_cat width
+      (call cli_cat (bytes 8192 "))\n(slot 0 write 0 ")
+      (call cli_cat (call cli_num (field plan first_limit))
+      (call cli_cat (bytes 8192 ")\n")
+        extra)))))
+    (let site
+      (call cli_cat (bytes 8192 "(site 0 ")
+      (call cli_cat (call cli_num (field plan slot))
+      (call cli_cat (bytes 8192 " ")
+      (call cli_cat width
+        (bytes 8192 " 2)\n")))))
+    (let entries
+      (call cli_cat (bytes 8192 "(entry 0 ")
+      (call cli_cat (call turn_id)
+      (call cli_cat (bytes 8192 " suffix 0)\n(entry 1 ")
+      (call cli_cat (call commit_id)
+      (call cli_cat (bytes 8192 " commit)\n(entry 2 ")
+      (call cli_cat (field plan continuation)
+        (bytes 8192 " advance)\n")))))))
+      (call cli_cat header (call cli_cat site entries)))))))))
+
+(type token (shape (record (start u32) (end u32) (pc u32) (instruction u32) (size u32))))
+
+(type layout (shape (record (tokens (array $token 256)) (count u32) (size u32))))
+
+(fn whitespace (export)
+  (contract (in (c u8)) (out bool) (require true) (ensure true))
+  (body (or (eq c 10) (eq c 32))))
+
+(fn skip (export)
+  (contract (in (text (array u8 8192)) (pos u32) (blank bool))
+    (out u32) (require (le pos (len text))) (ensure true))
+  (body
+    (loop (end (len text)) (i (range (sub (len text) pos)))
+      (let at_pos (add i pos)
+      (let c (at text at_pos)
+        (if (or (eq c 0) (not (eq blank (call whitespace c)))) (stop at_pos) (next end))))
+      (finish end))))
+
+(fn is_hex (export)
+  (contract (in (data (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (call cli_len data)))
+      (if (le (call hex_digit (at data i)) 15) (next ok) (stop false))
+      (finish ok))))
+
+(fn symbol_name (export)
+  (contract (in (text (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (call cli_len text)))
+      (let c (at text i) (if (and (le 97 c) (le c 122)) (next ok) (stop false)))
+      (finish ok))))
+
+(fn token_size (export)
+  (contract (in (text (array u8 8192)) (first_token bool)) (out u32) (require true) (ensure true))
+  (body
+    (if (and first_token (call symbol_name text)) (u32 0)
+    (if (call cli_eq text (bytes 8192 "domain")) (u32 4)
+    (if (call is_hex text)
+      (let n (call cli_len text)
+      (let checked (call t_check (eq (rem n (u32 2)) (u32 0)) (bytes 8192 "Odd hexadecimal width."))
+        (div n (u32 2))))
+      (u32 1))))))
+
+(fn layout_code (export)
+  (contract (in (text (array u8 8192))) (out $layout) (require true) (ensure true))
+  (body
+    (let blank
+      (make $token (start (u32 0)) (end (u32 0)) (pc (u32 0)) (instruction (u32 0)) (size (u32 0)))
+      (loop (rows (fill $token 256 blank)) (i (range (u32 256)))
+        (let prev (if (eq i (u32 0)) blank (at rows (sub i (u32 1))))
+        (let pc (add (field prev pc) (field prev size))
+        (let start (call skip text (field prev end) true)
+          (if (or (eq start (len text)) (eq (at text start) 0))
+            (stop (make $layout (tokens rows) (count i) (size pc)))
+            (let end (call skip text start false)
+            (let line_start (or (eq start (u32 0)) (eq (at text (sub start (u32 1))) 10))
+            (let field_text (call section text start end)
+            (let item
+              (make $token
+                (start start)
+                (end end)
+                (pc pc)
+                (instruction (if line_start pc (field prev instruction)))
+                (size (call token_size field_text line_start)))
+              (next (put rows i item))))))))))
+        (finish (make $layout (tokens rows) (count (u32 0)) (size (u32 0))))))))
+
+(fn lookup (export)
+  (contract (in (text (array u8 8192)) (index $layout) (name (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let absent (u32 4294967295)
+    (let found
+      (loop (pos absent) (i (range (field index count)))
+        (let item (at (field index tokens) i)
+          (if
+            (and (eq (field item size) (u32 0))
+              (call cli_eq (call section text (field item start) (field item end)) name))
+            (let ok (call t_check (eq pos absent) (bytes 8192 "Duplicate branch label."))
+              (next (field item pc)))
+            (next pos)))
+        (finish pos))
+    (let valid (call t_check (not (eq found absent)) (call cli_cat (bytes 8192 "Missing target ") name))
+      found)))))
+
+(fn word (export)
+  (contract (in (bytes_out (array u8 8192)) (offset u32) (value u32))
+    (out (array u8 8192)) (require (le offset (u32 8188))) (ensure true))
+  (body
+    (loop (out_data bytes_out) (i (range (u32 4)))
+      (let byte (convert u8 (band (shr value (convert u8 (mul (u32 8) i))) (u32 255)))
+        (next (put out_data (add offset i) byte)))
+      (finish out_data))))
+
+(fn displacement (export)
+  (contract (in (origin u32) (dest u32)) (out u8) (require true) (ensure true))
+  (body
+    (let rel (add origin (u32 1))
+    (let valid
+      (call t_check
+        (and (le dest (add rel (u32 127))) (le rel (add dest (u32 128))))
+        (bytes 8192 "Branch target out of range."))
+      (convert u8 (band (sub (add dest (u32 256)) rel) (u32 255)))))))
+
+(fn padding (export)
+  (contract (in (width u32))
+    (out u32) (require (and (gt width (u32 0)) (le width (u32 104)))) (ensure true))
+  (body (mul (div (add width (u32 3)) (u32 4)) (u32 4))))
+
+(fn emit_token (export)
+  (contract (in (text (array u8 8192)) (index $layout) (width u32) (item $token) (data (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let s (call section text (field item start) (field item end))
+    (let pc (field item pc)
+      (if (eq (field item size) (u32 0)) data
+      (if (call cli_eq s (bytes 8192 "N")) (put data pc (convert u8 width))
+      (if (eq (at s 0) 80)
+        (let delta (call positive s (bytes 8192 "+"))
+        (let valid
+          (call t_check
+            (or (call cli_eq s (bytes 8192 "P"))
+              (call cli_eq s (call cli_cat (bytes 8192 "P+") (call cli_num delta))))
+            (bytes 8192 "Invalid frame offset."))
+          (put data pc (convert u8 (add (call padding width) delta)))))
+      (if (call cli_eq s (bytes 8192 "domain")) (call word data pc (bnot (add pc (u32 3))))
+      (if (call is_hex s)
+        (loop (dst data) (i (range (field item size)))
+          (next (put dst (add pc i) (call hex_pair s (mul i (u32 2)))))
+          (finish dst))
+        (put data pc (call displacement pc (call lookup text index s))))))))))))
+
+(fn emit_code (export)
+  (contract (in (text (array u8 8192)) (index $layout) (width u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (code (fill u8 8192 0)) (i (range (field index count)))
+      (next (call emit_token text index width (at (field index tokens) i) code))
+      (finish code))))
+
+(fn phase_id (export)
+  (contract (in (plan $plan) (i u32)) (out (array u8 8192)) (require (le i (u32 2))) (ensure true))
+  (body (if (eq i (u32 0)) (call turn_id) (if (eq i (u32 1)) (call commit_id) (field plan continuation)))))
+
+(fn workspace (export)
+  (contract (in (plan $plan) (i u32)) (out u32) (require (le i (u32 2))) (ensure true))
+  (body (if (eq i (u32 0)) (add (call padding (field plan width)) (u32 24)) (u32 20))))
+
+(fn directory (export)
+  (contract (in (plan $plan))
+    (out u32) (require (or (eq (field plan count) (u32 1)) (eq (field plan count) (u32 2)))) (ensure true))
+  (body (add (u32 48) (mul (u32 8) (field plan count)))))
+
+(fn offsets (export)
+  (contract (in (text (array u8 8192)) (index $layout)) (out (array u32 4)) (require true) (ensure true))
+  (body
+    (put
+      (put
+        (put
+          (put (fill u32 4 (u32 0)) 0 (call lookup text index (bytes 8192 "suffix")))
+          1
+          (call lookup text index (bytes 8192 "commit")))
+        2
+        (call lookup text index (bytes 8192 "advance")))
+      3
+      (field index size))))
+
+(fn emit_image (export)
+  (contract (in (plan $plan) (code (array u8 8192)) (starts (array u32 4)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let magic (bytes 8192 "APX\x00\x01\x00\x00\x00\x01\x00\x00\x00\x02")
+    (let header
+      (call word
+        (call word (call word magic (u32 16) (at starts 3)) (u32 20) (field plan width))
+        (u32 24)
+        (field plan count))
+    (let counts (call word (call word header (u32 28) (u32 1)) (u32 32) (u32 1))
+    (let declared
+      (loop (data counts) (i (range (field plan count)))
+        (let at_slot (add (u32 40) (mul i (u32 8)))
+        (let limit (if (eq i (u32 0)) (field plan first_limit) (field plan last_limit))
+          (next (call word (call word data at_slot (u32 1)) (add at_slot (u32 4)) limit))))
+        (finish data))
+    (let base (call directory plan)
+    (let site
+      (call word
+        (call word declared (sub base (u32 8)) (field plan slot))
+        (sub base (u32 4))
+        (field plan width))
+    (let rows
+      (loop (data site) (i (range (u32 3)))
+        (let id (call phase_id plan i)
+        (let offset (add base (mul i (u32 28)))
+        (let named
+          (loop (row data) (j (range (u32 16)))
+            (next (put row (add offset j) (call hex_pair id (add (u32 1) (mul (u32 2) j)))))
+            (finish row))
+        (let placed (call word named (add offset (u32 16)) (at starts i))
+        (let sized (call word placed (add offset (u32 20)) (call workspace plan i))
+          (next (call word sized (add offset (u32 24)) (u32 8))))))))
+        (finish data))
+      (copy rows (add base (u32 84)) (view code 0 (at starts 3))))))))))))
+
+(fn digest (export)
+  (contract (in (data (array u8 8192)) (n u32))
+    (out (array u8 8192)) (require (le n (len data))) (ensure true))
+  (body
+    (let path (call t_path (bytes 8192 "data"))
+    (let saved (call t_bytes path data n)
+    (let hash (call cli_digest path)
+    (let checked (call t_check (eq (call cli_len hash) (u32 64)) (bytes 8192 "Cannot hash fixture."))
+      (call cli_cat (bytes 8192 "h") hash)))))))
+
+(fn reference (export)
+  (contract (in (data (array u8 8192)) (n u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_cat (call cli_num n) (call cli_cat (bytes 8192 " ") (call digest data n)))))
+
+(fn recipe (export)
+  (contract (in (source (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat (bytes 8192 "(apb 1 (source ")
+    (call cli_cat (call reference source (call cli_len source))
+    (call cli_cat (bytes 8192 ") (turn ")
+    (call cli_cat (call turn_id)
+    (call cli_cat (bytes 8192 ") (commit ")
+    (call cli_cat (call commit_id)
+      (bytes 8192 ") (lower suffix 0 reference) (emit service_x86_64 0 reference) (checks prefix 0))\n")))))))))
+
+(fn source_at (export)
+  (contract (in (src (array u8 8192)) (after u32) (form (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let pos (call position src after form)
+    (let found (call t_check (gt (call cli_len src) pos) form)
+      (call cli_num pos)))))
+
+(fn slot_report (export)
+  (contract (in (source (array u8 8192)) (plan $plan)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (report (bytes 8192 "")) (i (range (field plan count)))
+      (let slot (if (eq i (field plan slot)) (bytes 8192 "(tx (write ") (bytes 8192 "(audit (write "))
+      (let origin (call source_at source (u32 0) slot)
+      (let dest (call cli_num (add (u32 40) (mul (u32 8) i)))
+        (next
+          (call cli_cat report
+          (call cli_cat (bytes 8192 "(slot ")
+          (call cli_cat (call cli_num i)
+          (call cli_cat (bytes 8192 " ")
+          (call cli_cat origin
+          (call cli_cat (bytes 8192 " ")
+          (call cli_cat dest
+            (bytes 8192 ")\n"))))))))))))
+      (finish report))))
+
+(fn text_start (export)
+  (contract (in (plan $plan)) (out u32) (require true) (ensure true))
+  (body (add (call directory plan) (u32 84))))
+
+(fn issue_report (export)
+  (contract (in (source (array u8 8192)) (text (array u8 8192)) (plan $plan) (index $layout))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let pc
+      (loop (pos (field index size)) (i (range (field index count)))
+        (let item (at (field index tokens) i)
+          (if (call cli_eq (call section text (field item start) (field item end)) (bytes 8192 "c3"))
+            (stop (field item pc))
+            (next pos)))
+        (finish pos))
+    (let valid (call t_check (gt (field index size) pc) (bytes 8192 "Missing issue return."))
+      (call cli_cat (bytes 8192 "(issue 0 ")
+      (call cli_cat (call source_at source (u32 0) (bytes 8192 "(issue "))
+      (call cli_cat (bytes 8192 " ")
+      (call cli_cat (call source_at source (u32 0) (bytes 8192 "(resume "))
+      (call cli_cat (bytes 8192 " ")
+      (call cli_cat (call cli_num (sub (call directory plan) (u32 8)))
+      (call cli_cat (bytes 8192 " ")
+      (call cli_cat (call cli_num (add (call text_start plan) pc))
+        (bytes 8192 ")\n")))))))))))))
+
+(fn phase_report (export)
+  (contract (in (plan $plan) (starts (array u32 4))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let base (call text_start plan)
+      (loop (report (bytes 8192 "")) (i (range (u32 3)))
+        (let entry (call cli_num (add (call directory plan) (mul (u32 28) i)))
+        (let begin (call cli_num (add base (at starts i)))
+        (let end (call cli_num (add base (at starts (add i (u32 1)))))
+        (let bytes_needed (call cli_num (call workspace plan i))
+          (next
+            (call cli_cat report
+            (call cli_cat (bytes 8192 "(phase ")
+            (call cli_cat (call cli_num i)
+            (call cli_cat (bytes 8192 " ")
+            (call cli_cat entry
+            (call cli_cat (bytes 8192 " ")
+            (call cli_cat begin
+            (call cli_cat (bytes 8192 " ")
+            (call cli_cat end
+            (call cli_cat (bytes 8192 " ")
+            (call cli_cat bytes_needed
+              (bytes 8192 " 8)\n")))))))))))))))))
+        (finish report)))))
+
+(fn guards (export)
+  (contract (in (text (array u8 8192)) (index $layout) (base u32) (start u32) (end u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (report (bytes 8192 "")) (i (range (field index count)))
+      (let item (at (field index tokens) i)
+        (if
+          (and (le start (field item pc))
+          (and (gt end (field item pc))
+            (call cli_eq (call section text (field item start) (field item end)) (bytes 8192 "domain"))))
+          (next
+            (call cli_cat report
+            (call cli_cat (bytes 8192 " ")
+              (call cli_num (add base (field item instruction))))))
+          (next report)))
+      (finish report))))
+
+(fn turn_checks (export)
+  (contract (in (src (array u8 8192)) (start u32) (guarantee (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let issue_pos (call position src start (bytes 8192 "(issue "))
+      (call cli_cat (bytes 8192 "(inside 0 ")
+      (call cli_cat (call source_at src start (bytes 8192 "(write line"))
+      (call cli_cat (bytes 8192 " ")
+      (call cli_cat guarantee
+      (call cli_cat (bytes 8192 ")\n")
+      (call cli_cat (bytes 8192 "(inside 0 ")
+      (call cli_cat (call source_at src start (bytes 8192 "(sub "))
+      (call cli_cat (bytes 8192 " ")
+      (call cli_cat guarantee
+      (call cli_cat (bytes 8192 ")\n")
+      (call cli_cat (bytes 8192 "(host 0 ")
+      (call cli_cat (call source_at src issue_pos (bytes 8192 "(write line"))
+      (call cli_cat (bytes 8192 " write_range)\n")
+      (call cli_cat (bytes 8192 "(omit 0 ")
+      (call cli_cat (call source_at src issue_pos (bytes 8192 "(sub "))
+        (bytes 8192 " remaining)\n")))))))))))))))))))
+
+(fn checks (export)
+  (contract
+    (in (src (array u8 8192)) (text (array u8 8192)) (plan $plan) (index $layout) (starts (array u32 4)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (loop (report (bytes 8192 "")) (i (range (u32 3)))
+      (let start (call t_find src (call cli_cat (bytes 8192 "(fn ") (call phase_id plan i)))
+      (let requirement (call source_at src start (bytes 8192 "(require "))
+      (let guarantee (call source_at src start (bytes 8192 "(ensure "))
+      (let phase (call cli_num i)
+      (let branches
+        (call guards text index (call text_start plan) (at starts i) (at starts (add i (u32 1))))
+      (let kind
+        (if (eq i (u32 0)) (bytes 8192 "suffix")
+        (if (eq i (u32 1)) (bytes 8192 "commit")
+          (bytes 8192 "resume")))
+      (let extra
+        (if (eq i (u32 0)) (call turn_checks src start guarantee)
+        (if (eq i (u32 2))
+          (call cli_cat (bytes 8192 "(omit 2 ")
+          (call cli_cat (call source_at src start (bytes 8192 "(add "))
+            (bytes 8192 " checked_sum)\n")))
+          (bytes 8192 "")))
+        (next
+          (call cli_cat report
+          (call cli_cat (bytes 8192 "(retain ")
+          (call cli_cat phase
+          (call cli_cat (bytes 8192 " ")
+          (call cli_cat requirement
+          (call cli_cat (bytes 8192 " 67")
+          (call cli_cat branches
+          (call cli_cat (bytes 8192 ")\n")
+          (call cli_cat (bytes 8192 "(omit ")
+          (call cli_cat phase
+          (call cli_cat (bytes 8192 " ")
+          (call cli_cat guarantee
+          (call cli_cat (bytes 8192 " ")
+          (call cli_cat kind
+          (call cli_cat (bytes 8192 "_result)\n")
+            extra)))))))))))))))))))))))
+      (finish report))))
+
+(type build
+  (shape (record (report (array u8 8192)) (plan (array u8 8192)) (image (array u8 8192)) (size u32))))
+
+(type products
+  (shape (record (plan (array u8 8192)) (image (array u8 8192)) (size u32) (details (array u8 8192)))))
+
+(fn generate (export)
+  (contract (in (base (array u8 8192)) (source (array u8 8192)) (text (array u8 8192)) (index $layout))
+    (out $products) (require true) (ensure true))
+  (body
+    (let got (call lower base source)
+    (let valid (call t_check (first got) (bytes 8192 "Unsupported source form."))
+    (let plan (second got)
+    (let data (call encode plan)
+    (let code (call emit_code text index (field plan width))
+    (let starts (call offsets text index)
+    (let image (call emit_image plan code starts)
+    (let n (add (call text_start plan) (field index size))
+    (let details
+      (call cli_cat (call slot_report source plan)
+      (call cli_cat (call issue_report source text plan index)
+      (call cli_cat (call phase_report plan starts)
+        (call checks source text plan index starts))))
+      (make $products (plan data) (image image) (size n) (details details)))))))))))))
+
+(fn rebuild (export)
+  (contract (in (base (array u8 8192)) (source (array u8 8192)) (text (array u8 8192)) (index $layout))
+    (out $build) (require true) (ensure true))
+  (body
+    (let made (call generate base source text index)
+    (let products
+      (call cli_cat (bytes 8192 "(products (plan ")
+      (call cli_cat (call reference (field made plan) (call cli_len (field made plan)))
+      (call cli_cat (bytes 8192 ") (image ")
+      (call cli_cat (call reference (field made image) (field made size))
+        (bytes 8192 "))\n")))))
+    (let report (call cli_cat (call recipe source) (call cli_cat products (field made details)))
+      (make $build
+        (report report)
+        (plan (field made plan))
+        (image (field made image))
+        (size (field made size))))))))
+
+(fn differences (export)
+  (contract
+    (in (built $build) (report (array u8 8192)) (plan (array u8 8192)) (image (array u8 8192)) (n u32))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (if (not (call cli_eq (call line (field built report) (u32 0)) (call line report (u32 0))))
+      (bytes 8192 "recipe")
+    (if (not (call cli_eq (field built plan) plan)) (bytes 8192 "plan")
+    (if
+      (or (not (eq (field built size) n)) (not (call t_match_bytes (field built image) (u32 0) image n)))
+      (bytes 8192 "image")
+    (if (not (call cli_eq (field built report) report)) (bytes 8192 "record")
+      (bytes 8192 "reproduced")))))))
+
+(fn edit_record (export)
+  (contract (in (built $build) (old (array u8 8192)) (fresh (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let edited (call t_replace (field built report) old fresh)
+    (let stage (call differences built edited (field built plan) (field built image) (field built size))
+      (call t_check
+        (call cli_eq stage (bytes 8192 "record"))
+        (call cli_cat (bytes 8192 "Undetected change in record ") old))))))
+
+(fn check_build (export)
+  (contract (in (built $build)) (out bool) (require true) (ensure true))
+  (body
+    (let expected (call fixture_hex (bytes 8192 "docs/fixtures/service/writer.apx.hex"))
+      (and (call t_is (bytes 8192 "docs/fixtures/service-build/writer.plan") (field built plan))
+      (and (call t_is (bytes 8192 "docs/fixtures/service-build/writer.apb") (field built report))
+      (and
+        (call t_check
+          (and (eq (field built size) (second expected))
+          (and (eq (field built size) (u32 331))
+            (call t_match_bytes (field built image) (u32 0) (first expected) (field built size))))
+          (bytes 8192 "Wrong writer image."))
+      (and (call edit_record built (bytes 8192 " 306 315)") (bytes 8192 " 315)"))
+      (and (call edit_record built (bytes 8192 " 32 8)") (bytes 8192 " 36 8)"))
+      (and (call edit_record built (bytes 8192 "(omit 2 328 checked_sum)\n") (bytes 8192 ""))
+        (call edit_record built (bytes 8192 "1820 48") (bytes 8192 "1821 48")))))))))))
+
+(fn check_label (export)
+  (contract (in (base (array u8 8192)) (text (array u8 8192)) (index $layout) (original $build))
+    (out bool) (require true) (ensure true))
+  (body
+    (let source
+      (call t_replace base (bytes 8192 "(label flush_reply)") (bytes 8192 "(label flush_output)"))
+    (let renamed (call rebuild base source text index)
+    (let stage
+      (call differences
+        renamed
+        (field original report)
+        (field original plan)
+        (field original image)
+        (field original size))
+      (call t_check
+        (and (call cli_eq stage (bytes 8192 "recipe"))
+        (and (call cli_eq (field renamed plan) (field original plan))
+        (and (call t_contains (field renamed report) (bytes 8192 "(issue 0 1774 1821 48 187)\n"))
+        (and (eq (field renamed size) (field original size))
+          (call t_match_bytes (field renamed image) (u32 0) (field original image) (field original size))))))
+        (bytes 8192 "A label edit should affect only the recipe and source positions.")))))))
+
+(fn check_limit (export)
+  (contract (in (base (array u8 8192)) (text (array u8 8192)) (index $layout) (original $build))
+    (out bool) (require true) (ensure true))
+  (body
+    (let source (call t_replace base (bytes 8192 "(tx (write 6))") (bytes 8192 "(tx (write 8))"))
+    (let wide (call rebuild base source text index)
+    (let expected
+      (call t_replace
+        (field original plan)
+        (bytes 8192 "(slot 0 write 0 6)")
+        (bytes 8192 "(slot 0 write 0 8)"))
+      (call t_check
+        (and (call cli_eq (field wide plan) expected)
+        (and (eq (field wide size) (field original size))
+          (call t_match_bytes
+            (field wide image)
+            (u32 0)
+            (put (field original image) 44 8)
+            (field original size))))
+        (bytes 8192 "Wrong limit for a wider declaration.")))))))
+
+(fn check_redirect (export)
+  (contract (in (audit $build)) (out bool) (require true) (ensure true))
+  (body
+    (let redirected
+      (call t_replace (field audit plan) (bytes 8192 "(site 0 1 6 2)") (bytes 8192 "(site 0 0 6 2)"))
+    (let changed (put (field audit image) 56 0)
+    (let other
+      (call t_replace
+        (field audit report)
+        (call digest (field audit image) (field audit size))
+        (call digest changed (field audit size)))
+    (let both
+      (call t_replace
+        other
+        (call digest (field audit plan) (call cli_len (field audit plan)))
+        (call digest redirected (call cli_len redirected)))
+      (and
+        (call t_check
+          (call cli_eq
+            (call differences audit other (field audit plan) changed (field audit size))
+            (bytes 8192 "image"))
+          (bytes 8192 "Expected a changed image when redirecting to the audit slot."))
+        (call t_check
+          (call cli_eq
+            (call differences audit both redirected changed (field audit size))
+            (bytes 8192 "plan"))
+          (bytes 8192 "A consistent redirection still differs from the source plan.")))))))))
+
+(fn check_audit (export)
+  (contract (in (base (array u8 8192)) (text (array u8 8192)) (index $layout) (original $build))
+    (out bool) (require true) (ensure true))
+  (body
+    (let source
+      (call t_replace base (bytes 8192 "(effects ") (bytes 8192 "(effects (audit (write 12)) "))
+    (let audit (call rebuild base source text index)
+    (let bindings
+      (bytes 8192 "\x01\x00\x00\x00\x0c\x00\x00\x00\x01\x00\x00\x00\x06\x00\x00\x00\x01\x00\x00\x00\x06\x00\x00\x00")
+      (and
+        (call t_check
+          (call t_contains (field audit plan) (bytes 8192 "(site 0 1 6 2)\n"))
+          (bytes 8192 "Wrong site for two slots."))
+      (and
+        (call t_check
+          (call t_contains (field audit report) (bytes 8192 "(phase 0 64 158 200 32 8)\n"))
+          (bytes 8192 "Wrong phase for two slots."))
+      (and
+        (call t_check
+          (call t_match_bytes (field audit image) (u32 40) bindings (u32 24))
+          (bytes 8192 "Wrong two-slot layout."))
+      (and
+        (call t_check
+          (and (eq (field audit size) (u32 339))
+            (call t_match_bytes
+              (field audit image)
+              (u32 148)
+              (call t_slice (field original image) (u32 140) (u32 191))
+              (u32 191)))
+          (bytes 8192 "An unused slot changed the instructions."))
+        (call check_redirect audit))))))))))
+
+(fn check_binding (export)
+  (contract (in (base (array u8 8192)) (text (array u8 8192)) (index $layout) (original $build))
+    (out bool) (require true) (ensure true))
+  (body
+    (let source (call t_replace base (bytes 8192 "@70a3d") (bytes 8192 "@71a3d"))
+    (let linked (call rebuild base source text index)
+      (call t_check
+        (and (eq (field linked size) (field original size))
+          (call t_match_bytes
+            (field linked image)
+            (u32 0)
+            (put (field original image) 112 113)
+            (field original size)))
+        (bytes 8192 "Wrong continuation ID."))))))
+
+(fn check_widths (export)
+  (contract (in (base (array u8 8192)) (text (array u8 8192)) (index $layout))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (u32 104)))
+      (let n (add i (u32 1))
+      (let s (call cli_num n)
+      (let array_size
+        (call t_replace
+          base
+          (bytes 8192 "(array u8 6)")
+          (call cli_cat (bytes 8192 "(array u8 ") (call cli_cat s (bytes 8192 ")"))))
+      (let sized
+        (call t_replace
+          array_size
+          (bytes 8192 "(u32 6)")
+          (call cli_cat (bytes 8192 "(u32 ") (call cli_cat s (bytes 8192 ")"))))
+      (let source
+        (call t_replace
+          sized
+          (bytes 8192 "(write 6)")
+          (call cli_cat (bytes 8192 "(write ") (call cli_cat s (bytes 8192 ")"))))
+      (let built (call generate base source text index)
+      (let width (add (u32 24) (band (add n (u32 3)) (bnot (u32 3))))
+      (let phase
+        (call cli_cat (bytes 8192 "(phase 0 56 150 192 ")
+        (call cli_cat (call cli_num width)
+          (bytes 8192 " 8)\n")))
+      (let valid
+        (call t_check
+          (and (call t_contains (field built details) phase)
+          (and (eq (at (field built image) 76) (convert u8 width))
+          (and (eq (field built size) (u32 331))
+            (call t_contains
+              (field built plan)
+              (call cli_cat (bytes 8192 "(site 0 0 ") (call cli_cat s (bytes 8192 " 2)\n")))))))
+          (call cli_cat (bytes 8192 "Wrong workspace at width ") s))
+        (next valid))))))))))
+      (finish ok))))
+
+(fn invalid (export)
+  (contract (in (source (array u8 8192)) (old (array u8 8192)) (fresh (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call t_check
+      (not (first (call lower source (call t_replace source old fresh))))
+      (call cli_cat (bytes 8192 "Accepted unsupported edit ") fresh))))
+
+(fn rejections (export)
+  (contract (in (source (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call invalid source (bytes 8192 "(write 6)") (bytes 8192 "(write 5)"))
+    (and (call invalid source (bytes 8192 "(use advance @70") (bytes 8192 "(use advance @71"))
+    (and
+      (call invalid source (bytes 8192 "(resume advance sent)") (bytes 8192 "(resume advance (u32 0))"))
+    (and (call invalid source (bytes 8192 "(pair cursor again)") (bytes 8192 "(pair cursor complete)"))
+    (and (call invalid source (bytes 8192 "(array u8 6)") (bytes 8192 "(array u8 105)"))
+    (and (call invalid source (bytes 8192 "(write 6)") (bytes 8192 "(write 4294967296)"))
+    (and (call invalid source (bytes 8192 "(effects ") (bytes 8192 "(effects (tx (write 12)) "))
+    (and (call invalid source (bytes 8192 "(label commit_reply)") (bytes 8192 "(label 7bad)"))
+      (call invalid source (bytes 8192 "(effects ") (bytes 8192 "(effects (audit (write 0)) "))))))))))))
+
+(fn read_text (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let path (call cli_join (bytes 8192 "docs/fixtures/service-build") name)
+    (let data (call t_read path)
+    (let valid
+      (call t_check
+        (and (eq (call t_size path) (call cli_len data)) (gt (len data) (call cli_len data)))
+        path)
+      data)))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let source (call read_text (bytes 8192 "writer.apace"))
+    (let hash (call digest source (call cli_len source))
+    (let pinned
+      (call t_check
+        (call cli_eq
+          hash
+          (bytes 8192 "h6161224840a3b047b9a457c3a5ccef5864573c1c717e9a0a3fc8b8a2411633ed"))
+        (bytes 8192 "Unexpected writer source."))
+    (let text (call read_text (bytes 8192 "x86_64.txt"))
+    (let index (call layout_code text)
+    (let built (call rebuild source source text index)
+      (and (call check_build built)
+      (and (call check_label source text index built)
+      (and (call check_limit source text index built)
+      (and (call check_audit source text index built)
+      (and (call check_binding source text index built)
+      (and (call check_widths source text index)
+      (and (call rejections source)
+        (call cli_print
+          (u32 1)
+          (bytes 8192 "APB 1 reproduced the plan, 331-byte writer image and full check report.\n")))))))))))))))))

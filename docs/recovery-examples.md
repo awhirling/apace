@@ -47,13 +47,13 @@ These are separate transitions. A durable outcome connects them. After a crash w
 
 ## Run the experiment
 
-With [apace-author built](../apps/author/readme.md#build), run the recovery check from the repository root.
+With [the tools built](fixtures/readme.md), run the recovery check from the repository root.
 
 ```sh
-python3 docs/fixtures/recovery/check.py
+.build/fixture-recovery
 ```
 
-The [fixture](fixtures/recovery/check.py) reuses the [APV 4 transitions](fixtures/host-evidence/host_model.py), including source evaluation of the host, adapter and queue. On each of the two lines it hides zero, one, two or three bytes of progress. For every history it tries all four next offsets. Of 32 guesses, eight are correct, twelve duplicate bytes and twelve omit bytes.
+The [fixture](fixtures/recovery/check.draft) reuses the [APV 4 transitions](fixtures/host-evidence/model.draft), including source evaluation of the host, adapter and queue. On each of the two lines it hides zero, one, two or three bytes of progress. For every history it tries all four next offsets. Of 32 guesses, eight are correct, twelve duplicate bytes and twelve omit bytes.
 
 The hypothetical lookup resolves eight pending cases. For each of the six published outcomes, also restart after settlement and after commit. All **20 recovery cases** must finish the affected line once, charge exactly six bytes for it and leave no hold. The checker observes byte origins separately from the recovery decision.
 

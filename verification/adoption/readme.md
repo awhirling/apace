@@ -30,7 +30,7 @@ The issuer chooses a task and the report ID independently of the proposed rewrit
 
 ```sh
 "$a" focus "$src" plan_write > "$out/focus"
-base=$(awk 'NR == 1 {print $2}' "$out/focus")
+read -r _ base < "$out/focus"
 task=$("$a" issue "$src" <<EOF
 (task adopt_fit
   (base $base)
@@ -75,4 +75,4 @@ On success, `verify` prints the candidate to stdout and an `established adoption
 - The adoption file records the task version, regenerated report and exact reviewed source. The report binds both snapshots, the checker and comparison evidence. Every verification reproduces this record from the supplied base and saved draft. Retain the original base, tools and both records. Changed bytes, including whitespace in the base, require a fresh comparison and decision.
 - On every gained input or changed guarantee or answer, the candidate must agree exactly with the reviewed draft. Elsewhere the draft already agrees with the original. A single exact comparison with the draft therefore checks both obligations. Private functions are checked too. The [checker limits](../readme.md#request-and-response) apply separately to each comparison. An unfinished check cannot approve a rewrite.
 
-Run [the adoption tests](tests.py) for the positive and negative cases.
+Run `.build/adoption` from the repository root. The [native suite](tests.draft) checks concurrent decisions, rejected edits, changed evidence and replay.

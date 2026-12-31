@@ -1,0 +1,100 @@
+(fn read_block (export)
+  (contract
+    (in (fd u32) (n u32)) (out (pair (array u8 8192) u32))
+    (require (le n (u32 8192))) (ensure true))
+  (body
+    (loop (s (pair (fill u8 8192 0) (u32 0))) (i (range n))
+      (let left (sub n (second s))
+      (let part (call io_read fd left)
+        (if (or (eq (second part) (u32 0)) (gt (second part) left))
+          (stop (pair (first s) (u32 4294967295)))
+          (let data (first s)
+          (let updated (pair (copy data (second s) (view (first part) 0 (second part)))
+                             (add (second s) (second part)))
+            (if (eq (second part) left) (stop updated) (next updated)))))))
+      (finish s))))
+
+(fn read_text (export)
+  (contract
+    (in (path (array u8 8192))) (out (pair (array u8 4259840) u32))
+    (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let bad (u32 4294967295)
+      (if (eq fd bad) (pair (fill u8 4259840 0) bad)
+        (let info (call io_stat fd)
+        (let n (field info size_lo)
+        (let valid (and (field info valid) (and (eq (field info size_hi) (u32 0)) (le n (u32 4259840))))
+        (let contents
+          (loop (data (fill u8 4259840 0)) (i (range (if valid (shr (add n (u32 8191)) 13) (u32 0))))
+            (let start (shl i 13)
+            (let left (sub n start)
+            (let count (if (gt left (u32 8192)) (u32 8192) left)
+            (let chunk (call read_block fd count)
+              (if (not (eq (second chunk) count))
+                (stop (pair data bad))
+                (next (copy data start (view (first chunk) 0 count))))))))
+            (finish (pair data (if valid n bad))))
+          (if (call io_close fd) contents (pair (first contents) bad)))))))))))
+
+(fn write_span (export)
+  (contract
+    (in (fd u32) (data (view u8)) (start u32) (end u32))
+    (out bool) (require (and (le start end) (le end (len data)))) (ensure true))
+  (body
+    (let base (fill u8 8192 0)
+      (loop (pos start) (i (range (sub end start)))
+        (let left (sub end pos)
+        (let n (if (gt left (u32 8192)) (u32 8192) left)
+          (if (call io_write fd (copy base 0 (view data pos n)) n)
+            (if (eq n left) (stop true) (next (add pos n)))
+            (stop false))))
+        (finish true)))))
+
+(fn span_text (export)
+  (contract
+    (in (data (view u8)) (start u32) (end u32))
+    (out (array u8 8192)) (require (and (le start end) (le end (len data)))) (ensure true))
+  (body
+    (let base (fill u8 8192 0)
+    (let n (sub end start)
+      (if (gt n (u32 8191)) base (copy base 0 (view data start n)))))))
+
+(fn span_equal (export)
+  (contract (in (a (view u8)) (b (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (len a) (len b))
+      (loop (ok true) (i (range (len a)))
+        (if (eq (at a i) (at b i)) (next ok) (stop false))
+        (finish ok)))))
+
+(fn is_space (export)
+  (contract (in (c u8)) (out bool) (require true) (ensure true))
+  (body (or (or (eq c 32) (eq c 9)) (or (eq c 10) (eq c 13)))))
+
+(fn skip_space (export)
+  (contract (in (data (view u8)) (pos u32)) (out u32) (require (le pos (len data))) (ensure true))
+  (body
+    (loop (end (len data)) (i (range (sub (len data) pos)))
+      (let p (add pos i)
+        (if (call is_space (at data p)) (next end) (stop p)))
+      (finish end))))
+
+(fn find_char (export)
+  (contract (in (data (view u8)) (pos u32) (c u8)) (out u32) (require (le pos (len data))) (ensure true))
+  (body
+    (loop (end (len data)) (i (range (sub (len data) pos)))
+      (let p (add pos i)
+        (if (eq (at data p) c) (stop p) (next end)))
+      (finish end))))
+
+(fn decimal_span (export)
+  (contract (in (data (view u8)) (start u32) (end u32)) (out u32)
+    (require (and (le start end) (le end (len data)))) (ensure true))
+  (body
+    (loop (n (u32 0)) (i (range (sub end start)))
+      (let ch (at data (add start i))
+        (if (or (gt n (u32 429496728)) (or (gt 48 ch) (gt ch 57)))
+          (stop (u32 4294967295))
+          (next (add (mul n (u32 10)) (convert u32 (sub ch 48))))))
+      (finish n))))

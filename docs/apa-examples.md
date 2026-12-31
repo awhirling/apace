@@ -54,28 +54,13 @@ If an independent operator is mandatory, the example fails that requirement. Rem
 
 ## Check the five signatures
 
-Run this from the repository root with [OpenSSL 3 or later](https://docs.openssl.org/3.5/man1/openssl-pkeyutl/) and `xxd`. The loop reconstructs the [signed bytes](apa.md#signing-and-checking-bytes) and wraps each fixture key in the [public key encoding](https://www.rfc-editor.org/rfc/rfc8410.html#section-4) OpenSSL reads. Expect five successes. This checks the signatures under the offered keys only. It assumes the fixture layout and skips the policy and subject checks above.
+After [building the tools](fixtures/readme.md), run this from the repository root with [OpenSSL 3 or later](https://docs.openssl.org/3.5/man1/openssl-pkeyutl/).
 
 ```sh
-(
-  set -eu
-  work=$(mktemp -d)
-  trap 'rm -f "$work/body" "$work/message" "$work/key" "$work/sig" && rmdir "$work"' EXIT
-  for name in seed build repeat rebuild release
-  do
-    file="docs/fixtures/apa/$name.apa"
-    head -n 1 "$file" > "$work/body"
-    size=$(wc -c < "$work/body" | tr -d ' ')
-    printf 'DSSEv1 28 application/vnd.apace.apa.v0 %s ' "$size" > "$work/message"
-    cat "$work/body" >> "$work/message"
-    awk 'NR == 2 { print "302a300506032b6570032100" substr($2, 2) }' "$file" | xxd -r -p > "$work/key"
-    awk 'NR == 2 { print substr($3, 2, 128) }' "$file" | xxd -r -p > "$work/sig"
-    printf '%s  ' "$name"
-    openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey "$work/key" \
-      -in "$work/message" -sigfile "$work/sig"
-  done
-)
+.build/fixture-trust --signatures
 ```
+
+The [Apace verifier](fixtures/signatures.draft) reconstructs the [signed bytes](apa.md#signing-and-checking-bytes) and wraps each fixture key in the [public key encoding](https://www.rfc-editor.org/rfc/rfc8410.html#section-4) OpenSSL reads. Expect five successes. This command checks the signatures under the offered keys only. It assumes the fixture layout and skips the policy and subject checks above.
 
 For `build.apa`, the first line occupies 404 bytes. The SHA-256 digest of the full message passed to OpenSSL is `b1e753ca4dbea9919b448d984707f6dc8c1585c245a63504c2bbb09b2d4eee15`. Use this value to diagnose a missing LF or space. The signature covers the message itself.
 

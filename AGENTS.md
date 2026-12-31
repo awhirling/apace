@@ -4,7 +4,7 @@ Apace is pre-alpha and has no users. Backward compatibility with older builds is
 
 Prefer [`apace-author`](apps/author/readme.md) for reading and editing Apace. Run it from the repository root. Pass a file or [a directory](apps/author/readme.md#edit-a-split-program) whose top-level `*.apace` files form one program. For projects with generated definitions or multiple targets, use the component's build instructions.
 
-If the native tool is missing, run `apps/author/build.py PATH_TO_COMPILER_C` with [C2](compiler/c/readme.md) for Apple silicon or Linux x86-64. Rebuild after changing the tool itself, then run `apps/author/tests/run.py`.
+If the native tool is missing, [build the tools](readme.md#build-the-tools) and run `.build/build-author PATH_TO_COMPILER_C` with [C2](compiler/c/readme.md) for Apple silicon or Linux x86-64. Rebuild after changing the tool itself, then run `.build/test .build/c2 author`.
 
 ## Edit an existing program
 
@@ -25,7 +25,7 @@ src=docs/fixtures/reverse.apace
 "$a" list "$src"
 "$a" focus "$src" exchange > "$tmp/focus"
 cat "$tmp/focus"
-base=$(awk 'NR == 1 { print $2 }' "$tmp/focus")
+read -r tag base rest < "$tmp/focus"
 "$a" change "$src" > "$tmp/draft.apace" <<EOF
 (change $base
   (set exchange

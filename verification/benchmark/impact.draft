@@ -1,0 +1,224 @@
+(fn member (export)
+  (contract (in (data (view u8)) (start u32) (key (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let miss (u32 4294967295)
+      (if (not (eq (call tj_byte data start) 123))
+        miss
+        (loop (state (pair (call tj_skip data (add start (u32 1))) miss)) (i (range (len data)))
+          (let p (first state)
+          (let end (call tj_string data p)
+          (let val (call tj_after_key data end)
+          (let found
+            (if
+              (and (gt end (u32 0)) (call tj_key_match data p end (view key (u32 0) (call cli_len key))))
+              val
+              (second state))
+          (let comma (call tj_skip data (call tj_value data val))
+            (if (and (gt val (u32 0)) (eq (call tj_byte data comma) 44))
+              (next (pair (call tj_skip data (add comma (u32 1))) found))
+              (stop found)))))))
+          (finish miss))))))
+
+(fn string_field (export)
+  (contract (in (data (view u8)) (start u32) (key (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let p (call member data start key)
+    (let end (call tj_string data p)
+      (if (eq end (u32 0)) (bytes 8192 "") (call range_text data (add p (u32 1)) (sub end (u32 1))))))))
+
+(fn count_matches (export)
+  (contract (in (data (view u8)) (start u32) (key (array u8 8192)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let p (call member data start key)
+      (and (gt (len data) p)
+        (call cli_eq (call range_text data p (call tj_atom data p)) (call cli_num count))))))
+
+(fn refutation (export)
+  (contract (in (reason (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (or (call cli_eq reason (bytes 8192 "added"))
+    (or (call cli_eq reason (bytes 8192 "removed"))
+    (or (call cli_eq reason (bytes 8192 "gained"))
+    (or (call cli_eq reason (bytes 8192 "lost"))
+    (or (call cli_eq reason (bytes 8192 "returned"))
+    (or (call cli_eq reason (bytes 8192 "ensure")) (call cli_eq reason (bytes 8192 "body_fault"))))))))))
+
+(type tally
+  (shape
+    (record
+      (established u32)
+      (preserved u32)
+      (refuted u32)
+      (unknown u32)
+      (edited u32)
+      (found u32))))
+
+(fn count_entry (export)
+  (contract (in (data (view u8)) (p u32) (seen $tally)) (out $tally) (require true) (ensure true))
+  (body
+    (let result_pos (call member data p (bytes 8192 "result"))
+    (let role (call string_field data p (bytes 8192 "role"))
+    (let status
+      (if (eq (at role 0) 0) (bytes 8192 "") (call string_field data result_pos (bytes 8192 "status")))
+    (let edited (call cli_eq role (bytes 8192 "edited"))
+      (make $tally
+        (established
+          (add
+            (field seen established)
+            (if (call cli_eq status (bytes 8192 "established")) (u32 1) (u32 0))))
+        (preserved
+          (add (field seen preserved) (if (call cli_eq status (bytes 8192 "preserved")) (u32 1) (u32 0))))
+        (refuted
+          (add (field seen refuted) (if (call cli_eq status (bytes 8192 "refuted")) (u32 1) (u32 0))))
+        (unknown
+          (add (field seen unknown) (if (call cli_eq status (bytes 8192 "unknown")) (u32 1) (u32 0))))
+        (edited (if edited p (field seen edited)))
+        (found (add (field seen found) (if edited (u32 1) (u32 0)))))))))))
+
+(type verdict
+  (shape
+    (record
+      (actual (array u8 8192))
+      (checker (array u8 8192))
+      (count u32)
+      (detail (array u8 8192)))))
+
+(fn failure (export)
+  (contract (in (message (array u8 8192))) (out $verdict) (require true) (ensure true))
+  (body
+    (make $verdict
+      (actual (bytes 8192 "error"))
+      (checker (bytes 8192 ""))
+      (count (u32 0))
+      (detail message))))
+
+(fn reason_for (export)
+  (contract (in (data (view u8)) (pos u32) (counts $tally) (code u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let reason (call string_field data pos (bytes 8192 "reason"))
+    (let example (call member data pos (bytes 8192 "example"))
+    (let item (call tj_byte data (call member data example (bytes 8192 "input")))
+    (let failure
+      (and (call cli_eq (call string_field data pos (bytes 8192 "status")) (bytes 8192 "refuted"))
+      (and (not (call cli_eq (call string_field data pos (bytes 8192 "side")) (bytes 8192 "base")))
+      (and (call refutation reason) (or (eq item 91) (eq item 123)))))
+      (if
+        (and (eq code (u32 0))
+        (and (eq (field counts refuted) (u32 0)) (eq (field counts unknown) (u32 0))))
+        (bytes 8192 "accept")
+      (if (eq code (u32 1))
+        (if failure
+          reason
+        (if (gt (field counts unknown) (u32 0)) (bytes 8192 "unknown") (bytes 8192 "error")))
+        (bytes 8192 "error")))))))))
+
+(fn judge (export)
+  (contract (in
+      (data (view u8))
+      (root u32)
+      (code u32)
+      (name (array u8 8192))
+      (counts $tally)
+      (size u32))
+    (out $verdict) (require true) (ensure true))
+  (body
+    (let consistent
+      (and
+        (eq
+          size
+          (add
+            (add (field counts established) (field counts preserved))
+            (add (field counts refuted) (field counts unknown))))
+      (and (call count_matches data root (bytes 8192 "established") (field counts established))
+      (and (call count_matches data root (bytes 8192 "preserved") (field counts preserved))
+      (and (call count_matches data root (bytes 8192 "refuted") (field counts refuted))
+        (call count_matches data root (bytes 8192 "unknown") (field counts unknown))))))
+      (if (not consistent)
+        (call failure (bytes 8192 "Inconsistent verdict counts"))
+      (if
+        (not
+          (and (eq (field counts found) (u32 1))
+            (call cli_eq (call string_field data (field counts edited) (bytes 8192 "label")) name)))
+        (call failure (bytes 8192 "Unexpected edited definition"))
+        (let actual
+          (call reason_for
+            data
+            (call member data (field counts edited) (bytes 8192 "result"))
+            counts
+            code)
+          (make $verdict
+            (actual actual)
+            (checker (call string_field data root (bytes 8192 "checker")))
+            (count size)
+            (detail
+              (if (call cli_eq actual (bytes 8192 "error"))
+                (bytes 8192 "Inconsistent impact result")
+                (bytes 8192 ""))))))))))
+
+(fn scan_rows (export)
+  (contract (in (data (view u8)) (root u32) (code u32) (name (array u8 8192)))
+    (out $verdict) (require true) (ensure true))
+  (body
+    (let seq (call member data root (bytes 8192 "definitions"))
+    (let zero
+      (make $tally
+        (established (u32 0))
+        (preserved (u32 0))
+        (refuted (u32 0))
+        (unknown (u32 0))
+        (edited (u32 0))
+        (found (u32 0)))
+      (if (not (eq (call tj_byte data seq) 91))
+        (call failure (bytes 8192 "Missing definitions"))
+        (loop (state (pair (call tj_skip data (add seq (u32 1))) zero)) (i (range (len data)))
+          (let p (first state)
+          (let counts (call count_entry data p (second state))
+          (let comma (call tj_skip data (call tj_value data p))
+            (if (eq (call tj_byte data comma) 44)
+              (next (pair (call tj_skip data (add comma (u32 1))) counts))
+              (stop (call judge data root code name counts (add i (u32 1))))))))
+          (finish (call failure (bytes 8192 "Invalid definitions")))))))))
+
+(fn decision (export)
+  (contract (in
+      (data (view u8))
+      (code u32)
+      (name (array u8 8192))
+      (base (array u8 8192))
+      (draft (array u8 8192)))
+    (out $verdict) (require true) (ensure true))
+  (body
+    (let root (call tj_skip data (u32 0))
+    (let span (call tj_members data (call tj_skip data (add root (u32 1))) (view data (u32 0) (u32 0)))
+      (if (not (and (eq (call tj_byte data root) 123) (le (first span) (len data))))
+        (call failure (bytes 8192 "Malformed impact report"))
+      (if
+        (and (eq code (u32 1))
+          (call cli_eq (call string_field data root (bytes 8192 "status")) (bytes 8192 "unknown")))
+        (make $verdict
+          (actual (bytes 8192 "unknown"))
+          (checker (bytes 8192 ""))
+          (count (u32 0))
+          (detail (bytes 8192 "Unresolved impact")))
+      (if
+        (and (call cli_eq (call string_field data root (bytes 8192 "base")) base)
+          (call cli_eq (call string_field data root (bytes 8192 "draft")) draft))
+        (call scan_rows data root code name)
+        (call failure (bytes 8192 "Unexpected snapshots")))))))))
+
+(fn report_result (export)
+  (contract (in
+      (path (array u8 8192))
+      (code u32)
+      (name (array u8 8192))
+      (base (array u8 8192))
+      (draft (array u8 8192)))
+    (out $verdict) (require true) (ensure true))
+  (body
+    (if (gt (call t_size path) (u32 1048576))
+      (call failure (bytes 8192 "Impact report exceeds 1 MiB"))
+      (let data (call read_all path)
+        (call decision (view data 0 (call t_size path)) code name base draft)))))

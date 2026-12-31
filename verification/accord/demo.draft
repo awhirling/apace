@@ -1,0 +1,589 @@
+(apace 0)
+
+(type
+  assignment
+  (shape
+    (record
+      (project (array u8 8192))
+      (base (array u8 8192))
+      (parent (array u8 8192))
+      (task (array u8 8192))
+      (author (array u8 8192))
+      (event (array u8 8192)))))
+
+(fn work_file (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_join (call cli_env (bytes 8192 "APACE_EVIDENCE_WORK")) name)))
+
+(fn remove_work (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let work (call cli_env (bytes 8192 "APACE_EVIDENCE_WORK"))
+      (and (eq (at work 0) 47)
+           (eq
+             (call cli_run
+               (call cli_add (call cli_add (call cli_cmd (bytes 8192 "/bin/rm")) (bytes 8192 "-rf")) work)
+               (bytes 8192 "/dev/null")
+               (bytes 8192 "/dev/null")
+               (bytes 8192 "-"))
+             (u32 0))))))
+
+(fn demand (export)
+  (contract (in (ok bool) (text (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (if ok
+      true
+      (let printed (call cli_print (u32 2) text)
+      (let cleaned (call remove_work) (let code (call io_exit 1) false))))))
+
+(fn prepare_mode (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "prepare"))))
+
+(fn saving (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "checkpoint"))))
+
+(fn stored (export)
+  (contract (in (op (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call ac_command op) (call cli_arg (u32 2)))))
+
+(fn capture (export)
+  (contract
+    (in (args (pair (array u8 8192) u32)) (dst (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (call demand
+      (eq (call cli_run args (bytes 8192 "/dev/null") dst (bytes 8192 "-")) (u32 0))
+      (bytes 8192 "Accord command failed.\n"))))
+
+(fn small_text (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) path)
+    (let valid (and (field info valid)
+               (and (eq (field info size_hi) (u32 0)) (gt (u32 8191) (field info size_lo))))
+    (let opened (call demand valid (bytes 8192 "Expected a short text record.\n"))
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let part (call io_read fd (u32 8192))
+    (let full (call demand
+                (and (call io_close fd)
+                (and (eq (second part) (field info size_lo))
+                     (eq (call cli_len (first part)) (second part))))
+                (bytes 8192 "Incomplete text record.\n"))
+      (first part)))))))))
+
+(fn key (export)
+  (contract (in (args (pair (array u8 8192) u32))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let ran (call capture args (call work_file (bytes 8192 "key")))
+    (let answer (call ac_strip (call small_text (call work_file (bytes 8192 "key"))))
+    (let valid (call demand
+                 (and (gt (call cli_len answer) (u32 0))
+                 (and (le (call cli_len answer) (u32 128))
+                 (and (eq (call ac_index answer (bytes 8192 "\n") (u32 0)) (call cli_len answer))
+                      (call io_unlink (call io_cwd) (call work_file (bytes 8192 "key")) false))))
+                 (bytes 8192 "Expected one Accord key.\n"))
+      answer)))))
+
+(fn get_object (export)
+  (contract
+    (in (object_key (array u8 8192)) (path (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (call capture (call cli_add (call stored (bytes 8192 "get")) object_key) path)))
+
+(fn snapshot (export)
+  (contract
+    (in (store_path (array u8 8192)) (dir (array u8 8192)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (call key
+      (call cli_add
+        (call cli_add
+          (call cli_add (call cli_add (call ac_command (bytes 8192 "snapshot")) store_path) dir)
+          (bytes 8192 "--source"))
+        (bytes 8192 "planner.apace")))))
+
+(fn recover (export)
+  (contract
+    (in (project (array u8 8192)) (revision (array u8 8192)) (folder (array u8 8192)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (let selected (call key
+                    (call cli_add (call cli_add (call stored (bytes 8192 "resolve")) project) revision))
+    (let ready (call capture
+                 (call cli_add (call stored (bytes 8192 "program")) selected)
+                 (call cli_join folder (bytes 8192 "planner.apace")))
+    (let checked (call demand
+                   (call cli_eq selected (call snapshot (call work_file (bytes 8192 "scratch")) folder))
+                   (bytes 8192 "Expected only a canonical planner.apace source.\n"))
+      selected)))))
+
+(fn has_revision (export)
+  (contract (in (fd u32) (word (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len word)
+      (loop
+        (matched (u32 0))
+        (chunk_index (range (u32 4294967295)))
+        (let chunk (call io_read fd (u32 8192))
+        (let size (second chunk)
+          (if (or (eq size (u32 0)) (gt size (u32 8192)))
+            (stop false)
+            (let found (loop
+                         (prefix matched)
+                         (i (range size))
+                         (let c (at (first chunk) i)
+                         (let pos (if (eq c (at word prefix))
+                                    (add prefix (u32 1))
+                                    (if (eq c (at word 0)) (u32 1) (u32 0)))
+                           (if (eq pos n) (stop n) (next pos))))
+                         (finish prefix))
+              (if (eq found n) (stop true) (next found))))))
+        (finish false)))))
+
+(fn check_history (export)
+  (contract (in (q $assignment)) (out bool) (require true) (ensure true))
+  (body
+    (or
+      (call cli_eq (field q base) (field q parent))
+      (and (call capture
+             (call cli_add
+               (call cli_add
+                 (call cli_add (call stored (bytes 8192 "log")) (field q project))
+                 (bytes 8192 "--before"))
+               (field q parent))
+             (call work_file (bytes 8192 "log")))
+           (let fd (call io_open (call io_cwd) (call work_file (bytes 8192 "log")) (u32 0))
+           (let found (call has_revision
+                        fd
+                        (call cli_cat
+                          (bytes 8192 "\"revision\":\"")
+                          (call cli_cat (field q base) (bytes 8192 "\""))))
+             (call demand
+               (and (call io_close fd) found)
+               (bytes 8192 "The task base is not an ancestor of this parent.\n"))))))))
+
+(fn identifier (export)
+  (contract (in (text (array u8 8192)) (prefix u8) (digits u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (at text 0) prefix)
+    (and (eq (call cli_len text) (add digits (u32 1)))
+         (loop
+           (ok true)
+           (i (range digits))
+           (let c (at text (add (u32 1) i))
+             (if (or (and (le 48 c) (le c 57)) (and (le 97 c) (le c 102))) (next ok) (stop false)))
+           (finish ok))))))
+
+(fn unique_fields (export)
+  (contract (in (data (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len data)
+      (loop
+        (start (u32 0))
+        (i (range (add n (u32 1))))
+        (if (eq start n)
+          (stop true)
+          (let end (call ac_index data (bytes 8192 "\n") start)
+          (let space (call ac_index data (bytes 8192 " ") start)
+            (if (or (le space start) (or (le end space) (eq end n)))
+              (stop false)
+              (let marker (call cli_cat (bytes 8192 "\n") (call ac_slice data start (add space (u32 1))))
+                (if (eq (call ac_index data marker end) n) (next (add end (u32 1))) (stop false)))))))
+        (finish false)))))
+
+(fn saved_fields (export)
+  (contract (in (saved (array u8 8192))) (out $assignment) (require true) (ensure true))
+  (body
+    (make $assignment
+      (project (call ac_line saved (bytes 8192 "project ")))
+      (base (call ac_line saved (bytes 8192 "base ")))
+      (parent (call ac_line saved (bytes 8192 "parent ")))
+      (task (call ac_line saved (bytes 8192 "task ")))
+      (author (call ac_line saved (bytes 8192 "author ")))
+      (event (call ac_line saved (bytes 8192 "event "))))))
+
+(fn fields (export)
+  (contract (in (saved (array u8 8192))) (out $assignment) (require true) (ensure true))
+  (body
+    (let q (if (call prepare_mode)
+             (make $assignment
+               (project (call cli_arg (u32 3)))
+               (base (call cli_arg (u32 4)))
+               (parent (call cli_arg (u32 5)))
+               (task (call cli_arg (u32 6)))
+               (author (call cli_arg (u32 7)))
+               (event (call cli_arg (u32 8))))
+             (call saved_fields saved))
+    (let matching (call demand
+                    (or
+                      (not (call saving))
+                      (and (call cli_eq (field q project) (call cli_arg (u32 3)))
+                           (call cli_eq (field q task) (call cli_arg (u32 4)))))
+                    (bytes 8192 "The record is for a different project or task.\n"))
+    (let valid (call demand
+                 (and (call identifier (field q project) 64 (u32 32))
+                 (and (call identifier (field q author) 64 (u32 32))
+                      (call identifier (field q event) 64 (u32 32))))
+                 (bytes 8192 "Expected an Accord ID.\n"))
+    (let issued (call demand
+                  (call identifier (field q task) 116 (u32 64))
+                  (bytes 8192 "Expected an issued task version.\n"))
+      q))))))
+
+(fn collect (export)
+  (contract
+    (in (q $assignment) (saved (array u8 8192)) (held (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (let issued (call ac_task_path (field q task))
+    (let missing (bytes 8192 "The issued task is missing or changed.\n")
+      (and (call demand
+             (or (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "replay")) (call cli_exists issued))
+             missing)
+           (if (call prepare_mode)
+             (and (call demand
+                    (call cli_eq
+                      (field q parent)
+                      (call key (call cli_add (call stored (bytes 8192 "head")) (field q project))))
+                    (bytes 8192 "Stale parent. Prepare against the latest checkpoint.\n"))
+             (and (call demand (call cli_copy issued held) missing)
+                  (call demand
+                    (call cli_copy (bytes 8192 "-") (call work_file (bytes 8192 "change")))
+                    (bytes 8192 "Cannot read proposal.\n"))))
+             (and (call get_object (call ac_line saved (bytes 8192 "assignment ")) held)
+             (and (call get_object
+                    (call ac_line saved (bytes 8192 "proposal "))
+                    (call work_file (bytes 8192 "change")))
+                  (call demand (or (not (call saving)) (call ac_cmp held issued)) missing)))))))))
+
+(fn activate (export)
+  (contract (in (name (array u8 8192)) (worker bool)) (out bool) (require true) (ensure true))
+  (body
+    (let src (call cli_join (if worker (call ac_workers) (bytes 8192 "apps/author")) name)
+    (let dst (call work_file name)
+      (call demand
+        (and (call cli_copy src dst) (call ac_chmod dst))
+        (call cli_cat (bytes 8192 "Cannot copy ") (call cli_cat name (bytes 8192 ".\n"))))))))
+
+(fn worker_list (export)
+  (contract (in (i u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq i (u32 0))
+      (bytes 8192 "apace-author")
+      (if (eq i (u32 1))
+        (bytes 8192 "apace-read")
+        (if (eq i (u32 2))
+          (bytes 8192 "apace-tasks")
+          (if (eq i (u32 3))
+            (bytes 8192 "apace-diagnose")
+            (if (eq i (u32 4))
+              (bytes 8192 "apace-declarations")
+              (if (eq i (u32 5))
+                (bytes 8192 "apace-diff")
+                (if (eq i (u32 6))
+                  (bytes 8192 "apace-select")
+                  (if (eq i (u32 7))
+                    (bytes 8192 "apace-project")
+                    (if (eq i (u32 8)) (bytes 8192 "author") (bytes 8192 "check"))))))))))))
+
+(fn pin (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (loop
+           (ok true)
+           (i (range (u32 10)))
+           (if (call activate (call worker_list i) (le (u32 8) i)) (next ok) (stop false))
+           (finish ok))
+    (and (call io_setenv
+           (bytes 8192 "APACE_AUTHOR_BUILD")
+           (call cli_env (bytes 8192 "APACE_EVIDENCE_WORK")))
+         (call io_setenv (bytes 8192 "APACE_TASK_DIR") (call work_file (bytes 8192 "tasks")))))))
+
+(fn verify (export)
+  (contract (in (task (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call pin)
+         (let args (call cli_add
+                     (call cli_add
+                       (call cli_add
+                         (call cli_add
+                           (call cli_cmd (call work_file (bytes 8192 "apace-author")))
+                           (bytes 8192 "rebase"))
+                         (call work_file (bytes 8192 "base/planner.apace")))
+                       (call work_file (bytes 8192 "parent/planner.apace")))
+                     task)
+         (let code (call cli_run
+                     args
+                     (call work_file (bytes 8192 "change"))
+                     (call work_file (bytes 8192 "new/planner.apace"))
+                     (call work_file (bytes 8192 "verdict")))
+           (if (eq code (u32 0))
+             true
+             (let fd (call io_open (call io_cwd) (call work_file (bytes 8192 "verdict")) (u32 0))
+             (let copied (call cli_stream fd (u32 2)) (let closed (call io_close fd) false)))))))))
+
+(fn valid_counts (export)
+  (contract
+    (in (verdict (array u8 8192)) (prefix (array u8 8192)) (count u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (let pos (call cli_len prefix)
+    (let n (call cli_len verdict)
+      (and (gt n pos)
+      (and (eq (call ac_index verdict prefix (u32 0)) (u32 0))
+           (loop
+             (fields_left count)
+             (i (range (sub n pos)))
+             (let k (add pos i)
+             (let c (at verdict k)
+               (if (and (le 48 c) (le c 57))
+                 (next fields_left)
+                 (if (or (eq i (u32 0)) (eq (at verdict (sub k (u32 1))) 32))
+                   (stop false)
+                   (if (eq c 10)
+                     (stop (and (eq fields_left (u32 1)) (eq (add k (u32 1)) n)))
+                     (if (and (eq c 32) (gt fields_left (u32 1)))
+                       (next (sub fields_left (u32 1)))
+                       (stop false)))))))
+             (finish false))))))))
+
+(fn write_pair (export)
+  (contract
+    (in (fd u32) (name (array u8 8192)) (value (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (call cli_print
+      fd
+      (call cli_cat name (call cli_cat (bytes 8192 " ") (call cli_cat value (bytes 8192 "\n")))))))
+
+(fn write_tools (export)
+  (contract (in (fd u32)) (out bool) (require true) (ensure true))
+  (body
+    (loop
+      (ok true)
+      (i (range (u32 10)))
+      (let name (call worker_list i)
+      (let label_text (if (eq i (u32 8))
+                        (bytes 8192 "reader")
+                        (if (eq i (u32 9)) (bytes 8192 "checker") name))
+      (let digest (call key (call cli_add (call ac_command (bytes 8192 "key")) (call work_file name)))
+        (if (call write_pair fd label_text digest) (next ok) (stop false)))))
+      (finish ok))))
+
+(fn record_fields (export)
+  (contract
+    (in
+      (fd u32)
+      (q $assignment)
+      (grant (array u8 8192))
+      (proposal (array u8 8192))
+      (original (array u8 8192))
+      (current (array u8 8192))
+      (candidate (array u8 8192))
+      (verdict (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call cli_print fd (bytes 8192 "apace-planner-checkpoint 3\n"))
+    (and (call write_pair fd (bytes 8192 "project") (field q project))
+    (and (call write_pair fd (bytes 8192 "base") (field q base))
+    (and (call write_pair fd (bytes 8192 "parent") (field q parent))
+    (and (call write_pair fd (bytes 8192 "task") (field q task))
+    (and (call write_pair fd (bytes 8192 "author") (field q author))
+    (and (call write_pair fd (bytes 8192 "event") (field q event))
+    (and (call write_pair fd (bytes 8192 "assignment") grant)
+    (and (call write_pair fd (bytes 8192 "proposal") proposal)
+    (and (call write_pair fd (bytes 8192 "original") original)
+    (and (call write_pair fd (bytes 8192 "current") current)
+    (and (call write_pair fd (bytes 8192 "candidate") candidate)
+    (and (call write_tools fd) (call cli_print fd verdict))))))))))))))))
+
+(fn retain (export)
+  (contract (in (file (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call key
+      (call cli_add
+        (if (call prepare_mode) (call stored (bytes 8192 "put")) (call ac_command (bytes 8192 "key")))
+        file))))
+
+(fn issue_receipt (export)
+  (contract (in (q $assignment) (candidate (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let args (call cli_add
+                (call cli_add
+                  (call cli_add
+                    (call cli_add
+                      (call cli_add
+                        (call cli_add
+                          (call cli_add
+                            (call cli_add
+                              (call cli_add
+                                (call cli_add (call stored (bytes 8192 "checkpoint")) (field q project))
+                                candidate)
+                              (bytes 8192 "--parent"))
+                            (field q parent))
+                          (bytes 8192 "--author"))
+                        (field q author))
+                      (bytes 8192 "--event"))
+                    (field q event))
+                  (bytes 8192 "--note"))
+                (call work_file (bytes 8192 "record")))
+      (and (call capture args (call work_file (bytes 8192 "receipt")))
+           (call cli_copy (call work_file (bytes 8192 "receipt")) (bytes 8192 "-"))))))
+
+(fn complete (export)
+  (contract (in (q $assignment) (candidate (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (if (call prepare_mode)
+      (call cli_print
+        (u32 1)
+        (call cli_cat (call retain (call work_file (bytes 8192 "record"))) (bytes 8192 "\n")))
+      (and (call demand
+             (call ac_cmp (call work_file (bytes 8192 "record")) (call work_file (bytes 8192 "saved")))
+             (bytes 8192 "The replay did not reproduce the record.\n"))
+           (if (call saving)
+             (call issue_receipt q candidate)
+             (call cli_print (u32 1) (call cli_cat candidate (bytes 8192 "\n"))))))))
+
+(fn reproduce (export)
+  (contract
+    (in (q $assignment) (original (array u8 8192)) (current (array u8 8192)) (held (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (let verdict (call small_text (call work_file (bytes 8192 "verdict")))
+      (and (call demand
+             (or
+               (call valid_counts verdict (bytes 8192 "established exact ") (u32 2))
+               (call valid_counts verdict (bytes 8192 "established repair ") (u32 3)))
+             (bytes 8192 "Expected a completed planner comparison.\n"))
+           (let grant (call retain held)
+           (let proposal (call retain (call work_file (bytes 8192 "change")))
+           (let candidate (call snapshot
+                            (if (call prepare_mode)
+                              (call cli_arg (u32 2))
+                              (call work_file (bytes 8192 "scratch")))
+                            (call work_file (bytes 8192 "new")))
+             (and (call capture
+                    (call cli_add (call stored (bytes 8192 "program")) candidate)
+                    (call work_file (bytes 8192 "recovered")))
+             (and (call demand
+                    (call ac_cmp
+                      (call work_file (bytes 8192 "new/planner.apace"))
+                      (call work_file (bytes 8192 "recovered")))
+                    (bytes 8192 "The saved program differs from the verified draft.\n"))
+                  (let fd (call io_open (call io_cwd) (call work_file (bytes 8192 "record")) (u32 2))
+                    (and (not (eq fd (u32 4294967295)))
+                         (let wrote (call record_fields
+                                      fd
+                                      q
+                                      grant
+                                      proposal
+                                      original
+                                      current
+                                      candidate
+                                      verdict)
+                           (and (call io_close fd) (and wrote (call complete q candidate)))))))))))))))
+
+(fn execute (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call ac_mkdir (call work_file (bytes 8192 "scratch")))
+    (and (call ac_mkdir (call work_file (bytes 8192 "tasks")))
+    (and (call ac_mkdir (call work_file (bytes 8192 "base")))
+    (and (call ac_mkdir (call work_file (bytes 8192 "parent")))
+    (and (call ac_mkdir (call work_file (bytes 8192 "new")))
+    (and (or
+           (call prepare_mode)
+           (call get_object
+             (if (call saving) (call cli_arg (u32 5)) (call cli_arg (u32 3)))
+             (call work_file (bytes 8192 "saved"))))
+         (let saved (if (call prepare_mode)
+                      (bytes 8192 "")
+                      (call small_text (call work_file (bytes 8192 "saved"))))
+           (and (call demand
+                  (or (call prepare_mode) (call unique_fields saved))
+                  (bytes 8192 "Invalid or duplicate field in record.\n"))
+                (let q (call fields saved)
+                (let original (call recover
+                                (field q project)
+                                (field q base)
+                                (call work_file (bytes 8192 "base")))
+                (let current (call recover
+                               (field q project)
+                               (field q parent)
+                               (call work_file (bytes 8192 "parent")))
+                  (and (call check_history q)
+                       (let held (call cli_join (call work_file (bytes 8192 "tasks")) (field q task))
+                         (and (call collect q saved held)
+                         (and (call verify (field q task))
+                              (if
+                                (call ac_cmp
+                                  (call work_file (bytes 8192 "new/planner.apace"))
+                                  (call work_file (bytes 8192 "parent/planner.apace")))
+                                (and (call demand
+                                       (call prepare_mode)
+                                       (bytes 8192 "A replay record must describe an actual edit.\n"))
+                                     (call cli_print
+                                       (u32 2)
+                                       (bytes 8192 "Unchanged. Nothing to checkpoint.\n")))
+                                (call reproduce q original current held)))))))))))))))))))
+
+(fn valid_request (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let n (call io_argc)
+      (and (not (call cli_eq (call cli_env (bytes 8192 "ACCORD")) (bytes 8192 "")))
+           (or
+             (and (call prepare_mode) (eq n (u32 9)))
+             (or
+               (and (call saving) (eq n (u32 6)))
+               (and (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "replay")) (eq n (u32 4)))))))))
+
+(fn main (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (if (not (call valid_request))
+      (let sent (call cli_print
+                  (u32 2)
+                  (bytes 8192 "Set ACCORD to a built Accord command.\nUsage: accord-demo prepare STORE PROJECT BASE PARENT TASK AUTHOR EVENT < CHANGE\n       accord-demo replay STORE RECORD\n       accord-demo checkpoint STORE PROJECT TASK RECORD\n"))
+        2)
+      (let work (call cli_temp (bytes 8192 ""))
+        (if
+          (and (eq (at work 0) 47)
+          (and (call io_setenv (bytes 8192 "APACE_EVIDENCE_WORK") work)
+               (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))))
+          (let ok (call execute) (if (and (call remove_work) ok) 0 1))
+          1)))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (pair (call main) (pair input used))))

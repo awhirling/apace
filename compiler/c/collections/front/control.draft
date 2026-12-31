@@ -1,0 +1,356 @@
+(fn release_after (export)
+  (contract (in (a u32) (value u32) (site u32)) (out u32) (require true) (ensure true))
+  (body
+    (let suffix (call cat3 (call num site) (call txt (bytes 128 "_")) (call num a))
+    (let saved (call cat2 (call txt (bytes 128 "cv_value")) suffix)
+    (let drop (call invoke (call txt (bytes 128 "cv_release")) (call atom a))
+      (call cat8 (call txt (bytes 128 "(let ")) saved (call space) value
+        (call txt (bytes 128 " (let cv_drop")) suffix (call space)
+        (call cat4 drop (call space) saved (call txt (bytes 128 "))")))))))))
+
+(fn close_binding (export)
+  (contract (in (a u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (let lowered
+      (if (and (call is (call form a) (bytes 128 "slice")) (eq (call get (const t_moved) a) (u32 0)))
+        (call seq3
+          (call event (u32 4) (call own a) a a)
+          (call event (u32 6) (call own a) (u32 0) a)
+          (if (eq (call get (const t_released_at_step) a) (u32 0))
+            (call release_after a value a)
+            value))
+        value)
+      (call seq2 (call leave a) lowered))))
+
+(fn let_prefix (export)
+  (contract (in (name u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (call cat5 (call txt (bytes 128 "(let ")) name (call space) value (call space))))
+
+(fn walk_let_expr (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child p (u32 2))
+    (let b (call child p (u32 3))
+    (let c (call child p (u32 4))
+      (if (eq step (u32 0)) (call seq2 (call expect p (u32 4)) b)
+      (if (eq step (u32 1))
+        (let k (call form b)
+          (if (call is k (bytes 128 "owners"))
+            (call error_at b (call txt (bytes 128 "Use unpack to bind all returned owners.")))
+          (if (call is k (bytes 128 "pair"))
+            (call error_at b (call txt (bytes 128 "Use unpack to bind both the successor and its success flag.")))
+            (call seq3
+              (if (eq k (u32 0))
+                (call seq2 (call track_array a b) (call set (const t_upper) a (call ceiling b)))
+                (u32 0))
+              (call bind a k (call kind b) (call own b))
+              c))))
+        (call seq2 (call inherit p c)
+          (call finish_expr p
+            (call cat3 (call let_prefix (call atom a) (call code b))
+              (call close_binding a (call code c)) (call close)))))))))))
+
+(fn unpack_prefix (export)
+  (contract
+    (in (p u32) (names u32) (init u32) (group u32) (n u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let tmp (call cat2 (call txt (bytes 128 "cv_pair")) (call num p))
+      (loop (state (pair (call let_prefix tmp (call code init)) tmp)) (j (range n))
+        (let i (add j (u32 1))
+        (let b (call child names i)
+        (let bound
+          (if (gt group (u32 0))
+            (let k (call get2 (const t_element_of) group i)
+              (call bind b (call owner_kind k) k (call get2 (const t_origin) group i)))
+            (if (eq i (u32 1))
+              (call bind b (call owner_kind (call kind init)) (call kind init) (call own init))
+              (call bind b (u32 0) (u32 0) (u32 0))))
+        (let path (second state)
+        (let value
+          (if (eq i n) path (call cat3 (call txt (bytes 128 "(first ")) path (call close)))
+          (next (pair (call cat2 (first state) (call let_prefix (call atom b) value))
+            (call cat3 (call txt (bytes 128 "(second ")) path (call close)))))))))
+        (finish (first state))))))
+
+(fn open_unpack (export)
+  (contract (in (p u32) (names u32) (init u32)) (out u32) (require true) (ensure true))
+  (body
+    (let group (call get (const t_group) init)
+    (let n
+      (if (call is (call form init) (bytes 128 "owners"))
+        (call get (const t_count_owner) group)
+        (if (call is (call form init) (bytes 128 "pair")) (u32 2) (u32 0)))
+      (if (eq n (u32 0))
+        (call error_at init
+          (call txt (bytes 128 "Expected an owned record, multiple owners or an owner and a success flag.")))
+      (if (not (eq (call arity names) n))
+        (call error_at names
+          (call cat3 (call txt (bytes 128 "Bind exactly ")) (call num n) (call txt (bytes 128 " results in unpack."))))
+        (call seq2
+          (call set (const t_tmp) p (call unpack_prefix p names init group n))
+          (call child p (u32 4)))))))))
+
+(fn walk_unpack (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let names (call child p (u32 2))
+    (let init (call child p (u32 3))
+      (if (eq step (u32 0)) (call seq2 (call expect p (u32 4)) init)
+      (if (call is (call form init) (bytes 128 "record")) (call walk_unpack_record p step)
+      (if (eq step (u32 1)) (call open_unpack p names init)
+        (let c (call child p (u32 4))
+        (let inherited (call inherit p c)
+        (let n (call arity names)
+        (let suffix
+          (loop (text (call close)) (i (range n))
+            (let left (call leave (call child names (sub n i)))
+              (next (call cat2 text (call close))))
+            (finish text))
+          (call finish_expr p (call cat3 (call get (const t_tmp) p) (call code c) suffix)))))))))))))
+
+(fn loan_event (export)
+  (contract (in (op u32) (src u32) (site u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call is (call form src) (bytes 128 "loan")) (u32 0)
+      (call event op (call own src) (call binding_of src) site))))
+
+(fn open_loan (export)
+  (contract (in (args u32) (src u32) (start u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child args (u32 1))
+    (let b (call child args (u32 2))
+    (let k (call kind src)
+      (if (eq (call arity args) (u32 3))
+        (let id (call get (const t_row_id) k)
+          (if (eq id (u32 0))
+            (call error_at args (call txt (bytes 128 "Borrow a single row from a collection of owned records.")))
+            (call seq2 (call bind a (call txt (bytes 128 "rowloan")) id (u32 0))
+              (call row_call (call txt (bytes 128 "lend")) id (call render b) start (u32 0)))))
+        (let size (call child args (u32 4))
+        (let count (call scaled k (call index_arg size))
+          (call seq3
+            (call bind a (call txt (bytes 128 "loan")) k (call own src))
+            (call set (const t_extent) a (call ceiling size))
+            (call invoke (call txt (bytes 128 "cv_borrow"))
+              (call cat5 (call render b) (call space) start (call space) count)))))))))))
+
+(fn walk_loan (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let args (call child p (u32 2))
+    (let a (call child args (u32 1))
+    (let b (call child args (u32 2))
+    (let row (eq (call arity args) (u32 3))
+      (if (eq step (u32 0))
+        (call seq5
+          (call expect p (u32 3))
+          (if row (u32 0) (call expect args (u32 4)))
+          (call set (const t_tmp) p (call read_binding b))
+          (call loan_event (u32 15) (call get (const t_tmp) p) b)
+          (call child args (u32 3)))
+        (let src (call get (const t_tmp) p)
+        (let c (call child p (u32 3))
+        (let start
+          (if (eq step (u32 1))
+            (call scaled (call kind src) (call index_arg (call child args (u32 3))))
+            (call get (const t_tmp3) p))
+          (if (and (eq step (u32 1)) (not row))
+            (if (or (call is (call form src) (bytes 128 "vector")) (gt (call get (const t_lent_vector) src) (u32 0)))
+              (call seq2 (call set (const t_tmp3) p start) (call child args (u32 4)))
+              (call error_at b (call txt (bytes 128 "Borrow from an owned vector."))))
+          (if (eq step (if row (u32 1) (u32 2)))
+            (call seq2 (call set (const t_tmp2) p (call open_loan args src start)) c)
+            (call seq4
+              (call inherit p c)
+              (call leave a)
+              (call loan_event (u32 16) src b)
+              (call finish_expr p
+                (call cat3 (call let_prefix (call atom a) (call get (const t_tmp2) p))
+                  (call code c) (call close))))))))))))))))
+
+(fn agree (export)
+  (contract (in (p u32) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (not (call same_value a b))
+      (call error_at p (call txt (bytes 128 "Branches must return the same owner and type.")))
+    (if (and (call is (call form a) (bytes 128 "owners")) (not (call same_group a b)))
+      (call error_at p (call txt (bytes 128 "Branches must return the same owners in order.")))
+      (call inherit p a)))))
+
+(fn open_arm (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let pattern (call child p (u32 1))
+    (let checked (call expect p (u32 2))
+      (if (eq (call arity pattern) (u32 0)) (call child p (u32 2))
+      (if (not (call op_is pattern (bytes 128 "some")))
+        (call error_at pattern (call txt (bytes 128 "Expected an option pattern.")))
+        (call seq3 (call expect pattern (u32 2))
+          (call bind (call child pattern (u32 2)) (u32 0) (u32 0) (u32 0))
+          (call child p (u32 2)))))))))
+
+(fn close_arm (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let pattern (call child p (u32 1))
+    (let expr (call child p (u32 2))
+      (call seq3 (call inherit p expr)
+        (if (eq (call arity pattern) (u32 0)) (u32 0) (call leave (call child pattern (u32 2))))
+        (call cat5 (call txt (bytes 128 "(")) (call render pattern) (call space)
+          (call code expr) (call close)))))))
+
+(fn branch_text (export)
+  (contract (in (p u32) (arms u32)) (out u32) (require true) (ensure true))
+  (body
+    (call finish_expr p
+      (call cat7 (call txt (bytes 128 "(")) (call head p) (call space)
+        (call code (call child p (u32 2))) (call space) arms (call close)))))
+
+(fn walk_branch (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child p (u32 2))
+    (let b (call child p (u32 3))
+    (let c (call child p (u32 4))
+    (let short (or (call op_is p (bytes 128 "and")) (call op_is p (bytes 128 "or")))
+    (let pattern (call op_is p (bytes 128 "match"))
+      (if (eq step (u32 0))
+        (call seq2 (call expect p (if short (u32 3) (u32 4))) a)
+      (if (eq step (u32 1))
+        (call seq5
+          (call scalar a)
+          (call event (u32 7) (u32 0) (u32 0) p)
+          (call set (const t_tmp) p (call g (const t_depth_bound)))
+          (if pattern (u32 0) (call assume a (not (call op_is p (bytes 128 "or")))))
+          (if pattern (call open_arm b) b))
+      (if short
+        (call seq5 (call scalar b)
+          (call restore_bounds (call get (const t_tmp) p))
+          (call event (u32 8) (u32 0) (u32 0) p)
+          (call event (u32 9) (u32 0) (u32 0) p)
+          (call branch_text p (call code b)))
+      (if (eq step (u32 2))
+        (call seq5
+          (call set (const t_tmp2) p (if pattern (call close_arm b) (call code b)))
+          (call restore_bounds (call get (const t_tmp) p))
+          (call event (u32 8) (u32 0) (u32 0) p)
+          (if pattern (u32 0) (call assume a false))
+          (if pattern (call open_arm c) c))
+        (let other (if pattern (call close_arm c) (call code c))
+          (call seq4
+            (call restore_bounds (call get (const t_tmp) p))
+            (call event (u32 9) (u32 0) (u32 0) p)
+            (call agree p b c)
+            (call branch_text p (call cat3 (call get (const t_tmp2) p) (call space) other)))))))))))))))
+
+(fn enter_loop (export)
+  (contract (in (p u32) (b u32) (idx u32) (init u32) (count u32)) (out u32) (require true) (ensure true))
+  (body
+    (let n
+      (if (and (call op_is count (bytes 128 "range")) (eq (call arity count) (u32 2)))
+        (call ceiling (call child count (u32 2)))
+        (u32 4294967295))
+      (call seq8
+        (call set (const t_parent_loop) p (call g (const t_loop_id)))
+        (call assign (const t_loop_id) p)
+        (call set (const t_loop_binding) p b)
+        (call set (const t_repeats) p (if (eq n (u32 0)) (u32 1) n))
+        (call bind b (call form init) (call kind init) (call own init))
+        (call bind idx (u32 0) (u32 0) (u32 0))
+        (call event (u32 13) (u32 0) (u32 0) p)
+        (call child p (u32 4))))))
+
+(fn loop_finish (export)
+  (contract (in (p u32) (idx u32) (end u32)) (out u32) (require true) (ensure true))
+  (body
+    (call seq6
+      (call scalar (call child p (u32 4)))
+      (call set (const t_repeats) p (u32 1))
+      (call event (u32 14) (u32 0) (u32 0) p)
+      (call leave idx)
+      (call expect end (u32 2))
+      (if (not (call op_is end (bytes 128 "finish")))
+        (call error_at end (call txt (bytes 128 "Missing loop finish.")))
+        (call seq2
+          (if (eq (call get (const t_has_stop) p) (u32 0)) (u32 0) (call event (u32 13) (u32 0) (u32 0) end))
+          (call child end (u32 2)))))))
+
+(fn join_loop_exits (export)
+  (contract (in (p u32) (b u32) (init u32) (end u32)) (out u32) (require true) (ensure true))
+  (body
+    (let inherited (call inherit p (call child end (u32 2)))
+      (if (eq (call get (const t_has_stop) p) (u32 0)) (u32 0)
+      (if (not (call same_value p init))
+        (call error_at p (call txt (bytes 128 "An early exit and finish must return the same owner.")))
+        (let owns (gt (call form p) (u32 0))
+          (call seq3
+            (if owns (call transfer (u32 3) (call kind p) (call own p) b end) (u32 0))
+            (call event (u32 14) (u32 0) (u32 0) end)
+            (if owns (call transfer (u32 4) (call kind p) (call own p) b end) (u32 0)))))))))
+
+(fn loop_text (export)
+  (contract (in (p u32) (b u32) (idx u32) (init u32) (count u32) (end u32)) (out u32)
+    (require true) (ensure true))
+  (body
+    (let bindings
+      (call cat8 (call txt (bytes 128 "(loop (")) (call atom b) (call space) (call code init)
+        (call txt (bytes 128 ") (")) (call atom idx) (call space) (call code count))
+      (call cat6 bindings (call txt (bytes 128 ") ")) (call code (call child p (u32 4)))
+        (call txt (bytes 128 " (finish ")) (call code (call child end (u32 2))) (call txt (bytes 128 "))"))))))
+
+(fn walk_loop_expr (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let st (call child p (u32 2))
+    (let span (call child p (u32 3))
+    (let b (call child st (u32 1))
+    (let init (call child st (u32 2))
+    (let idx (call child span (u32 1))
+    (let count (call child span (u32 2))
+    (let end (call child p (u32 5))
+      (if (eq step (u32 0))
+        (call seq4 (call expect p (u32 5)) (call expect st (u32 2)) (call expect span (u32 2)) init)
+      (if (eq step (u32 1))
+        (if (and (gt (call form init) (u32 0)) (not (call linear init)))
+          (call error_at init (call txt (bytes 128 "A loop carries one vector, one record or ordinary data.")))
+          count)
+      (if (eq step (u32 2))
+        (call seq2 (call scalar count) (call enter_loop p b idx init count))
+      (if (eq step (u32 3)) (call loop_finish p idx end)
+        (call seq4
+          (call join_loop_exits p b init end)
+          (call leave b)
+          (call assign (const t_loop_id) (call get (const t_parent_loop) p))
+          (call finish_expr p (call loop_text p b idx init count end))))))))))))))))
+
+(fn release_step_slices (export)
+  (contract (in (p u32) (id u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (let n (call get (const t_slice_count) id)
+      (loop (s value) (i (range n))
+        (let x (call get2 (const t_local_slice) id (sub n i))
+          (if (eq (call get (const t_moved) x) (u32 0))
+            (let recorded (call set (const t_released_at_step) x (u32 1))
+              (next (call release_after x s p)))
+            (next s)))
+        (finish s)))))
+
+(fn walk_exit_step (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let id (call g (const t_loop_id))
+    (let b (call get (const t_loop_binding) id)
+    (let a (call child p (u32 2))
+      (if (eq id (u32 0)) (call error_at p (call txt (bytes 128 "Expected a loop.")))
+      (if (eq step (u32 0)) (call seq2 (call expect p (u32 2)) a)
+      (if (not (call same_value b a))
+        (call error_at a (call txt (bytes 128 "The step must return the loop's original owner.")))
+        (call seq3
+          (if (eq (call form b) (u32 0)) (u32 0)
+            (call transfer (u32 3) (call kind b) (call own b) b p))
+          (if (call op_is p (bytes 128 "stop")) (call set (const t_has_stop) id (u32 1)) (u32 0))
+          (call finish_expr p
+            (call cat5 (call txt (bytes 128 "(")) (call head p) (call space)
+              (call release_step_slices p id (call code a)) (call close))))))))))))

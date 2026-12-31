@@ -8,7 +8,7 @@ These are development tools with a small input profile. They share a [reader and
 
 ## Build and run
 
-After [building apace-author](../apps/author/readme.md#build) with [compiler C](../compiler/c/readme.md), run these commands from the repository root on Apple silicon or Linux x86-64. The common source and each suffix form one canonical stream. The test runner and interactive session use Python 3.
+After [building the native tools](../readme.md), run these commands from the repository root on Apple silicon or Linux x86-64. The common source and each suffix form one canonical stream.
 
 ```sh
 set -eu
@@ -31,7 +31,7 @@ plans=verification/fixtures
 cat "$plans/base.apace" "$plans/a.apace" | "$out/check"
 cat "$plans/base.apace" "$plans/b.apace" | "$out/check"
 "$out/check" < "$plans/ab.apace"
-verification/tests/run.py "$out"
+.build/verification-tests "$out"
 ```
 
 Expected responses in order, before the test suite.
@@ -111,14 +111,14 @@ Send byte 1, the base program, a zero byte and the draft to `check`. Together th
 
 The first row starts with `diff` followed by the checked, original, draft, common and distinct changed input counts and both guarantee kinds (1 for a singleton, 2 for any option). The `export` row gives offsets of the public ID, export and three input names. Each of the five findings gives the input count, region mask, first input index, original and draft answers, both formula masks, permission witness and pair count per input. The index is `65536*x + 256*y + z`. Values 0–255 encode `some`, 256 means `none` and 257 means absent or outside the domain. Ignore example fields for empty findings.
 
-Region bits 1, 2, 4 and 8 follow the order above. Formula bits 1, 2, 4, 8 and 16 denote `none`, `some(x)`, `some(y)`, `some(z)` and `some(y + z)`. A zero mask makes no claim. Each `caller` row gives the side (0 for original or 1 for draft) and the ID and label offsets. Require the final `end` row. Interface changes instead give one `interface` row with both ID and export offset pairs. Other failures use the ordinary [diagnostics](#request-and-response). See the [comparison tests](tests/diff.py) for exact responses.
+Region bits 1, 2, 4 and 8 follow the order above. Formula bits 1, 2, 4, 8 and 16 denote `none`, `some(x)`, `some(y)`, `some(z)` and `some(y + z)`. A zero mask makes no claim. Each `caller` row gives the side (0 for original or 1 for draft) and the ID and label offsets. Require the final `end` row. Interface changes instead give one `interface` row with both ID and export offset pairs. Other failures use the ordinary [diagnostics](#request-and-response). See the [comparison tests](tests/run.draft) for exact responses.
 
 ## Incremental verification
 
-Start a [session](session.py) with the directory containing `check`. Supply paths as arguments, or omit them and send one path per line on stdin. Each path names one complete snapshot. The session reads the file once and replies before reading the next path.
+Start a [session](session.draft) with the directory containing `check`. Supply paths as arguments, or omit them and send one path per line on stdin. Each path names one complete snapshot. The session reads the file once and replies before reading the next path.
 
 ```sh
-verification/session.py "$out" "$plans/base.apace" "$plans/a.apace" "$plans/ab.apace" "$plans/a.apace"
+.build/verification-session "$out" "$plans/base.apace" "$plans/a.apace" "$plans/ab.apace" "$plans/a.apace"
 ```
 
 The first successful validation sets the head. Each later success establishes exact preservation against the current head and replaces it. A refutation, invalid request or unfinished check leaves the head intact. In this example the last request still compares against A. Stdout contains the same decisions as separate invocations of `check`.
@@ -138,7 +138,7 @@ Use `--graph` to see the index after each accepted edit. In the [shared helper e
 
 ```sh
 { cat "$plans/b.apace"; tail -n 2 "$plans/shared.apace"; } > "$out/tight.apace"
-verification/session.py "$out" --graph "$plans/shared.apace" "$out/tight.apace"
+.build/verification-session "$out" --graph "$plans/shared.apace" "$out/tight.apace"
 ```
 
 The first request establishes `8421376 33619968`. The second returns `refuted call_require 0 0 1 1608 1951 5592320`. The failing call at byte 1951 belongs to `probe`. The first graph remains the head.
@@ -148,7 +148,7 @@ Each graph row on stderr identifies one function by ID. `at`, `contract` and `bo
 In the [diamond example](fixtures/diamond.apace), `plan_write` calls `probe` and then, if the write fits, `commit`. Both call `advance`. Run the following to inspect all four functions and see which checks the second request reuses.
 
 ```sh
-verification/session.py "$out" --graph "$plans/diamond.apace" "$plans/diamond.apace"
+.build/verification-session "$out" --graph "$plans/diamond.apace" "$plans/diamond.apace"
 ```
 
 ### What can be reused
@@ -172,11 +172,11 @@ The checker plans work from callees to callers. It follows every affected path u
 
 If a helper check fails, the checker replays the callers that relied on its guarantee, including indirect callers. Public failures still take precedence. A helper fault outside the caller's reach still blocks the candidate.
 
-One Apple silicon measurement alternated the `open` and `renamed` diamond snapshots from the [call tests](tests/calls.py). The edit changes every input name, renames aliases, moves declarations and adds an unused binding. Across 12 warm requests after four initial requests, median time from sending a path to receiving a decision fell from 502 ms to 31 ms. Both versions used a single live session per checker and returned identical decisions. This measurement covers name and binding edits only.
+One Apple silicon measurement alternated the `open` and `renamed` diamond snapshots from the [call tests](tests/run.draft). The edit changes every input name, renames aliases, moves declarations and adds an unused binding. Across 12 warm requests after four initial requests, median time from sending a path to receiving a decision fell from 502 ms to 31 ms. Both versions used a single live session per checker and returned identical decisions. This measurement covers name and binding edits only.
 
 ### Session lifetime and limits
 
-The trusted session consists of the adapter and its private copy of `check`. It keeps one established snapshot and a 14,336-byte index. If the index disappears or its checksum changes, the adapter rebuilds it by checking the frozen head again. Editing the original path cannot change the saved source. Failed requests never replace the index.
+The trusted session consists of the adapter and its private copy of `check`. It keeps one established snapshot and a 14,336-byte index. If the saved index disappears or differs from its in-memory copy, the adapter rebuilds it by checking the frozen head again. Editing the original path cannot change the saved source. Failed requests never replace the index.
 
 The private request contains a zero byte, the head bytes, a zero byte, the index and the edit bytes. On initialization both head and index are empty. The checker appends the replacement index only on success. A response beginning with `if` is conditional on the exact head having passed. Never treat a raw conditional response as a verdict.
 
@@ -234,4 +234,4 @@ One request fits 32,768 bytes and 958 indexed nodes across all inputs. Each open
 
 Fresh checks and two-sided sweeps evaluate one interval at a time. A one-sided session sweep can keep the same scratch array across consecutive intervals with the first byte fixed. Each interval starts at the root requirement with fresh arguments and no pending call. Every value used on the selected path is written again before use. Track the width and admitted count of completed intervals separately from the last answer so a fault still identifies the exact first failing triple. Charge all visits to the same sweep budget. With less than one full execution budget remaining, return to one interval at a time.
 
-The [test oracle](tests/oracle.apace) uses the shared reader and execution results but computes the expected domain, answer and call failure independently with wide arithmetic. It checks every individual triple in each reported interval. The [test driver](tests/run.py) compares [edit histories](tests/incremental.py) byte for byte and checks [graph updates](tests/graph.py) against fresh indexes, including recovery after index loss. The [call tests](tests/calls.py) cover nested arguments, deep chains, shared callees, transitive changes, cycles and visit limits. The [authoring tool](../apps/author/readme.md#issue-a-task-and-check-a-proposal) checks task permissions separately. General proofs and native translation evidence remain separate work.
+The [test oracle](tests/oracle.apace) uses the shared reader and execution results but computes the expected domain, answer and call failure independently with wide arithmetic. It checks every individual triple in each reported interval. The [test driver](tests/run.draft) compares edit histories byte for byte and checks graph updates against fresh indexes, including recovery after index loss. The call tests cover nested arguments, deep chains, shared callees, transitive changes, cycles and visit limits. The [authoring tool](../apps/author/readme.md#issue-a-task-and-check-a-proposal) checks task permissions separately. General proofs and native translation evidence remain separate work.

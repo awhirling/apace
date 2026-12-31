@@ -1,0 +1,394 @@
+(apace 0)
+
+(fn cv_two (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat (bytes 8192 "(fn advance (export) (contract (in (a (vector u8)) (b (vector u8))) (out (pair (same a) (same b))) ")
+                  (bytes 8192 "(require true) (ensure true)) (body (pair a b)))"))))
+
+(fn cv_sample_programs (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_init (bytes 8192 "compiler/c/collections/tests/grow.draft"))
+    (and (call cv_check (u32 1536))
+    (and (call cv_reject (u32 1535) (bytes 8192 "above the"))
+    (and (call cv_run (u32 1536) (bytes 8192 "grow") (fill u8 8192 0))
+    (and (call cv_init (bytes 8192 "compiler/c/collections/tests/types.draft"))
+    (and (call cv_check (u32 1536))
+    (and (call cv_reject (u32 1535) (bytes 8192 "above the"))
+    (and (call cv_run (u32 1536) (bytes 8192 "types") (fill u8 8192 0))
+    (and (call cv_init (bytes 8192 "compiler/c/collections/tests/slices.draft"))
+    (and (call cv_check (u32 1024))
+    (and (call cv_reject (u32 1023) (bytes 8192 "above the"))
+    (and (call cv_run (u32 1024) (bytes 8192 "slices") (fill u8 8192 0))
+    (and (call cv_init (bytes 8192 "compiler/c/collections/tests/owners.draft"))
+    (and (call cv_check (u32 1536))
+    (and (call cv_reject (u32 1535) (bytes 8192 "above the"))
+         (call cv_run (u32 1536) (bytes 8192 "owners") (fill u8 8192 0)))))))))))))))))))
+
+(fn cv_two_inputs (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let a (vector u8 1) (let b (vector u8 1) (unpack (x y) (call advance a b) (discard y (discard x ")
+                         (bytes 8192 "true)))))"))
+           (call cv_two))
+    (and (call cv_check (u32 1024))
+    (and (call cv_run (u32 1024) (bytes 8192 "two") (fill u8 8192 0))
+    (and (call cv_program
+           (bytes 8192 "(let a (vector u8 1) (unpack (x y) (call advance a a) (discard x (discard y true))))")
+           (call cv_two))
+    (and (call cv_reject (u32 1024) (bytes 8192 "already moved"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let a (vector u8 1) (let b (vector u8 1) (unpack (x y) (call advance a b) (discard a (discard y ")
+                         (bytes 8192 "true)))))"))
+           (call cv_two))
+    (and (call cv_reject (u32 1024) (bytes 8192 "already moved"))
+    (and (call cv_program
+           (bytes 8192 "(let a (vector u8 1) (let b (vector u8 1) (unpack (x y) (call advance a b) (discard x true))))")
+           (call cv_two))
+    (and (call cv_reject (u32 1024) (bytes 8192 "Return or discard"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let a (vector u8 1) (let b (vector u8 1) (borrow (r a 0 0) (unpack (x y) (call advance a b) (discard ")
+                         (bytes 8192 "x (discard y true))))))"))
+           (call cv_two))
+         (call cv_reject (u32 1024) (bytes 8192 "borrowed vector"))))))))))))))
+
+(fn cv_successor_order (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (bytes 8192 "(fn advance (export) (contract (in (a (vector u8)) (b (vector u8))) (out (pair (same a) (same b))) ")
+                         (bytes 8192 "(require true) (ensure true)) (body (pair b a)))")))
+    (and (call cv_reject (u32 1024) (bytes 8192 "original owners"))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (bytes 8192 "(fn advance (export) (contract (in (a (vector u8)) (b (vector u8))) (out (pair (same a) (same b))) ")
+                         (bytes 8192 "(require true) (ensure true)) (body (pair a (vector u8 1))))")))
+    (and (call cv_reject (u32 1024) (bytes 8192 "original owners"))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (bytes 8192 "(fn advance (export) (contract (in (a (vector u8)) (b (vector u8))) (out (pair (same a) (same b))) ")
+                         (bytes 8192 "(require true) (ensure true)) (body (if true (pair a b) (pair b a))))")))
+    (and (call cv_reject (u32 1024) (bytes 8192 "same owners"))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (bytes 8192 "(fn advance (export) (contract (in (a (vector u8)) (b (vector u8))) (out (pair (same a) (same a))) ")
+                         (bytes 8192 "(require true) (ensure true)) (body (pair a b)))")))
+    (and (call cv_reject (u32 1024) (bytes 8192 "parameter order"))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (bytes 8192 "(fn advance (export) (contract (in (a (vector u8)) (b (vector u8))) (out (pair (same a) (same b))) ")
+                         (bytes 8192 "(require true) (ensure true)) (body a))")))
+    (and (call cv_reject (u32 1024) (bytes 8192 "one successor"))
+    (and (call cv_program
+           (bytes 8192 "(unpack (x y) (call advance (vector bool 1) (vector u8 1)) (discard x (discard y true)))")
+           (call cv_two))
+         (call cv_reject (u32 1024) (bytes 8192 "Wrong vector element type")))))))))))))))
+
+(fn cv_mixed_loans (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let data (edit (bytes 2 \"ab\") 2) (let a (vector u8 1) (let b (vector u8 1) (let good (borrow (part ")
+           (call cli_cat (bytes 8192 "data 0 2) (unpack (x y) (call write_both a part b) (let correct (and (eq (load x 0) 97) (eq (load y ")
+                         (bytes 8192 "0) 98)) (discard x (discard y correct))))) (discard data good)))))")))
+           (call cli_cat (bytes 8192 "(fn write_both (export) (contract (in (a (vector u8)) (input (slice u8)) (b (vector u8))) (out (pair ")
+           (call cli_cat (bytes 8192 "(same a) (same b))) (require true) (ensure true)) (body (let temp (edit (bytes 1 \"t\") 1) (unpack (x ")
+                         (bytes 8192 "ok) (push a (at input 0)) (unpack (y ready) (push b (at input 1)) (discard temp (pair x y)))))))"))))
+    (and (call cv_check (u32 2048))
+    (and (call cv_reject (u32 2047) (bytes 8192 "2048 bytes"))
+         (call cv_run (u32 2048) (bytes 8192 "mixed") (fill u8 8192 0)))))))
+
+(fn cv_native_views (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_init (bytes 8192 "compiler/c/collections/packet.draft"))
+    (and (call cv_check (u32 1024))
+    (and (call cv_reject (u32 1023) (bytes 8192 "1024 bytes"))
+    (and (call cv_run (u32 1024) (bytes 8192 "packet") (bytes 8192 "hello world\n"))
+    (and (call cv_program
+           (bytes 8192 "(let words (fill u32 130 (u32 44)) (call check_range (view words 1 129)))")
+           (call cli_cat (bytes 8192 "(fn check_range (export) (contract (in (items (view u32))) (out bool) (require (le (len items) (u32 ")
+           (call cli_cat (bytes 8192 "129))) (ensure true)) (body (let data (edit items (len items)) (let value (load data 128) (discard ")
+                         (bytes 8192 "data (eq value (u32 44)))))))"))))
+    (and (call cv_check (u32 1536))
+    (and (call cv_reject (u32 1535) (bytes 8192 "1536 bytes"))
+    (and (call cv_run (u32 1536) (bytes 8192 "word_view") (fill u8 8192 0))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let base (fill u8 8192 1) (let xs (fill_at base 2 5 42) (let part (view xs 2 5) (let v (edit part ")
+                         (bytes 8192 "(len part)) (let ok (eq (load v 4) 42) (discard v ok))))))"))
+           (fill u8 8192 0))
+    (and (call cv_check (u32 512))
+         (call cv_run (u32 512) (bytes 8192 "bounded_view") (fill u8 8192 0))))))))))))))
+
+(fn cv_argument_view (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let arg (call io_arg (u32 0)) (let path (view (first arg) 0 (min (second arg) (u32 512))) (let bytes ")
+                         (bytes 8192 "(edit path (len path)) (let ok (eq (load bytes 0) (at path 0)) (discard bytes ok)))))"))
+           (fill u8 8192 0))
+    (and (call cv_check (u32 512))
+         (call cv_run (u32 512) (bytes 8192 "argument_view") (fill u8 8192 0))))))
+
+(fn cv_fixed_storage (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let x (bytes 4 \"abcd\") (let v (view x 1 2) (let y (copy x 0 v) (let z (fill_at y 3 1 33) (and (eq ")
+                         (bytes 8192 "(at z 0) 98) (eq (at z 3) 33))))))"))
+           (fill u8 8192 0))
+    (and (call cv_ordinary)
+    (and (call cv_check (u32 0))
+    (and (call cv_run (u32 0) (bytes 8192 "fixed") (fill u8 8192 0))
+    (and (call cv_program
+           (bytes 8192 "(let x (fill u8 2 0) (let v (vector u8 1) (let y (copy x 0 v) (discard v true))))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "Borrow or freeze"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let x (fill u8 3 0) (let v (edit (view x 1 2) 2) (borrow (r v 0 2) (let y (copy x 0 r) (discard v ")
+                         (bytes 8192 "true)))))"))
+           (fill u8 8192 0))
+         (call cv_reject (u32 512) (bytes 8192 "borrowed vector")))))))))))
+
+(fn cv_limits (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_bad_ranges)
+         (call cv_reverse))))
+
+(fn cv_growth (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (bytes 8192 "(unpack (v ok) (push (vector u8 0) 42) (discard v (not ok)))")
+           (fill u8 8192 0))
+    (and (call cv_check (u32 0))
+    (and (call cv_run (u32 0) (bytes 8192 "empty") (fill u8 8192 0))
+    (and (call cv_program
+           (bytes 8192 "(discard (vector u8 512) (if true (discard (vector u32 128) true) (discard (vector bool 512) false)))")
+           (fill u8 8192 0))
+    (and (call cv_check (u32 512))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 513) (discard v true))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 1024) (bytes 8192 "1536 bytes"))
+         (call cv_refusals))))))))))
+
+(fn cv_helper_storage (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u32 1) (let ok (call helper) (discard v ok)))")
+           (call cli_cat (bytes 8192 "(fn helper (export) (contract (in) (out bool) (require true) (ensure true)) (body (discard (vector u8 ")
+                         (bytes 8192 "512) true)))")))
+    (and (call cv_check (u32 1024))
+    (and (call cv_reject (u32 512) (bytes 8192 "1024 bytes"))
+    (and (call cv_program
+           (bytes 8192 "(discard (vector u32 (min used (u32 129))) true)")
+           (fill u8 8192 0))
+    (and (call cv_check (u32 1536))
+    (and (call cv_program
+           (bytes 8192 "(discard (vector u32 used) true)")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 1536) (bytes 8192 "above the"))
+    (and (call cv_reject_budget (bytes 8192 "34359737855") (bytes 8192 "34359737856 bytes"))
+    (and (call cv_check_budget (bytes 8192 "34359737856") (bytes 8192 "34359737856"))
+         (call cv_check_budget (bytes 8192 "511999999999") (bytes 8192 "34359737856")))))))))))))
+
+(fn cv_guards_and_slices (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (bytes 8192 "(call guarded (u32 513))")
+           (call cli_cat (bytes 8192 "(fn guarded (export) (contract (in (n u32)) (out bool) (require (le n (u32 512))) (ensure true)) ")
+                         (bytes 8192 "(body (discard (vector u8 n) true)))")))
+    (and (call cv_check (u32 512))
+    (and (call cv_fault (u32 512) (u32 68))
+    (and (call cv_program
+           (bytes 8192 "(let rows (freeze (edit (bytes 3 \"abc\") 3)) (call copy_rows rows))")
+           (call cli_cat (bytes 8192 "(fn copy_rows (export) (contract (in (rows (slice u8))) (out bool) (require (le (len rows) (u32 ")
+                         (bytes 8192 "512))) (ensure true)) (body (discard (edit rows (len rows)) true)))")))
+    (and (call cv_check (u32 1024))
+    (and (call cv_reject (u32 1023) (bytes 8192 "1024 bytes"))
+         (call cv_run (u32 1024) (bytes 8192 "copy_rows") (fill u8 8192 0))))))))))
+
+(fn cv_branch_bounds (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (bytes 8192 "(if (le used (u32 512)) (discard (vector u8 used) true) false)")
+           (fill u8 8192 0))
+    (and (call cv_check (u32 512))
+    (and (call cv_program
+           (bytes 8192 "(if (gt used (u32 512)) false (discard (vector u8 used) true))")
+           (fill u8 8192 0))
+    (and (call cv_check (u32 512))
+    (and (call cv_program
+           (bytes 8192 "(and (gt (u32 513) used) (discard (vector u8 used) true))")
+           (fill u8 8192 0))
+    (and (call cv_check (u32 512))
+    (and (call cv_program
+           (bytes 8192 "(if (and (le used (u32 513)) (le used (u32 512))) (discard (vector u8 used) true) true)")
+           (fill u8 8192 0))
+    (and (call cv_check (u32 512))
+    (and (call cv_program
+           (bytes 8192 "(if (le used (u32 512)) true (discard (vector u8 used) true))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "above the"))
+    (and (call cv_program
+           (bytes 8192 "(let ok (if (le used (u32 512)) true false) (discard (vector u8 used) ok))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "above the"))
+    (and (call cv_program
+           (bytes 8192 "(if (or (le used (u32 512)) true) (discard (vector u8 used) true) false)")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "above the"))
+    (and (call cv_program
+           (bytes 8192 "(if (le used (u32 513)) (if (eq used (u32 1)) true (discard (vector u8 used) true)) true)")
+           (fill u8 8192 0))
+    (and (call cv_check (u32 1536))
+    (and (call cv_program
+           (bytes 8192 "(discard (vector u8 (min (u32 512) used)) true)")
+           (fill u8 8192 0))
+         (call cv_check (u32 512)))))))))))))))))))))
+
+(fn cv_moves (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (discard v (eq (len v) (u32 0))))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "already moved"))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (unpack (x ok) (push v (load v 0)) (discard x ok)))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "already moved"))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (let copy v (discard copy (discard v true))))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "already moved"))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) true)")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "Return or discard"))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (if true (discard v true) false))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "different owners"))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (or true (discard v false)))")
+           (fill u8 8192 0))
+         (call cv_reject (u32 512) (bytes 8192 "different owners")))))))))))))))
+
+(fn cv_borrow_lifetimes (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (borrow (part v 0 0) (discard v true)))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "borrowed vector"))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (borrow (part v 0 0) (let escaped part (discard v true))))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "cannot escape"))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (loop (x true) (i (range (u32 1))) (stop x) (finish (discard v x))))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "different owners"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let v (vector u8 1) (loop (x v) (i (range (u32 1))) (next (discard x (vector u8 1))) (finish ")
+                         (bytes 8192 "(discard x true))))"))
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "original owner"))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (eq (field v slot) (u32 0)))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "cannot be copied"))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (let x (first (push v 42)) (discard x true)))")
+           (fill u8 8192 0))
+         (call cv_reject (u32 512) (bytes 8192 "cannot be copied")))))))))))))))
+
+(fn cv_reserved_calls (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (bytes 8192 "(let v (vector bool 1) (let x (call wrong v) (discard x true)))")
+           (call cli_cat (bytes 8192 "(fn wrong (export) (contract (in (v (vector bool))) (out (same v)) (require true) (ensure true)) ")
+                         (bytes 8192 "(body (discard v (vector bool 1))))")))
+    (and (call cv_reject (u32 512) (bytes 8192 "original input owner"))
+    (and (call cv_program
+           (bytes 8192 "(call io_resize (u32 0) (u32 1))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "Raw scratch"))
+    (and (call cv_program
+           (bytes 8192 "(call io_copy_words (u32 0) (u32 0) (u32 0) (u32 0) (u32 0))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "Raw scratch"))
+    (and (call cv_program
+           (bytes 8192 "(call io_buffer_open (u32 0) (u32 1))")
+           (fill u8 8192 0))
+    (and (call cv_reject (u32 512) (bytes 8192 "Raw scratch"))
+    (and (call cv_program
+           (bytes 8192 "(let cv_fake true cv_fake)")
+           (fill u8 8192 0))
+         (call cv_reject (u32 512) (bytes 8192 "private")))))))))))))
+
+(fn cv_invalid_operations (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_mutation)
+    (and (call cv_many)
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (let b (load v 0) (discard v true)))")
+           (fill u8 8192 0))
+    (and (call cv_fault (u32 512) (u32 68))
+    (and (call cv_program
+           (bytes 8192 "(let data (fill u8 2 0) (discard (edit data 1) true))")
+           (fill u8 8192 0))
+    (and (call cv_fault (u32 512) (u32 68))
+    (and (call cv_program
+           (bytes 8192 "(discard (truncate (vector bool 1) 1) true)")
+           (fill u8 8192 0))
+    (and (call cv_fault (u32 512) (u32 68))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (let b (borrow (r v 1 0) true) (discard v b)))")
+           (fill u8 8192 0))
+         (call cv_fault (u32 512) (u32 68)))))))))))))
+
+(fn cv_ordinary (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let name (bytes 8192 "ordinary")
+      (and (call cv_link (call cv_cmd) name)
+           (call t_run (call cli_cmd (call t_path name)) (u32 0))))))
+
+(fn cv_subsuite (export)
+  (contract (in (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let driver (call cli_join (call cli_dir (call cli_exe)) name)
+      (call t_run (call cli_add (call cli_cmd driver) (call cli_arg (u32 1))) (u32 0)))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call t_check (eq (call io_argc) (u32 2)) (bytes 8192 "Usage: collections PATH_TO_APACE_PROCESS"))
+    (and (call cv_sample_programs)
+    (and (call cv_two_inputs)
+    (and (call cv_successor_order)
+    (and (call cv_mixed_loans)
+    (and (call cv_native_views)
+    (and (call cv_argument_view)
+    (and (call cv_fixed_storage)
+    (and (call cv_limits)
+    (and (call cv_growth)
+    (and (call cv_helper_storage)
+    (and (call cv_guards_and_slices)
+    (and (call cv_branch_bounds)
+    (and (call cv_moves)
+    (and (call cv_borrow_lifetimes)
+    (and (call cv_reserved_calls)
+    (and (call cv_invalid_operations)
+    (and (call cv_subsuite (bytes 8192 "collections-records"))
+    (and (call cv_subsuite (bytes 8192 "collections-rows"))
+    (and (call cv_subsuite (bytes 8192 "collections-owned-rows"))
+    (and (call cv_subsuite (bytes 8192 "collections-packed"))
+         (call cli_print (u32 1) (bytes 8192 "Dynamic collection ownership, execution and storage budgets passed.\n")))))))))))))))))))))))))

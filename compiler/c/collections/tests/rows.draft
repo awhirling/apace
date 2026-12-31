@@ -1,0 +1,302 @@
+(apace 0)
+
+(fn cv_package (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(type bundle (shape (record (inner $envelope))))")))
+
+(fn cv_zero (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(type nothing (shape (record (items (array u8 0)))))")))
+
+(fn cv_value (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(make $point (offset (u32 12345)) (tag 15) (marked true))")))
+
+(fn cv_changed (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(make $point (offset (u32 4294967295)) (tag 25) (marked false))")))
+
+(fn cv_point (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(type point (shape (record (offset u32) (tag u8) (marked bool))))")))
+
+(fn cv_duo (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(type duo (shape (record (tag u8) (left (vector u8)) (right (vector u8)))))")))
+
+(fn cv_envelope (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(type envelope (shape (record (meta (slice u8)) (part $duo) (other $duo))))")))
+
+(fn cv_new_duo (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(make $duo (tag 7) (left (edit (bytes 1 \"a\") 1)) (right (edit (bytes 1 \"b\") 1)))")))
+
+(fn cv_snapshot (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat (bytes 8192 "(fn snapshot (export) (contract (in (item $point)) (out (slice $point)) (require true) (ensure (eq ")
+                  (bytes 8192 "(len result) (u32 2)))) (body (freeze (edit (fill $point 2 item) 2))))"))))
+
+(fn cv_nested_types (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat (call cv_package)
+    (call cli_cat (bytes 8192 " ")
+    (call cli_cat (call cv_envelope)
+    (call cli_cat (bytes 8192 " ")
+                  (call cv_duo)))))))
+
+(fn cv_row (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat (bytes 8192 "(make $bundle (inner (make $envelope (meta (freeze (edit (bytes 1 \"x\") 1))) (part ")
+    (call cli_cat (call cv_new_duo)
+    (call cli_cat (bytes 8192 ") (other ")
+    (call cli_cat (call cv_new_duo)
+                  (bytes 8192 "))))")))))))
+
+(fn cv_catalog (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_init (bytes 8192 "compiler/c/collections/catalog.draft"))
+    (and (call cv_check (u32 1024))
+    (and (call cv_reject (u32 1023) (bytes 8192 "1024 bytes"))
+         (call cv_run (u32 1024) (bytes 8192 "catalog") (bytes 8192 "abc\n")))))))
+
+(fn cv_nested (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let row (call update ")
+           (call cli_cat (call cv_row)
+           (call cli_cat (bytes 8192 ") (let ok (and (eq (load (field (field (field row inner) part) left) 0) 42) (and (eq (field (field ")
+                         (bytes 8192 "(field row inner) other) tag) 7) (eq (at (field (field row inner) meta) 0) 120))) (discard row ok)))"))))
+           (call cli_cat (call cv_nested_types)
+           (call cli_cat (bytes 8192 " (fn update (export) (contract (in (v $bundle)) (out (same v)) (require (eq (len (field (field (field ")
+           (call cli_cat (bytes 8192 "v inner) part) left)) (u32 1))) (ensure (eq (field (field (field result inner) part) tag) (field ")
+           (call cli_cat (bytes 8192 "(field (field v inner) part) tag)))) (body (unpack (e) v (unpack (meta a b) e (unpack (tag left ")
+           (call cli_cat (bytes 8192 "right) a (make $bundle (inner (make $envelope (meta meta) (part (make $duo (tag tag) (left (store ")
+                         (bytes 8192 "left 0 42)) (right right))) (other b)))))))))")))))))
+    (and (call cv_check (u32 2560))
+    (and (call cv_reject (u32 2559) (bytes 8192 "2560 bytes"))
+         (call cv_run (u32 2560) (bytes 8192 "nested") (fill u8 8192 0)))))))
+
+(fn cv_invalid_child_uses (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let x ")
+           (call cli_cat (call cv_row)
+                         (bytes 8192 " (let y x (discard y (eq (field (field (field x inner) part) tag) 7))))")))
+           (call cv_nested_types))
+    (and (call cv_reject (u32 2560) (bytes 8192 "already moved"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let x ")
+           (call cli_cat (call cv_row)
+                         (bytes 8192 " (borrow (part (field (field (field x inner) other) left) 0 1) (discard x true)))")))
+           (call cv_nested_types))
+    (and (call cv_reject (u32 2560) (bytes 8192 "borrowed vector"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let x ")
+           (call cli_cat (call cv_row)
+                         (bytes 8192 " (discard (field x inner) true))")))
+           (call cv_nested_types))
+    (and (call cv_reject (u32 2560) (bytes 8192 "unpack the record"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let x ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (discard (make $envelope (meta (freeze (vector u8 1))) (part x) (other x)) true))")))
+           (call cv_nested_types))
+    (and (call cv_reject (u32 2560) (bytes 8192 "already moved"))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (call cv_nested_types)
+           (call cli_cat (bytes 8192 " (fn swap (export) (contract (in (v $envelope)) (out (same v)) (require true) (ensure true)) (body ")
+                         (bytes 8192 "(unpack (s a b) v (make $envelope (meta s) (part b) (other a)))))"))))
+         (call cv_reject (u32 2560) (bytes 8192 "original input owner")))))))))))))
+
+(fn cv_cycles (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (bytes 8192 "(type chain (shape (record (child $link) (values (vector u8))))) (type link (shape (record (rest ")
+                         (bytes 8192 "$chain))))")))
+    (and (call cv_reject (u32 512) (bytes 8192 "Cyclic record layout"))
+    (and (call cv_program
+           (bytes 8192 "(discard (vector $bundle 0) true)")
+           (call cv_nested_types))
+    (and (call cv_check (u32 0))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (call cv_nested_types)
+                         (bytes 8192 " (type stored (shape (record (rows (slice $envelope)))))")))
+         (call cv_check (u32 0)))))))))
+
+(fn cv_cross_block (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let v (vector $point 43) (unpack (a ok) (push v ")
+           (call cli_cat (call cv_value)
+           (call cli_cat (bytes 8192 ") (let row (load a 0) (discard a (and ok (and (field row marked) (eq (field row offset) (u32 ")
+                         (bytes 8192 "12345))))))))"))))
+           (call cv_point))
+    (and (call cv_check (u32 1536))
+         (call cv_run (u32 1536) (bytes 8192 "points") (fill u8 8192 0))))))
+
+(fn cv_edit_rows (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let a (edit (fill $point 42 ")
+           (call cli_cat (call cv_value)
+           (call cli_cat (bytes 8192 ") 43) (unpack (b pushed) (push a ")
+           (call cli_cat (call cv_changed)
+           (call cli_cat (bytes 8192 ") (unpack (c refused) (push b ")
+           (call cli_cat (call cv_value)
+           (call cli_cat (bytes 8192 ") (let d (store c 41 ")
+           (call cli_cat (call cv_changed)
+           (call cli_cat (bytes 8192 ") (let ok (and (and pushed (not refused)) (and (eq (len d) (u32 43)) (and (eq (field (load d 41) tag) ")
+           (call cli_cat (bytes 8192 "25) (and (eq (field (load d 42) offset) (u32 4294967295)) (eq (field (load d 40) tag) 15))))) (let ")
+           (call cli_cat (bytes 8192 "recovered (borrow (part d 41 2) (let copy_rows (edit part (len part)) (let frozen (freeze (truncate ")
+           (call cli_cat (bytes 8192 "copy_rows 1)) (and (not (field (at frozen 0) marked)) (eq (len frozen) (u32 1)))))) (discard d (and ")
+                         (bytes 8192 "ok recovered))))))))")))))))))))))
+           (call cv_point))
+    (and (call cv_check (u32 2048))
+         (call cv_run (u32 2048) (bytes 8192 "crossing") (fill u8 8192 0))))))
+
+(fn cv_fixed_copies (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let xs (freeze (edit (fill $point 2 ")
+           (call cli_cat (call cv_value)
+           (call cli_cat (bytes 8192 ") 2)) (let dest (fill $point 3 ")
+           (call cli_cat (call cv_changed)
+                         (bytes 8192 ") (let ys (copy dest 1 xs) (and (eq (field (at ys 2) tag) 15) (eq (field (at ys 0) tag) 25)))))")))))
+           (call cv_point))
+    (and (call cv_check (u32 512))
+         (call cv_run (u32 512) (bytes 8192 "copy_record_rows") (fill u8 8192 0))))))
+
+(fn cv_composite_values (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let values (edit (fill $entry 1 (make $entry (coord ")
+           (call cli_cat (call cv_value)
+           (call cli_cat (bytes 8192 ") (span (pair 7 (u32 40))) (raw (put (fill u8 130 1) 129 42)) (maybe (some ")
+           (call cli_cat (call cv_changed)
+           (call cli_cat (bytes 8192 ")))) 1) (let row (load values 0) (discard values (and (eq (field (field row coord) tag) 15) (and (eq ")
+           (call cli_cat (bytes 8192 "(second (field row span)) (u32 40)) (and (eq (at (field row raw) 129) 42) (match (field row maybe) ")
+                         (bytes 8192 "(none false) ((some item) (eq (field item tag) 25)))))))))")))))))
+           (call cli_cat (bytes 8192 "(type entry (shape (record (coord $point) (span (pair u8 u32)) (raw (array u8 130)) (maybe (option ")
+           (call cli_cat (bytes 8192 "$point))))) ")
+                         (call cv_point))))
+    (and (call cv_check (u32 1536))
+         (call cv_run (u32 1536) (bytes 8192 "composite_rows") (fill u8 8192 0))))))
+
+(fn cv_slice_result (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let xs (call snapshot ")
+           (call cli_cat (call cv_value)
+           (call cli_cat (bytes 8192 ") (unpack (v ok) (extend (vector $point 2) xs) (let valid (and ok (eq (field (load v 1) tag) 15)) ")
+                         (bytes 8192 "(discard v valid))))"))))
+           (call cli_cat (call cv_point)
+           (call cli_cat (bytes 8192 " ")
+                         (call cv_snapshot))))
+    (and (call cv_check (u32 1024))
+    (and (call cv_run (u32 1024) (bytes 8192 "returned_rows") (fill u8 8192 0))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let xs (call snapshot ")
+           (call cli_cat (call cv_value)
+                         (bytes 8192 ") (unpack (v ok) (extend (vector $other 2) xs) (discard v ok)))")))
+           (call cli_cat (call cv_point)
+           (call cli_cat (bytes 8192 " (type other (shape (record (offset u32) (tag u8) (marked bool)))) ")
+                         (call cv_snapshot))))
+    (and (call cv_reject (u32 1024) (bytes 8192 "same element type"))
+    (and (call cv_program
+           (bytes 8192 "(discard (vector $point (u32 1431655766)) true)")
+           (call cv_point))
+         (call cv_reject_budget (bytes 8192 "511999999999") (bytes 8192 "word index range"))))))))))
+
+(fn cv_invalid_range (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let v (edit (fill $point 2 ")
+           (call cli_cat (call cv_value)
+                         (bytes 8192 ") 2) (let x (load v (u32 1431655766)) (discard v true)))")))
+           (call cv_point))
+    (and (call cv_fault (u32 512) (u32 68))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let v (edit (fill $point 2 ")
+           (call cli_cat (call cv_value)
+           (call cli_cat (bytes 8192 ") 2) (discard (store v (u32 2863311531) ")
+           (call cli_cat (call cv_changed)
+                         (bytes 8192 ") true))")))))
+           (call cv_point))
+    (and (call cv_fault (u32 512) (u32 68))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector $point 1) (let ok (borrow (xs v 0 (u32 1431655766)) true) (discard v ok)))")
+           (call cv_point))
+    (and (call cv_fault (u32 512) (u32 68))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let xs (freeze (vector $point 0)) (let dst (fill $point 1 ")
+           (call cli_cat (call cv_value)
+                         (bytes 8192 ") (let ys (copy dst 2 xs) true)))")))
+           (call cv_point))
+         (call cv_fault (u32 512) (u32 68)))))))))))
+
+(fn cv_array_fields (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let v (edit (fill $group 1 (make $group (list (fill $point 4 ")
+           (call cli_cat (call cv_value)
+           (call cli_cat (bytes 8192 ")) (summary none))) 1) (let row (load v 0) (discard v (and (eq (field (at (field row list) 3) tag) ")
+                         (bytes 8192 "15) (match (field row summary) (none true) ((some n) false))))))"))))
+           (call cli_cat (bytes 8192 "(type group (shape (record (list (array $point 4)) (summary (option u32))))) ")
+                         (call cv_point)))
+    (and (call cv_check (u32 512))
+         (call cv_run (u32 512) (bytes 8192 "row_arrays") (fill u8 8192 0))))))
+
+(fn cv_zero_width (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let srcs (fill $nothing 1 (make $nothing (items (fill u8 0 0)))) (let rows (freeze (edit srcs 1)) ")
+           (call cli_cat (bytes 8192 "(let dest (copy srcs 0 rows) (and (eq (len rows) (u32 1)) (eq (len (field (at dest 0) items)) (u32 ")
+                         (bytes 8192 "0))))))")))
+           (call cv_zero))
+    (and (call cv_check (u32 512))
+    (and (call cv_run (u32 512) (bytes 8192 "empty_record_rows") (fill u8 8192 0))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let srcs (fill $nothing 1 (make $nothing (items (fill u8 0 0)))) (eq (len (field (at srcs 1) items)) ")
+                         (bytes 8192 "(u32 0)))"))
+           (call cv_zero))
+         (call cv_fault (u32 0) (u32 71))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_catalog)
+    (and (call cv_nested)
+    (and (call cv_invalid_child_uses)
+    (and (call cv_cycles)
+    (and (call cv_cross_block)
+    (and (call cv_edit_rows)
+    (and (call cv_fixed_copies)
+    (and (call cv_composite_values)
+    (and (call cv_slice_result)
+    (and (call cv_invalid_range)
+    (and (call cv_array_fields)
+         (call cv_zero_width))))))))))))))

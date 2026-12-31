@@ -1,0 +1,85 @@
+(apace 0)
+
+(fn parse_count (export)
+  (contract (in (text (array u8 8192))) (out u32) (require true) (ensure (le result (u32 1022))))
+  (body
+    (let n (call cli_len text)
+      (if (or (gt n (u32 4)) (eq (at text 0) 48)) (u32 0)
+        (loop (value (u32 0)) (i (range n))
+          (let c (at text i)
+            (if (and (le 48 c) (le c 57))
+              (next (add (mul value (u32 10)) (convert u32 (sub c 48))))
+              (stop (u32 0))))
+          (finish (if (le value (u32 1022)) value (u32 0))))))))
+
+(fn prefix (export)
+  (contract (in (id u32)) (out (array u8 8192)) (require (le id (u32 1022))) (ensure true))
+  (body
+    (let hex (bytes 16 "0123456789abcdef")
+      (loop (row (bytes 8192 "(fn @00000000000000000000000000000000 (label ")) (i (range (u32 3)))
+        (let shift (convert u8 (mul i (u32 4)))
+        (let digit (band (shr id shift) (u32 15))
+          (next (put row (sub (u32 36) i) (at hex digit)))))
+        (finish row)))))
+
+(fn definition (export)
+  (contract (in (id u32) (stem (array u8 8192)) (body_text (array u8 8192)))
+    (out bool) (require (le id (u32 1022))) (ensure true))
+  (body
+    (let name (call cli_cat stem (call cli_num id))
+    (let header (call cli_cat (call prefix id) name)
+    (let spec (bytes 8192 ") (export) (contract (in (n u8)) (out u8) (require true) (ensure true)) (body ")
+    (let end (call cli_cat body_text (bytes 8192 "))\n"))
+      (call cli_print (u32 1) (call cli_cat (call cli_cat header spec) end))))))))
+
+(fn leaf (export)
+  (contract (in (id u32) (renamed bool)) (out bool) (require (le id (u32 1022))) (ensure true))
+  (body
+    (let name (if renamed (bytes 8192 "renamed") (bytes 8192 "leaf"))
+    (let expr (if (or (eq id (u32 64)) (eq id (u32 65))) (bytes 8192 "(add n 1)")
+                (if (eq id (u32 129)) (bytes 8192 "(first (pair n n))") (bytes 8192 "n")))
+      (call definition id name expr)))))
+
+(fn caller (export)
+  (contract (in (id u32) (mode (array u8 8192))) (out bool) (require (le id (u32 1022))) (ensure true))
+  (body
+    (let expr
+      (if (gt id (u32 1)) (bytes 8192 "(use f @00000000000000000000000000000001) (call f n)")
+        (if (call cli_eq mode (bytes 8192 "mask")) (bytes 8192 "(band n 31)")
+          (if (call cli_eq mode (bytes 8192 "fault")) (bytes 8192 "(add n 1)") (bytes 8192 "(band 31 n)"))))
+      (call definition id (bytes 8192 "id") expr))))
+
+(fn generate (export)
+  (contract (in (count u32) (mode (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (let renamed (call cli_eq mode (bytes 8192 "renamed"))
+    (let leaves (or renamed (call cli_eq mode (bytes 8192 "leaves")))
+    (let callers
+      (or (call cli_eq mode (bytes 8192 "mask"))
+      (or (call cli_eq mode (bytes 8192 "fault")) (call cli_eq mode (bytes 8192 "equivalent"))))
+      (if (and (and (le (u32 2) count) (le count (u32 1022))) (or leaves callers))
+        (if (call cli_copy (bytes 8192 "docs/fixtures/reverse.apace") (bytes 8192 "-"))
+          (loop (rc 0) (i (range count))
+            (let id (sub count i)
+              (if (if leaves (call leaf id renamed) (call caller id mode)) (next rc) (stop 1)))
+            (finish rc))
+          1)
+        2))))))
+
+(fn usage (export)
+  (contract (in (fd u32)) (out bool) (require true) (ensure true))
+  (body (call cli_print fd
+     (bytes 8192 "Usage: scalar-callers COUNT [mask|equivalent|fault|leaves|renamed]\nCOUNT must be an integer from 2 to 1022.\n"))))
+
+(fn main (export run)
+  (contract (in (input (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let n (call io_argc)
+    (let arg (call cli_arg (u32 1))
+    (let help (or (call cli_eq arg (bytes 8192 "-h")) (call cli_eq arg (bytes 8192 "--help")))
+    (let mode (if (eq n (u32 2)) (bytes 8192 "mask") (call cli_arg (u32 2)))
+    (let rc (if help (if (call usage (u32 1)) 0 1)
+              (if (gt n (u32 3)) 2 (call generate (call parse_count arg) mode)))
+    (let shown (or (not (eq rc 2)) (call usage (u32 2)))
+      (pair rc (pair input (u32 0)))))))))))

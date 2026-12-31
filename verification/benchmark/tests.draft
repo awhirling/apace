@@ -1,0 +1,378 @@
+(fn test_decision (export)
+  (contract (in
+      (report (array u8 8192))
+      (code u32)
+      (name (array u8 8192))
+      (base (array u8 8192))
+      (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let res
+      (call decision (view report (u32 0) (call cli_len report)) code name base (bytes 8192 "after"))
+      (call t_check
+        (call cli_eq (field res actual) expected)
+        (call cli_cat
+          (bytes 8192 "Expected ")
+          (call cli_cat
+            expected
+            (call cli_cat
+              (bytes 8192 ", got ")
+              (call cli_cat (field res actual) (call cli_cat (bytes 8192 " ") (field res detail))))))))))
+
+(fn test_rejection (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let prefix
+      (bytes
+        8192
+        "{\"base\":\"before\",\"draft\":\"after\",\"preserved\":0,\"established\":0,\"refuted\":1,\"unknown\":1,\"definitions\":[{\"role\":\"edited\",\"label\":\"digit\",\"result\":")
+    (let suffix (bytes 8192 "},{\"role\":\"dependent\",\"result\":{\"status\":\"unknown\"}}]}")
+    (let reason
+      (bytes
+        8192
+        "{\"status\":\"refuted\",\"reason\":\"ensure\",\"side\":\"draft\",\"example\":{\"input\":[48]}}")
+    (let report (call cli_cat prefix (call cli_cat reason suffix))
+    (let projection
+      (bytes
+        8192
+        "{\"status\":\"refuted\",\"reason\":\"added\",\"side\":\"draft\",\"example\":{\"input\":{\"src\":[0,0]}},\"projection\":{\"status\":\"refuted\",\"reason\":\"returned\"}}")
+      (and
+        (call test_decision
+          report
+          (u32 1)
+          (bytes 8192 "digit")
+          (bytes 8192 "before")
+          (bytes 8192 "ensure"))
+      (and
+        (call test_decision
+          report
+          (u32 0)
+          (bytes 8192 "digit")
+          (bytes 8192 "before")
+          (bytes 8192 "error"))
+      (and
+        (call test_decision
+          report
+          (u32 1)
+          (bytes 8192 "other")
+          (bytes 8192 "before")
+          (bytes 8192 "error"))
+      (and
+        (call test_decision
+          report
+          (u32 1)
+          (bytes 8192 "digit")
+          (bytes 8192 "stale")
+          (bytes 8192 "error"))
+      (and
+        (call test_decision
+          (call cli_cat prefix (call cli_cat projection suffix))
+          (u32 1)
+          (bytes 8192 "digit")
+          (bytes 8192 "before")
+          (bytes 8192 "added"))
+      (and
+        (call test_decision
+          (call cli_cat
+            prefix
+            (call cli_cat
+              (call t_replace projection (bytes 8192 "\"draft\"") (bytes 8192 "\"base\""))
+              suffix))
+          (u32 1)
+          (bytes 8192 "digit")
+          (bytes 8192 "before")
+          (bytes 8192 "unknown"))
+      (and
+        (call test_decision
+          (call t_replace report (bytes 8192 "[48]") (bytes 8192 "null"))
+          (u32 1)
+          (bytes 8192 "digit")
+          (bytes 8192 "before")
+          (bytes 8192 "unknown"))
+      (and
+        (call test_decision
+          (call t_replace report (bytes 8192 "[48]") (bytes 8192 "[48,]"))
+          (u32 1)
+          (bytes 8192 "digit")
+          (bytes 8192 "before")
+          (bytes 8192 "error"))
+      (and
+        (call test_decision
+          (call t_replace report (bytes 8192 "\"dependent\"") (bytes 8192 "null"))
+          (u32 1)
+          (bytes 8192 "digit")
+          (bytes 8192 "before")
+          (bytes 8192 "error"))
+        (call test_decision
+          (call t_replace report (bytes 8192 "\"dependent\"") (bytes 8192 "\"edited\""))
+          (u32 1)
+          (bytes 8192 "digit")
+          (bytes 8192 "before")
+          (bytes 8192 "error"))))))))))))))))))
+
+(fn test_accept (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let report
+      (bytes
+        8192
+        "{\"base\":\"before\",\"draft\":\"after\",\"preserved\":1,\"established\":0,\"refuted\":0,\"unknown\":0,\"definitions\":[{\"role\":\"edited\",\"label\":\"decimal\",\"result\":{\"status\":\"preserved\"}}]}")
+      (and
+        (call test_decision
+          report
+          (u32 0)
+          (bytes 8192 "decimal")
+          (bytes 8192 "before")
+          (bytes 8192 "accept"))
+      (and
+        (call test_decision
+          (call t_replace report (bytes 8192 "\"unknown\":0") (bytes 8192 "\"unknown\":1"))
+          (u32 0)
+          (bytes 8192 "decimal")
+          (bytes 8192 "before")
+          (bytes 8192 "error"))
+      (and
+        (call test_decision
+          (call t_replace report (bytes 8192 "preserved\"") (bytes 8192 "pending\""))
+          (u32 0)
+          (bytes 8192 "decimal")
+          (bytes 8192 "before")
+          (bytes 8192 "error"))
+      (and
+        (call test_decision
+          (bytes 8192 "{\"status\":\"unknown\"}")
+          (u32 1)
+          (bytes 8192 "digit")
+          (bytes 8192 "x")
+          (bytes 8192 "unknown"))
+        (call test_decision
+          (call cli_cat report (bytes 8192 " invalid"))
+          (u32 0)
+          (bytes 8192 "decimal")
+          (bytes 8192 "before")
+          (bytes 8192 "error")))))))))
+
+(fn test_scores (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let good
+      (call measure_result
+        (bytes 8192 "accept")
+        (bytes 8192 "accept")
+        true
+        (pair (u32 0) (u32 100000000))
+        (pair (u32 0) (u32 100000010))
+        (u32 100))
+    (let pending
+      (call measure_result
+        (bytes 8192 "unknown")
+        (bytes 8192 "accept")
+        true
+        (pair (u32 0) (u32 1))
+        (pair (u32 0) (u32 1))
+        (u32 100))
+    (let data
+      (loop (rows (call empty_rows)) (i (range (u32 100)))
+        (next (put rows i (if (gt (u32 95) i) good pending)))
+        (finish rows))
+    (let slow
+      (put
+        data
+        (u32 0)
+        (call measure_result
+          (bytes 8192 "accept")
+          (bytes 8192 "accept")
+          true
+          (pair (u32 0) (u32 100000001))
+          (pair (u32 0) (u32 100000010))
+          (u32 100)))
+    (let bad
+      (put
+        slow
+        (u32 0)
+        (call measure_result
+          (bytes 8192 "accept")
+          (bytes 8192 "returned")
+          true
+          (pair (u32 0) (u32 1))
+          (pair (u32 0) (u32 1))
+          (u32 100)))
+    (let stats (call summary bad (u32 100))
+    (let unstable
+      (call measure_result
+        (bytes 8192 "accept")
+        (bytes 8192 "accept")
+        false
+        (pair (u32 0) (u32 1))
+        (pair (u32 0) (u32 1))
+        (u32 100))
+      (call t_check
+        (and (eq (field (call summary data (u32 100)) fast) (u32 95))
+        (and (eq (second (call p95 data (u32 100) 0)) (u32 100000000))
+        (and (eq (field (call summary slow (u32 100)) fast) (u32 94))
+        (and (eq (second (call p95 slow (u32 100) 0)) (u32 100000001))
+        (and (eq (first (call p95 bad (u32 100) 0)) (u32 4294967295))
+        (and (eq (field stats correct) (u32 94))
+        (and (eq (field stats wrong) (u32 1))
+        (and (eq (field stats unresolved) (u32 5))
+        (and (not (field unstable correct))
+          (call cli_eq (call ns (pair (u32 30) (u32 14))) (bytes 8192 "30000000014")))))))))))
+        (bytes 8192 "Timing and score boundaries")))))))))))
+
+(fn test_scope (export)
+  (contract (in (base (array u8 8192)) (draft (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (call review
+      (view base (u32 0) (call cli_len base))
+      (view draft (u32 0) (call cli_len draft))
+      (bytes 8192 "digit")
+      (bytes 8192 "z"))))
+
+(fn test_review (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let base
+      (bytes 8192 "(apace 0)\n(fn @1 (label digit) (export) (body x))\n(fn @2 (label other) (body y))\n")
+    (let draft (call t_replace base (bytes 8192 "body x") (bytes 8192 "body z"))
+      (call t_check
+        (and (call test_scope base draft)
+        (and (not (call test_scope base base))
+        (and (not (call test_scope base (call cli_cat draft (bytes 8192 "(fn @3)\n"))))
+        (and (not (call test_scope base (call t_replace draft (bytes 8192 "@1") (bytes 8192 "@3"))))
+        (and
+          (not (call test_scope base (call t_replace draft (bytes 8192 "body y") (bytes 8192 "body x"))))
+          (not (call test_scope base (call t_replace draft (bytes 8192 "body z") (bytes 8192 "body v")))))))))
+        (bytes 8192 "The review must detect every unexpected edit."))))))
+
+(fn test_recovery (export)
+  (contract (in (actual (array u8 8192)) (retry bool)) (out bool) (require true) (ensure true))
+  (body
+    (let ready (call reset_trace)
+    (let focus (bytes 8192 "(focus s0\n  (fn fits (body true)))\n")
+    (let seen
+      (call record_call
+        (bytes 8192 "focus")
+        (make $timing
+          (code (u32 0))
+          (delta (pair (u32 0) (u32 4)))
+          (size (call cli_len focus))
+          (errors (u32 0))))
+    (let one
+      (make $timing (code (u32 1)) (delta (pair (u32 0) (u32 9))) (size (u32 2)) (errors (u32 0)))
+    (let first_try
+      (call checked_attempt
+        (bytes 8192 "body_fault")
+        (bytes 8192 "bad")
+        (make $verdict
+          (actual actual)
+          (checker (bytes 8192 ""))
+          (count (u32 1))
+          (detail (bytes 8192 ""))))
+    (let allowed
+      (and (call record_call (bytes 8192 "impact") one)
+        (call should_retry (bytes 8192 "fits") first_try))
+    (let second_try
+      (if allowed
+        (let called
+          (call record_call
+            (bytes 8192 "impact")
+            (make $timing (code (u32 0)) (delta (pair (u32 0) (u32 9))) (size (u32 2)) (errors (u32 0))))
+          (call checked_attempt
+            (bytes 8192 "accept")
+            (bytes 8192 "good")
+            (make $verdict
+              (actual (bytes 8192 "accept"))
+              (checker (bytes 8192 ""))
+              (count (u32 1))
+              (detail (bytes 8192 "")))))
+        (call empty_attempt))
+      (call t_check
+        (and ready
+        (and seen
+        (and (eq allowed retry)
+        (and (eq (eq (at (field first_try detail) 0) 0) retry)
+        (and (call cli_eq (field first_try compiled) (bytes 8192 "true"))
+        (and (call cli_eq (call first_preserved first_try) (bytes 8192 "false"))
+        (and (eq retry (call cli_eq (field second_try actual) (bytes 8192 "accept")))
+          (eq (call context_bytes) (add (call cli_len focus) (if retry (u32 4) (u32 2)))))))))))
+        (bytes 8192 "Require a witnessed fault before retrying.")))))))))))
+
+(fn test_failure (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let ready (call reset_trace)
+    (let timing (call invoke cmd (bytes 8192 "/dev/null") (call t_out) (u32 1))
+    (let added (call record_call (bytes 8192 "assemble") timing)
+    (let failed (call failed_trial (bytes 8192 "fits") (call flow_error (bytes 8192 "other")))
+    (let row
+      (call measure_result
+        (bytes 8192 "error")
+        (bytes 8192 "ensure")
+        false
+        (field timing delta)
+        (field timing delta)
+        (u32 0))
+    (let stats (call summary (put (call empty_rows) (u32 0) row) (u32 1))
+      (call t_check
+        (and ready
+        (and added
+        (and (call cli_eq (field failed detail) expected)
+        (and
+          (call t_contains
+            (first (call io_fetch (u32 3) (u32 1)))
+            (call cli_cat (bytes 8192 "\"failure\":\"") (call cli_cat expected (bytes 8192 "\""))))
+        (and (call cli_eq (field (field failed first_try) compiled) (bytes 8192 "null"))
+        (and (call cli_eq (call first_preserved (field failed first_try)) (bytes 8192 "null"))
+        (and (eq (field stats unresolved) (u32 1)) (eq (field stats correct) (u32 0)))))))))
+        (bytes 8192 "Launch and timeout errors must remain unresolved."))))))))))
+
+(fn timeout_helper (export)
+  (contract (in (mode (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (if (call cli_eq mode (bytes 8192 "group"))
+      (eq
+        (call cli_run
+          (call cli_add
+            (call cli_add (call cli_cmd (call cli_exe)) (bytes 8192 "test"))
+            (bytes 8192 "worker"))
+          (bytes 8192 "-")
+          (bytes 8192 "-")
+          (bytes 8192 "-"))
+        (u32 0))
+    (if (call cli_eq mode (bytes 8192 "worker"))
+      (and (call say (bytes 8192 "started"))
+      (and (eq (call io_run (bytes 8192 "/bin/sleep\x002") (u32 2) (u32 0) (u32 1) (u32 2)) (u32 0))
+        (call say (bytes 8192 "finished"))))
+      (call usage)))))
+
+(fn test_timeout (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let pid (call io_spawn (bytes 8192 "/bin/sleep\x003") (u32 2) (u32 0) (u32 1) (u32 2))
+    (let tested
+      (call test_failure
+        (call cli_add
+          (call cli_add (call cli_cmd (call cli_exe)) (bytes 8192 "test"))
+          (bytes 8192 "group"))
+        (bytes 8192 "timeout"))
+      (and tested
+      (and
+        (call t_check
+          (eq (call io_wait pid) (u32 0))
+          (bytes 8192 "A timeout must leave other command groups alone."))
+        (call t_is (call t_out) (bytes 8192 "started"))))))))
+
+(fn score_tests (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call load_corpus)
+    (and (call test_rejection)
+    (and (call test_accept)
+    (and (call test_scores)
+    (and (call test_review)
+    (and (call test_recovery (bytes 8192 "unknown") false)
+    (and (call test_recovery (bytes 8192 "body_fault") true)
+    (and (call test_failure (call cli_cmd (call t_path (bytes 8192 "absent"))) (bytes 8192 "launch"))
+    (and (call test_timeout)
+      (call say (bytes 8192 "Benchmark scoring, scope, recovery, and timeouts passed.\n")))))))))))))

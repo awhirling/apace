@@ -1,0 +1,109 @@
+(fn a_cmd (export)
+  (contract (in (action (array u8 8192)) (src (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call cli_add (call t_author action) src)))
+
+(fn a_two (export)
+  (contract (in (action (array u8 8192)) (src (array u8 8192)) (arg (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call cli_add (call a_cmd action src) arg)))
+
+(fn a_three (export)
+  (contract (in (action (array u8 8192)) (src (array u8 8192))
+    (arg (array u8 8192)) (extra (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call cli_add (call a_two action src arg) extra)))
+
+(fn a_reject (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (text (array u8 8192)) (reason (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call t_input cmd text (u32 1))
+      (and (call t_is (call t_out) (bytes 8192 ""))
+           (call t_has (call t_err) reason)))))
+
+(fn a_saved (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call t_check (call cli_copy (call t_out) path) path)))
+
+(fn a_out (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (call t_read (call t_out))))
+
+(fn a_cat (export)
+  (contract (in (x (array u8 8192)) (y (array u8 8192)) (z (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_cat (call cli_cat x y) z)))
+
+(fn a_slice (export)
+  (contract (in (text (array u8 8192)) (start u32) (n u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body (let buf (fill u8 8192 0) (copy buf 0 (view text start n)))))
+
+(fn a_find (export)
+  (contract (in (text (array u8 8192)) (part (array u8 8192)) (start u32))
+    (out u32) (require true) (ensure (le result (len text))))
+  (body
+    (let n (call cli_len text)
+    (let width (call cli_len part)
+      (if (or (gt start n) (gt width (sub n start))) n
+        (loop (end n) (i (range (add (sub (sub n start) width) (u32 1))))
+          (let pos (add start i)
+            (if (call t_match_bytes text pos part width)
+              (stop pos) (next end)))
+          (finish end)))))))
+
+(fn a_count (export)
+  (contract (in (text (array u8 8192)) (part (array u8 8192)))
+    (out u32) (require (gt (at part 0) 0)) (ensure true))
+  (body
+    (let n (call cli_len text)
+    (let width (call cli_len part)
+      (loop (pos (u32 0)) (i (range n))
+        (let hit (call a_find text part pos)
+          (if (eq hit n) (stop i) (next (add hit width))))
+        (finish n))))))
+
+(fn a_substitute (export)
+  (contract (in (text (array u8 8192)) (old (array u8 8192)) (new (array u8 8192)) (once bool))
+    (out (array u8 8192)) (require (gt (at old 0) 0)) (ensure true))
+  (body
+    (let n (call cli_len text)
+    (let width (call cli_len old)
+      (first (loop (state (pair (fill u8 8192 0) (u32 0))) (i (range (add n (u32 1))))
+        (let start (second state)
+        (let hit (if (and once (gt i (u32 0))) n (call a_find text old start))
+        (let prefix (call cli_cat (first state) (call a_slice text start (sub hit start)))
+          (if (eq hit n) (stop (pair prefix n))
+            (next (pair (call cli_cat prefix new) (add hit width)))))))
+        (finish state)))))))
+
+(fn a_replace (export)
+  (contract (in (text (array u8 8192)) (old (array u8 8192)) (new (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body (call a_substitute text old new false)))
+
+(fn a_once (export)
+  (contract (in (text (array u8 8192)) (old (array u8 8192)) (new (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body (call a_substitute text old new true)))
+
+(fn a_revision (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let text (call a_out)
+    (let pos (add (call a_find text (bytes 8192 " ") (u32 0)) (u32 1))
+    (let ok (call t_check (le (add pos (u32 65)) (call cli_len text)) (bytes 8192 "Missing snapshot"))
+      (call a_slice text pos (u32 65)))))))
+
+(fn a_snapshot (export)
+  (contract (in (src (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let ok (call t_run (call a_cmd (bytes 8192 "list") src) (u32 0))
+      (call a_revision))))
+
+(fn a_change (export)
+  (contract (in (rev (array u8 8192)) (parts (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call a_cat (call a_cat (bytes 8192 "(change ") rev (bytes 8192 " ")) parts (bytes 8192 ")\n"))))

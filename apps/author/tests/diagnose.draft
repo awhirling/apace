@@ -1,0 +1,90 @@
+(apace 0)
+
+(fn names_source (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call a_cat
+      (bytes 8192 "(apace 0)\n(fn @00000000000000000000000000000002\n  (label same)\n  (export run)\n")
+      (bytes 8192 "  (contract (in (src (array u8 1)) (resume u32))\n    (out (pair u8 (pair (array u8 1) u32)))\n    (require true) (ensure true))\n")
+      (bytes 8192 "  (body\n    (let div (bytes 32 \"\\\"(let issue 1 2)\") (let done 0\n      (pair 0 (pair src (u32 1)))))))\n"))))
+
+(fn check_stream (export)
+  (contract (in) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call a_cmd (bytes 8192 "check") (bytes 8192 "-"))))
+
+(fn reserved_count (export)
+  (contract (in (expected u32)) (out bool) (require true) (ensure true))
+  (body
+    (let errors (call t_read (call t_err))
+      (call t_check (eq (call a_count errors (bytes 8192 "is reserved")) expected)
+        (bytes 8192 "Number of reserved names")))))
+
+(fn quoted_names (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let names (call t_path (bytes 8192 "names"))
+    (let changed (call a_replace (call names_source) (bytes 8192 "same") (bytes 8192 "entry"))
+    (let renamed (call a_replace changed (bytes 8192 "let done") (bytes 8192 "let shl"))
+    (let bad (call a_replace renamed (bytes 8192 "resume") (bytes 8192 "let"))
+      (and (call t_write names (call names_source))
+      (and (call a_reject (call a_cmd (bytes 8192 "check") names) (bytes 8192 "") (bytes 8192 ":3:10: \"same\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 ":5:37: \"resume\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 ":9:50: \"done\" is reserved."))
+      (and (call reserved_count (u32 3))
+      (and (call t_input (call check_stream) (call a_replace renamed (bytes 8192 "resume") (bytes 8192 "n")) (u32 0))
+      (and (call a_reject (call check_stream)
+              (call a_replace bad (bytes 8192 "(src (array") (bytes 8192 "(loop (array"))
+              (bytes 8192 "\"loop\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 "\"let\" is reserved."))
+           (call reserved_count (u32 2))))))))))))))))
+
+(fn literal_before_name (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let renamed (call a_replace (call names_source) (bytes 8192 "same") (bytes 8192 "entry"))
+    (let valid (call a_replace renamed (bytes 8192 "resume") (bytes 8192 "n"))
+    (let inserted (call a_replace valid (bytes 8192 "(let div ") (bytes 8192 "(let div (u8 300) (let x "))
+    (let closed (call cli_cat (call a_slice inserted (u32 0) (sub (call cli_len inserted) (u32 1))) (bytes 8192 ")\n"))
+      (and (call a_reject (call check_stream) closed (bytes 8192 ":9:18: A u8 literal cannot exceed 255."))
+           (call t_has (call t_err) (bytes 8192 "\"done\" is reserved.")))))))))
+
+(fn loop_names (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let src (call t_read (bytes 8192 "compiler/fixtures/options.apace"))
+    (let acc (call a_replace src (bytes 8192 "(sum_bytes 0)") (bytes 8192 "(all 0)"))
+    (let cursor (call a_replace acc (bytes 8192 "(i (range 3))") (bytes 8192 "(done (range 3))"))
+    (let patterns (call a_replace cursor (bytes 8192 "(some n)") (bytes 8192 "(some same)"))
+      (and (call a_reject (call check_stream) patterns (bytes 8192 "\"all\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 "\"done\" is reserved."))
+      (and (call t_check (eq (call a_count (call t_read (call t_err)) (bytes 8192 "\"same\" is reserved")) (u32 2))
+             (bytes 8192 "The two match patterns should both report reserved names."))
+           (call reserved_count (u32 4)))))))))))
+
+(fn unmatched_parentheses (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let src (bytes 8192 "docs/fixtures/reverse.apace")
+    (let header (call a_cat (bytes 8192 "(change ") (call a_snapshot src) (bytes 8192 "\n"))
+    (let cmd (call a_cmd (bytes 8192 "change") src)
+      (and (call a_reject cmd
+             (call cli_cat header (bytes 8192 "  (set exchange\n    (body (bytes 32 \"((\\\"()\")))\n"))
+             (bytes 8192 "change:3:32: Unmatched parenthesis."))
+      (and (call t_has (call t_err) (bytes 8192 "Missing ')'."))
+      (and (call t_has (call t_err) (bytes 8192 "'set exchange'"))
+      (and (call a_reject cmd
+             (call cli_cat header (bytes 8192 "  (set exchange (body src)\n  (set reverse_input (label run)))\n"))
+             (bytes 8192 "Close 'set exchange' before this edit."))
+      (and (call a_reject cmd (call cli_cat header (bytes 8192 "(set exchange (body (let x 0 x)\n"))
+             (bytes 8192 "Missing 3 closing parentheses."))
+      (and (call t_has (call t_err) (bytes 8192 "'body' opened at 2:15."))
+           (call a_reject (call a_cmd (bytes 8192 "format") (bytes 8192 "-")) (bytes 8192 "(apace 0)\n)")
+             (bytes 8192 "-:2:1: Unmatched parenthesis. Unexpected ')'.")))))))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call quoted_names)
+    (and (call literal_before_name)
+    (and (call loop_names)
+         (call unmatched_parentheses))))))

@@ -1,0 +1,132 @@
+(apace 0)
+
+(fn native_build (export)
+  (contract (in (tool (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cli_cmd tool) (bytes 8192 "native"))
+    (let built (call t_run (call cli_add cmd (call cli_arg (u32 1))) (u32 0))
+    (let line (call t_read (call t_out))
+    (let n (call cli_len line)
+    (let checked (call t_check
+      (and (gt n (u32 1)) (and (eq (at line 0) 47) (eq (at line (sub n (u32 1))) 10)))
+      (bytes 8192 "Expected the path to the compiler build."))
+      (put line (sub n (u32 1)) 0))))))))
+
+(fn author (export)
+  (contract (in (action (array u8 8192)) (source (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let exe (call t_path (bytes 8192 "tools/bin/apace-author"))
+      (call cli_add (call cli_add (call cli_cmd exe) action) source))))
+
+(fn probe_change (export)
+  (contract (in (focus (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let valid (call t_check
+      (and (call t_match_bytes focus (u32 0) (bytes 8192 "(focus s") (u32 8)) (eq (at focus 72) 10))
+      (bytes 8192 "Expected a snapshot from focus."))
+    (let blank (fill u8 8192 0)
+    (let snapshot (copy blank 0 (view focus 7 65))
+    (let header (call cli_cat (bytes 8192 "(change ") snapshot)
+    (let signature (bytes 8192 " (set compile (contract (in (input (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 4) u32))) (require true) (ensure true)))")
+    (let first_two (bytes 8192 " (set compile (body (let header (put (fill u8 4 0) 0 (call child_role 14 0 (u32 0) (u32 1))) (let middle (put header 1 (call child_role 14 0 (u32 1) (u32 3)))")
+    (let last_two (bytes 8192 " (let last (put middle 2 (call child_role 14 0 (u32 4294967294) (u32 4294967295))) (let invalid (put last 3 (call child_role 14 0 (u32 4294967295) (u32 0))) (pair 0 (pair invalid (u32 4))))))))))\n")
+      (call cli_cat (call cli_cat header signature) (call cli_cat first_two last_two)))))))))))
+
+(fn executable (export)
+  (contract (in (exe (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let saved (call t_check (call cli_copy (call t_out) exe) exe)
+    (let fd (call t_open exe)
+    (let changed (call io_chmod fd (u32 448))
+      (call t_check (and (call io_close fd) changed) exe))))))
+
+(fn probe (export)
+  (contract
+    (in (compiler (array u8 8192)) (source (array u8 8192))
+        (exe (array u8 8192)) (status u32) (answer (array u8 8192)) (size u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let focus (call author (bytes 8192 "focus") source)
+    (let change (call author (bytes 8192 "change") source)
+      (and (call t_run (call cli_add focus (bytes 8192 "compile")) (u32 0))
+      (and (call t_input change (call probe_change (call t_read (call t_out))) (u32 0))
+      (and (call t_file (call cli_cmd compiler) (call t_out) (u32 0))
+      (and (call t_is (call t_err) (bytes 8192 ""))
+      (and (call executable exe)
+      (and (call t_run (call cli_cmd exe) status)
+      (and (call t_equal (call t_out) answer size)
+           (call t_is (call t_err) (bytes 8192 "")))))))))))))
+
+(fn child_role (export)
+  (contract (in (source (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call cli_add (call author (bytes 8192 "scalar") source) (bytes 8192 "child_role"))))
+
+(fn digest (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let hash (call cli_digest path)
+    (let valid (call t_check (eq (call cli_len hash) (u32 64)) path)
+      hash))))
+
+(fn report_start (export)
+  (contract (in (source (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let target (bytes 8192 "{\"version\":1,\"target\":\"@747ec539727e4a49863f4a765a4c30e5\",\"label\":\"child_role\",\"base\":\"s")
+    (let base (call cli_cat target (call digest source))
+    (let checker (call digest (call t_path (bytes 8192 "tools/lib/apps/author/.build/scalar")))
+      (call cli_cat base (call cli_cat (bytes 8192 "\",\"checker\":\"") checker)))))))
+
+(fn frozen_report (export)
+  (contract (in (source (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let status (bytes 8192 "\",\"guarantee\":\"literal_true\",\"status\":\"refuted\",\"checked\":1208925819614629174706176,")
+    (let fault (bytes 8192 "\"reason\":\"body_fault\",\"side\":\"base\",\"failing_inputs\":1099511627776,\"example\":{\"input\":[14, 0, 4294967295, 0]}}\n")
+      (call t_is (call t_out) (call cli_cat (call report_start source) (call cli_cat status fault)))))))
+
+(fn development_report (export)
+  (contract (in (source (array u8 8192)) (reference (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let draft (call cli_cat (bytes 8192 "\",\"draft\":\"s") (call digest reference))
+    (let status (bytes 8192 "\",\"guarantee\":\"literal_true\",\"guarantee_after\":\"literal_true\",\"status\":\"established\",")
+    (let coverage (bytes 8192 "\"checked\":1208925819614629174706176,\"admitted\":1208925819614629174706176,\"admitted_after\":1208925819614629174706176,")
+    (let changes (bytes 8192 "\"lost\":0,\"gained\":0,\"returned\":0,\"added_pairs\":0,\"removed_pairs\":0}\n")
+    (let header (call cli_cat (call report_start source) (call cli_cat draft status))
+      (call t_is (call t_out) (call cli_cat header (call cli_cat coverage changes))))))))))
+
+(fn verify (export)
+  (contract (in (original (array u8 8192)) (changed (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let json (bytes 8192 "--json")
+    (let reference (call t_path (bytes 8192 "mac.apace"))
+    (let compare (call cli_add (call child_role changed) reference)
+      (and (call t_run (call cli_add (call child_role original) json) (u32 1))
+      (and (call frozen_report original)
+      (and (call t_run (pair (bytes 8192 ".build/macos\x00assemble") (u32 2)) (u32 0))
+      (and (call t_check (call cli_copy (call t_out) reference) reference)
+      (and (call t_run (call cli_add compare json) (u32 0))
+           (call development_report changed reference)))))))))))
+
+(fn checks (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let work (call native_build (bytes 8192 ".build/linux"))
+    (let c (call native_build (bytes 8192 ".build/c"))
+    (let tools (call cli_add (call cli_cmd (bytes 8192 ".build/build-tools")) (call cli_join c (bytes 8192 "c2")))
+    (let compiler (call cli_join work (bytes 8192 "d2"))
+    (let original (bytes 8192 "compiler/b.apace")
+    (let changed (call cli_join work (bytes 8192 "linux.apace"))
+      (and (call t_run (call cli_add tools (call t_path (bytes 8192 "tools"))) (u32 0))
+      (and (call cli_print (u32 1) (bytes 8192 "Checking the frozen overflow and the development result\n"))
+      (and (call probe compiler original (call t_path (bytes 8192 "frozen")) (u32 70) (bytes 8192 "") (u32 0))
+      (and (call probe compiler changed (call t_path (bytes 8192 "development")) (u32 0) (bytes 8192 "\x5c\x0f\x52\x0f") (u32 4))
+      (and (call cli_print (u32 1) (bytes 8192 "Checking child_role over all 80 input bits\n"))
+      (and (call verify original changed)
+           (call cli_print (u32 1) (bytes 8192 "Linux development compiler checks passed\n"))))))))))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (or (eq (call io_argc) (u32 2)) (call t_usage (bytes 8192 "Usage: linux-tests PATH_TO_LINUX_B2")))
+    (and (call io_setenv (bytes 8192 "TMPDIR") (call t_path (bytes 8192 "")))
+         (call checks)))))

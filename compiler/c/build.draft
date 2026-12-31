@@ -1,0 +1,352 @@
+(apace 0)
+
+(fn c_read (export)
+  (contract (in (fd u32)) (out (pair (array u8 1048576) u32)) (require true) (ensure true))
+  (body
+    (let bad (u32 4294967295)
+      (loop (state (pair (fill u8 1048576 0) (u32 0))) (i (range (u32 1048577)))
+        (let data (first state)
+        (let used (second state)
+        (let part (call io_read fd (u32 8192))
+        (let size (second part)
+          (if (eq size (u32 0)) (stop state)
+          (if (gt size (sub (len data) used)) (stop (pair data bad))
+            (next (pair (copy data used (view (first part) 0 size)) (add used size)))))))))
+        (finish (pair (first state) bad))))))
+
+(fn c_write (export)
+  (contract (in (fd u32) (data (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let empty (fill u8 8192 0)
+      (loop (offset (u32 0)) (i (range (len data)))
+        (let left (sub (len data) offset)
+        (let count (if (gt left (len empty)) (len empty) left)
+          (if (eq left (u32 0)) (stop true)
+            (if (call io_write fd (copy empty 0 (view data offset count)) count)
+              (next (add offset count)) (stop false)))))
+        (finish (eq offset (len data)))))))
+
+(fn c_pack (export)
+  (contract (in (data (view u8))) (out (pair (array u8 1048576) u32))
+    (require (le (len data) (u32 1048576))) (ensure true))
+  (body
+    (loop (state (pair (fill u8 1048576 0) (u32 0))) (i (range (len data)))
+      (let ch (at data i)
+      (let j (add i (u32 1))
+      (let count (second state)
+        (if (gt ch 32)
+          (next (pair (put (first state) count ch) (add count (u32 1))))
+          (if (or (eq count (u32 0)) (or (eq j (len data)) (le (at data j) 32)))
+            (next (pair (put (first state) count 0) count))
+            (let separator (if (and (eq ch 10) (eq (at data j) 40)) 10 32)
+              (next (pair (put (first state) count separator) (add count (u32 1))))))))))
+      (finish state))))
+
+(fn c_override_ids (export)
+  (contract (in (fd u32) (data (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (len data)))
+      (if (or (eq i (u32 0)) (eq (at data (sub i (u32 1))) 10))
+        (let width
+          (loop (len_prefix (u32 0)) (j (range (sub (len data) i)))
+            (if (eq (at data (add i j)) 32) (stop (add j (u32 1))) (next len_prefix))
+            (finish (u32 0)))
+        (let id (add i width)
+          (if (and (le (add id (u32 34)) (len data)) (eq (at data id) 64))
+            (if (and (call cli_print fd (bytes 8192 "^[^ ]* "))
+                (and (call c_write fd (view data id 34)) (call cli_print fd (bytes 8192 "\n"))))
+              (next ok) (stop false))
+            (next ok))))
+        (next ok))
+      (finish ok))))
+
+(fn c_append (export)
+  (contract (in (source (array u8 8192)) (records u32) (ids u32)) (out bool) (require true) (ensure true))
+  (body
+    (or
+      (let fd (call io_open (call io_cwd) source (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let data (call c_read fd)
+          (and (call io_close fd)
+          (and (le (second data) (len (first data)))
+            (let packed (call c_pack (view (first data) 0 (second data)))
+            (let text (view (first packed) 0 (second packed))
+              (or (eq (len text) (u32 0))
+              (and (or (eq ids (u32 4294967295)) (call c_override_ids ids text))
+              (and (call c_write records text)
+                   (call cli_print records (bytes 8192 "\n"))))))))))))
+      (call host_error (call cli_cat (bytes 8192 "Cannot assemble source file ") source)))))
+
+(fn c_file (export)
+  (contract (in (name (array u8 8192)) (n u32)) (out bool) (require (le n (len name))) (ensure true))
+  (body
+    (and (gt n (u32 6))
+      (let ext (bytes 6 ".apace")
+        (loop (yes true) (i (range (u32 6)))
+          (if (eq (at name (add (sub n (u32 6)) i)) (at ext i)) (next yes) (stop false))
+          (finish yes))))))
+
+(fn c_directory (export)
+  (contract (in (dir (array u8 8192)) (records u32) (ids u32)) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) dir (u32 1))
+      (if (eq fd (u32 4294967295)) false
+      (if (not (call io_names fd)) (let closed (call io_close fd) false)
+        (let ok
+          (loop (ready true) (i (range (u32 4294967295)))
+            (let item (call io_next)
+              (if (eq (second item) (u32 0)) (stop ready)
+              (if (gt (second item) (u32 8191)) (stop false)
+              (if (and (call c_file (first item) (second item))
+                       (not (call c_append (call cli_join dir (first item)) records ids)))
+                (stop false) (next ready)))))
+            (finish false))
+          (and (call io_end) ok)))))))
+
+(fn c_records (export)
+  (contract (in (target (array u8 8192)) (path (array u8 8192)) (patterns (array u8 8192)) (mac bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let none_fd (u32 4294967295)
+    (let dir (bytes 8192 "compiler/c")
+    (let outfd (call io_open (call io_cwd) path (u32 2))
+    (let ids (if mac (call io_open (call io_cwd) patterns (u32 2)) none_fd)
+    (let ok
+      (and (and (not (eq outfd none_fd)) (or (not mac) (not (eq ids none_fd))))
+      (and (call c_directory dir outfd ids)
+           (call c_directory (call cli_join dir target) outfd ids)))
+    (let closed (call io_close outfd)
+      (and (or (not mac) (call io_close ids)) (and closed ok))))))))))
+
+(fn c_library (export)
+  (contract (in (patterns (array u8 8192)) (library (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let input (call cli_cat library (bytes 8192 ".all"))
+    (let fd (call io_open (call io_cwd) input (u32 2))
+    (let ignore_ids (u32 4294967295)
+      (if (eq fd ignore_ids) false
+        (let ready
+          (and (call c_append (bytes 8192 "compiler/macos/memory.apace") fd ignore_ids)
+          (and (call c_append (bytes 8192 "compiler/macos/optimize.apace") fd ignore_ids)
+          (and (call c_append (bytes 8192 "compiler/macos/words.apace") fd ignore_ids)
+          (and (call c_append (bytes 8192 "compiler/macos/arm64.apace") fd ignore_ids)
+          (and (call c_append (bytes 8192 "compiler/macos/layout.apace") fd ignore_ids)
+               (call c_append (bytes 8192 "compiler/macos/macho.apace") fd ignore_ids))))))
+        (let filter (call cli_add (pair (bytes 8192 "grep\x00-v\x00-f") (u32 3)) patterns)
+          (and (and (call io_close fd) ready)
+          (and (le (call cli_run filter input library (bytes 8192 "-")) (u32 1))
+               (call io_unlink (call io_cwd) input false)))))))))))
+
+(fn c_assemble (export)
+  (contract (in (target (array u8 8192)) (work (array u8 8192)) (output (array u8 8192)) (draft bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let mac (call cli_eq target (bytes 8192 "macos"))
+    (let local (call cli_join work (bytes 8192 "records"))
+    (let patterns (call cli_join work (bytes 8192 "overrides"))
+    (let library (call cli_join work (bytes 8192 "library"))
+    (let sorter (pair (bytes 8192 "sort\x00-k2,2\x00-") (u32 3))
+    (let order (if mac (call cli_add sorter library) sorter)
+      (and (or draft (and (call host_manifest (bytes 8192 "compiler/c/sha256sums") (bytes 8192 ".") (u32 4294967295))
+                          (call host_inputs)))
+      (and (call c_records target local patterns mac)
+      (and (or (not mac) (call c_library patterns library))
+      (and (eq (call cli_run order local output (bytes 8192 "-")) (u32 0))
+      (and (call io_unlink (call io_cwd) local false)
+      (and (or (not mac) (and (call io_unlink (call io_cwd) library false)
+                              (call io_unlink (call io_cwd) patterns false)))
+           (or draft
+             (call host_digest output
+               (if mac (bytes 8192 "ff652765f2974f57eb4f76432a264f7dcb7008448f8aec8cbe56ddd0b93a14f0")
+                       (bytes 8192 "6308ec9b205e490a5cc35c8bb0b4fe473922318ebfcc1250715b8bfd22693d01"))))))))))))))))))
+
+(fn c_cross (export)
+  (contract (in (work (array u8 8192)) (program (array u8 8192)) (object (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cross (call cli_join work (bytes 8192 "cross"))
+    (let source (call cli_join work (bytes 8192 "reference.apace"))
+    (let reference (call cli_join work (bytes 8192 "reference"))
+    (let expected (call cli_join work (bytes 8192 "reference.o"))
+    (let assemble (pair (bytes 8192 ".build/macos\x00assemble") (u32 2))
+    (let inherit (bytes 8192 "-")
+      (and (call host_compile (call cli_join work (bytes 8192 "bridge")) program cross)
+      (and (call host_digest cross
+             (bytes 8192 "e7cb8dcddb771aa5cd4070e789c47a039dff74f0a506c11d44c7043e0ff2e12b"))
+      (and (call host_chmod cross)
+      (and (eq (call cli_run assemble inherit source inherit) (u32 0))
+      (and (call host_compile (call cli_join work (bytes 8192 "b2")) source reference)
+      (and (call host_digest reference
+             (bytes 8192 "9ad1da1c748ea2b53fefc0f446ba01cd67c28a49d0c5a930e44b150432bdc5f2"))
+      (and (call host_chmod reference)
+      (and (call host_compile cross program object)
+      (and (call host_compile reference program expected)
+           (call host_compare expected object))))))))))))))))))
+
+(fn c_initial (export)
+  (contract
+    (in (work (array u8 8192)) (program (array u8 8192)) (source (array u8 8192))
+        (mode (array u8 8192)) (ext (array u8 8192)) (draft bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let object (call cli_cat (call cli_join work (bytes 8192 "c0")) ext)
+    (let built
+      (if (call cli_eq mode (bytes 8192 "bootstrap"))
+        (and (call host_compare (call cli_join source (bytes 8192 "macos.apace")) program)
+             (call cli_copy (call cli_join source (bytes 8192 "c0.o")) object))
+      (if (or draft (call io_darwin))
+        (call host_compile source program object)
+        (and (call build_bridge source work)
+          (if (call cli_eq mode (bytes 8192 "cross"))
+            (call c_cross work program object)
+            (call host_compile (call cli_join work (bytes 8192 "bridge")) program object)))))
+      (and built
+        (or draft
+          (call host_digest object
+            (if (eq (at ext 0) 0)
+              (bytes 8192 "de2a27e5eaab82e389d30070816cd5a3be98eef13d86dfc0574049e8b29ef7b0")
+              (bytes 8192 "ab738288adf205c08669f577d98c75621eb9badf08bd6533427791a5d668a6cb")))))))))
+
+(fn c_executable (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (if (call io_darwin) (call host_link path) (call host_chmod path))))
+
+(fn c_self (export)
+  (contract
+    (in (work (array u8 8192)) (program (array u8 8192)) (ext (array u8 8192)) (draft bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let zero (call cli_join work (bytes 8192 "c0"))
+    (let one (call cli_join work (bytes 8192 "c1"))
+    (let two (call cli_join work (bytes 8192 "c2"))
+      (and (call cli_print (u32 2) (bytes 8192 "Comparing C0, C1 and C2\n"))
+      (and (call c_executable zero)
+      (and (call host_compile zero program (call cli_cat one ext))
+      (and (or draft (call host_compare (call cli_cat zero ext) (call cli_cat one ext)))
+      (and (call c_executable one)
+      (and (call host_compile one program (call cli_cat two ext))
+      (and (call host_compare (call cli_cat one ext) (call cli_cat two ext))
+           (call c_executable two)))))))))))))
+
+(fn c_reference (export)
+  (contract
+    (in (work (array u8 8192)) (source (array u8 8192)) (mode (array u8 8192))
+        (fixture (array u8 8192)) (name (array u8 8192)) (image (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call cli_eq mode (bytes 8192 "bootstrap"))
+      (call host_compare (call cli_join (call cli_join source (bytes 8192 "images")) name) image)
+      (let reference (if (call io_darwin) source
+        (call cli_join work
+          (if (call cli_eq mode (bytes 8192 "cross")) (bytes 8192 "reference") (bytes 8192 "b2"))))
+      (let expected (call cli_join work (bytes 8192 "expected"))
+        (and (call host_compile reference fixture expected)
+        (and (call host_compare expected image)
+             (call io_unlink (call io_cwd) expected false))))))))
+
+(fn c_images (export)
+  (contract
+    (in (work (array u8 8192)) (compiler (array u8 8192)) (source (array u8 8192)) (mode (array u8 8192))
+        (ext (array u8 8192)) (draft bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let images (call cli_join work (bytes 8192 "images"))
+    (let mac (not (eq (at ext 0) 0))
+      (and (call host_make images)
+      (and
+        (loop (ok true) (i (range (u32 16)))
+          (let fixture (call host_fixture i)
+          (let name (call cli_cat (call host_stem i) ext)
+          (let image (call cli_join images name)
+            (if (and (call host_compile compiler fixture image)
+                (and (or draft (call c_reference work source mode fixture name image))
+                     (or mac (call host_chmod image))))
+              (next ok) (stop false)))))
+          (finish ok))
+        (if mac
+          (or (not draft) (call host_test (bytes 8192 "macos-tests") compiler))
+          (and (or draft (call host_compare (call cli_join work (bytes 8192 "b2")) (call cli_join images (bytes 8192 "b"))))
+               (call host_test (bytes 8192 "fixtures") images)))))))))
+
+(fn c_verify (export)
+  (contract
+    (in (work (array u8 8192)) (program (array u8 8192)) (source (array u8 8192))
+        (mode (array u8 8192)) (ext (array u8 8192)) (draft bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cross (call cli_eq mode (bytes 8192 "cross"))
+    (let compiler (call cli_join work (if cross (bytes 8192 "cross") (bytes 8192 "c2")))
+    (let object (if cross compiler (call cli_cat compiler ext))
+    (let storage (call cli_add (call cli_cmd (bytes 8192 ".build/storage")) object)
+    (let tests (call cli_add (call cli_cmd (bytes 8192 ".build/c-tests")) compiler)
+      (and (or cross (call c_self work program ext draft))
+      (and (call cli_print (u32 2) (bytes 8192 "Writable storage in bytes: "))
+      (and (call host_run (call cli_add storage (bytes 8192 "469762048")))
+      (and (call cli_print (u32 2) (bytes 8192 "Comparing diagnostics and reference programs\n"))
+      (and (call host_test (bytes 8192 "diagnostics") compiler)
+      (and (call c_images work compiler source mode ext draft)
+        (or cross
+          (and (call host_run (call cli_add tests program))
+               (call host_test (bytes 8192 "conformance") compiler))))))))))))))))
+
+(fn c_build (export)
+  (contract (in (mode (array u8 8192)) (source (array u8 8192)) (target (array u8 8192)) (draft bool))
+    (out u8) (require true) (ensure true))
+  (body
+    (let work (call cli_temp (fill u8 8192 0))
+      (if (eq (at work 0) 0) 1
+        (let program (call cli_join work (call cli_cat target (bytes 8192 ".apace")))
+        (let ext (if (call cli_eq target (bytes 8192 "macos")) (bytes 8192 ".o") (bytes 8192 ""))
+        (let assembled (call c_assemble target work program draft)
+          (if (call cli_eq mode (bytes 8192 "assemble"))
+            (let printed (and assembled (call cli_copy program (bytes 8192 "-")))
+              (if (and (call cli_remove work) printed) 0 1))
+            (call host_publish work
+              (and assembled
+              (and (call c_initial work program source mode ext draft)
+                   (call c_verify work program source mode ext draft))))))))))))
+
+(fn c_usage (export)
+  (contract (in) (out u8) (require true) (ensure (eq result 2)))
+  (body
+    (let reported (call host_error (bytes 8192 "Usage: .build/c assemble linux|macos [--draft] | native COMPILER_B | develop COMPILER_C | cross LINUX_B2 | bootstrap CROSS_DIRECTORY"))
+      2)))
+
+(fn c_start (export)
+  (contract (in (mode (array u8 8192)) (arg (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (let cross (call cli_eq mode (bytes 8192 "cross"))
+    (let bootstrap (call cli_eq mode (bytes 8192 "bootstrap"))
+    (let draft (call cli_eq mode (bytes 8192 "develop"))
+    (let source (if (eq (at arg 0) 47) arg (call cli_temp_path (first (call io_getcwd)) arg))
+    (let info (call io_lookup (call io_cwd) source)
+    (let kind (if bootstrap (u32 16384) (u32 32768))
+      (if (not (or (or cross bootstrap) (or draft (call cli_eq mode (bytes 8192 "native")))))
+        (call c_usage)
+      (if (or (and cross (call io_darwin)) (and bootstrap (not (call io_darwin))))
+        (let reported (call host_error
+          (if cross (bytes 8192 "Run cross on Linux x86-64.") (bytes 8192 "Run bootstrap on Apple silicon."))) 1)
+      (if (and (field info valid) (eq (band (field info mode) (u32 61440)) kind))
+        (call c_build mode source
+          (if (or cross (call io_darwin)) (bytes 8192 "macos") (bytes 8192 "linux")) draft)
+        (call c_usage))))))))))))
+
+(fn c_main (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let n (call io_argc)
+    (let mode (call cli_arg (u32 1))
+    (let arg (call cli_arg (u32 2))
+      (if (call cli_eq mode (bytes 8192 "assemble"))
+        (let draft (and (eq n (u32 4)) (call cli_eq (call cli_arg (u32 3)) (bytes 8192 "--draft")))
+          (if (and (or (eq n (u32 3)) draft)
+                   (or (call cli_eq arg (bytes 8192 "macos")) (call cli_eq arg (bytes 8192 "linux"))))
+            (call c_build mode arg arg draft) (call c_usage)))
+        (if (and (eq n (u32 3)) (not (eq (at arg 0) 0)))
+          (call c_start mode arg) (call c_usage))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (pair (if (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C")) (call c_main) 1)
+          (pair input (u32 0)))))

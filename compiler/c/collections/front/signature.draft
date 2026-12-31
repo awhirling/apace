@@ -1,0 +1,581 @@
+(fn input_owner_type (export)
+  (contract (in (id u32) (i u32)) (out u32) (require true) (ensure true))
+  (body (call get2 (const t_input_type) id i)))
+
+(fn input_owner_node (export)
+  (contract (in (id u32) (i u32)) (out u32) (require true) (ensure true))
+  (body (call get2 (const t_input_owner) id i)))
+
+(fn owner_id (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call get (const t_runtime) (call txt (bytes 128 "cv_owner")))))
+
+(fn result_projection (export)
+  (contract (in (p u32) (op (array u8 128))) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (call arity p) (u32 2))
+      (and (call op_is p op) (call is (call item p (u32 2)) (bytes 128 "result"))))))
+
+(fn owner_projection (export)
+  (contract (in (id u32) (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let n (call get (const t_inputs) id)
+    (let left (and (call op_is p (bytes 128 "first")) (eq (call arity p) (u32 2)))
+      (loop (node (if left (call child p (u32 2)) p)) (i (range n))
+        (let j (add i (u32 1))
+          (if (and (gt n j)
+                (and (call op_is node (bytes 128 "second")) (eq (call arity node) (u32 2))))
+            (next (call child node (u32 2)))
+            (stop
+              (if (and (call is (call atom node) (bytes 128 "result"))
+                    (if left (gt n j) (eq n j)))
+                (call input_owner_type id j)
+                (u32 0)))))
+        (finish (u32 0)))))))
+
+(fn spec_base (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let id (call g (const t_fn))
+    (let ret (call get (const t_returns) id)
+      (if (eq (call arity p) (u32 0))
+        (if (not (call is (call atom p) (bytes 128 "result")))
+          (call kind (call get (const t_active) (call atom p)))
+        (if (call is ret (bytes 128 "factory")) (call get (const t_result_type) id)
+        (if (call is ret (bytes 128 "slice")) (call get (const t_frozen) id)
+        (if (or (call is ret (bytes 128 "vector")) (call is ret (bytes 128 "record")))
+          (call input_owner_type id (u32 1))
+          (u32 0)))))
+      (if (and (call is ret (bytes 128 "pair")) (call result_projection p (bytes 128 "first")))
+        (call input_owner_type id (u32 1))
+      (if (call is ret (bytes 128 "owners")) (call owner_projection id p) (u32 0))))))))
+
+(fn spec_type (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let base
+      (loop (node p) (depth (range (u32 256)))
+        (if (and (call op_is node (bytes 128 "field")) (eq (call arity node) (u32 3)))
+          (let inner (call child node (u32 2))
+          (let saved (call set (const t_projection) inner node)
+            (next inner)))
+          (stop node))
+        (finish node))
+      (loop (state (pair base (call spec_base base))) (depth (range (u32 256)))
+        (if (eq (first state) p)
+          (stop (second state))
+          (let outer (call get (const t_projection) (first state))
+            (next (pair outer (call get2 (const t_nested) (second state) (call item outer (u32 3)))))))
+        (finish (second state))))))
+
+(fn spec_extent (export)
+  (contract (in (p u32) (x u32) (k u32) (vector bool)) (out u32) (require true) (ensure true))
+  (body
+    (let limit (call op_is p (bytes 128 "limit"))
+      (if (and limit (not vector))
+        (call error_at p (call txt (bytes 128 "Only a vector has a limit.")))
+        (call count_of k
+          (call cat3 (call txt (bytes 128 "(field ")) (call render x)
+            (if limit (call txt (bytes 128 " limit)")) (call txt (bytes 128 " size)")))))))))
+
+(fn spec_length (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let check (call expect p (u32 2))
+    (let x (call child p (u32 2))
+      (if (call op_is x (bytes 128 "field"))
+        (let fields (call expect x (u32 3))
+        (let k (call spec_type (call child x (u32 2)))
+        (let name (call item x (u32 3))
+        (let j (call get2 (const t_owned_slot) k name)
+          (if (or (eq j (u32 0)) (gt (call get2 (const t_nested) k name) (u32 0)))
+            (u32 0)
+            (call spec_extent p x (call get2 (const t_slot_type) k j)
+              (call is (call get2 (const t_slot_form) k j) (bytes 128 "vector"))))))))
+        (let k (call spec_type x)
+        (let name (call atom x)
+          (if (or (eq k (u32 0)) (gt (call get (const t_record_layout) k) (u32 0)))
+            (u32 0)
+            (call spec_extent p x k
+              (not (or (call is (call form (call get (const t_active) name)) (bytes 128 "loan"))
+                       (and (call is name (bytes 128 "result"))
+                            (call is (call get (const t_returns) (call g (const t_fn))) (bytes 128 "slice"))))))))))))))
+
+(fn spec_leaf (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let ret (call get (const t_returns) (call g (const t_fn)))
+      (if (eq (call arity p) (u32 0))
+        (let name (call atom p)
+          (if (or (gt (call form (call get (const t_active) name)) (u32 0))
+                  (and (gt ret (u32 0)) (call is name (bytes 128 "result"))))
+            (call error_at p (call txt (bytes 128 "Read a scalar field or collection length or limit in a contract.")))
+            name))
+      (if (or (call op_is p (bytes 128 "len")) (call op_is p (bytes 128 "limit")))
+        (call spec_length p)
+      (if (and (call is ret (bytes 128 "pair")) (call result_projection p (bytes 128 "second")))
+        (call render p)
+      (if (call op_is p (bytes 128 "field"))
+        (let checked (call expect p (u32 3))
+        (let k (call spec_type (call child p (u32 2)))
+        (let name (call item p (u32 3))
+          (if (eq (call get (const t_record_layout) k) (u32 0))
+            (u32 0)
+            (if (or (eq name (u32 0)) (gt (call get2 (const t_owned_slot) k name) (u32 0)))
+              (call error_at p (call txt (bytes 128 "Read a collection field with len or limit.")))
+              (call render p))))))
+        (u32 0))))))))
+
+(fn spec_visit (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let leaf (call spec_leaf p)
+      (if (or (gt leaf (u32 0)) (call failed))
+        (call set (const t_clause) p leaf)
+        (let field_access (call op_is p (bytes 128 "field"))
+          (loop (last (u32 0)) (i (range (call arity p)))
+            (let node (call child p (add i (u32 1)))
+              (if (or (eq i (u32 0)) (and field_access (eq i (u32 2))))
+                (next (call set (const t_clause) node (call atom node)))
+                (next (call set (const t_clause) node (u32 1)))))
+            (finish last)))))))
+
+(fn spec_join (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let text
+      (loop (s (call txt (bytes 128 "("))) (i (range (call arity p)))
+        (let part (call get (const t_clause) (call child p (add i (u32 1))))
+          (next (if (eq i (u32 0)) (call cat2 s part) (call cat3 s (call space) part))))
+        (finish (call cat2 s (call close))))
+      (call set (const t_clause) p text))))
+
+(fn contract_expr (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let width (sub (call next_node p) p)
+    (let inspected
+      (loop (last (call set (const t_clause) p (u32 1))) (i (range width))
+        (let node (add p i)
+          (if (call failed) (stop (u32 0))
+            (if (eq (call get (const t_clause) node) (u32 1))
+              (next (call spec_visit node)) (next last))))
+        (finish last))
+      (loop (last inspected) (i (range width))
+        (let node (add p (sub width (add i (u32 1))))
+          (if (call failed) (stop (u32 0))
+            (if (eq (call get (const t_clause) node) (u32 1))
+              (next (call spec_join node)) (next last))))
+        (finish (call get (const t_clause) p)))))))
+
+(fn add_input_owner (export)
+  (contract (in (id u32) (i u32) (b u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let j (call inc (const t_inputs) id)
+      (call seq3
+        (call set2 (const t_input_owner) id j b)
+        (call set2 (const t_input_type) id j k)
+        (call set2 (const t_param) id i k)))))
+
+(fn signature_param (export)
+  (contract (in (id u32) (i u32) (d u32) (private bool)) (out u32) (require true) (ensure true))
+  (body
+    (let checked (call expect d (u32 2))
+    (let x (call child d (u32 2))
+    (let b (call child d (u32 1))
+      (if (gt (call get (const t_record_layout) (call atom x)) (u32 0))
+        (if private
+          (call seq2 (call set (const t_type_position) x (u32 1))
+                     (call add_input_owner id i b (call atom x)))
+          (call error_at x (call txt (bytes 128 "Only a private helper can take an owned record."))))
+      (if (call op_is x (bytes 128 "vector"))
+        (if private
+          (call seq2 (call expect x (u32 2))
+                     (call add_input_owner id i b (call element (call child x (u32 2)))))
+          (call error_at x (call txt (bytes 128 "Only a private helper can take vectors."))))
+      (if (call op_is x (bytes 128 "slice"))
+        (if private
+          (call seq2 (call expect x (u32 2))
+                     (call set2 (const t_reader) id i (call element (call child x (u32 2)))))
+          (call error_at x (call txt (bytes 128 "Only a private helper can take slices."))))
+        (u32 0)))))))))
+
+(fn same_input (export)
+  (contract (in (p u32) (b u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (call op_is p (bytes 128 "same"))
+         (and (eq (call arity p) (u32 2)) (eq (call item p (u32 2)) (call atom b))))))
+
+(fn signature_many (export)
+  (contract (in (id u32) (outputs u32) (ret u32) (n u32)) (out u32)
+    (require (gt n (u32 1))) (ensure true))
+  (body
+    (let result_type
+      (loop (shape (call owner_type (call input_owner_type id n))) (i (range (sub n (u32 1))))
+        (let left (call owner_type (call input_owner_type id (sub n (add i (u32 1)))))
+          (next (call cat5 (call txt (bytes 128 "(pair ")) left (call space) shape (call close))))
+        (finish shape))
+    (let checks
+      (loop (node ret) (i (range n))
+        (let j (add i (u32 1))
+        (let more (gt n j)
+          (if (and more
+                (not (and (call op_is node (bytes 128 "pair")) (eq (call arity node) (u32 3)))))
+            (stop (call error_at outputs (call txt (bytes 128 "Return one successor per vector parameter or owned record."))))
+            (let part (if more (call child node (u32 2)) node)
+              (if (call same_input part (call input_owner_node id j))
+                (next (if more (call child node (u32 3)) (u32 0)))
+                (stop (call error_at part (call txt (bytes 128 "Return each owner with same in parameter order.")))))))))
+        (finish (u32 0)))
+      (call seq2
+        (call set (const t_returns) id (call txt (bytes 128 "owners")))
+        (call set (const t_result_type) id result_type))))))
+
+(fn signature_one (export)
+  (contract (in (id u32) (outputs u32) (ret u32)) (out u32) (require true) (ensure true))
+  (body
+    (let b (call input_owner_node id (u32 1))
+    (let k (call input_owner_type id (u32 1))
+    (let paired (call op_is ret (bytes 128 "pair"))
+    (let part (if paired (call child ret (u32 2)) ret)
+      (if (and paired (not (eq (call arity ret) (u32 3))))
+        (call expect ret (u32 3))
+      (if (and paired (not (call is (call item ret (u32 3)) (bytes 128 "bool"))))
+        (call error_at ret (call txt (bytes 128 "Expected a boolean success flag.")))
+      (if (not (call same_input part b))
+        (call error_at outputs
+          (call cat3 (call txt (bytes 128 "A helper must return (same "))
+            (call atom b) (call txt (bytes 128 ") exactly once."))))
+        (call seq2
+          (call set (const t_returns) id
+            (if paired (call txt (bytes 128 "pair")) (call owner_kind k)))
+          (call set (const t_result_type) id
+            (if paired
+              (call cat3 (call txt (bytes 128 "(pair ")) (call owner_type k) (call txt (bytes 128 " bool)")))
+              (call owner_type k)))))))))))))
+
+(fn signature_result (export)
+  (contract (in (id u32) (outputs u32) (private bool)) (out u32) (require true) (ensure true))
+  (body
+    (let n (call get (const t_inputs) id)
+    (let ret (call child outputs (u32 2))
+      (if (gt n (u32 1)) (call signature_many id outputs ret n)
+      (if (eq n (u32 1)) (call signature_one id outputs ret)
+      (if (gt (call get (const t_record_layout) (call atom ret)) (u32 0))
+        (if private
+          (call seq3
+            (call set (const t_type_position) ret (u32 1))
+            (call set (const t_returns) id (call txt (bytes 128 "factory")))
+            (call set (const t_result_type) id (call atom ret)))
+          (call error_at ret (call txt (bytes 128 "Only a private helper can return an owned record."))))
+      (if (call op_is ret (bytes 128 "slice"))
+        (if private
+          (call seq4
+            (call expect ret (u32 2))
+            (call set (const t_returns) id (call txt (bytes 128 "slice")))
+            (call set (const t_frozen) id (call element (call child ret (u32 2))))
+            (call set (const t_result_type) id (call owner_id)))
+          (call error_at ret (call txt (bytes 128 "Only a private helper can return a slice."))))
+        (u32 0)))))))))
+
+(fn signature_uses (export)
+  (contract (in (id u32) (body_node u32)) (out u32) (require true) (ensure true))
+  (body
+    (let width (call arity body_node)
+      (if (or (not (call op_is body_node (bytes 128 "body"))) (gt (u32 2) width))
+        (call error_at body_node (call txt (bytes 128 "Expected a body.")))
+        (loop (last (u32 0)) (i (range (sub width (u32 2))))
+          (let link (call child body_node (add i (u32 2)))
+          (let alias (call item link (u32 2))
+          (let name (call item link (u32 3))
+            (if (not (eq (call arity link) (u32 3))) (stop (call expect link (u32 3)))
+            (if (or (not (call op_is link (bytes 128 "use")))
+                  (or (eq alias (u32 0)) (call has2 (const t_target) id alias)))
+              (stop (call error_at link (call txt (bytes 128 "Invalid or duplicate use."))))
+            (if (call has (const t_raw) name)
+              (stop (call error_at link (call txt (bytes 128 "Raw scratch calls are unavailable in a budgeted program."))))
+              (next (call set2 (const t_target) id alias name))))))))
+          (finish last))))))
+
+(fn signature (export)
+  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (body
+    (let current (call assign (const t_fn) id)
+    (let p (call get (const t_functions) id)
+    (let c (call child p (u32 5))
+    (let ins (call child c (u32 2))
+    (let outputs (call child c (u32 3))
+    (let private (eq (call arity (call child p (u32 4))) (u32 1))
+      (if (not (eq (call arity p) (u32 6))) (call expect p (u32 6))
+      (if (not (eq (call arity c) (u32 5))) (call expect c (u32 5))
+      (if (not (and (call op_is c (bytes 128 "contract"))
+                    (and (call op_is ins (bytes 128 "in")) (call op_is outputs (bytes 128 "out")))))
+        (call error_at c (call txt (bytes 128 "Expected a contract.")))
+      (if (not (eq (call arity outputs) (u32 2))) (call expect outputs (u32 2))
+        (let n (sub (call arity ins) (u32 1))
+        (let params
+          (loop (last (u32 0)) (i (range n))
+            (if (call failed) (stop (u32 0))
+              (next (call signature_param id (add i (u32 1)) (call child ins (add i (u32 2))) private)))
+            (finish last))
+          (call seq4
+            (call set (const t_arguments) id n)
+            (call set (const t_output_type) id (call child outputs (u32 2)))
+            (call signature_result id outputs private)
+            (call signature_uses id (call child p (u32 6))))))))))))))))))
+
+(fn bind_parameter (export)
+  (contract (in (id u32) (i u32) (d u32)) (out u32) (require true) (ensure true))
+  (body
+    (let b (call child d (u32 1))
+    (let k (call get2 (const t_param) id i)
+    (let reader (call get2 (const t_reader) id i)
+      (if (gt (call get (const t_record_layout) k) (u32 0))
+        (call seq3
+          (call new_record b k (u32 0))
+          (call bind b (call txt (bytes 128 "record")) k b)
+          (call render d))
+      (if (or (gt reader (u32 0)) (gt k (u32 0)))
+        (let bound
+          (if (gt reader (u32 0))
+            (call bind b (call txt (bytes 128 "loan")) reader b)
+            (call seq2
+              (call event (u32 2) b (u32 0) b)
+              (call bind b (call txt (bytes 128 "vector")) k b)))
+          (call cat5 (call txt (bytes 128 "(")) (call atom b) (call space) (call owner_id) (call close)))
+        (call seq3 (call bind b (u32 0) (u32 0) (u32 0))
+                   (call track_array b (call child d (u32 2)))
+                   (call render d)))))))))
+
+(fn bind_parameters (export)
+  (contract (in (id u32) (ins u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (s (call txt (bytes 128 "(in"))) (i (range (call get (const t_arguments) id)))
+      (let d (call child ins (add i (u32 2)))
+      (let binding (call bind_parameter id (add i (u32 1)) d)
+        (if (call failed) (stop (u32 0))
+          (next (call cat3 s (call space) binding)))))
+      (finish (call cat2 s (call close))))))
+
+(fn contract_text (export)
+  (contract (in (id u32) (c u32)) (out u32) (require true) (ensure true))
+  (body
+    (let ins (call bind_parameters id (call child c (u32 2)))
+    (let outputs
+      (if (eq (call get (const t_returns) id) (u32 0))
+        (call render (call child c (u32 3)))
+        (call cat3 (call txt (bytes 128 "(out ")) (call get (const t_result_type) id) (call close)))
+    (let pre (call contract_expr (call child c (u32 4)))
+    (let post (call contract_expr (call child c (u32 5)))
+      (call cat8 (call txt (bytes 128 " (contract ")) ins (call space) outputs
+        (call space) pre (call space) (call cat2 post (call txt (bytes 128 ") (body"))))))))))
+
+(fn function_header (export)
+  (contract (in (id u32) (p u32) (c u32) (body_node u32)) (out u32) (require true) (ensure true))
+  (body
+    (let prefix
+      (call cat7 (call txt (bytes 128 "(fn ")) id (call space) (call render (call child p (u32 3)))
+                 (call space) (call render (call child p (u32 4))) (call contract_text id c))
+      (loop (s prefix) (i (range (sub (call arity body_node) (u32 2))))
+        (next (call cat3 s (call space) (call render (call child body_node (add i (u32 2))))))
+        (finish s)))))
+
+(fn begin_fn (export)
+  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (body
+    (let p (call get (const t_functions) id)
+    (let c (call child p (u32 5))
+    (let body_node (call child p (u32 6))
+    (let pre (call child c (u32 4))
+    (let start (call event (u32 1) (call get (const t_number) id) (u32 0) p)
+    (let header (call set (const t_header) id (call function_header id p c body_node))
+    (let bounds
+      (if (and (not (call failed)) (call op_is pre (bytes 128 "require")))
+        (call assume (call child pre (u32 2)) true) (u32 0))
+      (call child body_node (call arity body_node)))))))))))
+
+(fn return_many (export)
+  (contract (in (id u32) (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let n (call get (const t_inputs) id)
+    (let group (call get (const t_group) x)
+      (if (not (and (call is (call form x) (bytes 128 "owners"))
+                    (eq (call get (const t_count_owner) group) n)))
+        (call error_at x (call txt (bytes 128 "Return one successor per vector parameter or owned record.")))
+        (loop (last (u32 0)) (i (range n))
+          (let j (add i (u32 1))
+          (let k (call input_owner_type id j)
+          (let b (call input_owner_node id j)
+            (if (and (eq (call get2 (const t_element_of) group j) k)
+                     (call same_owner k (call get2 (const t_origin) group j) b))
+              (next (call transfer (u32 6) k b (u32 0) x))
+              (stop (call error_at x (call txt (bytes 128 "Return the original owners in parameter order."))))))))
+          (finish last)))))))
+
+(fn return_record (export)
+  (contract (in (id u32) (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (call get (const t_result_type) id)
+      (if (not (and (call is (call form x) (bytes 128 "record")) (eq (call kind x) k)))
+        (call error_at x (call txt (bytes 128 "Return a fresh record of the declared type.")))
+        (loop (last (u32 0)) (i (range (call get (const t_owned_count) k)))
+          (let j (add i (u32 1))
+          (let field_owner_id (call get2 (const t_component) (call own x) j)
+            (if (call has (const t_capacity) field_owner_id)
+              (next (call publish_owner id j field_owner_id
+                (if (call is (call get2 (const t_slot_form) k j) (bytes 128 "vector")) (u32 1) (u32 0))))
+              (stop (call error_at x (call txt (bytes 128 "Return fresh allocations in every owned field.")))))))
+          (finish (call transfer (u32 6) k (call own x) (u32 0) x)))))))
+
+(fn return_slice (export)
+  (contract (in (id u32) (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (and (call is (call form x) (bytes 128 "slice"))
+          (and (eq (call kind x) (call get (const t_frozen) id)) (call has (const t_capacity) (call own x))))
+      (call seq2
+        (call publish_owner id (u32 0) (call own x) (u32 0))
+        (call event (u32 6) (call own x) (u32 0) x))
+      (call error_at x (call txt (bytes 128 "Return a freshly frozen sequence of the declared element type."))))))
+
+(fn check_return (export)
+  (contract (in (id u32) (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let ret (call get (const t_returns) id)
+    (let b (call input_owner_node id (u32 1))
+      (if (call is ret (bytes 128 "owners")) (call return_many id x)
+      (if (gt b (u32 0))
+        (let k (call input_owner_type id (u32 1))
+          (if (and (eq (call form x) ret) (and (eq (call kind x) k) (call same_owner k (call own x) b)))
+            (call transfer (u32 6) k b (u32 0) x)
+            (call error_at x (call txt (bytes 128 "Return the original input owner in every position.")))))
+      (if (call is ret (bytes 128 "factory")) (call return_record id x)
+      (if (call is ret (bytes 128 "slice")) (call return_slice id x)
+      (if (eq (call form x) (u32 0)) (u32 0)
+        (call error_at x (call txt (bytes 128 "A collection cannot escape a function without (same input)."))))))))))))
+
+(fn end_fn (export)
+  (contract (in (id u32)) (out u32) (require true) (ensure true))
+  (body
+    (let p (call get (const t_functions) id)
+    (let ins (call child (call child p (u32 5)) (u32 2))
+    (let body_node (call child p (u32 6))
+    (let x (call child body_node (call arity body_node))
+    (let reset (call restore_bounds (u32 0))
+    (let checked (call check_return id x)
+    (let left
+      (loop (last (u32 0)) (i (range (call get (const t_arguments) id)))
+        (next (call leave (call child (call child ins (add i (u32 2))) (u32 1))))
+        (finish last))
+      (if (call failed) (u32 0)
+        (call seq2
+          (call event (u32 11) (call get (const t_number) id) (u32 0) p)
+          (call emit (call cat5 (call get (const t_header) id) (call get (const t_imports) id)
+                     (call space) (call code x) (call txt (bytes 128 "))")))))))))))))))
+
+(fn call_loan (export)
+  (contract (in (a u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let b (call read_binding a)
+      (if (or (call is (call form b) (bytes 128 "vector")) (not (eq (call kind b) k)))
+        (call error_at a (call txt (bytes 128 "Expected a matching slice or loan.")))
+        (let hold (if (call is (call form b) (bytes 128 "slice"))
+                    (call event (u32 15) (call own b) (call binding_of b) a)
+                    (u32 0))
+          (call render a))))))
+
+(fn call_owner (export)
+  (contract (in (p u32) (id u32) (a u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let value (call consume a)
+      (if (not (eq (call kind a) k))
+        (call error_at a
+          (if (call is (call form a) (bytes 128 "record"))
+            (call txt (bytes 128 "Wrong owned record type."))
+            (call txt (bytes 128 "Wrong vector element type."))))
+        (let index (call inc (const t_owner_index) p)
+        (let writes (call call_writes k (call own a) (call input_owner_node id index))
+        (let ret (call get (const t_returns) id)
+        (let marked
+          (if (call is ret (bytes 128 "owners"))
+            (call append_owner p (call own a) k)
+            (call mark p ret k (call own a)))
+          value))))))))
+
+(fn append_argument (export)
+  (contract (in (p u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (call set (const t_call_text) p (call cat3 (call get (const t_call_text) p) (call space) value))))
+
+(fn close_loans (export)
+  (contract (in (p u32) (id u32) (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (last (u32 0)) (i (range n))
+      (let j (sub n i)
+        (if (eq (call get2 (const t_reader) id j) (u32 0)) (next last)
+          (let a (call child p (add j (u32 2)))
+          (let b (call reference a)
+            (if (call is (call form b) (bytes 128 "slice"))
+              (next (call event (u32 16) (call own b) (call binding_of b) a))
+              (next last))))))
+      (finish last))))
+
+(fn receive_result (export)
+  (contract (in (p u32) (id u32)) (out u32) (require true) (ensure true))
+  (body
+    (let ret (call get (const t_returns) id)
+      (if (call is ret (bytes 128 "factory"))
+        (let k (call atom (call get (const t_output_type) id))
+          (call seq2 (call mark p (call txt (bytes 128 "record")) k p)
+                     (call new_record p k id)))
+      (if (call is ret (bytes 128 "slice"))
+        (let k (call get (const t_frozen) id)
+          (call seq2 (call mark p ret k p)
+                     (call event (u32 2) p (call receive_owner id (u32 0) p k) p)))
+        (u32 0))))))
+
+(fn finish_call (export)
+  (contract (in (p u32) (id u32) (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (call seq4
+      (if (call has (const t_functions) id)
+        (call event (u32 12) (call get (const t_number) id) (u32 0) p)
+        (u32 0))
+      (call close_loans p id n)
+      (call receive_result p id)
+      (call finish_expr p (call cat2 (call get (const t_call_text) p) (call close))))))
+
+(fn next_argument (export)
+  (contract (in (p u32) (id u32) (start u32) (n u32)) (out u32)
+    (require (le start n)) (ensure true))
+  (body
+    (loop (last (u32 0)) (i (range (sub n start)))
+      (let j (add start (add i (u32 1)))
+      (let a (call child p (add j (u32 2)))
+      (let reader (call get2 (const t_reader) id j)
+        (if (call failed) (stop (u32 0))
+          (if (eq reader (u32 0))
+            (stop (call seq2 (call set (const t_argument) p j) a))
+            (next (call append_argument p (call call_loan a reader))))))))
+      (finish (if (call failed) (u32 0) (call finish_call p id n))))))
+
+(fn walk_call_expr (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let alias (call item p (u32 2))
+    (let id (call get2 (const t_target) (call g (const t_fn)) alias)
+      (if (or (eq id (u32 0)) (gt (u32 2) (call arity p)))
+        (call error_at p
+          (call cat3 (call txt (bytes 128 "Unbound function ")) alias (call txt (bytes 128 "."))))
+        (let n (sub (call arity p) (u32 2))
+          (if (and (call has (const t_functions) id) (not (eq n (call get (const t_arguments) id))))
+            (call error_at p
+              (call cat3 (call txt (bytes 128 "Wrong number of arguments for ")) alias (call txt (bytes 128 "."))))
+          (if (eq step (u32 0))
+            (let start (call set (const t_call_text) p (call cat2 (call txt (bytes 128 "(call ")) alias))
+              (call next_argument p id (u32 0) n))
+            (let j (call get (const t_argument) p)
+            (let a (call child p (add j (u32 2)))
+            (let k (call get2 (const t_param) id j)
+            (let appended (call append_argument p
+                        (if (eq k (u32 0)) (call scalar a) (call call_owner p id a k)))
+              (if (call failed) (u32 0) (call next_argument p id j n))))))))))))))

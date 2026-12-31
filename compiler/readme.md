@@ -52,36 +52,48 @@ Internal operations 1–27 follow the [original templates](../bootstrap/readme.m
 
 ## Rebuild from source
 
-Read the [seed trust record](../bootstrap/seed/0/readme.md) first. Compare the [seed manifest](../bootstrap/seed/0/sha256sums) and [build script](build.py) with copies you trust independently. Run from a read-only checkout in an isolated Linux x86-64 environment without network access or secrets. You need Python 3.9 or later and a writable temporary directory that allows execution (`TMPDIR`, default `/tmp`).
+Read the [seed trust record](../bootstrap/seed/0/readme.md) first. Compare the [seed manifest](../bootstrap/seed/0/sha256sums), [startup adapter](../bootstrap/start.c) and [build program](build.draft) with copies you trust independently. Use a trusted checkout in an isolated Linux x86-64 environment without network access or secrets. Keep the sources read-only. Give the build a fresh, writable `.build` directory and a writable temporary directory that allows execution (`TMPDIR`, default `/tmp`).
+
+From the repository root, [build the tools](../readme.md#build-the-tools) once. The startup adapter uses the seed to produce C2, then compiles the native Apace commands that perform the full rebuild below.
 
 ```sh
 set -eu
-work=$(compiler/build.py)
+mkdir -m 700 .build
+cc -O2 -o .build/start bootstrap/start.c
+.build/start
+.build/setup
+```
+
+With the commands in place, rebuild B from the seed and check the result.
+
+```sh
+set -eu
+work=$(.build/compiler)
 b=$work/compiler
 "$b/b2" < compiler/fixtures/words.apace > "$b/example"
 cmp "$b/example" "$b/words"
 ```
 
-The script prints progress on stderr and returns a fresh private directory on stdout only after every check passes. Keep `work` and `b` for the [Apple silicon build](macos/readme.md#rebuild-from-linux-b2) or pass `"$b/b2"` to the [C2 build](c/readme.md#build-and-use-c2). If a check fails, inspect the files in the directory named on stderr and discard its products. Nothing is installed.
+The build prints progress on stderr and returns a fresh private directory on stdout only after every check passes. Keep `work` and `b` for the [Apple silicon build](macos/readme.md#rebuild-from-linux-b2) or pass `"$b/b2"` to the [C2 build](c/readme.md#build-and-use-c2). If a check fails, inspect the files in the directory named on stderr and discard its products. Nothing is installed.
 
 ### What the build checks
 
-1. Verify the [compiler manifest](sha256sums) and every seed input before running anything from the seed. The manifest covers the seed manifest, compiler source, [host helpers](host_tools.py), additional fixtures and shared test scripts. The build script pins its digest. Local checks cannot detect replacement of both the inputs and their verifier.
+1. Verify the [compiler manifest](sha256sums) and every seed input before running anything from the seed. The manifest covers the seed manifest, compiler source, [host helpers](host_tools.draft), additional fixtures, shared CLI helpers and test programs. The build program pins its digest. Local checks cannot detect replacement of both the inputs and their verifier.
 2. Repeat the [seed rebuild](../bootstrap/seed/0/rebuild.md), including the negative cases, full image comparisons and example runs. Only private copies get execute permission. The rebuilt planner and expander live under `$work/rebuilt`. The individual checksum results are in `$work/checksums`.
 3. Check the 359,696-byte plan (16,501 rows), the 266,925-byte B0, its first [reordered reversal](fixtures/reordered.apace) image and B1 against fixed digests. B0 uses the original array calling convention. B1, B2 and a further self-build use the new convention and must match in all 267,587 bytes.
-4. Compare B0, B1 and B2 on 14 sources, including the planner and expander. Check [15 exact diagnostics](tests/diagnostics.py) on each compiler. Run the [executable fixtures](tests/fixtures.py) and compare each status and both streams, including arithmetic faults and a late bounds fault.
+4. Compare B0, B1 and B2 on 14 sources, including the planner and expander. Check [15 exact diagnostics](tests/diagnostics.draft) on each compiler. Run the [executable fixtures](tests/fixtures.draft) and compare each status and both streams, including arithmetic faults and a late bounds fault.
 5. Regenerate both revision 0 plans using the B2-built planner. Compare both before expansion, then require the B2-built expander to reproduce both original executables.
 
 To rerun the shared checks from the same shell, use these commands.
 
 ```sh
-compiler/tests/diagnostics.py "$b/b0" "$b/b1" "$b/b2"
-compiler/tests/fixtures.py "$b"
+.build/diagnostics "$b/b0" "$b/b1" "$b/b2"
+.build/fixtures "$b"
 ```
 
 ## Verification scope
 
-The original manual rebuild passed in an x86-64 Linux guest under QEMU and in an amd64 Linux container under OrbStack on Apple silicon. The script also passed in the container with a read-only source tree and no network. All used the same [development seed](../bootstrap/seed/0/readme.md). Physical x86-64 hardware remains untested.
+The original manual rebuild passed in an x86-64 Linux guest under QEMU and in an amd64 Linux container under OrbStack on Apple silicon. The native build also passed in the container with a read-only source tree and no network. All used the same [development seed](../bootstrap/seed/0/readme.md). Physical x86-64 hardware remains untested.
 
 The diagnostic suite includes all eight [planner diagnostics](../bootstrap/planner.md#checks). An instruction emulator with modeled Linux calls exercised B2 output using temporary test tooling outside the rebuild.
 

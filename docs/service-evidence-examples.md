@@ -2,11 +2,13 @@
 
 Replay the [service claim](service-evidence.md) for the [canonical writer](fixtures/service-build/writer.apace) and the [331-byte image](fixtures/service/writer.apx.hex). Select the turn and commit by the IDs of `flush_reply` and `commit_reply` and request `prefix_x86_64 0`. The [evidence file](fixtures/service-evidence/writer.apv) is 1,300 bytes. Its nine paths cover 40 completed cases.
 
+After [building the tools](fixtures/readme.md), run this from the repository root.
+
 ```sh
-python3 docs/fixtures/service-evidence/check.py
+.build/fixture-service-evidence
 ```
 
-Run from the repository root. The [fixture checker](fixtures/service-evidence/check.py) checks the fixed source digest in Python 3 and uses the equations below for those exact definitions. It reads the directory, decodes the supported x86-64 instructions as data and compares each attempted path with the actual successors, output words and storage use. It reads neither the APB nor the emission templates.
+The [fixture checker](fixtures/service-evidence/check.draft) verifies the fixed source digest and uses the equations below for those exact definitions. It reads the directory, decodes the supported x86-64 instructions as data and compares each attempted path with the actual successors, output words and storage use. It reads neither the APB nor the emission templates.
 
 This is a small independent replay for one source and layout. It cannot check arbitrary Apace source. It declines paths that read message bytes, require unspecified registers or use instructions outside its small model. Its diagnostics distinguish unsupported replay, an invalid file, a mismatched subject and an open claim. It runs no guest code and contacts no stream.
 
@@ -36,7 +38,7 @@ Progress 3 instead gives the final path. At 147 the branch goes to 159. The outp
 
 ## Three first disagreements
 
-The script makes each edit in a private copy, checks that the old subject no longer matches and selects the edited image for the corresponding witness. Use the same message and cursor 3 throughout. These offsets are **file bytes**.
+The checker makes each edit in a private copy, checks that the old subject no longer matches and selects the edited image for the corresponding witness. Use the same message and cursor 3 throughout. These offsets are **file bytes**.
 
 | Edit and evidence | Replay finding |
 |---|---|
@@ -63,4 +65,4 @@ In another copy, zero file bytes 308 through 311. The carry branch at 306 now fa
 
 Now call the pure resume in an isolated model with saved cursor 4,294,967,295 and progress 1. The mathematical sum is 4,294,967,296. The original traps at 67. The changed code returns `[0, 1]`. This refutes the broader claim about enforcement of the [entry requirement](service-build-examples.md#following-a-guard). That cursor lies outside the interaction domain.
 
-The checked-in script tests the positive paths and changed subjects. During design a separate x86-64 emulator also confirmed the path records, the three mismatches and both outcomes of the out-of-domain call. A full release still needs the build, source, host and policy checks appropriate to its use.
+The fixture checker tests the positive paths and changed subjects. During design a separate x86-64 emulator also confirmed the path records, the three mismatches and both outcomes of the out-of-domain call. A full release still needs the build, source, host and policy checks appropriate to its use.

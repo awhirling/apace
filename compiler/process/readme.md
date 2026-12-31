@@ -10,7 +10,7 @@ Start at the repository root. Set `c` to a trusted [C2](../c/readme.md) executab
 set -eu
 umask 077
 work=$(mktemp -d)
-compiler/process/build.py "$c" "$work/tools"
+.build/build-process "$c" "$work/tools"
 p=$work/tools/apace-process
 "$p" --init compiler/process/show.draft > "$work/show.apace"
 "$p" --check "$work/show.apace"
@@ -102,10 +102,18 @@ A **block** is `(array u8 8192)`. Functions returning bytes give a pair of the b
 | `io_env(name)` | Read an environment variable. A missing name or failed lookup returns length 4294967295. An empty value has length zero. |
 | `io_setenv(name, value)` | Set or replace an environment variable for this process and future children. Both strings, including both NUL terminators, must fit together in one block. Returns true on success. |
 | `io_run(args, count, input, output, error)` | Run a child with arguments and three file descriptors, wait for it and return its status. |
+| `io_run_timeout(args, count, input, output, error, seconds)` | Run with a limit from 1 to 262143 seconds. On timeout, stop the command's process group and return 4294967294. Other results match `io_run`. |
+| `io_closed()` | Pass in place of a descriptor to close that child stream. |
+| `io_spawn(args, count, input, output, error)` | Start a child and return its process ID, or 4294967295 on failure. |
+| `io_wait(pid)`, `io_kill(pid, signal)` | Wait for a direct child and return its status, or send it a signal and return true on success. Wait once for each child, even after sending a signal. |
+| `io_pipe()` | A pair of descriptors for reading and writing, both 4294967295 on failure. |
+| `io_clock()` | Monotonic time as seconds and nanoseconds within the second. Both are 4294967295 on failure. Use differences to measure elapsed time. |
+| `io_exit(status)` | Exit immediately with this byte status. Finish writes and cleanup before calling. |
 | `io_read(fd, limit)` | Up to one block. Zero means EOF for a positive request. Short reads are valid. |
 | `io_seek(fd, low, high)` | Set the absolute file position to `high × 2³² + low` bytes. Returns false for a high word above 2,147,483,647 or a failed seek. Seeking beyond EOF does not extend a regular file. |
 | `io_write(fd, block, count)` | Writes all requested bytes or returns false. Both stream helpers retry interrupted transfers. |
 | `io_file_fits(low, high)` | Check whether a proposed file length of `high × 2³² + low` bytes fits the process's current file size limit. Returns false if the query fails or the length exceeds the signed 64-bit range. |
+| `io_file_limit(size)` | Set the soft file size limit in bytes and ignore the file-size signal so writes can report failures. Affects this process and future children. Returns true on success. |
 | `io_cwd()`, `io_open(dir, name, kind)` | Use the current directory or a directory descriptor. Kinds 0–3 select read, directory, exclusive creation or read/write with creation and no truncation. |
 | `io_stat(fd)`, `io_lookup(dir, name)` | Check `valid` first. See `io_info` for mode, owner, links, device, inode, size and times. Lookup reports a final symlink itself. |
 | `io_close(fd)`, `io_sync(fd)`, `io_chmod(fd, mode)` | Close, request filesystem synchronization or set permissions. Check each boolean independently. |
@@ -132,6 +140,8 @@ Pack the executable name and every argument into a single block, each followed b
 The example writes `hello world` and a newline. Zero padding supplies the final NUL. Pass open file descriptors in place of 0, 1 and 2 to redirect stdin, stdout and stderr. The parent keeps its descriptors and shares their file positions with the child.
 
 Check for 4294967295 on a launch or wait error. Otherwise the result is the child's exit code or 128 plus the terminating signal number. The [child process test](tests/child.draft) runs a second copy of itself with redirected files and checks the environment and exact argument bytes.
+
+Use `io_spawn` when the parent needs to communicate with the child before it exits. For example, create a pipe and pass the write end as the child's stdout. Close the parent's copy of the write end, read until EOF, close the read end and then call `io_wait`. Waiting before draining a full pipe can block both programs.
 
 ## Grow a byte buffer
 
@@ -187,12 +197,23 @@ Indices start at zero and must be below the current record count. Check that a r
 
 The [native driver](driver.draft) calls the matching authoring tool and, for budgeted builds, the collection reader. It links the resulting object with the platform runtime to produce an executable.
 
-The [process build](assemble.py) starts from the verified [Compiler C](../c/readme.md) source for the selected target. To inspect the combined program, run `compiler/process/assemble.py macos` or `compiler/process/assemble.py linux`. Both the assembled source and the compiler image are pinned.
+To inspect the process compiler source, run `.build/assemble macos` or `.build/assemble linux` at the repository root. The [driver](assemble.draft) prints the combined program after checking its digest. The build also checks the compiler image before use.
+
+The [assembler](assemble.apace) is an ordinary Compiler C stream program, so it can run before the process compiler exists. Its input joins these files in order, without added separators.
+
+1. The [system import](import.apace).
+2. The [Mac](macos/profile.txt) or [Linux](linux/profile.txt) rules followed by the [shared frame rules](frames.txt).
+3. The canonical [Compiler C](../c/readme.md) source for the target.
+4. The [layout pass](frames.apace) and the [Mac](macos/process.apace) or [Linux](linux/object.apace) object writer.
+
+Each rule names a match count and function label, followed by the original text on a `-` line and the replacement on a `+` line. Rules apply in order. A missing match or extra occurrence stops assembly. The assembler expands `@prefix` into the 216 bytes of the canonical program header and import, then orders the combined definitions by ID.
 
 The [Mac](macos/readme.md) and [Linux](linux/readme.md) compilers both check the exact first definition and entry shape. They generate relocatable objects and bind that one declaration to a platform call. The small [Darwin](darwin.S) and [Linux](linux.S) assembly files handle native pointers, bounded transfers and the system library calling conventions. The [shared host functions](host.c) handle process launches, paths and the environment. Only one thread and one shared result buffer are supported.
 
-The [shared assembly rules](assemble.py) save the order in which the cycle check finishes functions and count slots from zero within each frame. The [layout pass](frames.apace) visits callees first. It places each function immediately above the highest end of any function it uses, then translates local slots to that base. The import is a leaf at offset zero. A caller keeps its argument temporaries and results in its own frame, which stays disjoint from all its callees until return. The [frame fixture](tests/frames.draft) exercises overlapping siblings, nested array borrows, zero initialization and a result kept across later calls.
+The [shared assembly rules](frames.txt) save the order in which the cycle check finishes functions and count slots from zero within each frame. The [layout pass](frames.apace) visits callees first. It places each function immediately above the highest end of any function it uses, then translates local slots to that base. The import is a leaf at offset zero. A caller keeps its argument temporaries and results in its own frame, which stays disjoint from all its callees until return. The [frame fixture](tests/frames.draft) exercises overlapping siblings, nested array borrows, zero initialization and a result kept across later calls.
 
 The stream compiler sees a constant failure value in the import body. Its checks and the scalar verifier provide no evidence of process effects. Keep effectful calls out of contracts. This experiment has no effect checker, sandbox, crash recovery guarantee or release qualification.
 
-Run `tests/run.py "$c" process` for the [shared application cases](tests/run.py) and platform-specific object tests. Linux also uses GNU `readelf`.
+Run `.build/test "$c" process` for the [shared application cases](tests/run.draft) and platform-specific object tests. Linux also uses GNU `readelf`.
+
+To run just the shared process and collection tests, use `.build/process-tests "$c"`. Add `"$work/tools"` as a second argument to reuse the process tools built above. The argument length checks use `env -S` and `xargs -0`.

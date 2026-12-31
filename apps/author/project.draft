@@ -169,13 +169,10 @@
 (fn explain_part (export)
   (contract (in (path (array u8 8192)) (name (array u8 8192))) (out bool) (require true) (ensure true))
   (body
-    (let cmd (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "-v"))
-    (let reason (call cli_add cmd (bytes 8192 "reason=Unmatched parenthesis."))
-    (let reader (call cli_add (call cli_add reason (bytes 8192 "-f")) (call project_tool (bytes 8192 "diagnose.awk")))
-    (let args (call cli_add reader path)
-      (if (and (call io_setenv (bytes 8192 "APACE_LABEL") name)
-               (eq (call io_run (first args) (second args) (u32 0) (u32 2) (u32 2)) (u32 0))) false
-        (call project_error (call cli_cat (call cli_cat (bytes 8192 "Invalid source in ") name) (bytes 8192 ".\n"))))))))))
+    (let cmd (call cli_cmd (call project_tool (bytes 8192 "apace-diagnose")))
+    (let args (call cli_add (call cli_add (call cli_add cmd (bytes 8192 "project")) path) name)
+      (if (eq (call io_run (first args) (second args) (u32 0) (u32 1) (u32 2)) (u32 0)) false
+        (call project_error (call cli_cat (call cli_cat (bytes 8192 "Invalid source in ") name) (bytes 8192 ".\n"))))))))
 
 (fn explain_frames (export)
   (contract
@@ -196,12 +193,148 @@
             (finish (call project_error (bytes 8192 "Check for unmatched parentheses, incomplete files or a project larger than 4 MiB.\n"))))
           (and (call io_close fd) ok)))))))
 
-(fn project_awk (export)
-  (contract (in (count u32)) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+(fn frame_header (export)
+  (contract (in (s (view u8))) (out bool) (require true) (ensure true))
   (body
-    (let cmd (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "-v"))
-    (let arg (call cli_add cmd (call cli_cat (bytes 8192 "count=") (call cli_num count)))
-      (call cli_add (call cli_add arg (bytes 8192 "-f")) (call project_tool (bytes 8192 "project.awk")))))))
+    (let start (call skip_space s (u32 1))
+    (let keyword (bytes 5 "apace")
+    (let end (add start (len keyword))
+      (and (gt (len s) end)
+      (and (call span_equal (view s start (len keyword)) (view keyword 0 (len keyword)))
+      (and (call is_space (at s end))
+        (let zero (call skip_space s end)
+          (and (gt (len s) zero)
+            (and (eq (at s zero) 48)
+                 (eq (add (call skip_space s (add zero (u32 1))) (u32 1)) (len s)))))))))))))
+
+(fn identity_offset (export)
+  (contract (in (s (view u8))) (out u32) (require true) (ensure true))
+  (body
+    (let start (call skip_space s (u32 1))
+    (let fn_name (bytes 2 "fn")
+    (let type_name (bytes 4 "type")
+    (let width (if (and (le (add start (u32 2)) (len s))
+                        (call span_equal (view s start 2) (view fn_name 0 2))) (u32 2)
+                 (if (and (le (add start (u32 4)) (len s))
+                          (call span_equal (view s start 4) (view type_name 0 4))) (u32 4) (u32 0)))
+    (let end (add start width)
+      (if (and (gt width (u32 0)) (and (gt (len s) end) (call is_space (at s end))))
+        (call skip_space s end) (len s)))))))))
+
+(fn valid_definition (export)
+  (contract (in (s (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let id (call identity_offset s)
+    (let end (add id (u32 33))
+      (and (gt (len s) end)
+      (and (eq (at s id) 64)
+      (and
+        (loop (ok true) (i (range (u32 32)))
+          (let c (at s (add (add id i) (u32 1)))
+            (if (or (and (le 48 c) (le c 57)) (and (le 97 c) (le c 102)))
+              (next ok) (stop false)))
+          (finish ok))
+        (let sep (call skip_space s end)
+          (and (and (gt (len s) sep) (eq (at s sep) 29))
+            (let fields
+              (loop (count (u32 0)) (i (range (len s)))
+                (next (if (eq (at s i) 29) (add count (u32 1)) count))
+                (finish count))
+              (or (eq fields (u32 8)) (eq fields (u32 4)))))))))))))
+
+(fn frame_kind (export)
+  (contract (in (s (view u8))) (out u8) (require true) (ensure true))
+  (body
+    (if (eq (call skip_space s (u32 0)) (len s)) 0
+      (if (and (eq (len s) (u32 1)) (eq (at s 0) 30)) 1
+        (if (not (eq (at s 0) 40)) 4
+          (if (call frame_header s) 2
+            (if (call valid_definition s) 3 4)))))))
+
+(fn write_plain (export)
+  (contract (in (fd u32) (s (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (loop (p (u32 0)) (i (range (add (len s) (u32 1))))
+      (let end (call find_char s p 29)
+        (if (not (call write_span fd s p end)) (stop false)
+          (if (eq end (len s)) (stop true) (next (add end (u32 1))))))
+      (finish false))))
+
+(fn mask_header (export)
+  (contract (in (fd u32) (s (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (loop (start (u32 0)) (k (range (len s)))
+      (let left (sub (len s) start)
+      (let n (if (gt left (u32 8192)) (u32 8192) left)
+      (let masked
+        (loop (text (fill u8 8192 32)) (i (range n))
+          (if (eq (at s (add start i)) 10) (next (put text i 10)) (next text))
+          (finish text))
+        (if (not (call io_write fd masked n)) (stop false)
+          (if (eq left n) (stop true) (next (add start n)))))))
+      (finish true))))
+
+(fn newlines (export)
+  (contract (in (s (view u8))) (out u32) (require true) (ensure true))
+  (body
+    (loop (lines (u32 0)) (i (range (len s)))
+      (next (if (eq (at s i) 10) (add lines (u32 1)) lines))
+      (finish lines))))
+
+(type assembly_state
+  (shape (record (pos u32) (file u32) (line u32) (started bool))))
+
+(fn assemble_frames (export)
+  (contract (in (s (view u8)) (count u32) (fd u32) (lines u32)) (out bool) (require true) (ensure true))
+  (body
+    (let init (make $assembly_state (pos (u32 0)) (file (u32 0)) (line (u32 2)) (started false))
+      (and (call cli_print fd (bytes 8192 "(apace 0)\n"))
+      (and (call write_name lines (bytes 8192 "2"))
+        (loop (state init) (i (range (add (len s) (u32 1))))
+          (let pos (field state pos)
+          (let file (field state file)
+          (let line (field state line)
+            (if (le (len s) pos)
+              (stop (or (eq file count) (call project_error (bytes 8192 "Incomplete project source.\n"))))
+              (let end (call find_char s pos 28)
+              (let record_bytes (view s pos (sub end pos))
+              (let kind (call frame_kind record_bytes)
+              (let new_line (add line (if (eq kind 1) (u32 1) (call newlines record_bytes)))
+                (if (eq kind 4)
+                  (stop (call project_error
+                    (if (or (not (eq (at record_bytes 0) 40))
+                            (eq (call identity_offset record_bytes) (len record_bytes)))
+                      (bytes 8192 "Expected complete fn or type definitions in each source.\n")
+                      (bytes 8192 "Expected complete definitions with permanent IDs. Use init for a new program.\n"))))
+                (if (and (eq kind 2) (field state started))
+                  (stop (call project_error (bytes 8192 "Expected a single header at the start of each source.\n")))
+                (if (and (eq kind 1) (le count file))
+                  (stop (call project_error (bytes 8192 "Unexpected separator in project source.\n")))
+                (if
+                  (if (eq kind 1)
+                    (and (call cli_print fd (bytes 8192 "\n")) (call write_name lines (call cli_num new_line)))
+                    (if (eq kind 2) (call mask_header fd record_bytes) (call write_plain fd record_bytes)))
+                  (next
+                    (make $assembly_state
+                      (pos (add end (u32 1))) (file (if (eq kind 1) (add file (u32 1)) file))
+                      (line new_line) (started (if (eq kind 0) (field state started) (not (eq kind 1))))))
+                  (stop false)))))))))))))
+          (finish false)))))))
+
+(fn write_assembly (export)
+  (contract
+    (in (count u32) (frames (array u8 8192)) (outpath (array u8 8192)) (draft bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let data (call read_text frames)
+    (let path (call project_file (bytes 8192 "lines"))
+      (and (le (second data) (len (first data)))
+        (and (or (not draft) (call io_unlink (call io_cwd) path false))
+          (let fd (call io_open (call io_cwd) outpath (u32 2))
+          (let lines (call io_open (call io_cwd) path (u32 2))
+          (let ok (call assemble_frames (view (first data) 0 (second data)) count fd lines)
+          (let saved (call io_close fd)
+            (and (call io_close lines) (and saved ok))))))))))))
 
 (fn assemble (export)
   (contract
@@ -210,25 +343,72 @@
   (body
     (let raw (call project_file (if draft (bytes 8192 "reassembled") (bytes 8192 "raw")))
     (let frames (call project_file (if draft (bytes 8192 "updated") (bytes 8192 "frames")))
-    (let mode (call cli_add (call cli_add (call project_awk count) (bytes 8192 "-v")) (bytes 8192 "assemble=1"))
-    (let cmd (call cli_add (call cli_add mode (bytes 8192 "phase=original")) frames)
       (and (call concatenate raw count draft)
         (if (call frame raw frames)
-          (eq (call cli_run cmd (bytes 8192 "-") outpath (bytes 8192 "-")) (u32 0))
-          (call explain_frames raw count context draft)))))))))
+          (call write_assembly count frames outpath draft)
+          (call explain_frames raw count context draft)))))))
+
+(fn line_owner (export)
+  (contract (in (line u32) (lines (view u8))) (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (loop (state (pair (u32 0) (u32 0))) (i (range (len lines)))
+      (let pos (first state)
+        (if (le (len lines) pos) (stop (pair (sub i (u32 1)) (second state)))
+          (let end (call find_char lines pos 10)
+          (let start (call decimal_span lines pos end)
+            (if (gt start line)
+              (stop (pair (if (eq i (u32 0)) i (sub i (u32 1))) (second state)))
+              (next (pair (add end (u32 1)) start)))))))
+      (finish (pair (u32 0) (u32 0))))))
+
+(fn mapped_line (export)
+  (contract
+    (in (context (array u8 8192)) (program (view u8)) (msg (view u8)) (lines (view u8)) (names (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (len program)
+      (if (not (and (gt (len msg) n) (and (eq (at msg n) 58) (call span_equal program (view msg 0 n)))))
+        (call write_span (u32 2) msg (u32 0) (len msg))
+        (let start (add n (u32 1))
+        (let end (call find_char msg start 58)
+        (let line (call decimal_span msg start end)
+        (let owner (call line_owner line lines)
+          (if (or (eq line (u32 4294967295)) (or (eq (second owner) (u32 0)) (eq end (len msg))))
+            (call write_span (u32 2) msg (u32 0) (len msg))
+            (let slot (first owner)
+            (let label_pos
+              (loop (pos (u32 0)) (i (range (if (eq slot (u32 0)) slot (sub slot (u32 1)))))
+                (if (le (len names) pos) (stop (len names))
+                  (next (add (call find_char names pos 10) (u32 1))))
+                (finish pos))
+            (let filename
+              (if (eq slot (u32 0)) context
+                (call span_text names label_pos (call find_char names label_pos 10)))
+              (and (call cli_print (u32 2) filename)
+              (and (call cli_print (u32 2) (bytes 8192 ":"))
+              (and (call cli_print (u32 2) (call cli_num (add (sub line (second owner)) (u32 1))))
+                   (call write_span (u32 2) msg end (len msg)))))))))))))))))
 
 (fn report_log (export)
   (contract
     (in (context (array u8 8192)) (program (array u8 8192)) (log (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
-    (let mode (call cli_add (call cli_add (call project_awk (u32 0)) (bytes 8192 "-v")) (bytes 8192 "mapping=1"))
-    (let lines (call cli_add mode (call project_file (bytes 8192 "lines")))
-    (let names (call cli_add lines (call project_file (bytes 8192 "names")))
-    (let cmd (call cli_add names log)
-      (and (call io_setenv (bytes 8192 "PROGRAM") program)
-        (and (call io_setenv (bytes 8192 "CONTEXT") context)
-          (eq (call io_run (first cmd) (second cmd) (u32 0) (u32 2) (u32 2)) (u32 0))))))))))
+    (let lines (call read_text (call project_file (bytes 8192 "lines")))
+    (let names (call read_text (call project_file (bytes 8192 "names")))
+    (let data (call read_text log)
+      (if (or (gt (second lines) (len (first lines)))
+              (or (gt (second names) (len (first names))) (gt (second data) (len (first data)))))
+        (call append_source (u32 2) log)
+        (let s (view (first data) 0 (second data))
+          (loop (pos (u32 0)) (i (range (len s)))
+            (if (le (len s) pos) (stop true)
+              (let end (call find_char s pos 10)
+              (let next_pos (if (eq end (len s)) end (add end (u32 1)))
+                (if (call mapped_line context (view program 0 (call cli_len program)) (view s pos (sub next_pos pos))
+                      (view (first lines) 0 (second lines)) (view (first names) 0 (second names)))
+                  (next next_pos) (stop false)))))
+            (finish true)))))))))
 
 (fn run_author (export)
   (contract
@@ -256,16 +436,183 @@
     (let path (call project_file part)
       (call frame path (call cli_cat path (bytes 8192 ".parts"))))))
 
+(type part_span
+  (shape (record (start u32) (end u32) (id u32))))
+
+(fn part_index (export)
+  (contract
+    (in (s (view u8))) (out (pair (array $part_span 1024) u32))
+    (require true) (ensure true))
+  (body
+    (let empty (make $part_span (start (u32 0)) (end (u32 0)) (id (u32 0)))
+      (loop (state (pair (fill $part_span 1024 empty) (pair (u32 0) (u32 0)))) (i (range (add (len s) (u32 1))))
+        (let pos (first (second state))
+        (let n (second (second state))
+          (if (le (len s) pos) (stop (pair (first state) n))
+            (let end (call find_char s pos 28)
+            (let row (view s pos (sub end pos))
+            (let kind (call frame_kind row)
+            (let after (add end (u32 1))
+              (if (or (eq kind 0) (eq kind 2))
+                (next (pair (first state) (pair after n)))
+                (if (or (not (eq kind 3)) (le (len (first state)) n))
+                  (stop (pair (first state) (u32 4294967295)))
+                  (let item (make $part_span (start pos) (end end) (id (add pos (call identity_offset row))))
+                    (next (pair (put (first state) n item) (pair after (add n (u32 1)))))))))))))))
+        (finish (pair (first state) (u32 4294967295)))))))
+
+(fn lookup_part (export)
+  (contract
+    (in (s (view u8)) (index (array $part_span 1024)) (key (view u8)))
+    (out $part_span) (require (eq (len key) (u32 33))) (ensure true))
+  (body
+    (loop (absent (make $part_span (start (u32 0)) (end (u32 0)) (id (u32 0)))) (i (range (len index)))
+      (let item (at index i)
+        (if (eq (field item end) (u32 0)) (stop absent)
+          (if (call span_equal key (view s (field item id) 33)) (stop item) (next absent))))
+      (finish absent))))
+
+(type part_positions
+  (shape (record (source u32) (before u32) (after u32) (pretty u32))))
+
+(fn write_definition (export)
+  (contract
+    (in (fd u32) (src (view u8)) (base (view u8)) (draft (view u8)) (compact (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let init (make $part_positions (source (u32 0)) (before (u32 0)) (after (u32 0)) (pretty (u32 0)))
+    (let multiline (gt (len src) (call find_char src (u32 0) 10))
+    (let context (eq fd (u32 4294967295))
+      (loop (state init) (i (range (u32 9)))
+        (let os (field state source)
+        (let bs (field state before)
+        (let ds (field state after)
+        (let ps (field state pretty)
+        (let oe (call find_char src os 29)
+        (let be (call find_char base bs 29)
+        (let de (call find_char draft ds 29)
+        (let pe (call find_char compact ps 29)
+        (let last (eq oe (len src))
+        (let changed (and (eq (band i (u32 1)) (u32 1))
+                       (not (call span_equal (view base bs (sub be bs)) (view draft ds (sub de ds)))))
+          (if (not (and (eq last (eq be (len base)))
+                    (and (eq last (eq de (len draft))) (eq last (eq pe (len compact))))))
+            (stop (call project_error (bytes 8192 "Definition kind changed.\n")))
+            (if (if context
+                  (or (not changed) (call project_error (bytes 8192 "Cannot edit a definition from the read-only context.\n")))
+                  (if changed
+                    (if multiline (call write_span fd compact ps pe) (call write_span fd draft ds de))
+                    (call write_span fd src os oe)))
+              (if last (stop true)
+                (next (make $part_positions
+                        (source (add oe (u32 1))) (before (add be (u32 1)))
+                        (after (add de (u32 1))) (pretty (add pe (u32 1))))))
+              (stop false)))))))))))))
+        (finish false)))))))
+
+(fn place_definition (export)
+  (contract
+    (in (fd u32) (src (view u8))
+        (base (view u8)) (base_ids (array $part_span 1024))
+        (draft (view u8)) (draft_ids (array $part_span 1024))
+        (compact (view u8)) (compact_ids (array $part_span 1024)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let key (view src (call identity_offset src) 33)
+    (let b (call lookup_part base base_ids key)
+    (let d (call lookup_part draft draft_ids key)
+    (let p (call lookup_part compact compact_ids key)
+      (if (or (eq (field b end) (u32 0)) (or (eq (field d end) (u32 0)) (eq (field p end) (u32 0))))
+        (call project_error (bytes 8192 "Missing original definition.\n"))
+        (call write_definition fd src
+          (view base (field b start) (sub (field b end) (field b start)))
+          (view draft (field d start) (sub (field d end) (field d start)))
+          (view compact (field p start) (sub (field p end) (field p start)))))))))))
+
+(fn update_sources (export)
+  (contract
+    (in (count u32) (src (view u8))
+        (base (view u8)) (base_ids (array $part_span 1024))
+        (draft (view u8)) (draft_ids (array $part_span 1024))
+        (compact (view u8)) (compact_ids (array $part_span 1024)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let absent (u32 4294967295)
+      (loop (state (pair (u32 0) (pair (u32 0) absent))) (i (range (add (len src) (u32 1))))
+        (let pos (first state)
+        (let file (first (second state))
+        (let fd (second (second state))
+          (if (le (len src) pos) (stop (and (call io_close fd) (eq file count)))
+            (let end (call find_char src pos 28)
+            (let after (add end (u32 1))
+            (let row (view src pos (sub end pos))
+            (let kind (call frame_kind row)
+              (if (eq kind 1)
+                (let slot (add file (u32 1))
+                  (if (and (le slot count) (or (eq fd absent) (call io_close fd)))
+                    (let output (call io_open (call io_cwd) (call staged_file slot true) (u32 2))
+                      (if (eq output absent) (stop false) (next (pair after (pair slot output)))))
+                    (stop false)))
+                (if (if (eq kind 3)
+                      (call place_definition fd row base base_ids draft draft_ids compact compact_ids)
+                      (or (eq fd absent) (call write_span fd row (u32 0) (len row))))
+                  (next (pair after (second state)))
+                  (let closed (call io_close fd) (stop false))))))))))))
+        (finish false)))))
+
+(fn add_definition (export)
+  (contract (in (count u32) (slot u32) (part (view u8)) (first_addition bool)) (out bool) (require true) (ensure true))
+  (body
+    (if (eq slot (u32 0))
+      (call project_error (bytes 8192 "Choose --into FILE.apace for new definitions.\n"))
+      (let fd (call io_open (call io_cwd) (call staged_file slot true) (u32 3))
+        (if (eq fd (u32 4294967295)) false
+          (let info (call io_stat fd)
+          (let leading (if first_addition
+                          (if (le slot count) (bytes 8192 "\n\n") (fill u8 8192 0))
+                          (bytes 8192 "\n"))
+          (let ok
+            (and (field info valid)
+            (and (call io_seek fd (field info size_lo) (field info size_hi))
+            (and (call cli_print fd leading)
+            (and (call write_plain fd part) (call cli_print fd (bytes 8192 "\n"))))))
+            (and (call io_close fd) ok)))))))))
+
+(fn distribute (export)
+  (contract
+    (in (count u32) (slot u32) (src (view u8)) (base (view u8)) (draft (view u8)) (compact (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let b (call part_index base)
+    (let d (call part_index draft)
+    (let p (call part_index compact)
+    (let before (first b)
+    (let after (first d)
+    (let pretty (first p)
+      (and (and (le (second b) (len before)) (and (le (second p) (len pretty)) (eq (second p) (second d))))
+      (and (call update_sources count src base before draft after compact pretty)
+        (loop (first_addition true) (i (range (second p)))
+          (let item (at pretty i)
+          (let key (view compact (field item id) 33)
+          (let original (call lookup_part base before key)
+            (if (gt (field original end) (u32 0)) (next first_addition)
+              (if (call add_definition count slot
+                    (view compact (field item start) (sub (field item end) (field item start))) first_addition)
+                (next false) (stop false))))))
+          (finish true))))))))))))
+
 (fn apply_parts (export)
   (contract (in (count u32) (slot u32)) (out bool) (require true) (ensure true))
   (body
-    (let change (call cli_add (call project_awk count) (bytes 8192 "-v"))
-    (let target (call cli_add change (call cli_cat (bytes 8192 "into=") (call cli_num slot)))
-    (let base (call cli_add (call cli_add target (bytes 8192 "phase=base")) (call project_file (bytes 8192 "base.parts")))
-    (let draft (call cli_add (call cli_add base (bytes 8192 "phase=draft")) (call project_file (bytes 8192 "proposed.parts")))
-    (let pretty (call cli_add (call cli_add draft (bytes 8192 "phase=compact")) (call project_file (bytes 8192 "compact.parts")))
-    (let cmd (call cli_add (call cli_add pretty (bytes 8192 "phase=original")) (call project_file (bytes 8192 "frames")))
-      (eq (call io_run (first cmd) (second cmd) (u32 0) (u32 1) (u32 2)) (u32 0))))))))))
+    (let src (call read_text (call project_file (bytes 8192 "frames")))
+    (let base (call read_text (call project_file (bytes 8192 "base.parts")))
+    (let draft (call read_text (call project_file (bytes 8192 "proposed.parts")))
+    (let compact (call read_text (call project_file (bytes 8192 "compact.parts")))
+      (and (and (le (second src) (len (first src))) (le (second base) (len (first base))))
+      (and (and (le (second draft) (len (first draft))) (le (second compact) (len (first compact))))
+        (call distribute count slot
+          (view (first src) 0 (second src)) (view (first base) 0 (second base))
+          (view (first draft) 0 (second draft)) (view (first compact) 0 (second compact)))))))))))
 
 (fn place_edits (export)
   (contract (in (count u32) (slot u32) (context (array u8 8192))) (out bool) (require true) (ensure true))

@@ -1,0 +1,358 @@
+(apace 0)
+
+(type restart_record
+  (shape (record (host (array u32 10)) (key u32) (suffix (array u32 3)))))
+
+(type restart_receipt
+  (shape (record (known bool) (applied bool) (key u32) (suffix (array u32 3))
+                 (released bool) (response (array u32 5)))))
+
+(fn restart_equal (export)
+  (contract (in (a (view u32)) (b (view u32))) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (len a) (len b))
+      (loop (ok true) (i (range (len a)))
+        (if (eq (at a i) (at b i)) (next ok) (stop false))
+        (finish ok)))))
+
+(fn restart_checkpoint (export)
+  (contract (in (state (array u32 32)) (key u32) (suffix (array u32 3)))
+    (out $restart_record) (require true) (ensure true))
+  (body
+    (let head (fill u32 10 (u32 0))
+    (let open (eq (at state 9) (u32 0))
+      (make $restart_record
+        (host (copy head 0 (view state 0 10)))
+        (key (if open (u32 0) key))
+        (suffix (if open (fill u32 3 (u32 0)) suffix)))))))
+
+(fn restart_identical (export)
+  (contract (in (a $restart_record) (b $restart_record)) (out bool)
+    (require true) (ensure true))
+  (body
+    (and (eq (field a key) (field b key))
+    (and (call restart_equal (view (field a host) 0 10) (view (field b host) 0 10))
+         (call restart_equal (view (field a suffix) 0 3) (view (field b suffix) 0 3))))))
+
+(fn restart_empty (export)
+  (contract (in (known bool)) (out $restart_receipt) (require true) (ensure true))
+  (body
+    (make $restart_receipt (known known) (applied false) (key (u32 0)) (suffix (fill u32 3 (u32 0)))
+      (released false) (response (fill u32 5 (u32 0))))))
+
+(fn restart_lookup (export)
+  (contract (in (history $restart_receipt) (key u32) (fenced bool) (complete bool))
+    (out $restart_receipt) (require true) (ensure true))
+  (body
+    (if (and fenced complete)
+      (if (eq key (field history key)) history (call restart_empty true))
+      (call restart_empty false))))
+
+(fn restart_match (export)
+  (contract (in (receipt $restart_receipt) (key u32) (suffix (array u32 3)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (eq (field receipt key) key)
+         (call restart_equal (view (field receipt suffix) 0 3) (view suffix 0 3)))))
+
+(fn restart_submit (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048)) (state (array u32 32))
+                (history $restart_receipt) (key u32) (suffix (array u32 3)))
+    (out (pair (array u32 32) $restart_receipt))
+    (require (gt key (u32 0))) (ensure true))
+  (body
+    (if (eq key (field history key))
+      (pair state
+        (if (call restart_match history key suffix) history (call restart_empty false)))
+      (let checked
+        (call t_check
+          (and (eq (at state 11) (u32 3))
+               (call restart_equal (view state 12 3) (view suffix 0 3)))
+          (bytes 8192 "Durable intent differs from the offer"))
+      (let published (call h_play host adapter queue state (bytes 8192 "publish"))
+      (let full (call t_check (eq (at published 18) (u32 5)) (bytes 8192 "Short progress response"))
+      (let response (fill u32 5 (u32 0))
+        (pair published
+          (make $restart_receipt
+            (known true) (applied true) (key key) (suffix suffix) (released true)
+            (response (copy response 0 (view published 19 5))))))))))))
+
+(fn restart_valid (export)
+  (contract (in (saved $restart_record) (answer $restart_receipt)) (out bool)
+    (require true) (ensure true))
+  (body
+    (let response (field answer response)
+    (let count (at response 1)
+      (and (call restart_match answer (field saved key) (field saved suffix))
+      (and (field answer released)
+      (and (and (gt count (u32 0)) (le count (u32 3)))
+      (and (le count (at (field saved host) 5))
+      (and (eq (at response 0) (u32 0))
+           (eq (bor (at response 2) (bor (at response 3) (at response 4))) (u32 0)))))))))))
+
+(fn restart_restore (export)
+  (contract (in (saved $restart_record) (answer $restart_receipt))
+    (out (pair bool (array u32 32))) (require true) (ensure true))
+  (body
+    (let blank (fill u32 32 (u32 0))
+    (let host (copy blank 0 (view (field saved host) 0 10))
+    (let state (put host 10 (at host 6))
+    (let pc (at state 9)
+      (if (not (eq pc (u32 2)))
+        (pair (or (eq pc (u32 0)) (eq pc (u32 5))) state)
+      (if (not (field answer known)) (pair false blank)
+      (if (not (field answer applied))
+        (let offer (put state 11 (u32 3))
+          (pair true (copy offer 12 (view (field saved suffix) 0 3))))
+      (if (call restart_valid saved answer)
+        (let drained (add (at state 6) (at (field answer response) 1))
+        (let pending (put (put state 10 drained) 18 (u32 5))
+          (pair true (copy pending 19 (view (field answer response) 0 5)))))
+        (pair false blank)))))))))))
+
+(fn restart_rejected (export)
+  (contract (in (saved $restart_record) (key u32) (suffix (array u32 3))
+                (released bool) (response (array u32 5))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let bad (make $restart_receipt (known true) (applied true) (key key) (suffix suffix)
+                  (released released) (response response))
+      (not (first (call restart_restore saved bad))))))
+
+(fn restart_mismatches (export)
+  (contract (in (saved $restart_record) (answer $restart_receipt)) (out bool)
+    (require true) (ensure true))
+  (body
+    (let key (field answer key)
+    (let suffix (field answer suffix)
+    (let response (field answer response)
+      (call t_check
+        (and (call restart_rejected saved (add key (u32 1)) suffix true response)
+        (and (call restart_rejected saved (u32 0) suffix true response)
+        (and (call restart_rejected saved key (put suffix 0 (u32 0)) true response)
+        (and (call restart_rejected saved key suffix true (put response 0 (u32 2)))
+        (and (call restart_rejected saved key suffix true (put response 1 (u32 0)))
+        (and (call restart_rejected saved key suffix true (put response 1 (u32 4)))
+        (and (call restart_rejected saved key suffix true (put response 2 (u32 1)))
+             (call restart_rejected saved key suffix false response))))))))
+        (bytes 8192 "Accepted mismatched receipt")))))))
+
+(fn restart_repeat (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048)) (state (array u32 32))
+                (answer $restart_receipt))
+    (out bool) (require true) (ensure true))
+  (body
+    (let key (field answer key)
+    (let suffix (field answer suffix)
+    (let duplicate (call restart_submit host adapter queue state answer key suffix)
+    (let old (second duplicate)
+    (let wrong (call restart_submit host adapter queue state answer key (put suffix 0 (u32 0)))
+      (and (call t_check
+             (and (call restart_equal (view state 0 32) (view (first duplicate) 0 32))
+             (and (and (field old known) (and (field old applied) (field old released)))
+             (and (call restart_match old key suffix)
+                  (call restart_equal (view (field old response) 0 5) (view (field answer response) 0 5)))))
+             (bytes 8192 "Duplicate submission"))
+           (call t_check
+             (and (call restart_equal (view state 0 32) (view (first wrong) 0 32))
+                  (not (field (second wrong) known)))
+             (bytes 8192 "Conflicting submission"))))))))))
+
+(fn restart_turn (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048)) (state (array u32 32)))
+    (out (array u32 32)) (require true) (ensure true))
+  (body (call h_play host adapter queue state (bytes 8192 "start return publish report claim commit"))))
+
+(fn restart_drain (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048)) (state (array u32 32)))
+    (out (array u32 32)) (require true) (ensure true))
+  (body (call h_play host adapter queue state (bytes 8192 "drain drain drain"))))
+
+(fn restart_pending (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048)) (state (array u32 32))
+                (saved $restart_record) (answer $restart_receipt))
+    (out (array u32 32)) (require true) (ensure true))
+  (body
+    (if (eq (at state 9) (u32 2))
+      (let published
+        (if (not (field answer applied))
+          (call restart_submit host adapter queue state answer (field saved key) (field saved suffix))
+          (pair state answer))
+      (let checked (call restart_repeat host adapter queue (first published) (second published))
+        (call h_play host adapter queue (first published) (bytes 8192 "report"))))
+      state)))
+
+(fn restart_recover (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048)) (saved $restart_record) (answer $restart_receipt)
+                (observed u32) (line u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let restored (call restart_restore saved answer)
+    (let state (second restored)
+    (let checked (call t_check
+        (and (first restored) (and (eq (at state 10) observed) (call h_invariant state)))
+        (bytes 8192 "Peer transcript after recovery"))
+    (let settled (call restart_pending host adapter queue state saved answer)
+    (let committed
+      (if (eq (at settled 9) (u32 5))
+        (call h_play host adapter queue settled (bytes 8192 "duplicate claim commit")) settled)
+    (let completed
+      (if (eq (at committed 3) line)
+        (call restart_turn host adapter queue committed) committed)
+    (let final (call restart_drain host adapter queue completed)
+      (call t_check
+        (and (eq (at final 3) (add line (u32 1)))
+        (and (eq (bor (at final 4) (at final 5)) (u32 0))
+        (and (eq (at final 6) (mul (u32 6) (at final 3)))
+             (eq (at final 6) (at final 10)))))
+        (bytes 8192 "Unfinished head")))))))))))
+
+(fn restart_retry (export)
+  (contract (in (queue (array $apv_op 2048)) (offset u32) (count u32))
+    (out (array u32 3)) (require (le count (u32 3))) (ensure true))
+  (body
+    (let blank (fill u32 3 (u32 0))
+      (if (eq count (u32 0)) blank
+        (let frame
+          (loop (f (put (fill u32 14 (u32 0)) 7 (u32 87))) (i (range count))
+            (next (put f (add (u32 8) i) (add (u32 300) (add offset i))))
+            (finish f))
+        (let sent (call h_provider queue frame (add (u32 8) count))
+        (let expected (put (fill u32 5 (u32 0)) 1 count)
+        (let checked (call t_check
+          (and (eq (field sent used) (u32 12))
+               (call restart_equal (view (field sent data) 7 5) (view expected 0 5)))
+          (bytes 8192 "Retry failed"))
+          (loop (s (pair (field sent data) blank)) (i (range count))
+            (let cells (fill u32 14 (u32 0))
+            (let cmd (put (copy cells 0 (view (first s) 0 7)) 7 (u32 68))
+            (let drained (call h_provider queue cmd (u32 8))
+            (let valid (call t_check (eq (field drained used) (u32 8)) (bytes 8192 "Empty retry drain"))
+              (next (pair (field drained data) (put (second s) i (at (field drained data) 7))))))))
+            (finish (second s)))))))))))
+
+(fn restart_guesses (export)
+  (contract (in (queue (array $apv_op 2048)) (offset u32) (seen u32) (totals (array u32 3)))
+    (out (array u32 3)) (require true) (ensure true))
+  (body
+    (loop (counts totals) (skip (range (u32 4)))
+      (let start (add offset skip)
+      (let count (sub (u32 3) skip)
+      (let received (call restart_retry queue start count)
+      (let matches
+        (and (eq (add seen count) (add offset (u32 3)))
+          (loop (ok true) (i (range count))
+            (if (eq (at received i) (add (u32 300) (add seen i))) (next ok) (stop false))
+            (finish ok)))
+      (let checked (call t_check (eq matches (eq seen start)) (bytes 8192 "Guessed suffix"))
+        (if (gt seen start) (next (put counts 0 (add (at counts 0) (u32 1))))
+        (if (gt start seen) (next (put counts 1 (add (at counts 1) (u32 1))))
+          (next counts))))))))
+      (finish counts))))
+
+(fn restart_cuts (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048)) (state (array u32 32))
+                (intent $restart_record) (answer $restart_receipt) (line u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let key (field intent key)
+    (let suffix (field intent suffix)
+    (let seen (at state 10)
+    (let reported (call h_play host adapter queue state (bytes 8192 "report"))
+    (let recorded (call restart_checkpoint reported key suffix)
+    (let after (call h_play host adapter queue reported (bytes 8192 "claim commit"))
+    (let committed (call restart_checkpoint after key suffix)
+      (and (call restart_mismatches intent answer)
+      (and (call restart_recover host adapter queue recorded (call restart_empty false) seen line)
+           (call restart_recover host adapter queue committed answer seen line))))))))))))
+
+(fn restart_scenario (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048)) (state (array u32 32))
+                (surviving $restart_record) (line u32) (progress u32) (totals (array u32 3)))
+    (out (array u32 3)) (require true) (ensure true))
+  (body
+    (let key (add line (u32 1))
+    (let blank (fill u32 3 (u32 0))
+    (let suffix (copy blank 0 (view state 12 3))
+    (let intent (call restart_checkpoint state key suffix)
+    (let unchanged (call t_check
+      (and (eq (at state 11) (u32 3)) (call restart_identical intent surviving))
+      (bytes 8192 "Host record reveals progress"))
+    (let published (gt progress (u32 0))
+    (let empty (call restart_empty true)
+    (let attempt (if published
+      (call restart_submit host adapter queue state empty key suffix)
+      (pair state empty))
+    (let drained (call restart_drain host adapter queue (first attempt))
+    (let history (second attempt)
+    (let seen (at drained 10)
+    (let offset (add (mul line (u32 6)) (u32 3))
+    (let hidden (call t_check
+      (and (eq seen (add offset progress))
+        (call restart_identical (call restart_checkpoint drained key suffix) intent))
+      (bytes 8192 "Unexpected hidden progress"))
+    (let guesses (call restart_guesses queue offset seen totals)
+    (let uncertain (call t_check
+      (and (not (first (call restart_restore intent (call restart_lookup history key true false))))
+           (not (first (call restart_restore intent (call restart_lookup history key false true)))))
+      (bytes 8192 "Accepted uncertain history"))
+    (let answer (call restart_lookup history key true true)
+    (let recovered (call t_check
+      (and (or (not published) (call restart_cuts host adapter queue drained intent answer line))
+           (call restart_recover host adapter queue intent answer seen line))
+      (bytes 8192 "Recovery failed"))
+      (put guesses 2 (add (at guesses 2) (if published (u32 3) (u32 1)))))))))))))))))))))))
+
+(fn restart_line (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048)) (line u32) (totals (array u32 3)))
+    (out (array u32 3)) (require (le line (u32 1))) (ensure true))
+  (body
+    (let ready
+      (loop (s (call h_initial)) (i (range (mul (u32 2) line)))
+        (next (call restart_drain host adapter queue (call restart_turn host adapter queue s)))
+        (finish s))
+    (let half (call restart_turn host adapter queue ready)
+    (let submit (bytes 8192 "start return")
+    (let waiting (call h_play host adapter queue half submit)
+    (let blank (fill u32 3 (u32 0))
+    (let surviving (call restart_checkpoint waiting (add line (u32 1)) (copy blank 0 (view waiting 12 3)))
+      (loop (counts totals) (progress (range (u32 4)))
+        (let available
+          (loop (s half) (i (range progress))
+            (next (call h_play host adapter queue s (bytes 8192 "drain")))
+            (finish s))
+        (let state (call h_play host adapter queue available submit)
+          (next (call restart_scenario host adapter queue state surviving line progress counts))))
+        (finish counts))))))))))
+
+(fn restart_cases (export)
+  (contract (in (host (array $apv_op 2048)) (adapter (array $apv_op 2048))
+                (queue (array $apv_op 2048))) (out bool) (require true) (ensure true))
+  (body
+    (let totals
+      (loop (counts (fill u32 3 (u32 0))) (line (range (u32 2)))
+        (next (call restart_line host adapter queue line counts))
+        (finish counts))
+      (call t_check
+        (and (eq (at totals 0) (u32 12))
+        (and (eq (at totals 1) (u32 12))
+             (eq (at totals 2) (u32 20))))
+        (bytes 8192 "Unexpected recovery totals")))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call h_sources)
+    (and (call t_check (call h_prepare) (bytes 8192 "Could not allocate host tables"))
+    (and (call restart_cases (call h_host) (call h_adapter) (call h_queue))
+         (call cli_print (u32 1)
+           (bytes 8192 "32 guesses produced 12 duplicates and 12 omissions. All 20 modeled recoveries passed.\n")))))))

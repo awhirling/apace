@@ -144,3 +144,16 @@ The provisional header is `plan 0 50331648 16777216 97309584 812 1433`. Row rang
 | `expand` | 1,433–5,758 | 71,665 | 97,308,772 |
 
 No loop copies the full input, table or output per iteration. A successful run copies 13,421,396 bytes once when leaving `scan` and 16,777,216 bytes once when returning the image from `walk`. A failure inside `scan` also copies the table on exit. These counts exclude initialization.
+
+## Building the development tools
+
+[Build instructions](../readme.md#build-the-tools) start from an empty private directory. The [startup adapter](start.c) handles the gap between a stream compiler, which only reads stdin and writes stdout, and the first program that can open files and launch children. It does not need a checked-in copy of the new tools.
+
+On Linux, the adapter checks the frozen seed, reproduces the planner and the first B images, and runs [the capacity adjustment](bridge.apace) on B’s pinned source. The offsets in that program apply to this exact revision of B. The bridge source and image must match their digests. On Apple silicon, the adapter checks a cross-compiled C object before linking it. A trusted C2 supplied by the caller can start either route.
+
+1. [Join formatted lines](normalize.apace) into compiler records, put them in ID order with stable first-definition precedence, and rebuild C. The first native image must match its pin. The next build must reproduce it byte for byte.
+2. Compile the [process assembler](../compiler/process/assemble.apace) and use it to produce the process compiler. Check its output against the expected native image before running it.
+3. Compile the reader and byte expander directly from their formatted sources. The [request encoder](request.apace) reserves a deterministic pool of private IDs for each new driver. The [setup program](setup.draft) is the first process program. Its host object uses the same adapter as ordinary process programs.
+4. Setup reads [the command list](commands). Each line names a group, an executable and the source files to combine in order. The [builder](build.draft) appends the command helpers and process library, expands byte literals, resolves bindings and compiles and links the result in a private directory. The seed group is enough to run the independent [Linux rebuild](../compiler/readme.md#rebuild-from-source). The full setup also builds test commands and installers.
+
+Use [the full compiler checks](../compiler/c/readme.md) for a compiler change. The startup checks alone do not exercise diagnostics, conformance or the executable examples. Keep issued tasks outside any installation you plan to replace.

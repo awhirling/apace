@@ -1,0 +1,104 @@
+(fn digit_value (export)
+  (contract (in (b u8))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (le 48 b) (le b 57))))
+
+(fn span (export)
+  (contract (in (line (array u8 8192)) (start u32) (end u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let blank (fill u8 8192 0) (copy blank 0 (view line start (sub end start))))))
+
+(fn word (export)
+  (contract (in (line (array u8 8192)) (slot u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let n (call cli_len line)
+      (loop (state (pair (u32 1) (u32 0))) (i (range (add n (u32 1))))
+        (if (or (eq i n) (eq (at line i) 32))
+          (if (eq (first state) slot)
+            (stop (call span line (second state) i))
+            (next (pair (add (first state) (u32 1)) (add i (u32 1)))))
+          (next state))
+        (finish (bytes 8192 ""))))))
+
+(fn is_word (export)
+  (contract (in (line (array u8 8192)) (pos u32) (value (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call word line pos) value)))
+
+(fn triple (export)
+  (contract (in (line (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat
+      (bytes 8192 "(")
+      (call cli_cat
+        (call word line (u32 3))
+        (call cli_cat
+          (bytes 8192 ", ")
+          (call cli_cat
+            (call word line (u32 4))
+            (call cli_cat
+              (bytes 8192 ", ")
+              (call cli_cat (call word line (u32 5)) (bytes 8192 ")")))))))))
+
+(fn show_option (export)
+  (contract (in (value (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call cli_eq value (bytes 8192 "256"))
+      (bytes 8192 "none")
+      (if (call cli_eq value (bytes 8192 "257"))
+        (bytes 8192 "outside")
+        (call cli_cat (bytes 8192 "some(") (call cli_cat value (bytes 8192 ")")))))))
+
+(fn row_width (export)
+  (contract (in (line (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (count (u32 1)) (i (range (call cli_len line)))
+      (next (if (eq (at line i) 32) (add count (u32 1)) count))
+      (finish count))))
+
+(fn numeric (export)
+  (contract (in (token (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len token)
+      (and (gt n (u32 0))
+        (loop (ok true) (i (range n))
+          (if (call digit_value (at token i)) (next ok) (stop false))
+          (finish ok))))))
+
+(fn numbers (export)
+  (contract (in (line (array u8 8192)) (start u32) (width u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (le start width)
+      (loop (ok true) (i (range (add (u32 1) (sub width start))))
+        (if (call numeric (call word line (add start i))) (next ok) (stop false))
+        (finish ok)))))
+
+(fn read_exact (export)
+  (contract (in (fd u32) (n u32))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let first_block (call io_read fd n)
+      (if (eq (second first_block) n)
+        first_block
+        (loop (state first_block) (i (range n))
+          (let pos (second state)
+            (if (or (eq pos (u32 0)) (gt pos n))
+              (stop (pair (first state) (u32 4294967295)))
+              (let more (call io_read fd (sub n pos))
+              (let count (second more)
+                (if (or (eq count (u32 0)) (gt count (sub n pos)))
+                  (stop (pair (first state) (u32 4294967295)))
+                  (let prev (first state)
+                  (let end (add pos count)
+                  (let updated (pair (copy prev pos (view (first more) 0 count)) end)
+                    (if (eq end n) (stop updated) (next updated))))))))))
+          (finish (pair (first state) (u32 4294967295))))))))

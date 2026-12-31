@@ -84,12 +84,12 @@ In the last two cases the service release and the reusable provider argument can
 
 ## Run the cases
 
-With [apace-author built](../apps/author/readme.md#build), run the [checks](fixtures/provider/check.py) from the repository root.
+With [the tools built](fixtures/readme.md), run the [checks](fixtures/provider/check.draft) from the repository root.
 
 ```sh
-python3 docs/fixtures/provider/check.py
+.build/fixture-provider
 ```
 
-The [reference calculation](fixtures/provider/check.py) rotates the cells into a flat sequence. It compares all 72 valid control states with six offer lengths and four other commands. Of the 720 cases, 333 succeed and 387 must refuse the step. Nine distinct markers distinguish the six input positions from the three old cells. Ten more inputs exercise invalid states and framing. The [APV 2 proof](provider-evidence-examples.md) covers every byte value and shows how an edited provider could pass all 720 marker cases while corrupting a reply.
+The [reference calculation](fixtures/provider/check.draft) rotates the cells into a flat sequence. It compares all 72 valid control states with six offer lengths and four other commands. Of the 720 cases, 333 succeed and 387 must refuse the step. Nine distinct markers distinguish the six input positions from the three old cells. Ten more inputs exercise invalid states and framing. The [APV 2 proof](provider-evidence-examples.md) covers every byte value and shows how an edited provider could pass all 720 marker cases while corrupting a reply.
 
 The combined replay uses the writer's pending head and hold to choose the suffix. It feeds the queue's actual reports and wakeups into the host and compares the two histories after each event. It includes stale signals, both orders of arming and draining, closure before commit and the altered-byte witness. These are executable model checks. They do not validate a native callback path, prove the local compiler correct or authorize a live binding.

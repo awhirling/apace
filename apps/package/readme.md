@@ -16,7 +16,7 @@ Expect `2 0 0 0`. The [portable toolkit](../../readme.md#use-apace-in-another-pr
 
 ## Choose dependencies
 
-Use `apace-author package ROOT [DEPENDENCY ...]` to assemble one ordinary compiler C program. Supply the root first and one local directory for each dependency, including indirect ones, in any order. The tool reads only the supplied packages and runs no project scripts. It does not download dependencies or choose among versions.
+Use `apace-author package ROOT [DEPENDENCY ...]` to assemble one program for Compiler C. Supply the root first and one local directory for each dependency, including indirect ones, in any order. The tool reads only the supplied packages and runs no project scripts. It does not download dependencies or choose among versions.
 
 Each directory has an [apace.pkg](example/apace.pkg) and one or more unquoted `*.apace` sources. Start each source with `(apace 0)` and use full IDs. Each member belongs to exactly one module. Private members stay in that module. Use `share` for access from other modules in the same package, `expose` for public records and `(export name)` for public functions. The root must export a concrete `run`. Only this entry retains its export in the assembled stream.
 
@@ -43,7 +43,7 @@ A function contract or record shape may declare one or two parameters. Each rang
 
 Concrete IDs use the first 32 hexadecimal digits of SHA-256 over the definition ID including `@`, an underscore and each type name in order, and one final LF. For two parameters the input looks like `@…_u8_u32` followed by LF. Collisions with another instance or source ID stop assembly. Body edits retain instance IDs so `impact` can compare two assembled programs.
 
-This implementation accepts up to 1,024 concrete definitions subject to compiler limits. The wider [package](../../docs/packages.md) and [generics](../../docs/generics.md) designs remain drafts.
+The [package command](driver.draft) reads the manifests, versions and source files together using the [shared reader](../author/forms.draft). Allow up to 4 MiB in total, including one extra newline per file. The reader accepts 524,288 nodes. The assembled program can have up to 1,024 concrete definitions and must fit [Compiler C's limits](../../compiler/c/readme.md). The wider [package](../../docs/packages.md) and [generics](../../docs/generics.md) designs remain drafts.
 
 ## Bundled packages
 
@@ -72,4 +72,4 @@ Expect `62 0 0 0` for the x86-64 seed. With only three input bytes the program e
 
 In `std_binary` 1.1.0, `read_u16_le(src, used, pos)` returns `some` of the unsigned value in a `u32` when both bytes fit in the first `used` bytes of `src`. It returns `none` if `used` exceeds four or the field is incomplete. For example, with three bytes available, a read at offset one can succeed and a read at offset two always fails.
 
-Run [the package tests](tests/run.py) after building the author. They check both client contracts, execute both search specializations and the ELF reader, and compare an edit across four generic record instances.
+Run [the package tests](tests/run.draft) with `.build/test-package` after building the tools. They check both client contracts, execute both search specializations and the ELF reader, and compare an edit across four generic record instances.

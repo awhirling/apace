@@ -1,0 +1,160 @@
+(apace 0)
+
+(fn change_definition (export)
+  (contract
+    (in (source (array u8 8192)) (target_name (array u8 8192))
+        (part (array u8 8192)) (target (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let section (call t_context target_name)
+    (let focus (call cli_add (call cli_add (call t_author (bytes 8192 "focus")) source) target_name)
+      (and (call t_run focus (u32 0))
+        (let revision (call t_slice (call t_read (call t_out)) (u32 7) (u32 65))
+        (let header (call cli_cat (call cli_cat (bytes 8192 "(change ") revision) (bytes 8192 " (set "))
+        (let suffix (call cli_cat (call cli_cat (bytes 8192 " ") part) (bytes 8192 "))\n"))
+        (let proposal (call cli_cat (call cli_cat header target_name) suffix)
+          (and (call t_input (call cli_add (call t_author (bytes 8192 "change")) source) proposal (u32 0))
+               (call t_check (call cli_copy (call t_out) target) target)))))))))))
+
+(fn expect_field (export)
+  (contract (in (key (array u8 8192)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call t_check (call cli_eq (call t_field (call t_out) key) expected) key)))
+
+(fn verify_scalar (export)
+  (contract
+    (in (source (array u8 8192)) (target_name (array u8 8192)) (draft (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cli_add (call t_author (bytes 8192 "scalar")) source) target_name)
+    (let compare (if (eq (at draft 0) 0) cmd (call cli_add cmd draft))
+      (and (call t_run (call cli_add compare (bytes 8192 "--json")) (u32 0))
+      (and (call t_json (call t_out))
+      (and (call expect_field (bytes 8192 "status") (bytes 8192 "\"established\""))
+        (let record (call t_read (call t_out))
+        (let n (call t_size (call t_out))
+          (call t_check
+            (and (eq (call cli_len record) n)
+                 (eq (call t_find record (bytes 8192 "\n")) (sub n (u32 1))))
+            target_name))))))))))
+
+(fn compare_reference (export)
+  (contract
+    (in (source (array u8 8192)) (target_name (array u8 8192))
+        (count (array u8 8192)) (expression (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let draft (call t_path target_name)
+    (let part (call cli_cat (call cli_cat (bytes 8192 "(body ") expression) (bytes 8192 ")"))
+      (and (call change_definition source target_name part draft)
+      (and (call verify_scalar source target_name draft)
+      (and (call expect_field (bytes 8192 "checked") count)
+           (call expect_field (bytes 8192 "admitted") count))))))))
+
+(fn signature_width (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (total (bytes 8192 "(u32 0)")) (i (range (u32 8)))
+      (let prefix (call cli_cat (bytes 8192 "(add ") total)
+      (let offset (call cli_num (mul i (u32 2)))
+      (let field (call cli_cat (bytes 8192 " (let code (band (shr sig ") offset)
+      (let width (bytes 8192 ") (u32 3)) (if (le code (u32 1)) code (if (eq code (u32 2)) (u32 8) (u32 32)))))")
+        (next (call cli_cat (call cli_cat prefix field) width))))))
+      (finish total))))
+
+(fn alignment_options (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (choices (bytes 8192 "false")) (j (range (u32 31)))
+      (let shift (add j (u32 1))
+      (let alignment (call cli_num (shl (u32 1) (sub (u32 32) shift)))
+      (let distance (call cli_num shift)
+      (let guard (call cli_cat (bytes 8192 "(or (and (eq a (u32 ") alignment)
+      (let offset (call cli_cat (bytes 8192 ")) (eq (shl offset ") distance)
+      (let address (call cli_cat (bytes 8192 ") (shl address ") distance)
+      (let condition (call cli_cat (call cli_cat guard offset) address)
+      (let rest (call cli_cat (call cli_cat (bytes 8192 "))) ") choices) (bytes 8192 ")"))
+        (next (call cli_cat condition rest))))))))))
+      (finish (call cli_cat (call cli_cat (bytes 8192 "(or (le a (u32 1)) ") choices)
+                            (bytes 8192 ")"))))))
+
+(fn app_references (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let reader (bytes 8192 "apps/author/author.apace")
+    (let inspect (bytes 8192 "apps/inspect/inspect.apace")
+    (let words (bytes 8192 "79228162514264337593543950336")
+      (and (call compare_reference (bytes 8192 "verification/scalar/checker.apace")
+             (bytes 8192 "input_bits") (bytes 8192 "4294967296") (call signature_width))
+      (and (call compare_reference reader (bytes 8192 "digit") (bytes 8192 "256")
+             (bytes 8192 "(and (eq (shr ch 4) 3) (le (band ch 15) 9))"))
+      (and (call compare_reference reader (bytes 8192 "letter") (bytes 8192 "256")
+             (bytes 8192 "(or (eq ch 95) (and (eq (shr ch 5) 3) (and (gt (band ch 31) 0) (le (band ch 31) 26))))"))
+      (and (call compare_reference inspect (bytes 8192 "permission") (bytes 8192 "16777216")
+             (bytes 8192 "(if (eq (bor (bnot mask) flags) (bnot mask)) 45 letter)"))
+      (and (call compare_reference inspect (bytes 8192 "fits") words
+             (bytes 8192 "(and (le size (bnot offset)) (le (add offset size) used))"))
+           (call compare_reference inspect (bytes 8192 "aligned") words (call alignment_options))))))))))))
+
+(fn check_child_roles (export)
+  (contract (in (mac (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let target_name (bytes 8192 "child_role")
+    (let valid (bytes 8192 "(contract (in (owner u8) (op u8) (index u32) (total u32)) (out u8) (require (gt total index)) (ensure true))")
+    (let planner (call t_path (bytes 8192 "planner.bounded"))
+    (let linux (call t_path (bytes 8192 "linux.bounded"))
+    (let apple (call t_path (bytes 8192 "mac.bounded"))
+    (let positions (bytes 8192 "604462909666577098997760")
+      (and (call change_definition (bytes 8192 "bootstrap/planner.apace") target_name valid planner)
+      (and (call change_definition (bytes 8192 "compiler/b.apace") target_name valid linux)
+      (and (call change_definition mac target_name valid apple)
+      (and (call verify_scalar planner target_name (bytes 8192 ""))
+      (and (call expect_field (bytes 8192 "admitted") positions)
+      (and (call verify_scalar linux target_name apple)
+      (and (call expect_field (bytes 8192 "admitted") positions)
+      (and (call expect_field (bytes 8192 "admitted_after") positions)
+           (call expect_field (bytes 8192 "returned") (bytes 8192 "0"))))))))))))))))))
+
+(fn address_width (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat
+      (bytes 8192 "(let halves (if (or (eq (shr offset 16) (u32 0)) (eq (shl offset 16) (u32 0))) (u32 1) (u32 2)) (if indirect (if (gt offset (u32 2147483647)) (u32 1) ")
+      (bytes 8192 "(if (or (le offset (u32 16380)) (gt offset (u32 536870911))) (u32 2) (add (u32 2) halves))) (if (le offset (u32 4095)) (u32 1) (add halves (u32 1)))))"))))
+
+(fn transfer_width (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let sizes (bytes 8192 "(let groups (div words (u32 16)) (let tail (rem words (u32 16)) (let leading ")
+    (let cost (bytes 8192 "(if (le groups (u32 1)) (mul groups (u32 2)) (if (or (le groups (u32 65535)) (eq (rem groups (u32 65536)) (u32 0))) (u32 5) (u32 6))) ")
+    (let rest (bytes 8192 "(add leading (add (if (le (u32 4) tail) (u32 2) (u32 0)) (add (if (le (u32 2) (rem tail (u32 4))) (u32 2) (u32 0)) (mul (rem tail (u32 2)) (u32 2))))))))")
+      (call cli_cat (call cli_cat sizes cost) rest))))))
+
+(fn operand_ranges (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let binary (bytes 8192 "(let binary (or (and (le 17 op) (le op 25)) (or (and (le 33 op) (le op 37)) (and (le 40 op) (le op 43)))) ")
+    (let left (bytes 8192 "(let left (or (or (and (le 6 op) (le op 9)) (or (eq op 11) (eq op 12))) (or (or (and (le 16 op) (le op 25)) (and (le 32 op) (le op 43))) (or (or (eq op 50) (eq op 53)) ")
+    (let extra (bytes 8192 "(or (and (eq c (u32 1)) (or (eq op 1) (eq op 13))) (or (and (eq c (u32 0)) (eq op 54)) (and (gt b (u32 0)) (or (eq op 14) (eq op 15)))))))) ")
+    (let right (bytes 8192 "(let right (or (and binary (eq (shr d 31) (u32 0))) (or (le 56 op) (or (eq (shr op 1) 13) (eq (shr op 1) 15)))) (or (and left (eq slot a)) (and right (eq slot b))))))")
+      (call cli_cat (call cli_cat binary left) (call cli_cat extra right))))))))
+
+(fn compiler_references (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let mac (call t_path (bytes 8192 "mac.apace"))
+    (let assemble (pair (bytes 8192 ".build/macos\x00assemble\x00--draft") (u32 3))
+      (and (call t_run assemble (u32 0))
+      (and (call t_check (call cli_copy (call t_out) mac) mac)
+      (and (call check_child_roles mac)
+      (and (call compare_reference mac (bytes 8192 "address_words") (bytes 8192 "8589934592") (call address_width))
+      (and (call compare_reference mac (bytes 8192 "copy_width") (bytes 8192 "4294967296") (call transfer_width))
+      (and (call compare_reference mac (bytes 8192 "close_copy") (bytes 8192 "79228162514264337593543950336")
+             (bytes 8192 "(if (or (le b a) (eq (shr words 5) (u32 0))) false (le (sub (sub b (u32 1)) a) (u32 62)))"))
+           (call compare_reference mac (bytes 8192 "last_use")
+             (bytes 8192 "374144419156711147060143317175368453031918731001856") (call operand_ranges))))))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (and (call app_references) (call compiler_references))))

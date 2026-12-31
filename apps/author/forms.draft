@@ -1,0 +1,136 @@
+(type form
+  (shape (record (start u32) (end u32) (parent u32) (arity u32) (after u32))))
+
+(type form_cursor
+  (shape (record (pos u32) (top u32) (count u32) (depth u32))))
+
+(fn form_child (export)
+  (contract (in (nodes (array $form 524289)) (p u32) (i u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (or (eq i (u32 0)) (gt i (field (at nodes p) arity))) (u32 0)
+      (loop (child (add p (u32 1))) (k (range (sub i (u32 1))))
+        (next (field (at nodes child) after))
+        (finish child)))))
+
+(fn form_eq (export)
+  (contract (in (src (view u8)) (node $form) (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let start (field node start)
+    (let width (sub (field node end) start)
+      (and (eq width (call cli_len text))
+        (loop (ok true) (i (range width))
+          (if (eq (at src (add start i)) (at text i)) (next ok) (stop false))
+          (finish ok)))))))
+
+(fn form_same (export)
+  (contract (in (src (view u8)) (left $form) (right $form))
+    (out bool) (require true) (ensure true))
+  (body
+    (let a (field left start)
+    (let b (field right start)
+    (let width (sub (field left end) a)
+      (and (eq width (sub (field right end) b))
+        (loop (ok true) (i (range width))
+          (if (eq (at src (add a i)) (at src (add b i))) (next ok) (stop false))
+          (finish ok))))))))
+
+(fn form_text (export)
+  (contract (in (src (view u8)) (node $form)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let empty (fill u8 8192 0)
+    (let n (sub (field node end) (field node start))
+      (if (le n (u32 8191)) (copy empty 0 (view src (field node start) n)) empty)))))
+
+(fn form_space (export)
+  (contract (in (c u8)) (out bool) (require true) (ensure true))
+  (body (or (or (eq c 32) (eq c 9)) (or (eq c 10) (eq c 13)))))
+
+(fn form_initial (export)
+  (contract (in (c u8)) (out bool) (require true) (ensure true))
+  (body (or (eq c 95) (and (le 97 c) (le c 122)))))
+
+(fn form_atom_end (export)
+  (contract (in (src (view u8)) (start u32) (draft_types bool)) (out u32)
+    (require (gt (len src) start)) (ensure true))
+  (body
+    (let c (at src start)
+    (let id (eq c 64)
+    (let prefix (or id (and draft_types (eq c 36)))
+    (let pos (if prefix (add start (u32 1)) start)
+    (let num (and (le 48 c) (le c 57))
+      (loop (last (u32 0)) (i (range (sub (len src) pos)))
+        (let j (add pos i)
+        (let ch (at src j)
+        (let digit (and (le 48 ch) (le ch 57))
+          (if (or (or (eq ch 40) (eq ch 41)) (call form_space ch)) (stop last)
+            (if (if id (or digit (and (le 97 ch) (le ch 102)))
+                  (if num digit (or (call form_initial ch) (and (gt i (u32 0)) digit))))
+              (next (add j (u32 1)))
+              (stop (u32 0)))))))
+        (finish last)))))))))
+
+(fn forms_error (export)
+  (contract (in (msg (array u8 8192))) (out $form_cursor)
+    (require true) (ensure (eq (field result count) (u32 4294967295))))
+  (body
+    (let printed (call cli_print (u32 2) msg)
+      (make $form_cursor (pos (u32 0)) (top (u32 0)) (count (u32 4294967295)) (depth (u32 0))))))
+
+(fn parse_forms (export)
+  (contract (in (src (view u8)) (draft_types bool))
+    (out (pair u32 (array $form 524289))) (require true) (ensure true))
+  (body
+    (let zero (u32 0)
+    (let one (u32 1)
+    (let blank (make $form (start zero) (end zero) (parent zero) (arity zero) (after one))
+    (let first_pos (make $form_cursor (pos zero) (top zero) (count zero) (depth zero))
+    (let parsed
+      (loop (s (pair first_pos (fill $form 524289 blank))) (tick (range (len src)))
+        (let p (field (first s) pos)
+        (let top (field (first s) top)
+        (let count (field (first s) count)
+        (let depth (field (first s) depth)
+        (let idx (add count one)
+        (let parent (at (second s) top)
+        (let arity (field parent arity)
+          (if (eq p (len src)) (stop s)
+            (let ch (at src p)
+              (if (call form_space ch)
+                (next (pair
+                  (make $form_cursor (pos (add p one)) (top top) (count count) (depth depth))
+                  (second s)))
+              (if (eq ch 41)
+                (if (eq top zero)
+                  (stop (pair (call forms_error (bytes 8192 "Unexpected closing parenthesis.\n")) (second s)))
+                (if (eq arity zero)
+                  (stop (pair (call forms_error (bytes 8192 "Empty list.\n")) (second s)))
+                  (next (pair
+                    (make $form_cursor (pos (add p one)) (top (field parent parent))
+                      (count count) (depth (sub depth one)))
+                    (put (second s) top
+                      (make $form (start (field parent start)) (end (add p one))
+                        (parent (field parent parent)) (arity arity) (after idx)))))))
+                (let list (eq ch 40)
+                (let end (if list (add p one) (call form_atom_end src p draft_types))
+                  (if (eq end zero)
+                    (stop (pair (call forms_error (bytes 8192 "Invalid source atom.\n")) (second s)))
+                  (if (eq idx (u32 524289))
+                    (stop (pair (call forms_error (bytes 8192 "Too many source tokens.\n")) (second s)))
+                  (if (and list (eq depth (u32 256)))
+                    (stop (pair (call forms_error (bytes 8192 "Too many nested lists.\n")) (second s)))
+                    (next (pair
+                      (make $form_cursor (pos end) (top (if list idx top))
+                        (count idx) (depth (if list (add depth one) depth)))
+                      (put
+                        (put (second s) top
+                          (make $form (start (field parent start)) (end (field parent end))
+                            (parent (field parent parent)) (arity (add arity one)) (after (field parent after))))
+                        idx (make $form (start p) (end end) (parent top) (arity zero) (after (add idx one))))))))))))))))))))))
+        (finish s))
+      (pair
+        (if (eq (field (first parsed) depth) zero)
+          (field (first parsed) count)
+          (field (call forms_error (bytes 8192 "Unclosed list.\n")) count))
+        (second parsed)))))))))

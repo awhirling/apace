@@ -1,0 +1,495 @@
+(type apv_result
+  (shape (record (status u32) (data (array u32 14)) (used u32) (capacity u32))))
+
+(type apv_form
+  (shape (record (start u32) (width u32) (parent u32) (after u32) (list bool))))
+
+(type apv_op
+  (shape (record (kind u8) (arg u32) (inputs (array u32 4)) (params (array u32 4))
+                 (pre u32) (expr u32) (post u32))))
+
+(fn apv_nodes (export)
+  (contract (in (src (array u8 8192))) (out (pair u32 (array $apv_form 2048)))
+    (require true) (ensure true))
+  (body
+    (let zero (u32 0)
+    (let one (u32 1)
+    (let blank (make $apv_form (start zero) (width zero) (parent zero) (after zero) (list false))
+    (let parsed
+      (loop (s (pair (pair zero (pair zero one)) (fill $apv_form 2048 blank))) (i (range (len src)))
+        (let pos (first (first s))
+        (let owner (first (second (first s)))
+        (let index (second (second (first s)))
+        (let c (at src pos)
+        (let inc (add pos one)
+          (if (or (eq c 0) (gt index (u32 2045))) (stop s)
+          (if (le c 32) (next (pair (pair inc (pair owner index)) (second s)))
+          (if (eq c 41)
+            (let token (at (second s) owner)
+              (next (pair (pair inc (pair (field token parent) index))
+                (put (second s) owner
+                  (make $apv_form (start (field token start)) (width (field token width))
+                    (parent (field token parent)) (after index) (list true))))))
+            (let list (eq c 40)
+            (let begin (if list inc pos)
+            (let end
+              (loop (last begin) (j (range (sub (len src) begin)))
+                (let k (add begin j)
+                (let byte (at src k)
+                  (if (or (le byte 32) (eq byte 41)) (stop k) (next k))))
+                (finish last))
+            (let after (add index one)
+              (next (pair (pair end (pair (if list index owner) after))
+                (put (second s) index
+                  (make $apv_form (start begin) (width (sub end begin)) (parent owner)
+                    (after after) (list list)))))))))))))))))
+        (finish s))
+      (pair (second (second (first parsed))) (second parsed))))))))
+
+(fn apv_equal (export)
+  (contract (in (src (array u8 8192)) (a $apv_form) (b $apv_form)) (out bool)
+    (require true) (ensure true))
+  (body
+    (and (eq (field a width) (field b width))
+      (loop (identical true) (i (range (field a width)))
+        (if (eq (at src (add (field a start) i)) (at src (add (field b start) i)))
+          (next identical) (stop false))
+        (finish identical)))))
+
+(fn apv_named (export)
+  (contract (in (src (array u8 8192)) (token $apv_form) (word (array u8 16)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (gt (len word) (field token width))
+      (and (eq (at word (field token width)) 0)
+        (loop (identical true) (i (range (field token width)))
+          (if (eq (at src (add (field token start) i)) (at word i))
+            (next identical) (stop false))
+          (finish identical))))))
+
+(fn apv_child (export)
+  (contract (in (nodes (array $apv_form 2048)) (root u32) (index u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let end (field (at nodes root) after)
+      (loop (pos (add root (u32 1))) (i (range index))
+        (if (le end pos) (stop (u32 0)) (next (field (at nodes pos) after)))
+        (finish (if (gt end pos) pos (u32 0)))))))
+
+(fn apv_last (export)
+  (contract (in (nodes (array $apv_form 2048)) (root u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let end (field (at nodes root) after)
+      (loop (pos (add root (u32 1))) (i (range (u32 16)))
+        (let after (field (at nodes pos) after)
+          (if (eq after end) (stop pos) (next after)))
+        (finish (u32 0))))))
+
+(fn apv_function (export)
+  (contract (in (nodes (array $apv_form 2048)) (index u32)) (out u32)
+    (require true) (ensure true))
+  (body
+    (loop (pos index) (i (range (u32 256)))
+      (let parent (field (at nodes pos) parent)
+        (if (eq parent (u32 0)) (stop pos) (next parent)))
+      (finish (u32 0)))))
+
+(fn apv_parameters (export)
+  (contract (in (nodes (array $apv_form 2048)) (root u32))
+    (out (array u32 4)) (require true) (ensure true))
+  (body
+    (let params (add (call apv_child nodes root (u32 3)) (u32 1))
+      (loop (ids (fill u32 4 (u32 0))) (i (range (u32 4)))
+        (next (put ids i (call apv_child nodes params i)))
+        (finish ids)))))
+
+(fn apv_binding (export)
+  (contract (in (src (array u8 8192)) (nodes (array $apv_form 2048)) (index u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let token (at nodes index)
+    (let root (call apv_function nodes index)
+    (let params (call apv_parameters nodes root)
+      (if (call apv_named src token (bytes 16 "result"))
+        (call apv_last nodes (call apv_child nodes root (u32 4)))
+        (loop (pos (field token parent)) (i (range (u32 256)))
+          (let parent (at nodes pos)
+          (let first_child (add pos (u32 1))
+          (let second_child (call apv_child nodes pos (u32 1))
+            (if (eq pos root)
+              (stop
+                (loop (none_id (u32 0)) (p (range (len params)))
+                  (if (call apv_equal src (at nodes (at params p)) token)
+                    (stop (at params p)) (next none_id))
+                  (finish none_id)))
+            (if (and (call apv_named src parent (bytes 16 "let"))
+                     (call apv_equal src (at nodes first_child) token))
+              (stop second_child)
+            (if (call apv_named src parent (bytes 16 "loop"))
+              (if (call apv_equal src (at nodes first_child) token)
+                (stop (add first_child (u32 1)))
+                (if (call apv_equal src (at nodes second_child) token)
+                  (stop second_child)
+                  (next (field parent parent))))
+              (next (field parent parent))))))))
+          (finish (u32 0)))))))))
+
+(fn apv_target (export)
+  (contract (in (src (array u8 8192)) (nodes (array $apv_form 2048)) (index u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let root (call apv_function nodes index)
+    (let body_id (call apv_child nodes root (u32 4))
+    (let alias (at nodes (add index (u32 1)))
+    (let target
+      (loop (use_id (add body_id (u32 1))) (i (range (u32 16)))
+        (if (not (call apv_named src (at nodes use_id) (bytes 16 "use"))) (stop (u32 0))
+          (if (call apv_equal src alias (at nodes (add use_id (u32 1))))
+            (stop (add use_id (u32 2))) (next (field (at nodes use_id) after))))
+        (finish (u32 0)))
+      (loop (id (u32 3)) (i (range (u32 16)))
+        (if (eq id (u32 0)) (stop id)
+          (if (call apv_equal src (at nodes (add id (u32 1))) (at nodes target))
+            (stop id) (next (field (at nodes id) after))))
+        (finish (u32 0)))))))))
+
+(fn apv_number (export)
+  (contract (in (src (array u8 8192)) (token $apv_form))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (n (u32 0)) (i (range (field token width)))
+      (let ch (at src (add (field token start) i))
+        (next (add (mul n (u32 10)) (convert u32 (sub ch 48)))))
+      (finish n))))
+
+(fn apv_kind (export)
+  (contract (in (src (array u8 8192)) (token $apv_form))
+    (out u8) (require true) (ensure true))
+  (body
+    (if (call apv_named src token (bytes 16 "let")) 3
+    (if (call apv_named src token (bytes 16 "call")) 4
+    (if (call apv_named src token (bytes 16 "loop")) 5
+    (if (call apv_named src token (bytes 16 "fill")) 6
+    (if (call apv_named src token (bytes 16 "convert")) 7
+    (if (call apv_named src token (bytes 16 "u32")) 8
+    (if (call apv_named src token (bytes 16 "not")) 9
+    (if (call apv_named src token (bytes 16 "if")) 10
+    (if (call apv_named src token (bytes 16 "and")) 11
+    (if (call apv_named src token (bytes 16 "or")) 12
+    (if (call apv_named src token (bytes 16 "first")) 13
+    (if (call apv_named src token (bytes 16 "second")) 14
+    (if (call apv_named src token (bytes 16 "len")) 15
+    (if (call apv_named src token (bytes 16 "pair")) 16
+    (if (call apv_named src token (bytes 16 "at")) 17
+    (if (call apv_named src token (bytes 16 "put")) 18
+    (if (call apv_named src token (bytes 16 "eq")) 19
+    (if (call apv_named src token (bytes 16 "le")) 20
+    (if (call apv_named src token (bytes 16 "gt")) 21
+    (if (call apv_named src token (bytes 16 "sub")) 22
+    (if (call apv_named src token (bytes 16 "add")) 23
+    (if (call apv_named src token (bytes 16 "rem")) 24
+      0))))))))))))))))))))))))
+
+(fn apv_arguments (export)
+  (contract (in (nodes (array $apv_form 2048)) (index u32) (offset u32))
+    (out (array u32 4)) (require true) (ensure true))
+  (body
+    (loop (args (fill u32 4 (u32 0))) (i (range (u32 4)))
+      (next (put args i (call apv_child nodes index (add i offset))))
+      (finish args))))
+
+(fn apv_invoke (export)
+  (contract (in (nodes (array $apv_form 2048)) (fn_id u32) (args (array u32 4)))
+    (out $apv_op) (require true) (ensure true))
+  (body
+    (let spec (call apv_child nodes fn_id (u32 3))
+    (let params (call apv_parameters nodes fn_id)
+    (let count
+      (loop (n (u32 0)) (i (range (u32 4)))
+        (if (eq (at params i) (u32 0)) (stop n) (next (add n (u32 1))))
+        (finish n))
+      (make $apv_op (kind 4) (arg count) (inputs args) (params params)
+        (pre (add (call apv_child nodes spec (u32 2)) (u32 1)))
+        (expr (call apv_last nodes (call apv_child nodes fn_id (u32 4))))
+        (post (add (call apv_child nodes spec (u32 3)) (u32 1)))))))))
+
+(fn apv_simple (export)
+  (contract (in (kind u8) (arg u32) (args (array u32 4)))
+    (out $apv_op) (require true) (ensure true))
+  (body
+    (make $apv_op (kind kind) (arg arg) (inputs args) (params (fill u32 4 (u32 0)))
+      (pre (u32 0)) (expr (u32 0)) (post (u32 0)))))
+
+(fn apv_decode (export)
+  (contract (in (src (array u8 8192)) (nodes (array $apv_form 2048)) (index u32))
+    (out $apv_op) (require true) (ensure true))
+  (body
+    (let zero (u32 0)
+    (let one (u32 1)
+    (let blank (fill u32 4 zero)
+    (let token (at nodes index)
+    (let kind (call apv_kind src token)
+      (if (not (field token list))
+        (let c (at src (field token start))
+          (if (and (le 48 c) (le c 57))
+            (call apv_simple 1 (call apv_number src token) blank)
+            (if (call apv_named src token (bytes 16 "true")) (call apv_simple 1 one blank)
+              (call apv_simple 2 (call apv_binding src nodes index) blank))))
+      (if (eq kind 4)
+        (call apv_invoke nodes (call apv_target src nodes index) (call apv_arguments nodes index one))
+      (if (eq kind 5)
+        (let items (call apv_arguments nodes index zero)
+        (let start (add (at items 0) one)
+        (let upper (add (at items 1) (u32 2))
+        (let step (add (at items 2) one)
+        (let final_id (add (at items 3) one)
+          (call apv_simple 5 (at items 1)
+            (put (put (put (put blank 0 start) 1 upper) 2 step) 3 final_id)))))))
+      (if (eq kind 6)
+        (call apv_simple 6 (call apv_number src (at nodes (add index (u32 2))))
+          (call apv_arguments nodes index (u32 2)))
+        (let skip (if (or (eq kind 3) (eq kind 7)) one zero)
+          (call apv_simple kind zero (call apv_arguments nodes index skip))))))))))))))
+
+(fn apv_load (export)
+  (contract (in (path (array u8 8192)) (entry (array u8 8192)))
+    (out (array $apv_op 2048)) (require true) (ensure true))
+  (body
+    (let src (call t_read path)
+    (let canonical
+      (call t_check
+        (and (eq (call cli_len src) (call t_size path))
+        (and (gt (len src) (call cli_len src))
+        (and (eq (call cli_len entry) (u32 33))
+             (call t_match_bytes src (u32 0) (bytes 8192 "(apace 0)\n") (u32 10)))))
+        (bytes 8192 "Expected one pinned canonical program"))
+    (let tree (call apv_nodes src)
+    (let root
+      (loop (id (u32 3)) (i (range (u32 16)))
+        (if (or (eq id (u32 0)) (le (first tree) id)) (stop (u32 0))
+          (let key (at (second tree) (add id (u32 1)))
+          (let equal_id
+            (loop (ok true) (k (range (field key width)))
+              (if (eq (at src (add (field key start) k)) (at entry k))
+                (next ok) (stop false))
+              (finish ok))
+            (if (and equal_id (eq (field key width) (u32 33))) (stop id) (next (field (at (second tree) id) after))))))
+        (finish (u32 0)))
+    (let checked (call t_check (and (gt root (u32 0)) (le (first tree) (u32 2045)))
+                                (bytes 8192 "Unsupported evidence subject"))
+    (let args (put (put (fill u32 4 (u32 0)) 0 (u32 2046)) 1 (u32 2047))
+    (let initial (call apv_invoke (second tree) root args)
+      (loop (program (fill $apv_op 2048 initial)) (i (range (first tree)))
+        (if (eq i (u32 0)) (next program)
+          (next (put program i (call apv_decode src (second tree) i))))
+        (finish program)))))))))))
+
+(fn apv_scalar (export)
+  (contract (in (word u32)) (out $apv_result) (require true) (ensure true))
+  (body (make $apv_result (status word) (data (fill u32 14 (u32 0))) (used (u32 0)) (capacity (u32 0)))))
+
+(fn apv_unknown (export)
+  (contract (in) (out $apv_result) (require true) (ensure true))
+  (body (call apv_scalar (u32 4294967295))))
+
+(fn apv_truth (export)
+  (contract (in (v bool)) (out $apv_result) (require true) (ensure true))
+  (body (call apv_scalar (if v (u32 1) (u32 0)))))
+
+(fn apv_compare (export)
+  (contract (in (kind u8) (x u32) (y u32)) (out $apv_result) (require true) (ensure true))
+  (body
+    (if (gt y (u32 255)) (call apv_unknown)
+    (if (le x (u32 255))
+      (call apv_truth (if (eq kind 19) (eq x y) (if (eq kind 20) (le x y) (gt x y))))
+    (if (and (le x (u32 263)) (gt x (add (u32 256) y)))
+      (call apv_truth (eq kind 21))
+    (if (and (eq kind 19)
+          (or (and (eq x (u32 264))
+                (or (or (eq y (u32 65)) (eq y (u32 67))) (or (eq y (u32 68)) (eq y (u32 78)))))
+              (and (eq x (u32 265)) (eq y (u32 87)))))
+      (call apv_truth false)
+      (call apv_unknown)))))))
+
+(fn apv_binary (export)
+  (contract (in (kind u8) (left $apv_result) (right $apv_result) (item u32))
+    (out $apv_result) (require true) (ensure true))
+  (body
+    (let x (field left status)
+    (let y (field right status)
+    (let n (field left capacity)
+      (if (eq kind 16)
+        (if (eq n (u32 0))
+          (make $apv_result (status x) (data (field right data))
+            (used (field right used)) (capacity (add (u32 16) (field right capacity))))
+          (make $apv_result (status (u32 0)) (data (field left data)) (used y) (capacity n)))
+      (if (or (eq kind 17) (eq kind 18))
+        (if (le n y) (call apv_unknown)
+          (if (eq kind 17) (call apv_scalar (at (field left data) y))
+            (make $apv_result (status (u32 0)) (data (put (field left data) y item))
+              (used (u32 0)) (capacity n))))
+      (if (le kind 21) (call apv_compare kind x y)
+      (if (or (gt x (u32 255)) (gt y (u32 255))) (call apv_unknown)
+      (if (and (eq kind 22) (le y x)) (call apv_scalar (sub x y))
+      (if (and (eq kind 23) (le (add x y) (u32 255))) (call apv_scalar (add x y))
+      (if (and (eq kind 24) (gt y (u32 0))) (call apv_scalar (rem x y))
+        (call apv_unknown)))))))))))))
+
+(fn apv_unary (export)
+  (contract (in (kind u8) (arg u32) (v $apv_result)) (out $apv_result)
+    (require true) (ensure true))
+  (body
+    (let x (field v status)
+    (let n (field v capacity)
+      (if (eq kind 6)
+        (make $apv_result (status (u32 0)) (data (fill u32 14 x)) (used (u32 0)) (capacity arg))
+      (if (eq kind 7) (if (le x (u32 255)) v (call apv_unknown))
+      (if (eq kind 8) v
+      (if (eq kind 9) (call apv_truth (eq x (u32 0)))
+      (if (eq kind 13) (if (gt n (u32 16)) (call apv_scalar x) v)
+      (if (eq kind 14)
+        (if (gt n (u32 16))
+          (make $apv_result (status (u32 0)) (data (field v data))
+            (used (field v used)) (capacity (sub n (u32 16))))
+          (call apv_scalar (field v used)))
+        (call apv_scalar n)))))))))))
+
+(type apv_step
+  (shape (record (child u32) (continuation u32) (slot u32) (value $apv_result))))
+
+(fn apv_finish (export)
+  (contract (in (value $apv_result)) (out $apv_step) (require true) (ensure true))
+  (body
+    (make $apv_step (child (u32 0)) (continuation (u32 0)) (slot (u32 0)) (value value))))
+
+(fn apv_visit (export)
+  (contract (in (child u32) (continuation u32)) (out $apv_step) (require true) (ensure true))
+  (body
+    (if (eq child (u32 0)) (call apv_finish (call apv_unknown))
+      (make $apv_step (child child) (continuation continuation) (slot (u32 2045)) (value (call apv_scalar (u32 0)))))))
+
+(fn apv_assign (export)
+  (contract (in (slot u32) (value $apv_result) (continuation u32)) (out $apv_step)
+    (require true) (ensure true))
+  (body
+    (make $apv_step (child (u32 2045)) (continuation continuation) (slot slot) (value value))))
+
+(fn apv_apply (export)
+  (contract (in (op $apv_op) (phase u32) (values (array $apv_result 2048)))
+    (out $apv_step) (require true) (ensure true))
+  (body
+    (let n (field op arg)
+    (let advance (add phase (u32 1))
+    (let args (field op inputs)
+    (let total (add n n)
+      (if (gt n phase) (call apv_visit (at args phase) advance)
+      (if (gt total phase)
+        (let index (sub phase n)
+          (call apv_assign (at (field op params) index) (at values (at args index)) advance))
+      (if (eq phase total) (call apv_visit (field op pre) advance)
+      (if (eq phase (add total (u32 1)))
+        (if (eq (field (at values (field op pre)) status) (u32 1))
+          (call apv_visit (field op expr) advance) (call apv_finish (call apv_unknown)))
+      (if (eq phase (add total (u32 2))) (call apv_visit (field op post) advance)
+        (if (eq (field (at values (field op post)) status) (u32 1))
+          (call apv_finish (at values (field op expr))) (call apv_finish (call apv_unknown))))))))))))))
+
+(fn apv_repeat (export)
+  (contract (in (op $apv_op) (phase u32) (values (array $apv_result 2048)))
+    (out $apv_step) (require true) (ensure true))
+  (body
+    (let args (field op inputs)
+    (let advance (add phase (u32 1))
+    (let bound (field (at values (at args 1)) status)
+      (if (gt (u32 2) phase) (call apv_visit (at args phase) advance)
+      (if (gt bound (u32 7)) (call apv_finish (call apv_unknown))
+      (if (eq phase (u32 31)) (call apv_finish (at values (at args 3)))
+        (let tick (sub phase (u32 2))
+        (let i (div tick (u32 3))
+        (let substep (rem tick (u32 3))
+          (if (le bound i) (call apv_visit (at args 3) (u32 31))
+          (if (eq substep (u32 0)) (call apv_assign (field op arg) (call apv_scalar i) advance)
+          (if (eq substep (u32 1)) (call apv_visit (at args 2) advance)
+            (call apv_assign (at args 0) (at values (at args 2)) advance)))))))))))))))
+
+(fn apv_eval (export)
+  (contract (in (op $apv_op) (phase u32) (values (array $apv_result 2048)))
+    (out $apv_step) (require true) (ensure true))
+  (body
+    (let kind (field op kind)
+    (let arg (field op arg)
+    (let args (field op inputs)
+    (let a (at values (at args 0))
+    (let b (at values (at args 1))
+    (let c (at values (at args 2))
+    (let condition (eq (field a status) (u32 1))
+      (if (eq kind 0) (call apv_finish (call apv_unknown))
+      (if (eq kind 1) (call apv_finish (call apv_scalar arg))
+      (if (eq kind 2) (call apv_finish (if (eq arg (u32 0)) (call apv_unknown) (at values arg)))
+      (if (eq kind 4) (call apv_apply op phase values)
+      (if (eq kind 5) (call apv_repeat op phase values)
+      (if (eq phase (u32 0)) (call apv_visit (at args 0) (u32 1))
+      (if (or (and (le 6 kind) (le kind 9)) (and (le 13 kind) (le kind 15)))
+        (call apv_finish (call apv_unary kind arg a))
+      (if (eq kind 10)
+        (if (eq phase (u32 1))
+          (call apv_visit (if condition (at args 1) (at args 2)) (u32 2))
+          (call apv_finish (if condition b c)))
+      (if (or (and (eq kind 11) (not condition)) (and (eq kind 12) condition)) (call apv_finish a)
+      (if (eq phase (u32 1)) (call apv_visit (at args 1) (u32 2))
+      (if (le kind 12) (call apv_finish b)
+      (if (and (eq kind 18) (eq phase (u32 2))) (call apv_visit (at args 2) (u32 3))
+        (call apv_finish (call apv_binary kind a b (field c status))))))))))))))))))))))))
+
+(type apv_cursor
+  (shape (record (index u32) (phase u32) (depth u32) (visits u32))))
+
+(fn apv_run (export)
+  (contract (in (program (array $apv_op 2048)) (frame (array u32 14)) (used u32))
+    (out $apv_result) (require true) (ensure true))
+  (body
+    (let zero (u32 0)
+    (let one (u32 1)
+    (let initial (make $apv_cursor (index zero) (phase (u32 2)) (depth one) (visits zero))
+    (let padded (if (gt (len frame) used) (fill_at frame used (sub (len frame) used) zero) frame)
+    (let input
+      (make $apv_result (status zero) (data padded) (used zero) (capacity (u32 14)))
+    (let cells
+      (put (put (fill $apv_result 2048 (call apv_scalar zero)) (u32 2046) input) (u32 2047) (call apv_scalar used))
+      (if (gt used (u32 14)) (call apv_unknown)
+        (loop (s (pair initial (pair cells (fill $apv_cursor 128 initial)))) (tick (range (u32 8192)))
+          (let pos (first s)
+          (let index (field pos index)
+          (let phase (field pos phase)
+          (let depth (field pos depth)
+          (let visits (field pos visits)
+          (let step (call apv_eval (at program index) phase (first (second s)))
+          (let child (field step child)
+          (let value (field step value)
+          (let pop (eq child zero)
+          (let push (and (not pop) (gt (u32 2045) child))
+            (if (or (or (gt depth (u32 126)) (gt visits (u32 1024)))
+                    (eq (field value status) (u32 4294967295)))
+              (stop (call apv_unknown))
+            (if (and pop (eq index zero))
+              (stop
+                (if (gt (field value capacity) (u32 16))
+                  (make $apv_result (status (field value status)) (data (field value data))
+                    (used (field value used)) (capacity (sub (field value capacity) (u32 16))))
+                  (call apv_unknown)))
+              (let continuation
+                (make $apv_cursor (index index) (phase (field step continuation)) (depth depth) (visits visits))
+              (let prior (at (second (second s)) (sub depth one))
+              (let cursor
+                (if pop
+                  (make $apv_cursor (index (field prior index)) (phase (field prior phase))
+                    (depth (sub depth one)) (visits visits))
+                (if push
+                  (make $apv_cursor (index child) (phase zero) (depth (add depth one)) (visits (add visits one)))
+                  continuation))
+                (next
+                  (pair cursor
+                    (pair (put (first (second s)) (if pop index (field step slot)) value)
+                          (put (second (second s)) depth continuation)))))))))))))))))))
+          (finish (call apv_unknown))))))))))))

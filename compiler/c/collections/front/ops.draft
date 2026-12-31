@@ -1,0 +1,424 @@
+(fn op_name (export)
+  (contract (in (prefix u32) (p u32)) (out u32) (require true) (ensure true))
+  (body (call cat2 prefix (call num p))))
+
+(fn op_let (export)
+  (contract (in (name u32) (value u32)) (out u32) (require true) (ensure true))
+  (body (call cat5 (call txt (bytes 128 "(let ")) name (call space) value (call space))))
+
+(fn op_args (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call cat3 a (call space) b)))
+
+(fn op_size (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body (call cat3 (call txt (bytes 128 "(field ")) v (call txt (bytes 128 " size)")))))
+
+(fn op_wide_args (export)
+  (contract (in (a u32) (b u32) (k u32)) (out u32) (require true) (ensure true))
+  (body (call op_args (call op_args a b) (call wide k))))
+
+(fn op_is_table (export)
+  (contract (in (k u32)) (out bool) (require true) (ensure true))
+  (body (gt (call get (const t_row_id) k) (u32 0))))
+
+(fn op_is_row (export)
+  (contract (in (k u32)) (out bool) (require true) (ensure true))
+  (body (gt (call get (const t_stride) k) (u32 0))))
+
+(fn op_extent (export)
+  (contract (in (node u32) (fallback u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call has (const t_extent) node)
+      (call get (const t_extent) node)
+      fallback)))
+
+(fn append_sequence (export)
+  (contract (in (p u32) (v u32) (b u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let r (call read_binding b)
+      (if (or (not (eq (call kind r) k)) (call is (call form r) (bytes 128 "vector")))
+        (call error_at b (call txt (bytes 128 "Expected a slice or loan of the same element type.")))
+        (let o (call own r)
+        (let capacity (if (call has (const t_capacity) o) (call get (const t_capacity) o) (u32 4294967295))
+        (let extent (call op_extent r capacity)
+        (let count (if (gt capacity extent) extent capacity)
+        (let packed (call op_is_table k)
+        (let limit (if packed (call sat_mul count (call get (const t_stride) k)) count)
+        (let frozen (and (call is (call form r) (bytes 128 "slice")) (call has (const t_birth) o))
+        (let writes (call get (const t_written) o)
+          (call seq2
+            (call charge (call own p) (if (and frozen (gt limit writes)) writes limit))
+            (if packed
+              (call invoke (call txt (bytes 128 "cv_append_rows")) (call op_args v (call render b)))
+              (call invoke (call txt (bytes 128 "cv_extend")) (call op_wide_args v (call render b) k))))))))))))))))
+
+(fn append_write (export)
+  (contract (in (k u32) (src u32) (old u32) (new u32) (j u32)) (out u32) (require true) (ensure true))
+  (body
+    (let elem (call cat5 (call txt (bytes 128 "(at ")) src (call space) j (call close))
+    (let pos (call cat5 (call txt (bytes 128 "(add ")) (call op_size old) (call space) (call scaled k j) (call close))
+      (if (call op_is_row k)
+        (call row_call (call txt (bytes 128 "write")) k new pos elem)
+        (call invoke (call txt (bytes 128 "cv_write"))
+          (call op_wide_args (call op_args new pos) (call encode elem k) k)))))))
+
+(fn append_array (export)
+  (contract
+    (in (p u32) (v u32) (data u32) (k u32) (editing bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (call op_is_table k)
+      (call error_at p (call txt (bytes 128 "Append owned rows with push or extend from a matching slice.")))
+      (let src (call op_name (call txt (bytes 128 "cv_src")) p)
+      (let old (call op_name (call txt (bytes 128 "cv_old")) p)
+      (let j (call op_name (call txt (bytes 128 "cv_i")) p)
+      (let new (call op_name (call txt (bytes 128 "cv_new")) p)
+      (let ok (call op_name (call txt (bytes 128 "cv_ok")) p)
+      (let n (call scaled k (call cat3 (call txt (bytes 128 "(len ")) src (call close)))
+      (let grow (call invoke (call txt (bytes 128 "cv_grow")) (call op_wide_args old n k))
+      (let write (call append_write k src old new j)
+      (let left (call op_let old v)
+      (let right (call op_let src data)
+      (let bindings (if editing (call cat2 right left) (call cat2 left right))
+        (call cat4 bindings
+          (call cat8
+            (call txt (bytes 128 "(match ")) grow (call txt (bytes 128 " (none (pair ")) old
+            (call txt (bytes 128 " false)) ((some ")) new (call txt (bytes 128 ") (pair ")) new)
+          (call cat7
+            (call txt (bytes 128 " (loop (")) ok (call txt (bytes 128 " true) (")) j
+            (call txt (bytes 128 " (range (len ")) src (call txt (bytes 128 "))) (next ")))
+          (call cat4 write (call txt (bytes 128 ") (finish ")) ok (call txt (bytes 128 ")))))))"))))))))))))))))))
+
+(fn init_vector (export)
+  (contract (in (p u32) (k u32) (n u32) (s u32)) (out u32) (require true) (ensure true))
+  (body
+    (let cap (call ceiling n)
+      (call seq4
+        (call mark p (call txt (bytes 128 "vector")) k p)
+        (call set (const t_capacity) p cap)
+        (call set (const t_birth) p (call g (const t_loop_id)))
+        (if (call op_is_table k)
+          (let maximum (call set (const t_table_max) p (call max_words k cap))
+          (let bound
+            (if (call has (const t_table_bound) p)
+              (call get (const t_table_bound) p)
+              (call set (const t_table_bound) p maximum))
+            (call seq2
+              (call event (u32 2) p (call blocks (call txt (bytes 128 "u32")) bound) p)
+              (call invoke (call txt (bytes 128 "cv_table"))
+                (call cat4 s (call txt (bytes 128 " (u32 ")) (call num bound) (call close))))))
+          (call seq2
+            (call event (u32 2) p (call blocks k cap) p)
+            (call invoke (call txt (bytes 128 "cv_empty")) (call scaled k s))))))))
+
+(fn start_construct (export)
+  (contract (in (p u32) (a u32) (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (not (eq (call arity p) (u32 3))) (call expect p (u32 3))
+    (if (call op_is p (bytes 128 "vector"))
+      (call seq2 (call set (const t_tmp) p (call element a)) n)
+      (let ref (call reference a)
+        (if (gt (call form ref) (u32 0))
+          (call seq3
+            (call set (const t_tmp) p (call kind ref))
+            (call set (const t_tmp2) p (u32 2))
+            n)
+          (let tracked (call track_array a a)
+          (let element_type (call get (const t_sequence) a)
+            (if (eq element_type (u32 0))
+              (call error_at p
+                (call txt (bytes 128 "Expected an array, view, slice or loan. Use as to specify a computed array's type.")))
+              (call seq3
+                (call set (const t_tmp) p (call ordinary_element element_type))
+                (call set (const t_tmp2) p (u32 1))
+                a))))))))))
+
+(fn walk_construct (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child p (u32 2))
+    (let n (call child p (u32 3))
+    (let source_kind (call get (const t_tmp2) p)
+      (if (eq step (u32 0)) (call start_construct p a n)
+      (if (and (eq source_kind (u32 1)) (eq step (u32 1)))
+        (call seq2 (call set (const t_tmp3) p (call scalar a)) n)
+        (let k (call get (const t_tmp) p)
+        (let init (call init_vector p k n (call index_arg n))
+          (call finish_expr p
+            (if (eq source_kind (u32 0)) init
+              (call invoke (call txt (bytes 128 "cv_edited"))
+                (if (eq source_kind (u32 2))
+                  (call append_sequence p init a k)
+                  (call seq2
+                    (call charge p (call op_extent a (call get (const t_capacity) p)))
+                    (call append_array p init (call get (const t_tmp3) p) k true)))))))))))))))
+
+(fn inspect_element (export)
+  (contract (in (p u32) (k u32) (v u32) (i u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call op_is_row k)
+      (let id (call get (const t_row_id) k)
+        (if (eq id (u32 0))
+          (call row_call (call txt (bytes 128 "read")) k v (call scaled k i) (u32 0))
+          (call seq3
+            (call mark p (call txt (bytes 128 "record")) id p)
+            (call new_record p id (call txt (bytes 128 "row")))
+            (call row_call (call txt (bytes 128 "read")) id v (call scaled k i) (u32 0)))))
+      (let loaded (call invoke (call txt (bytes 128 "cv_load")) (call op_wide_args v i k))
+        (if (call is k (bytes 128 "bool")) (call cat3 (call txt (bytes 128 "(gt ")) loaded (call txt (bytes 128 " (u32 0))")))
+        (if (call is k (bytes 128 "u8")) (call cat3 (call txt (bytes 128 "(convert u8 ")) loaded (call close))
+          loaded))))))
+
+(fn inspect_bound (export)
+  (contract (in (p u32) (a u32) (b u32) (k u32) (lent bool)) (out u32) (require true) (ensure true))
+  (body
+    (let size (call op_is p (bytes 128 "len"))
+      (if (not (eq (call arity p) (u32 2))) (call expect p (u32 2))
+      (if (not (or size (or lent (call is (call form b) (bytes 128 "vector")))))
+        (call error_at a (call txt (bytes 128 "Only a vector has a limit.")))
+        (call finish_expr p
+          (call count_of k
+            (call cat3 (call txt (bytes 128 "(field ")) (call render a)
+              (if size (call txt (bytes 128 " size)")) (call txt (bytes 128 " limit)")))))))))))
+
+(fn inspect_event (export)
+  (contract (in (op u32) (b u32) (a u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call is (call form b) (bytes 128 "loan")) (u32 0)
+      (call event op (call own b) (call binding_of b) a))))
+
+(fn walk_inspect (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child p (u32 2))
+    (let i (call child p (u32 3))
+      (if (eq step (u32 0))
+        (let b (call read_binding a)
+        (let lent (gt (call get (const t_lent_vector) b) (u32 0))
+          (if (or (call op_is p (bytes 128 "len")) (call op_is p (bytes 128 "limit")))
+            (call inspect_bound p a b (call kind b) lent)
+          (if (not (eq (call arity p) (u32 3))) (call expect p (u32 3))
+          (if (or lent (eq (call op_is p (bytes 128 "load")) (call is (call form b) (bytes 128 "vector"))))
+            (call seq3
+              (call set (const t_tmp) p b)
+              (call inspect_event (u32 15) b a)
+              i)
+            (call error_at p (call txt (bytes 128 "Use load on a vector and at on a read-only sequence."))))))))
+        (let ref (call get (const t_tmp) p)
+        (let index (call index_arg i)
+          (call seq2
+            (call inspect_event (u32 16) ref a)
+            (call finish_expr p (call inspect_element p (call kind ref) (call render a) index))))))))))
+
+(fn copy_items (export)
+  (contract (in (p u32) (dst u32) (start u32) (src u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let pos (call op_name (call txt (bytes 128 "cv_pos")) p)
+    (let span (call op_name (call txt (bytes 128 "cv_span")) p)
+    (let j (call op_name (call txt (bytes 128 "cv_i")) p)
+    (let destination (call op_name (call txt (bytes 128 "cv_out")) p)
+    (let n (call count_of k (call op_size src))
+    (let rows (call op_is_row k)
+    (let check
+      (if rows
+        (call invoke (call txt (bytes 128 "cv_copy_count"))
+          (call cat6 (call txt (bytes 128 "(len ")) dst (call txt (bytes 128 ") ")) pos (call space) n))
+        (call cat7 (call txt (bytes 128 "(view ")) dst (call space) pos (call space) n (call close)))
+    (let count (if rows span (call cat3 (call txt (bytes 128 "(len ")) span (call close)))
+    (let loaded (call inspect_element p k src j)
+      (call cat6
+        (call op_let pos start)
+        (call op_let span check)
+        (call cat7 (call txt (bytes 128 "(loop (")) destination (call space) dst
+          (call txt (bytes 128 ") (")) j (call txt (bytes 128 " (range ")))
+        (call cat7 count (call txt (bytes 128 ")) (next (put ")) destination (call txt (bytes 128 " (add ")) pos (call space) j)
+        (call cat3 (call txt (bytes 128 ") ")) loaded (call txt (bytes 128 ")) (finish ")))
+        (call cat2 destination (call txt (bytes 128 "))))")))))))))))))))
+
+(fn walk_copy_slice (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let dst (call child p (u32 2))
+    (let index (call child p (u32 3))
+    (let src (call child p (u32 4))
+      (if (eq step (u32 0))
+        (if (not (eq (call arity p) (u32 4))) (call expect p (u32 4))
+        (if (or (gt (call arity dst) (u32 0)) (gt (call form (call get (const t_active) (call atom dst))) (u32 0)))
+          (call error_at dst (call txt (bytes 128 "Copy into a named fixed array.")))
+          index))
+        (let start (call index_arg index)
+        (let b (call read_binding src)
+        (let k (call kind b)
+          (if (call is (call form b) (bytes 128 "vector"))
+            (call error_at src (call txt (bytes 128 "Borrow or freeze the vector before copying.")))
+          (if (call op_is_table k)
+            (call error_at src (call txt (bytes 128 "Owned rows cannot be copied into a fixed array.")))
+          (if (call is k (bytes 128 "bool"))
+            (call error_at src (call txt (bytes 128 "Fixed arrays hold bytes, words or records.")))
+            (call finish_expr p
+              (call copy_items p (call atom dst) start (call render src) k))))))))))))))
+
+(fn packed_width (export)
+  (contract (in (k u32) (id u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop
+      (cost (pair (call get (const t_stride) k) (u32 0)))
+      (slot (range (call get (const t_owned_count) id)))
+      (let j (add slot (u32 1))
+      (let q (call get2 (const t_component) (call own b) j)
+      (let f (call get2 (const t_slot_node) id j)
+        (if (not (call has (const t_capacity) q))
+          (stop (call error_at b (call txt (bytes 128 "Cannot consume an input owner as a row field."))))
+          (let cap (call get (const t_capacity) q)
+          (let required (call get (const t_needed_limit) f)
+          (let changed
+            (if (gt cap required) (call set (const t_needed_limit) f cap) required)
+          (let t (call get2 (const t_slot_type) id j)
+          (let previous (call payload t (call get (const t_field_limit) f))
+          (let live (call live_payload q t)
+            (if (gt previous (first cost))
+              (stop (call error_at b (call txt (bytes 128 "Nested row storage exceeds the word index range."))))
+              (next (pair (sub (first cost) previous) (call sat_add (second cost) live))))))))))))))
+      (finish (call sat_add (first cost) (second cost))))))
+
+(fn consume_row (export)
+  (contract (in (p u32) (k u32) (id u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (and (call is (call form b) (bytes 128 "record")) (eq (call kind b) id))
+      (call seq3
+        (call charge (call own p) (call packed_width k id b))
+        (call transfer (u32 6) id (call own b) (u32 0) p)
+        (call code b))
+      (call error_at b
+        (call cat3 (call txt (bytes 128 "Expected an owned ")) (call get (const t_label) id)
+          (call txt (bytes 128 " record.")))))))
+
+(fn write_packed (export)
+  (contract
+    (in (p u32) (id u32) (old u32) (item_name u32) (pos u32) (adding bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (let write (call txt (bytes 128 "write"))
+    (let body_code
+      (if adding
+        (let insert (call row_call write id old (call op_size old) (call cat2 item_name (call txt (bytes 128 " true"))))
+          (call cat2
+            (call cat5 (call txt (bytes 128 "(if (gt (field ")) old
+              (call txt (bytes 128 " limit) ")) (call op_size old) (call txt (bytes 128 ") (pair ")))
+            (call cat4 insert (call txt (bytes 128 " true) (pair ")) old (call txt (bytes 128 " false))")))))
+        (call row_call write id old pos (call cat2 item_name (call txt (bytes 128 " false")))))
+    (let answer (call op_name (call txt (bytes 128 "cv_result")) p)
+      (call cat3 (call op_let answer body_code)
+        (call release_fields p id item_name answer) (call close)))))))
+
+(fn write_fixed (export)
+  (contract
+    (in (p u32) (k u32) (old u32) (item_name u32) (pos u32) (adding bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (if adding
+      (let new (call op_name (call txt (bytes 128 "cv_new")) p)
+      (let grow
+        (call invoke (call txt (bytes 128 "cv_grow"))
+          (call cat4 old (call txt (bytes 128 " (u32 ")) (call num (call get (const t_stride) k))
+            (call txt (bytes 128 ") true"))))
+      (let write (call row_call (call txt (bytes 128 "write")) k new (call op_size old) item_name)
+        (call cat2
+          (call cat6 (call txt (bytes 128 "(match ")) grow
+            (call txt (bytes 128 " (none (pair ")) old (call txt (bytes 128 " false)) ((some ")) new)
+          (call cat5 (call txt (bytes 128 ") (pair ")) new (call space) write (call txt (bytes 128 ")))")))))))
+      (let write (call row_call (call txt (bytes 128 "write")) k old (call scaled k pos) item_name)
+        (call cat3 (call op_let (call op_name (call txt (bytes 128 "cv_done")) p) write) old (call close))))))
+
+(fn write_row (export)
+  (contract
+    (in (p u32) (k u32) (v u32) (i u32) (b u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let old (call op_name (call txt (bytes 128 "cv_old")) p)
+    (let item_name (call op_name (call txt (bytes 128 "cv_row")) p)
+    (let pos (call op_name (call txt (bytes 128 "cv_pos")) p)
+    (let adding (eq i (u32 0))
+    (let packed (call op_is_table k)
+    (let id (if packed (call get (const t_row_id) k) k)
+    (let value (if packed (call consume_row p k id b) (call scalar b))
+    (let action
+      (if packed
+        (call write_packed p id old item_name pos adding)
+        (call write_fixed p k old item_name pos adding))
+      (call cat5
+        (call op_let old v)
+        (if adding (u32 0) (call op_let pos i))
+        (call op_let item_name (call cat5 (call txt (bytes 128 "(as ")) id (call space) value (call close)))
+        action
+        (if adding (call txt (bytes 128 "))")) (call txt (bytes 128 ")))"))))))))))))))
+
+(fn extend_source (export)
+  (contract
+    (in (p u32) (v u32) (b u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (call form (call reference b)) (u32 0))
+      (call finish_expr p (call append_sequence p v b k))
+      (call seq3
+        (call track_array b b)
+        (call charge (call own p) (call op_extent b (u32 4294967295)))
+        b))))
+
+(fn start_mutation (export)
+  (contract
+    (in (p u32) (a u32) (b u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (not (call is (call form a) (bytes 128 "vector"))) (call error_at a (call txt (bytes 128 "Expected an owned vector.")))
+      (let copied (call inherit p a)
+        (if (call op_is p (bytes 128 "freeze"))
+          (call seq2 (call set (const t_form) p (call txt (bytes 128 "slice"))) (call finish_expr p (call code a)))
+        (if (call op_is p (bytes 128 "discard"))
+          (call seq2 (call event (u32 6) (call own a) (u32 0) p) b)
+        (if (or (call op_is p (bytes 128 "store")) (call op_is p (bytes 128 "truncate"))) b
+          (let marked (call set (const t_form) p (call txt (bytes 128 "pair")))
+            (if (call op_is p (bytes 128 "extend")) (call extend_source p (call code a) b k)
+            (if (call op_is_table k) b (call seq2 (call charge (call own p) (u32 1)) b)))))))))))
+
+(fn finish_store (export)
+  (contract
+    (in (p u32) (k u32) (v u32) (i u32) (value u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (call op_is_row k)
+      (call write_row p k v i value)
+      (call invoke (call txt (bytes 128 "cv_store"))
+        (call op_wide_args (call op_args v i) (call encode (call scalar value) k) k)))))
+
+(fn finish_mutation (export)
+  (contract (in (p u32) (v u32) (b u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call op_is p (bytes 128 "discard"))
+      (call seq2 (call inherit p b)
+        (call cat3
+          (call op_let (call op_name (call txt (bytes 128 "cv_drop")) p) (call invoke (call txt (bytes 128 "cv_release")) v))
+          (call code b) (call close)))
+    (if (call op_is p (bytes 128 "truncate"))
+      (call invoke (call txt (bytes 128 "cv_truncate")) (call op_args v (call scaled k (call index_arg b))))
+    (if (call op_is p (bytes 128 "store"))
+      (call finish_store p k v (call get (const t_tmp) p) (call child p (u32 4)))
+    (if (call op_is p (bytes 128 "extend"))
+      (call append_array p v (call scalar b) k false)
+    (if (call op_is_row k)
+      (call write_row p k v (u32 0) b)
+      (call invoke (call txt (bytes 128 "cv_push")) (call op_wide_args v (call encode (call scalar b) k) k)))))))))
+
+(fn walk_mutation (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child p (u32 2))
+    (let b (call child p (u32 3))
+      (if (eq step (u32 0))
+        (let n (if (call op_is p (bytes 128 "store")) (u32 4) (if (call op_is p (bytes 128 "freeze")) (u32 2) (u32 3)))
+          (if (eq (call arity p) n) a (call expect p n)))
+      (if (and (call op_is p (bytes 128 "discard")) (call is (call form a) (bytes 128 "record")))
+        (call walk_discard_record p step)
+      (if (eq step (u32 1)) (call start_mutation p a b (call kind a))
+      (if (and (eq step (u32 2)) (call op_is p (bytes 128 "store")))
+        (call seq2 (call set (const t_tmp) p (call index_arg b)) (call child p (u32 4)))
+        (call finish_expr p (call finish_mutation p (call code a) b (call kind a)))))))))))

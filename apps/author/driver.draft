@@ -429,7 +429,7 @@
       (if (and (call cli_eq op (bytes 8192 "build")) (call cli_exists (call cli_arg (u32 3))))
         (call problem (bytes 8192 "Choose a new output path.\n"))
       (if (not (call cli_exists (call cli_join bin (bytes 8192 "author"))))
-        (let printed (call cli_print (u32 2) (bytes 8192 "Build first with apps/author/build.py PATH_TO_COMPILER_C.\n")) 2)
+        (let printed (call cli_print (u32 2) (bytes 8192 "Build first with .build/build-author PATH_TO_COMPILER_C.\n")) 2)
         (let work (call cli_temp (fill u8 8192 0))
           (if (eq (at work 0) 0)
             (call problem (bytes 8192 "Cannot create a private working directory.\n"))

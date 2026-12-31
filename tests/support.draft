@@ -1,0 +1,323 @@
+(fn t_path (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_join (call cli_env (bytes 8192 "APACE_TEST_WORK")) name)))
+
+(fn t_out (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (call t_path (bytes 8192 ".stdout"))))
+
+(fn t_err (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (call t_path (bytes 8192 ".stderr"))))
+
+(fn t_drain (export)
+  (contract (in (dir (array u8 8192))) (out (pair (array u8 8192) u32))
+    (require true) (ensure true))
+  (body
+    (let bad (pair (fill u8 8192 0) (u32 4294967295))
+    (let fd (call io_open (call io_cwd) dir (u32 1))
+      (if (eq fd (u32 4294967295)) bad
+      (if (not (call io_names fd))
+        (let closed (call io_close fd) bad)
+        (let child
+          (loop (ok true) (i (range (u32 4294967295)))
+            (let item (call io_next)
+            (let name (first item)
+              (if (or (eq (second item) (u32 0)) (gt (second item) (u32 8191))) (stop item)
+              (if (or (call cli_eq name (bytes 8192 ".")) (call cli_eq name (bytes 8192 ".."))) (next ok)
+                (let info (call io_lookup fd name)
+                  (if (not (field info valid)) (stop bad)
+                  (if (eq (band (field info mode) (u32 61440)) (u32 16384))
+                    (stop item)
+                    (if (call io_unlink fd name false) (next ok) (stop bad)))))))))
+            (finish bad))
+          (if (call io_end) child bad))))))))
+
+(fn t_cleanup (export)
+  (contract (in (root (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len root)
+    (let tag (bytes 8192 "/.apace.")
+      (and (and (eq (at root 0) 47)
+                (and (le (u32 24) n) (call t_match_bytes root (sub n (u32 24)) tag (u32 8))))
+        (loop (dir root) (i (range (u32 4294967295)))
+          (let child (call t_drain dir)
+          (let size (second child)
+            (if (gt size (u32 8191)) (stop false)
+            (if (gt size (u32 0))
+              (next (call cli_join dir (first child)))
+              (if (not (call io_unlink (call io_cwd) dir true)) (stop false)
+                (if (call cli_eq dir root)
+                  (stop true) (next (call cli_dir dir))))))))
+          (finish false)))))))
+
+(fn t_line (export)
+  (contract (in (s (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_print (u32 2) s)
+         (call cli_print (u32 2) (bytes 8192 "\n")))))
+
+(fn t_check (export)
+  (contract (in (ok bool) (message (array u8 8192))) (out bool) (require true) (ensure result))
+  (body
+    (or ok
+      (let title (call cli_print (u32 2) (bytes 8192 "Test failed in "))
+      (let command (call t_line (call cli_arg (u32 0)))
+      (let context (call cli_env (bytes 8192 "APACE_TEST_CONTEXT"))
+      (let shown (or (eq (at context 0) 0) (call t_line context))
+      (let detail (call t_line message)
+      (let removed (call t_cleanup (call cli_env (bytes 8192 "APACE_TEST_WORK")))
+      (let quit (call io_exit 1)
+        false))))))))))
+
+(fn t_context (export)
+  (contract (in (message (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call t_check (call io_setenv (bytes 8192 "APACE_TEST_CONTEXT") message) message)))
+
+(fn t_usage (export)
+  (contract (in (message (array u8 8192))) (out bool) (require true) (ensure result))
+  (body
+    (let printed (call t_line message)
+    (let removed (call t_cleanup (call cli_env (bytes 8192 "APACE_TEST_WORK")))
+    (let quit (call io_exit 2)
+      false)))))
+
+(fn t_clear (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (call t_check
+      (or (not (call cli_exists path)) (call io_unlink (call io_cwd) path false))
+      path)))
+
+(fn t_bytes (export)
+  (contract (in (path (array u8 8192)) (data (array u8 8192)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cleared (call t_clear path)
+    (let fd (call io_open (call io_cwd) path (u32 2))
+    (let valid (call t_check (not (eq fd (u32 4294967295))) path)
+    (let sent (call io_write fd data count)
+      (call t_check (and (call io_close fd) sent) path)))))))
+
+(fn t_write (export)
+  (contract (in (path (array u8 8192)) (text (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body (call t_bytes path text (call cli_len text))))
+
+(fn t_open (export)
+  (contract (in (path (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let valid (call t_check (not (eq fd (u32 4294967295))) path)
+      fd))))
+
+(fn t_read (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let fd (call t_open path)
+    (let part (call io_read fd (u32 8192))
+    (let ok (call t_check (and (call io_close fd) (le (second part) (u32 8192))) path)
+      (first part))))))
+
+(fn t_size (export)
+  (contract (in (path (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) path)
+    (let ok (call t_check (and (field info valid) (eq (field info size_hi) (u32 0))) path)
+      (field info size_lo)))))
+
+(fn t_match_bytes (export)
+  (contract (in (a (array u8 8192)) (pos u32) (b (array u8 8192)) (n u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range n))
+      (if (eq (at a (add pos i)) (at b i)) (next ok) (stop false))
+      (finish ok))))
+
+(fn t_equal (export)
+  (contract (in (path (array u8 8192)) (data (array u8 8192)) (n u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (call t_check
+      (and (and (le n (len data)) (eq (call t_size path) n))
+        (call t_match_bytes (call t_read path) (u32 0) data n))
+      (call cli_cat (bytes 8192 "Unexpected bytes in ") path))))
+
+(fn t_is (export)
+  (contract (in (path (array u8 8192)) (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body (call t_equal path text (call cli_len text))))
+
+(fn t_same (export)
+  (contract (in (left (array u8 8192)) (right (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let a (call t_open left)
+    (let b (call t_open right)
+    (let equal
+      (loop (ok true) (i (range (u32 4294967295)))
+        (let x (call io_read a (u32 8192))
+        (let y (call io_read b (u32 8192))
+          (if (or (gt (second x) (u32 8192)) (not (eq (second x) (second y)))) (stop false)
+          (if (eq (second x) (u32 0)) (stop true)
+          (if (call t_match_bytes (first x) (u32 0) (first y) (second x))
+            (next ok) (stop false))))))
+        (finish false))
+    (let closed (call io_close a)
+      (call t_check (and (call io_close b) (and closed equal))
+        (call cli_cat (bytes 8192 "Files differ\n") (call cli_cat left (call cli_cat (bytes 8192 "\n") right))))))))))
+
+(fn t_locate (export)
+  (contract (in (text (array u8 8192)) (n u32) (start u32) (needle (array u8 8192)) (m u32))
+    (out u32) (require (le start n)) (ensure true))
+  (body
+    (if (eq m (u32 0)) start
+    (if (gt m (sub n start)) (u32 4294967295)
+      (loop (miss (u32 4294967295)) (j (range (add (sub (sub n start) m) (u32 1))))
+        (let i (add start j)
+          (if (and (eq (at text i) (at needle 0)) (call t_match_bytes text i needle m))
+            (stop i) (next miss)))
+        (finish miss))))))
+
+(fn t_search (export)
+  (contract (in (text (array u8 8192)) (n u32) (needle (array u8 8192)) (m u32))
+    (out bool) (require true) (ensure true))
+  (body (not (eq (call t_locate text n (u32 0) needle m) (u32 4294967295)))))
+
+(fn t_find (export)
+  (contract (in (text (array u8 8192)) (part (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body (call t_locate text (call cli_len text) (u32 0) part (call cli_len part))))
+
+(fn t_slice (export)
+  (contract (in (text (array u8 8192)) (start u32) (count u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let blank (fill u8 8192 0)
+      (copy blank 0 (view text start count)))))
+
+(fn t_replace (export)
+  (contract (in (text (array u8 8192)) (old (array u8 8192)) (fresh (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let n (call cli_len text)
+    (let m (call cli_len old)
+    (let k (call cli_len fresh)
+    (let valid (call t_check (gt m (u32 0)) (bytes 8192 "Expected a nonempty search string."))
+      (loop (state (pair (u32 0) (pair (u32 0) (fill u8 8192 0)))) (i (range (add n (u32 1))))
+        (let start (first state)
+        (let used (first (second state))
+        (let saved (second (second state))
+        (let pos (call t_locate text n start old m)
+        (let last (eq pos (u32 4294967295))
+        (let count (sub (if last n pos) start)
+        (let end (add used count)
+        (let length (if last end (add end k))
+        (let fits (call t_check (gt (len saved) length) (bytes 8192 "Replacement text exceeds one block."))
+        (let part (copy saved used (view text start count))
+          (if last (stop part)
+            (next (pair (add pos m) (pair length (copy part end (view fresh 0 k))))))))))))))))
+        (finish (second (second state))))))))))
+
+(fn t_contains (export)
+  (contract (in (text (array u8 8192)) (part (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body (call t_search text (call cli_len text) part (call cli_len part))))
+
+(fn t_has (export)
+  (contract (in (path (array u8 8192)) (part (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call t_open path)
+    (let m (call cli_len part)
+    (let found
+      (loop (pos (u32 0)) (i (range (u32 4294967295)))
+        (let block (call io_read fd (u32 8192))
+        (let n (second block)
+          (if (gt n (u32 8192)) (stop false)
+          (if (call t_search (first block) n part m) (stop true)
+          (if (gt (u32 8192) n) (stop false)
+            (let offset (add pos (sub (u32 8193) m))
+              (if (call io_seek fd offset (u32 0))
+                (next offset) (stop false))))))))
+        (finish false))
+    (let closed (call io_close fd)
+      (if (and closed found) true
+        (let info (call t_line (call cli_cat (bytes 8192 "Missing text in ") path))
+          (call t_check false part)))))))))
+
+(fn t_author (export)
+  (contract (in (action (array u8 8192))) (out (pair (array u8 8192) u32))
+    (require true) (ensure true))
+  (body (call cli_add (call cli_cmd (bytes 8192 "apps/author/apace-author")) action)))
+
+(fn t_command (export)
+  (contract (in (cmd (pair (array u8 8192) u32))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let args (first cmd)
+      (loop (state (pair (u32 1) args)) (i (range (len args)))
+        (if (eq (at args i) 0)
+          (if (le (second cmd) (first state))
+            (stop (second state))
+            (next (pair (add (first state) (u32 1)) (put (second state) i 32))))
+          (next state))
+        (finish (second state))))))
+
+(fn t_status (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (actual u32) (expected u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (and (le actual (u32 255)) (eq actual expected)) true
+      (let tool (call t_line (call t_command cmd))
+      (let message (call t_line (call cli_cat (bytes 8192 "Expected status ")
+          (call cli_cat (call cli_num expected) (call cli_cat (bytes 8192 ", got ") (call cli_num actual)))))
+      (let err (call t_err)
+      (let detail (and (call cli_exists err) (and (gt (call t_size err) (u32 0)) (call t_line (call t_read err))))
+        (call t_check false (bytes 8192 "Command failed.")))))))))
+
+(fn t_file (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (path (array u8 8192)) (status u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let dst (call t_out)
+    (let err (call t_err)
+    (let src
+      (if (or (call cli_eq path dst) (call cli_eq path err))
+        (let saved (call t_path (bytes 8192 ".stdin"))
+        (let cwd (call io_cwd)
+        (let moved (call t_check (call io_move cwd path cwd saved (u32 1)) path)
+          saved)))
+        path)
+    (let ready (and (call t_clear dst) (call t_clear err))
+      (call t_status cmd (call cli_run cmd src dst err) status)))))))
+
+(fn t_run (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (status u32))
+    (out bool) (require true) (ensure true))
+  (body (call t_file cmd (bytes 8192 "/dev/null") status)))
+
+(fn t_input (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (text (array u8 8192)) (status u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let path (call t_path (bytes 8192 ".stdin"))
+      (and (call t_write path text) (call t_file cmd path status)))))
+
+(fn t_suite (export)
+  (contract (in (dir (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (if (eq (at dir 0) 0)
+      (let warning (call t_line (bytes 8192 "Could not create a private test directory.")) 1)
+      (let ready
+        (and (call io_setenv (bytes 8192 "APACE_TEST_WORK") dir)
+        (and (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+             (call io_setenv (bytes 8192 "APACE_TASK_DIR") (call cli_join dir (bytes 8192 "tasks")))))
+      (let ok (and ready (call suite))
+      (let removed (call t_cleanup dir)
+        (if (and ok removed) 0
+          (let warning (call t_line (call cli_cat (bytes 8192 "Suite failed in ") (call cli_arg (u32 0)))) 1))))))))
+
+(fn test_entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (call t_suite (call cli_temp (fill u8 8192 0))) (pair input (u32 0)))))

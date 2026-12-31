@@ -1,0 +1,128 @@
+(fn raw_prefix (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_cat (bytes 8192 "(apace 0)\n")
+          (call t_read (bytes 8192 "compiler/process/import.apace")))))
+
+(fn raw_path (export)
+  (contract (in (arg u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let path (call cli_arg arg)
+      (if (eq (at path 0) 47) path (call cli_join (first (call io_getcwd)) path)))))
+
+(fn raw_process (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (call raw_path (u32 1))))
+
+(fn raw_stream (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq (call io_argc) (u32 3)) (call raw_path (u32 2))
+      (call cli_join (call cli_dir (call cli_dir (call raw_process))) (bytes 8192 "c")))))
+
+(fn raw_executable (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) path)
+    (let mode (field info mode)
+      (and (field info valid)
+      (and (eq (band mode (u32 61440)) (u32 32768))
+           (gt (band mode (u32 73)) (u32 0))))))))
+
+(fn raw_args (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let count (call io_argc)
+      (if (and (or (eq count (u32 2)) (eq count (u32 3)))
+          (and (call raw_executable (call raw_process))
+               (or (and (eq count (u32 2)) (not (call io_darwin))) (call raw_executable (call raw_stream)))))
+        true
+        (call t_usage (call cli_cat (bytes 8192 "Usage: ")
+          (call cli_cat (call cli_arg (u32 0)) (bytes 8192 " PROCESS_COMPILER [STREAM_COMPILER_C]"))))))))
+
+(fn raw_compile (export)
+  (contract (in (compiler (array u8 8192)) (source (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call t_input (call cli_cmd compiler) source (u32 0))
+    (and (call t_is (call t_err) (bytes 8192 ""))
+         (call t_check (gt (call t_size (call t_out)) (u32 0)) (bytes 8192 "Missing compiler output"))))))
+
+(fn raw_object (export)
+  (contract (in (source (array u8 8192)) (file (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call raw_compile (call raw_process) source)
+         (call t_check (call cli_copy (call t_out) file) (bytes 8192 "Could not save object")))))
+
+(fn raw_reproduce (export)
+  (contract (in (source (array u8 8192)) (file (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call raw_object source file)
+    (and (call raw_compile (call raw_process) source)
+         (call t_same file (call t_out))))))
+
+(fn raw_diagnostic (export)
+  (contract (in (data (array u8 8192)) (frame bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (eq (at data 0) (if frame 4 2))
+      (and (or frame
+             (and (or (eq (at data 1) 216) (and (call io_darwin) (eq (at data 1) 217)))
+             (and (eq (at data 2) 0)
+             (and (eq (at data 3) 0) (eq (at data 4) 0)))))
+      (and (eq (at data 5) (if frame 8 0))
+      (and (eq (at data 6) 0)
+      (and (eq (at data 7) 0) (eq (at data 8) 0))))))))
+
+(fn raw_reject (export)
+  (contract (in (source (array u8 8192)) (frame bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let stream (call raw_stream)
+      (and (or (or frame (not (call cli_exists stream))) (call raw_compile stream source))
+      (and (call t_input (call cli_cmd (call raw_process)) source (u32 1))
+      (and (call t_is (call t_out) (bytes 8192 ""))
+      (and (call t_check (eq (call t_size (call t_err)) (u32 9)) (bytes 8192 "Expected one diagnostic"))
+           (call t_check (call raw_diagnostic (call t_read (call t_err)) frame)
+             (bytes 8192 "Unexpected process diagnostic")))))))))
+
+(fn raw_signatures (export)
+  (contract (in (source (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call raw_reject
+           (call t_replace source (bytes 8192 "@00000000000000000000000000000001")
+                                  (bytes 8192 "@00000000000000000000000000000002")) false)
+    (and (call raw_reject
+           (call t_replace source (bytes 8192 "(body (u32 4294967295))") (bytes 8192 "(body (u32 4294967294))")) false)
+    (and (call raw_reject
+           (call t_replace source (bytes 8192 "(input (array u8 0))")
+                                  (bytes 8192 "(input (array u8 1))")) false)
+         (call raw_reject
+           (call t_replace
+             (call t_replace source (bytes 8192 "(pair (array u8 0) u32)")
+                                    (bytes 8192 "(pair (array u8 1) u32)"))
+             (bytes 8192 "(fill u8 0 0)") (bytes 8192 "(fill u8 1 0)")) false))))))
+
+(fn raw_run (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (status u32) (expected (array u8 8192)) (closed bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let src (call t_path (bytes 8192 "unread"))
+    (let dst (call t_out)
+    (let err (call t_err)
+    (let payload (bytes 8192 "left unread")
+    (let ready (and (or closed (call t_write src payload)) (and (call t_clear dst) (call t_clear err)))
+    (let dir (call io_cwd)
+    (let input (if closed (call io_closed) (call t_open src))
+    (let output (call io_open dir dst (u32 2))
+    (let error (call io_open dir err (u32 2))
+    (let code (call io_run (first cmd) (second cmd) input output error)
+    (let untouched (or closed (call cli_eq (first (call io_read input (u32 8192))) payload))
+      (and (call io_close output)
+      (and (call io_close error)
+      (and (or closed (call io_close input))
+      (and (call t_status cmd code status)
+      (and (call t_check untouched (bytes 8192 "Unexpected input consumed by the process entry"))
+      (and (call t_is err (bytes 8192 ""))
+           (call t_is dst expected))))))))))))))))))))

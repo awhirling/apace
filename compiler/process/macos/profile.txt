@@ -1,0 +1,51 @@
+1 compile
+-(use failure @
++(use process_entry @e1d6c63db64fe7539a19595c04a15458) (use failure @
+1 compile
+-(eq (at rhs inside) (u32 4))
++(and (eq (at rhs inside) (u32 4)) (call process_entry source length (at rhs input_type) (at rhs bytes_type)))
+1 emit_macho
+-(use adapter @da64000000000000000000000000001b)
++(use adapter @8ac8d114e38a1308daf0bf5e6402f99e)
+1 emit_macho
+-(use object_tail @da64000000000000000000000000001d)
++(use object_tail @bde3b8b3b3763c623ef880fb2ac595e9)
+1 emit_macho
+-(use literal_word @da640000000000000000000000000023)
++(use literal_word @da640000000000000000000000000023) (use process_word @f4d4052f2e40b542f542bb2072dcf641)
+1 emit_macho
+-(let word (at (first current) 0)
++(let word (call process_word row positions (at (first current) 0))
+1 hot_pages
+-28673
++32769
+1 page_flags
+-28673
++32769
+2 page_map
+-28673
++32769
+1 allocate
+-28673
++32769
+1 hot_pages
+-469762048
++536870912
+1 lower_rows
+-(le sa max_bytes)
++(gt (u32 536870912) sa)
+1 emit_program
+-(let placement (call relocate (first (second (first (second slotspass)))) (first (second (second (second slotspass)))) nodes roles defns defined (second (first (first (second slotspass)))) link ends) (let places (first placement)
++(let places (first (second (first (second slotspass))))
+1 emit_program
+-) (call failure (first slotspass))
++ (call failure (first slotspass))
+1 allocate_slots
+-(let shared (if write_here (u32 0) (if (eq (at roles alias_node) 82) (at progress alias_node) (if (le (u32 1024) item_words) (call borrow_result i parent callers roles kinds link) (u32 0))))
++(let shared (u32 0)
+1 allocate_slots
+-(call initial_count i dest entry callers up roles kinds ends val starts places)
++(if (eq fn_now entry) (call initial_count i dest entry callers up roles kinds ends val starts places) (at val (add i (u32 3))))
+1 process_entry
+-(fill u8 216 0)
++@prefix

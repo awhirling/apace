@@ -4,9 +4,9 @@ Inspect one function, [replace an expression](select.md) or [edit a split progra
 
 ## Build
 
-From the repository root, run `apps/author/build.py "$c"` with a verified [Compiler C](../../compiler/c/readme.md#build-and-use-c2) executable. The build needs Python 3.9 or later and the [native build tools](../../readme.md#use-apace-in-another-project) for your host. It installs the native commands in the checkout. A copy of C2 and its workers live in `apps/author/.build`. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep those workers elsewhere.
+First [build the tools](../../readme.md#build-the-tools). From the repository root, run `.build/build-author .build/c2` to rebuild after editing the author, package or verification sources. It installs the native commands in the checkout. A copy of C2 and its workers live in `apps/author/.build`. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep those workers elsewhere.
 
-The first compilation runs the supplied executable at its original path. The build checks that the staged copy still matches before using it for the remaining steps. For [failed-build tests](../../tests/tools.py), use a test-owned script. macOS can reject a copy of a system executable launched from a temporary directory.
+The first compilation runs the supplied executable at its original path. The build checks that the staged copy still matches before using it for the remaining steps. For [failed-build tests](../../tests/tools.draft), use a test-owned executable. macOS can reject a copy of a system executable launched from a temporary directory.
 
 ## Try an edit
 
@@ -29,7 +29,7 @@ The inverter prints one byte, `be` in hex. `build` accepts readable or canonical
 The first line of the focus contains a snapshot handle. Keep it with the context you read. Replace the helper body with an equivalent expression using exclusive OR. The existing contract and ID carry over.
 
 ```sh
-base=$(awk 'NR == 1 { print $2 }' "$out/focus")
+read -r tag base rest < "$out/focus"
 "$a" change "$out/flip.apace" > "$out/draft.apace" <<EOF
 (change $base
   (set invert
@@ -57,7 +57,7 @@ tail -n 1 docs/fixtures/reverse.apace > "$dir/src/main.apace"
 "$a" focus "$dir/src" exchange --outline
 "$a" focus "$dir/src" exchange --expression 0.2 > "$dir/view"
 cat "$dir/view"
-base=$(awk 'NR==1 {print $2}' "$dir/view")
+read -r tag base rest < "$dir/view"
 echo '(let left (at src 0) left)' |
     "$a" replace "$dir/src" exchange 0.2 "$base" --out "$dir/draft"
 cmp "$dir/src/main.apace" "$dir/draft/main.apace"
@@ -66,7 +66,7 @@ diff -ru "$dir/src" "$dir/draft" || test "$?" = 1
 
 For several edits, send the usual proposal to `change DIR --out NEW_DIR`. Use `--into NAME.apace` to put all additions in a named existing or new file. For a program with generated or library definitions, add `--context FILE` immediately after the directory on every command. Context is available for resolution and checking and remains read-only.
 
-The snapshot covers file names, original bytes and context. A rename or whitespace edit invalidates an earlier proposal. The [project reader](project.apace) tracks boundaries through nested forms and quoted text. The [adapter](project.awk) places each changed part by ID, keeps unrelated text unchanged and checks that reassembly produces the exact proposed program. Directory edits also compile before writing a new directory containing only the managed sources. Run the component's behavior tests before adopting the draft.
+The snapshot covers file names, original bytes and context. A rename or whitespace edit invalidates an earlier proposal. The [project reader](project.apace) tracks boundaries through nested forms and quoted text. The [project command](project.draft) places each changed part by ID, keeps unrelated text unchanged and checks that reassembly produces the exact proposed program. Directory edits also compile before publishing a new directory containing only the managed sources. Run the component's behavior tests before adopting the draft.
 
 `list`, `focus`, `callers`, `canon` and `check` also accept directories. The combined input, including separators, must fit 4 MiB before expansion. Ordinary authoring and compiler limits still apply. For independent assignments from one Accord revision, use [scoped tasks and rebase](../../verification/accord/readme.md#share-a-base-revision).
 
@@ -230,10 +230,10 @@ set -eu
 a=apps/author/apace-author
 out=$(mktemp -d)
 export APACE_TASK_DIR="$out/tasks"
-apps/inspect/build.py --source > "$out/base"
+.build/build-inspect --source > "$out/base"
 "$a" focus "$out/base" fits > "$out/focus"
 cat "$out/focus"
-rev=$(awk 'NR==1 {print $2}' "$out/focus")
+read -r tag rev rest < "$out/focus"
 task=$("$a" issue "$out/base" <<EOF
 (task bounds (base $rev) (mode develop) (write fits body) (preserve exports))
 EOF
@@ -253,7 +253,7 @@ At issuance the tool compiles the complete program. It resolves each grant to an
 
 `propose` checks the writes. `diff --task` also reports the decision and affected definitions. `verify` prints a program only if each semantic edit preserves admission, allowed results and returned answers. In this example the checker covers every triple of 32-bit inputs to `fits`. Six callers retain their behavior by [preservation](../../verification/scalar/readme.md#preserve-unchanged-callers). Their own contracts could still have faults.
 
-`rebase` checks the original proposal and the candidate at the newer head. A conflicting write, changed behavior or incomplete check leaves stdout empty. The [regression test](../../verification/scalar/tests/application.py) also tries a matching contract and body that refuse the exact end of a file. The checker rejects them at `(0, 0, 0)`.
+`rebase` checks the original proposal and the candidate at the newer head. A conflicting write, changed behavior or incomplete check leaves stdout empty. The [regression test](../../verification/scalar/tests/application.draft) also tries a matching contract and body that refuse the exact end of a file. The checker rejects them at `(0, 0, 0)`.
 
 These tasks allow exact refactors of existing functions in pure streams. Repair cases and `adopt` are specific to planners. Verification grants no approval to publish. You can also [run the same commands on Accord snapshots](../../verification/accord/readme.md#check-an-issued-task).
 
@@ -268,7 +268,7 @@ out=$(mktemp -d)
 export APACE_TASK_DIR="$out/tasks"
 src=verification/fixtures/base.apace
 "$a" focus "$src" plan_write > "$out/base"
-base=$(awk 'NR == 1 {print $2}' "$out/base")
+read -r tag base rest < "$out/base"
 
 task=$("$a" issue "$src" <<EOF
 (task remove_guard
@@ -340,7 +340,7 @@ out=$(mktemp -d)
 export APACE_TASK_DIR="$out/tasks"
 src=verification/tests/changed.apace
 "$a" focus "$src" plan_write > "$out/base"
-base=$(awk 'NR == 1 {print $2}' "$out/base")
+read -r tag base rest < "$out/base"
 task=$("$a" issue "$src" <<EOF
 (task repair_exact_fit
   (base $base)
@@ -407,8 +407,8 @@ This version covers functions and record types in one `(apace 0)` stream. Packag
 
 ## Development
 
-Run `apps/author/tests/run.py` after building. It checks round trips through the compiler sources, runs a generated byte inverter, reproduces the planner proposals and exercises rejected edits. Run [the authoring workflows](../../verification/benchmark/readme.md#from-checkout-to-a-reviewed-draft) to measure complete edits and recovery from a failed preservation check.
+Run `.build/test .build/c2 author` after building. It checks round trips through the compiler sources, runs a generated byte inverter, reproduces the planner proposals and exercises rejected edits. Run [the authoring workflows](../../verification/benchmark/readme.md#from-checkout-to-a-reviewed-draft) to measure complete edits and recovery from a failed preservation check.
 
-The [Apace program](author.apace) reads and indexes expressions, resolves edits and call bindings, orders definitions, and renders source. The [expander](expand.apace) and [compact printer](compact.apace) handle quoted arrays. A second entry on the expander maps diagnostic positions back to the original file. The [native driver](driver.draft) handles files and snapshots. It dispatches [reader requests](read.draft), [compilation](compile.draft), [diagnostics](diagnose.draft) and [task verification](tasks.draft) using the [shared command helpers](../cli.md). The build joins indented lines once to bootstrap the reader, then requires its own `canon` output to match. Keep the source in the tool's `format` layout.
+The [Apace program](author.apace) reads and indexes expressions, resolves edits and call bindings, orders definitions, and renders source. The [expander](expand.apace) and [compact printer](compact.apace) handle quoted arrays. A second entry on the expander maps diagnostic positions back to the original file. The [native driver](driver.draft) handles files and snapshots. The [declaration pass](declarations.draft) and the package reader share a [form parser](forms.draft). It dispatches [reader requests](read.draft), [compilation](compile.draft), [diagnostics](diagnose.draft) and [task verification](tasks.draft) using the [shared command helpers](../cli.md). The build joins indented lines once to bootstrap the reader, then requires its own `canon` output to match. Keep the source in the tool's `format` layout.
 
 The build also produces a smaller reader from the same source. The driver uses it only when the entire request fits 65,524 bytes. Each token consumes at least one byte. The full reader works on its own, including in packages that copy just `author`. Both variants reserve twelve token slots for lookahead and check the rendered byte count before writing output.

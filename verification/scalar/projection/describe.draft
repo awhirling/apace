@@ -1,0 +1,545 @@
+(fn witness_field (export)
+  (contract
+    (in (line (array u8 8192)) (key (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let marker (call cli_cat (bytes 8192 "\"") (call cli_cat key (bytes 8192 "\":")))
+    (let n (call cli_len line)
+    (let found (call find_text line (u32 0) marker)
+      (if (eq found n)
+        (bytes 8192 "")
+        (let pos (add found (call cli_len marker))
+        (let first_byte (if (eq (at line pos) 34) (add pos (u32 1)) pos)
+        (let end
+          (loop (limit n) (i (range (sub n first_byte)))
+            (let at_byte (add first_byte i)
+            (let c (at line at_byte)
+              (if (or (eq c 34) (or (eq c 44) (eq c 125)))
+                (stop at_byte)
+                (next limit))))
+            (finish limit))
+          (call slice_text line first_byte end))))))))))
+
+(fn witness_decimal (export)
+  (contract
+    (in (s (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len s)
+      (and (gt n (u32 0))
+        (loop (ok true) (i (range n))
+          (let c (at s i)
+            (if (and (le 48 c) (le c 57)) (next ok) (stop false)))
+          (finish ok))))))
+
+(fn witness_number (export)
+  (contract
+    (in (s (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (not (call witness_decimal s))
+      (call fail (bytes 8192 "Expected an unsigned word in the witness."))
+      (loop (word (u32 0)) (i (range (call cli_len s)))
+        (let digit (convert u32 (sub (at s i) 48))
+          (if (gt word (div (sub (u32 4294967295) digit) (u32 10)))
+            (stop (call fail (bytes 8192 "Witness word is out of range.")))
+            (next (add (mul word (u32 10)) digit))))
+        (finish word)))))
+
+(fn witness_store (export)
+  (contract
+    (in (i u32) (s (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (le (call cli_len s) (u32 511))
+      (call io_store (u32 11) i s))))
+
+(fn witness_slot (export)
+  (contract
+    (in (i u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (and (gt i (u32 0)) (le i (u32 8)))
+      (first (call io_fetch (u32 11) i))
+      (let invalid (call fail (bytes 8192 "Witness has too many words.")) (bytes 8192 "")))))
+
+(fn witness_word (export)
+  (contract
+    (in (i u32) (s (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (le i (u32 8))
+      (and (or (or (call cli_eq s (bytes 8192 "false")) (call cli_eq s (bytes 8192 "true")))
+             (and (le (call cli_len s) (u32 10)) (call witness_decimal s)))
+        (call witness_store i s)))))
+
+(fn witness_read (export)
+  (contract
+    (in (line (array u8 8192)) (offset u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let marker (bytes 8192 "\"input\":[")
+    (let found (call find_text line (u32 0) marker)
+    (let pos (add found (call cli_len marker))
+    (let n (call cli_len line)
+      (if (or (le n pos) (gt offset (u32 8)))
+        (u32 4294967295)
+        (if (eq (at line pos) 93)
+          (u32 0)
+          (loop (state (pair pos (u32 0))) (i (range (sub n pos)))
+            (let index (add pos i)
+            (let c (at line index)
+            (let start (first state)
+            (let count (second state)
+              (if (or (eq c 44) (eq c 93))
+                (let total (add count (u32 1))
+                  (if (call witness_word (add offset total) (call slice_text line start index))
+                    (if (eq c 93) (stop total) (next (pair (add index (u32 1)) total)))
+                    (stop (u32 4294967295))))
+                (if (and (eq c 32) (eq index start))
+                  (next (pair (add start (u32 1)) count))
+                  (next state)))))))
+            (finish (u32 4294967295)))))))))))
+
+(fn witness_class (export)
+  (contract
+    (in (line (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let why (call witness_field line (bytes 8192 "reason"))
+      (if (and (call cli_eq why (bytes 8192 "returned"))
+            (and (not (call cli_eq (call witness_field line (bytes 8192 "before")) (bytes 8192 "3")))
+                 (not (call cli_eq (call witness_field line (bytes 8192 "after")) (bytes 8192 "3")))))
+        (if (call cli_eq (call witness_field line (bytes 8192 "after")) (bytes 8192 "2")) (bytes 8192 "added") (bytes 8192 "removed"))
+        why))))
+
+(fn witness_reason (export)
+  (contract
+    (in)
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (first (call io_fetch (u32 11) (u32 9)))))
+
+(fn witness_width (export)
+  (contract
+    (in)
+    (out u32) (require true) (ensure true))
+  (body
+    (call mem (u32 500))))
+
+(fn init_witness (export)
+  (contract
+    (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let line (call capture (bytes 8192 "projection"))
+    (let why (call witness_class line)
+    (let empty (call cli_eq why (bytes 8192 "empty_domain"))
+    (let ok
+      (and (gt (call cli_len why) (u32 0))
+        (and (call io_resize (u32 11) (u32 12))
+          (and (call reserve (u32 12) (u32 16384))
+            (and (call witness_store (u32 9) why)
+              (and (call witness_store (u32 10) (call witness_field line (bytes 8192 "checked")))
+                (call witness_store (u32 11) (call witness_field line (bytes 8192 "failing_inputs"))))))))
+    (let n (if (and ok (not empty)) (call witness_read line (u32 0)) (u32 0))
+      (if (and ok (le n (u32 8)))
+        (call save (u32 500) n)
+        (let invalid (call fail (bytes 8192 "Incomplete witness.")) false)))))))))
+
+(fn clause (export)
+  (contract
+    (in (i u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (and (gt i (u32 0)) (le i (u32 4096)))
+      (call load_word (u32 12) (add i (u32 256)))
+      (call fail (bytes 8192 "Invalid guarantee clause.")))))
+
+(fn clauses (export)
+  (contract
+    (in (p u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (not (call store_word (u32 12) (u32 0) p))
+      (call fail (bytes 8192 "Cannot inspect guarantee clauses."))
+      (loop (state (pair (u32 1) (u32 0))) (i (range (u32 8192)))
+        (let depth (first state)
+        (let seen (second state)
+          (if (eq depth (u32 0))
+            (stop seen)
+            (let index (sub depth (u32 1))
+            (let node (call load_word (u32 12) index)
+              (if (call cli_eq (call head node) (bytes 8192 "and"))
+                (if (and (le depth (u32 256))
+                      (and (call store_word (u32 12) index (call child node (u32 3)))
+                        (call store_word (u32 12) depth (call child node (u32 2)))))
+                  (next (pair (add depth (u32 1)) seen))
+                  (stop (call fail (bytes 8192 "Too many nested guarantee clauses."))))
+                (if (and (gt node (u32 0))
+                      (and (gt (u32 4096) seen) (call store_word (u32 12) (add (u32 257) seen) node)))
+                  (next (pair index (add seen (u32 1))))
+                  (stop (call fail (bytes 8192 "Cannot inspect guarantee clauses."))))))))))
+        (finish (call fail (bytes 8192 "Too many guarantee clauses.")))))))
+
+(fn witness_bits (export)
+  (contract
+    (in)
+    (out u32) (require true) (ensure true))
+  (body
+    (let known (call source_width)
+      (loop (bits (u32 0)) (i (range (sub (call input_count) known)))
+        (let k (call parameter_kind (add (add known i) (u32 1)))
+          (next (add bits (if (call cli_eq k (bytes 8192 "bool")) (u32 1) (if (call cli_eq k (bytes 8192 "u8")) (u32 8) (u32 32))))))
+        (finish bits)))))
+
+(fn witness_halve (export)
+  (contract
+    (in (digits (array u8 8192)) (n u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (not (eq (band (at digits (sub n (u32 1))) 1) 0))
+      (bytes 8192 "")
+      (loop (half (fill u8 8192 0)) (i (range n))
+        (let carry (if (eq i (u32 0)) 0 (band (at digits (sub i (u32 1))) 1))
+        (let digit (sub (at digits i) 48)
+          (next (put half i (add 48 (add (mul carry 5) (div digit 2)))))))
+        (finish half)))))
+
+(fn witness_count (export)
+  (contract
+    (in (i u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let decimal (first (call io_fetch (u32 11) i))
+    (let n (call cli_len decimal)
+      (if (not (call witness_decimal decimal))
+        (bytes 8192 "")
+        (loop (digits decimal) (step (range (call witness_bits)))
+          (let half (call witness_halve digits n)
+            (if (eq (at half 0) 0) (stop half) (next half)))
+          (finish
+            (loop (start (u32 0)) (j (range (sub n (u32 1))))
+              (if (eq (at digits j) 48)
+                (next (add j (u32 1)))
+                (stop (call slice_text digits start n)))
+              (finish (call slice_text digits start n))))))))))
+
+(fn witness_grouped (export)
+  (contract
+    (in (decimal (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let n (call cli_len decimal)
+      (loop (text (fill u8 8192 0)) (i (range n))
+        (let gap (and (gt i (u32 0)) (eq (rem (sub n i) (u32 3)) (u32 0)))
+        (let offset (call cli_len text)
+          (if gap
+            (next (put (put text offset 44) (add offset (u32 1)) (at decimal i)))
+            (next (put text offset (at decimal i))))))
+        (finish text)))))
+
+(fn witness_counts (export)
+  (contract
+    (in (why (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (and (call cli_eq why (bytes 8192 "ensure")) (not (call option_input)))
+      (let checked (call witness_count (u32 10))
+      (let failures (call witness_count (u32 11))
+        (if (or (eq (at checked 0) 0) (eq (at failures 0) 0))
+          true
+          (if (call mode_json)
+            (call cli_print (u32 1)
+              (call cli_cat (call cli_cat (bytes 8192 "\"source_inputs\":") checked)
+                (call cli_cat (call cli_cat (bytes 8192 ",\"failing_inputs\":") failures) (bytes 8192 ","))))
+            (call cli_print (u32 1)
+              (call cli_cat (call witness_grouped failures)
+                (call cli_cat (bytes 8192 " failing inputs among ")
+                  (call cli_cat (call witness_grouped checked) (bytes 8192 " possible inputs.\n")))))))))
+      true)))
+
+(fn witness_atom (export)
+  (contract
+    (in (v u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let text (call witness_slot (call ordinal v))
+    (let scale (call divisor v)
+      (if (eq scale (u32 0))
+        text
+        (call cli_num (band (div (call witness_number text) scale) (u32 255))))))))
+
+(fn witness_push (export)
+  (contract
+    (in (addr u32) (v u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (and (le addr (u32 13192)) (gt v (u32 0)))
+      (and (call store_word (u32 12) addr v)
+        (call store_word (u32 12) (add addr (u32 1)) (u32 0))))))
+
+(fn witness_separator (export)
+  (contract
+    (in)
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call mode_json) (bytes 8192 ",") (bytes 8192 ", "))))
+
+(fn witness_component (export)
+  (contract
+    (in (r u32) (i u32) (optional bool))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let sep (if (or optional (eq i (u32 1))) (bytes 8192 "") (call witness_separator))
+      (if (eq r (u32 0))
+        sep
+        (let name (call head (call child r (add i (u32 1))))
+          (call cli_cat sep (call cli_cat (bytes 8192 "\"") (call cli_cat name (bytes 8192 "\":")))))))))
+
+(fn witness_decode (export)
+  (contract
+    (in (root u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let begun (call witness_push (u32 5000) root)
+      (loop (state (pair (u32 5000) (bytes 8192 ""))) (step (range (u32 16384)))
+        (let addr (first state)
+        (let text (second state)
+          (if (or (not begun) (call failed))
+            (let bad (call fail (bytes 8192 "Cannot decode witness value.")) (stop (bytes 8192 "")))
+            (if (gt (u32 5000) addr)
+              (stop text)
+              (let v (call load_word (u32 12) addr)
+              (let pos (add addr (u32 1))
+              (let i (call load_word (u32 12) pos)
+              (let parent (sub addr (u32 2))
+                (if (gt (call ordinal v) (u32 0))
+                  (next (pair parent (call cli_cat text (call witness_atom v))))
+                  (let k (call kind v)
+                  (let optional (call cli_eq k (bytes 8192 "option"))
+                  (let r (if (eq (at k 0) 64) (call shape k) (u32 0))
+                    (if (eq i (u32 0))
+                      (if (and optional (call cli_eq (call witness_atom (call part v (u32 1))) (bytes 8192 "false")))
+                        (next (pair parent (call cli_cat text (bytes 8192 "null"))))
+                        (let opening (if optional (bytes 8192 "{\"some\":") (if (gt r (u32 0)) (bytes 8192 "{") (bytes 8192 "[")))
+                          (if (call store_word (u32 12) pos (if optional (u32 2) (u32 1)))
+                            (next (pair addr (call cli_cat text opening)))
+                            (let bad_store (call fail (bytes 8192 "Cannot store witness cursor.")) (stop (bytes 8192 ""))))))
+                      (if (gt i (call width v))
+                        (let closing (if (or optional (gt r (u32 0))) (bytes 8192 "}") (bytes 8192 "]"))
+                          (next (pair parent (call cli_cat text closing))))
+                        (let below (add addr (u32 2))
+                          (if (and (call store_word (u32 12) pos (add i (u32 1)))
+                                (call witness_push below (call part v i)))
+                            (next (pair below (call cli_cat text (call witness_component r i optional))))
+                            (let bad_child (call fail (bytes 8192 "Invalid witness component.")) (stop (bytes 8192 "")))))))))))))))))))
+        (finish (let limit (call fail (bytes 8192 "Witness value is too large.")) (bytes 8192 "")))))))
+
+(fn witness_arguments (export)
+  (contract
+    (in (args u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (text (bytes 8192 "")) (i (range (sub (call arity args) (u32 1))))
+      (let param (call child args (add i (u32 2)))
+      (let name (call head param)
+      (let v (call env_get (u32 1) (call child param (u32 1)))
+      (let key (if (call mode_json)
+                 (call cli_cat (bytes 8192 "\"") (call cli_cat name (bytes 8192 "\":")))
+                 (call cli_cat name (bytes 8192 "=")))
+      (let sep (if (eq i (u32 0)) (bytes 8192 "") (call witness_separator))
+        (next (call cli_cat text (call cli_cat sep (call cli_cat key (call witness_decode v))))))))))
+      (finish text))))
+
+(fn witness_can_replay (export)
+  (contract
+    (in (why (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (call cli_eq why (bytes 8192 "ensure")) (call cli_eq why (bytes 8192 "body_fault")))))
+
+(fn witness_answer (export)
+  (contract
+    (in (line (array u8 8192)) (test u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (and (call witness_can_replay (call witness_field line (bytes 8192 "reason")))
+          (eq (call witness_read line (call source_width)) (sub (call input_count) (call source_width))))
+      (call witness_decode test)
+      (bytes 8192 ""))))
+
+(fn witness_failed_at (export)
+  (contract
+    (in (ctr u32) (line (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let root (call child (call child ctr (u32 5)) (u32 2))
+    (let ordinal_text (call witness_field line (bytes 8192 "returned"))
+    (let index (if (eq (at ordinal_text 0) 0) (u32 0) (call witness_number ordinal_text))
+      (if (or (eq index (u32 0)) (gt index (call clauses root)))
+        (call render root)
+        (call render (call clause index))))))))
+
+(fn witness_heading (export)
+  (contract
+    (in (why (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let prefix
+      (if (and (call mode_both)
+            (or (call witness_can_replay why)
+              (or (call cli_eq why (bytes 8192 "require_fault")) (call cli_eq why (bytes 8192 "empty_domain")))))
+        (if (call cli_eq (call side_name) (bytes 8192 "draft")) (bytes 8192 "Draft ") (bytes 8192 "Base "))
+        (bytes 8192 ""))
+      (call cli_cat prefix (call source_label)))))
+
+(fn witness_changed (export)
+  (contract
+    (in
+      (why (array u8 8192))
+      (example (array u8 8192))
+      (before (array u8 8192))
+      (after (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call cli_eq why (bytes 8192 "returned"))
+      (if (or (eq (at before 0) 0) (eq (at after 0) 0))
+        (bytes 8192 "changed its answer")
+        (call cli_cat (bytes 8192 "changed its answer from ") (call cli_cat before (call cli_cat (bytes 8192 " to ") after))))
+      (let msg (if (call cli_eq why (bytes 8192 "lost")) (bytes 8192 "no longer admits ") (bytes 8192 "now admits "))
+      (let inputs (if (eq (at example 0) 0) (bytes 8192 "this input") example)
+      (let prev (if (eq (at before 0) 0) (bytes 8192 "") (call cli_cat (bytes 8192 " (previous answer ") (call cli_cat before (bytes 8192 ")"))))
+      (let current (if (eq (at after 0) 0) (bytes 8192 "") (call cli_cat (bytes 8192 " (new answer ") (call cli_cat after (bytes 8192 ")"))))
+        (call cli_cat msg (call cli_cat inputs (call cli_cat prev current))))))))))
+
+(fn witness_what (export)
+  (contract
+    (in
+      (why (array u8 8192))
+      (replay (array u8 8192))
+      (actual (array u8 8192))
+      (candidate (array u8 8192))
+      (example (array u8 8192))
+      (before (array u8 8192))
+      (after (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call cli_eq why (bytes 8192 "ensure"))
+      (if (eq (at actual 0) 0) (bytes 8192 "violates its guarantee") (call cli_cat (bytes 8192 "returned ") actual))
+      (if (call cli_eq why (bytes 8192 "body_fault"))
+        (if (call cli_eq replay (bytes 8192 "require_fault"))
+          (bytes 8192 "fails while evaluating its body")
+          (bytes 8192 "fails while evaluating its body or guarantee"))
+        (if (call cli_eq why (bytes 8192 "post_fault"))
+          (call cli_cat (bytes 8192 "cannot evaluate its guarantee with result ") candidate)
+          (if (call cli_eq why (bytes 8192 "require_fault"))
+            (bytes 8192 "cannot evaluate its requirement")
+            (if (call cli_eq why (bytes 8192 "added"))
+              (call cli_cat (bytes 8192 "now permits ") candidate)
+              (if (call cli_eq why (bytes 8192 "removed"))
+                (call cli_cat (bytes 8192 "no longer permits ") candidate)
+                (call witness_changed why example before after)))))))))
+
+(fn witness_text (export)
+  (contract
+    (in
+      (why (array u8 8192))
+      (replay (array u8 8192))
+      (actual (array u8 8192))
+      (candidate (array u8 8192))
+      (example (array u8 8192))
+      (before (array u8 8192))
+      (after (array u8 8192))
+      (condition (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let heading (call witness_heading (call witness_reason))
+    (let what (call witness_what why replay actual candidate example before after)
+    (let change (or (call cli_eq why (bytes 8192 "lost")) (call cli_eq why (bytes 8192 "gained")))
+    (let where (if (or change (eq (at example 0) 0)) (bytes 8192 "") (call cli_cat (bytes 8192 " for ") example))
+      (and (call cli_print (u32 1) (call cli_cat heading
+        (call cli_cat (bytes 8192 " ")
+          (call cli_cat what
+            (call cli_cat where (bytes 8192 ".\n"))))))
+        (and (or (eq (at condition 0) 0)
+          (and (call cli_print (u32 1) (bytes 8192 "Failed condition  "))
+            (and (call cli_print (u32 1) condition) (call cli_print (u32 1) (bytes 8192 "\n")))))
+          (call witness_counts why)))))))))
+
+(fn witness_member (export)
+  (contract
+    (in (name (array u8 8192)) (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (eq (at text 0) 0)
+      (and (call cli_print (u32 1) (call cli_cat (bytes 8192 ",\"") (call cli_cat name (bytes 8192 "\":"))))
+        (call cli_print (u32 1) text)))))
+
+(fn witness_json (export)
+  (contract
+    (in
+      (why (array u8 8192))
+      (actual (array u8 8192))
+      (candidate (array u8 8192))
+      (example (array u8 8192))
+      (before (array u8 8192))
+      (after (array u8 8192))
+      (condition (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let show (or (call cli_eq why (bytes 8192 "post_fault"))
+          (or (call cli_eq why (bytes 8192 "added")) (call cli_eq why (bytes 8192 "removed"))))
+      (and (call cli_print (u32 1) (call cli_cat (bytes 8192 "\"reason\":\"")
+        (call cli_cat why
+          (call cli_cat (bytes 8192 "\",\"example\":{\"input\":{")
+            (call cli_cat example (bytes 8192 "}"))))))
+        (and (or (not (call cli_eq why (bytes 8192 "ensure"))) (call witness_member (bytes 8192 "returned") actual))
+          (and (or (eq (at condition 0) 0)
+            (and (call cli_print (u32 1) (bytes 8192 ",\"condition\":\""))
+              (and (call cli_print (u32 1) condition) (call cli_print (u32 1) (bytes 8192 "\"")))))
+            (and (call witness_member (bytes 8192 "before") before)
+              (and (call witness_member (bytes 8192 "after") after)
+                (and (or (not show) (call witness_member (bytes 8192 "result") candidate))
+                  (and (call cli_print (u32 1) (bytes 8192 "},"))
+                    (call witness_counts why)))))))))))
+
+(fn witness_example (export)
+  (contract
+    (in (ctr u32) (test u32) (original (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let args (call child ctr (u32 2))
+    (let example (call witness_arguments args)
+    (let proposed (call witness_decode test)
+    (let line (if (call witness_can_replay original)
+          (call capture (call cli_cat (call side_name) (bytes 8192 ".answer"))) (bytes 8192 ""))
+    (let replay (call witness_field line (bytes 8192 "reason"))
+    (let actual (call witness_answer line test)
+    (let condition (if (call cli_eq original (bytes 8192 "ensure")) (call witness_failed_at ctr (if (eq (at actual 0) 0) (bytes 8192 "") line)) (bytes 8192 ""))
+    (let post (and (call cli_eq original (bytes 8192 "body_fault")) (call witness_can_replay replay))
+    (let why (if post (bytes 8192 "post_fault") original)
+    (let candidate (if (and post (call cli_eq replay (bytes 8192 "body_fault"))) actual proposed)
+    (let changed (call cli_eq why (bytes 8192 "returned"))
+    (let before (if (or changed (call cli_eq why (bytes 8192 "lost")))
+          (call witness_answer (call capture (bytes 8192 "base.answer")) test) (bytes 8192 ""))
+    (let after (if (or changed (call cli_eq why (bytes 8192 "gained")))
+          (call witness_answer (call capture (bytes 8192 "draft.answer")) test) (bytes 8192 ""))
+      (and (not (call failed))
+        (if (call mode_json)
+          (call witness_json why actual candidate example before after condition)
+          (call witness_text why replay actual candidate example before after condition))))))))))))))))))
+
+(fn describe (export)
+  (contract
+    (in (fn_node u32) (test u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let why (call witness_reason)
+      (if (call cli_eq why (bytes 8192 "empty_domain"))
+        (if (call mode_json)
+          (call cli_print (u32 1) (bytes 8192 "\"reason\":\"empty_domain\","))
+          (call cli_print (u32 1) (call cli_cat (call witness_heading why) (bytes 8192 " admits no input.\n"))))
+        (if (eq (call witness_width) (call input_count))
+          (call witness_example (call child fn_node (u32 5)) test why)
+          (let bad (call fail (bytes 8192 "Incomplete witness.")) false))))))

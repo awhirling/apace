@@ -4,15 +4,17 @@ C is the editable native compiler for Linux x86-64 and Apple silicon. It extends
 
 ## Build and use C2
 
-Start with a trusted checkout and a [verified Linux B2](../readme.md#rebuild-from-source) or [Apple silicon mac2](../macos/readme.md). Follow the [seed precautions](../../bootstrap/seed/0/readme.md). Use Python 3.9 or later and a private executable temporary directory. From the repository root, set `b` to the executable on your host.
+[Build the tools](../../readme.md#build-the-tools) in a trusted checkout. The resulting `.build/c2` is ready to use on your host.
+
+To rebuild C2 and run the full compiler checks, start with a [verified Linux B2](../readme.md#rebuild-from-source) or [Apple silicon mac2](../macos/readme.md). Follow the [seed precautions](../../bootstrap/seed/0/readme.md) and use a private executable temporary directory. From the repository root, set `b` to the path of that executable.
 
 ```sh
 set -eu
 umask 077
-work=$(compiler/c/build.py native "$b")
+work=$(.build/c native "$b")
 c="$work/c2"
 "$c" < docs/fixtures/reverse.apace > "$work/reverse.image"
-compiler/c/storage.py "$work/reverse.image" 1024
+.build/storage "$work/reverse.image" 1024
 ```
 
 On Linux, make the image executable and run it.
@@ -30,7 +32,7 @@ xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign "$work/rev
 printf ab | "$work/reverse"
 ```
 
-Both print `ba`. The [storage check](storage.py) prints writable bytes for C's fixed ELF or pre-link Mach-O layout. An optional budget in bytes makes the command fail if the image exceeds that amount. This measures the space assigned to Apace values and temporaries. It excludes native code, the host stack, allocator overhead and dynamic data. Resident memory depends on the pages actually touched.
+Both print `ba`. The [storage check](storage.draft) prints writable bytes for C's fixed ELF or pre-link Mach-O layout. An optional budget in bytes makes the command fail if the image exceeds that amount. This measures the space assigned to Apace values and temporaries. It excludes native code, the host stack, allocator overhead and dynamic data. Resident memory depends on the pages actually touched.
 
 ## Constants and array lengths
 
@@ -130,17 +132,17 @@ Use [apace-author](../../apps/author/readme.md) to read the whole program for yo
 
 ```sh
 target=linux                 # use macos on Apple silicon
-compiler/c/build.py assemble "$target" --draft > "$work/edit.apace"
+.build/c assemble "$target" --draft > "$work/edit.apace"
 apps/author/apace-author focus "$work/edit.apace" infer_types
 ```
 
 After reviewing a change, put the edited definitions back in their source files. Use `format` and keep the first line of each definition in column one. Rebuild with your current C2.
 
 ```sh
-next=$(compiler/c/build.py develop "$c")
+next=$(.build/c develop "$c")
 ```
 
-`develop` builds the current files without updating or requiring a new manifest. It requires C1 and C2 to agree and runs behavior tests. Use only trusted edits. The pinned build also checks C0, input digests, the assembled stream and fixture bytes. The ordinary B2 bootstrap never reads C. Use C2 to compile the assembled draft.
+`develop` builds the current files without updating or requiring a new manifest. It requires C1 and C2 to agree and runs behavior tests. Use only trusted edits. The pinned build also checks C0, input digests, the assembled stream and fixture bytes. Use C2 to compile the assembled draft.
 
 | Source | Responsibility |
 |---|---|
@@ -165,20 +167,20 @@ For applications that allocate as input arrives, build the [process tools](../pr
 
 ## Reproduce the build
 
-[build.py](build.py) checks [the inputs](sha256sums) and compares native images before linking. On Linux, B2 cannot assign enough storage for C. A [capacity-only change](bridge.py) to a temporary copy of B provides a compiler that can. The script checks this source and image and requires the compiler to reproduce itself. It retains both next to C0. The Mac compiler already fits C's native frames within its original limit.
+The [builder](build.draft) checks [the inputs](sha256sums) and compares native images before linking. On Linux, B2 cannot assign enough storage for C. A [capacity-only change](bridge.draft) to a temporary copy of B provides a compiler that can. The builder checks this source and image and requires the compiler to reproduce itself. It retains both next to C0. The Mac compiler already fits C's native frames within its original limit.
 
 To reproduce the Mac build from Linux, run these commands on Linux and transfer the resulting directory to the Mac.
 
 ```sh
-cross=$(compiler/c/build.py cross "$b")
+cross=$(.build/c cross "$b")
 printf '%s\n' "$cross"
 ```
 
 On Apple silicon, set `cross` to the transferred directory.
 
 ```sh
-work=$(compiler/c/build.py bootstrap "$cross")
-compiler/macos/tests/run.py "$work/c2"
+work=$(.build/c bootstrap "$cross")
+.build/macos-tests "$work/c2"
 ```
 
-Only the checked C0 object is linked from the transfer. The cross build checks it and the 16 reference objects against the earlier Mac cross compiler. Native builds compare all three generations, [diagnostics](../tests/diagnostics.py), [front-end and storage boundaries](tests/run.py) and [backend conformance](../conformance/readme.md). For the process target, run `tests/run.py "$work/c2" process`. These are development checks. They provide no independent proof of compiler correctness.
+Only the checked C0 object is linked from the transfer. The cross build checks it and the 16 reference objects against the earlier Mac cross compiler. Native builds compare all three generations, [diagnostics](../tests/diagnostics.draft), [front-end and storage boundaries](tests/run.draft) and [backend conformance](../conformance/readme.md). For the process target, run `.build/test "$work/c2" process`. These are development checks. They provide no independent proof of compiler correctness.

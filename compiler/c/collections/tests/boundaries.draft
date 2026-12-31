@@ -1,0 +1,105 @@
+(fn cv_bad_ranges (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (bytes 8192 "(let x (fill u8 2 0) (let s (freeze (edit (view x 0 2) 2)) (let y (copy x 1 s) true)))")
+           (bytes 8192 ""))
+    (and (call cv_fault (u32 512) (u32 71))
+    (and (call cv_program
+           (bytes 8192 "(let x (fill u8 2 0) (let s (freeze (edit (view x 0 0) 2)) (let y (copy x 3 s) true)))")
+           (bytes 8192 ""))
+         (call cv_fault (u32 512) (u32 71)))))))
+
+(fn cv_alphabet (export)
+  (contract (in (n u32) (backwards bool)) (out (array u8 8192))
+    (require (le n (u32 8191))) (ensure (eq (at result n) 0)))
+  (body
+    (loop (text (fill u8 8192 0)) (i (range n))
+      (let position (if backwards (sub (sub n i) (u32 1)) i)
+        (next (put text i (add 65 (convert u8 (rem position (u32 26)))))))
+      (finish text))))
+
+(fn cv_reverse_size (export)
+  (contract (in (n u32)) (out bool) (require (le n (u32 8191))) (ensure true))
+  (body
+    (let arg (call cv_alphabet n false)
+    (let exe (call t_path (bytes 8192 "reverse"))
+    (let cmd (call cli_add (call cli_cmd exe) arg)
+      (and
+        (if (eq (second cmd) (u32 0))
+          (let file (call t_path (bytes 8192 "argument"))
+            (and (call t_bytes file arg (add n (u32 1)))
+                 (call t_file (call cli_add (pair (bytes 8192 "xargs\x00-0") (u32 2)) exe)
+                              file (u32 0))))
+          (call t_run cmd (u32 0)))
+        (call t_is (call t_out) (call cv_alphabet n true))))))))
+
+(fn cv_reverse (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_init (bytes 8192 "compiler/c/collections/reverse.draft"))
+    (and (call cv_reject (u32 15871) (bytes 8192 "15872 bytes"))
+    (and (call cv_build (u32 15872) (bytes 8192 "reverse"))
+    (and (call cv_reverse_size (u32 0))
+    (and (call cv_reverse_size (u32 1))
+    (and (call cv_reverse_size (u32 511))
+    (and (call cv_reverse_size (u32 512))
+    (and (call cv_reverse_size (u32 513))
+         (call cv_reverse_size (u32 8191))))))))))))
+
+(fn cv_bad_budget (export)
+  (contract (in (budget (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let check (call cli_add (call cv_heap (call cv_cmd) budget) (bytes 8192 "--check"))
+      (call t_run (call cli_add check (call cv_source)) (u32 2)))))
+
+(fn cv_refusals (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let build (call cli_add (call cv_heap (call cv_cmd) (bytes 8192 "1024")) (call cv_source))
+    (let check (call cli_add (call cv_cmd) (bytes 8192 "--check"))
+    (let image (call t_path (bytes 8192 "refused"))
+      (and (call t_run (call cli_add build image) (u32 1))
+      (and (call t_check (not (call cli_exists image)) (bytes 8192 "Published an executable over budget"))
+      (and (call t_run (call cli_add check (call cv_source)) (u32 1))
+      (and (call t_has (call t_err) (bytes 8192 "--heap-bytes"))
+      (and (call cv_bad_budget (bytes 8192 "-1"))
+      (and (call cv_bad_budget (bytes 8192 "1.5"))
+      (and (call cv_bad_budget (bytes 8192 "01"))
+           (call cv_bad_budget (bytes 8192 "512000000000"))))))))))))))
+
+(fn cv_mutation (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let source (call cv_source)
+    (let lib (call cv_lib)
+    (let author (call cli_cmd (call cli_join lib (bytes 8192 "apace-author")))
+      (and (call io_setenv (bytes 8192 "APACE_AUTHOR_BUILD") lib)
+      (and (call cv_program (bytes 8192 "(discard (vector u8 1) true)") (bytes 8192 ""))
+      (and (call t_run (call cli_add (call cli_add author (bytes 8192 "list")) source) (u32 0))
+        (let index (call t_read (call t_out))
+        (let prefix (bytes 8192 "(change ")
+        (let base (copy prefix (call cli_len prefix) (view index 7 65))
+        (let edit (call cli_cat base (bytes 8192 " (set io_fetch (label changed)))\n"))
+          (and (call t_input (call cli_add (call cli_add author (bytes 8192 "change")) source) edit (u32 0))
+          (and (call t_check
+                 (call io_move (call io_cwd) (call t_out) (call io_cwd) source (u32 1))
+                 (bytes 8192 "Replace the process library"))
+               (call cv_reject (u32 512) (bytes 8192 "Modified or duplicated"))))))))))))))))
+
+(fn cv_many (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let bindings
+      (loop (text (bytes 8192 "")) (i (range (u32 17)))
+        (let name (call cli_cat (bytes 8192 "(let v") (call cli_num (add i (u32 1))))
+          (next (call cli_cat text (call cli_cat name (bytes 8192 " (vector u8 1) ")))))
+        (finish text))
+    (let releases
+      (loop (text bindings) (i (range (u32 17)))
+        (let name (call cli_cat (bytes 8192 "(discard v") (call cli_num (add i (u32 1))))
+          (next (call cli_cat text (call cli_cat name (bytes 8192 " ")))))
+        (finish text))
+    (let expr (call cli_cat releases (bytes 8192 "true"))
+      (and (call cv_program (fill_at expr (call cli_len expr) 34 41) (bytes 8192 ""))
+           (call cv_reject (u32 65536) (bytes 8192 "16"))))))))

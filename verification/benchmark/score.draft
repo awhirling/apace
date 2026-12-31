@@ -1,0 +1,430 @@
+(type measure
+  (shape
+    (record
+      (correct bool)
+      (wrong bool)
+      (unresolved bool)
+      (impact (pair u32 u32))
+      (total (pair u32 u32))
+      (focus u32))))
+
+(fn measure_result (export)
+  (contract (in
+      (actual (array u8 8192))
+      (expected (array u8 8192))
+      (stable bool)
+      (impact (pair u32 u32))
+      (total (pair u32 u32))
+      (focus u32))
+    (out $measure) (require true) (ensure true))
+  (body
+    (let ok (and stable (call cli_eq actual expected))
+      (make $measure
+        (correct ok)
+        (wrong
+          (and (call cli_eq actual (bytes 8192 "accept"))
+            (not (call cli_eq expected (bytes 8192 "accept")))))
+        (unresolved
+          (or (call cli_eq actual (bytes 8192 "unknown")) (call cli_eq actual (bytes 8192 "error"))))
+        (impact (if ok impact (call no_time)))
+        (total (if ok total (call no_time)))
+        (focus focus)))))
+
+(fn metric (export)
+  (contract (in (point $measure) (which u8)) (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (if (eq which 0)
+      (field point impact)
+    (if (eq which 1) (field point total) (pair (u32 0) (field point focus))))))
+
+(fn p95 (export)
+  (contract (in (data (array $measure 100)) (count u32) (which u8))
+    (out (pair u32 u32)) (require (le count (u32 100))) (ensure true))
+  (body
+    (let rank (div (add (mul count (u32 95)) (u32 99)) (u32 100))
+      (loop (best (call no_time)) (i (range count))
+        (let value (call metric (at data i) which)
+          (if (not (call earlier value best))
+            (next best)
+            (let limit
+              (loop (n (u32 0)) (j (range count))
+                (if (call earlier value (call metric (at data j) which)) (next n) (next (add n (u32 1))))
+                (finish n))
+              (if (le rank limit) (next value) (next best)))))
+        (finish best)))))
+
+(type score
+  (shape
+    (record
+      (correct u32)
+      (wrong u32)
+      (unresolved u32)
+      (fast u32))))
+
+(fn plus (export)
+  (contract (in (x u32) (yes bool)) (out u32) (require true) (ensure true))
+  (body (if yes (add x (u32 1)) x)))
+
+(fn summary (export)
+  (contract (in (data (array $measure 100)) (count u32)) (out $score) (require true) (ensure true))
+  (body
+    (let initial (make $score (correct (u32 0)) (wrong (u32 0)) (unresolved (u32 0)) (fast (u32 0)))
+      (loop (s initial) (i (range count))
+        (let point (at data i)
+          (next
+            (make $score
+              (correct (call plus (field s correct) (field point correct)))
+              (wrong (call plus (field s wrong) (field point wrong)))
+              (unresolved (call plus (field s unresolved) (field point unresolved)))
+              (fast
+                (call plus
+                  (field s fast)
+                  (and (field point correct)
+                    (not (call earlier (pair (u32 0) (u32 100000000)) (field point impact)))))))))
+        (finish s)))))
+
+(fn print_score (export)
+  (contract (in (data (array $measure 100)) (n u32) (s $score) (json bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let impact (call p95 data n 0)
+    (let total (call p95 data n 1)
+    (let focus (second (call p95 data n 2))
+    (let bytes (if (eq focus (u32 4294967295)) (bytes 8192 "null") (call cli_num focus))
+      (if json
+        (and (call say (bytes 8192 "],\"summary\":{\"cases\":"))
+        (and (call say (call cli_num n))
+        (and (call say (bytes 8192 ",\"correct\":"))
+        (and (call say (call cli_num (field s correct)))
+        (and (call say (bytes 8192 ",\"incorrect_accepts\":"))
+        (and (call say (call cli_num (field s wrong)))
+        (and (call say (bytes 8192 ",\"unresolved\":"))
+        (and (call say (call cli_num (field s unresolved)))
+        (and (call say (bytes 8192 ",\"within_100_ms\":"))
+        (and (call say (call cli_num (field s fast)))
+        (and (call say (bytes 8192 ",\"impact_p95_ns\":"))
+        (and (call say (call ns impact))
+        (and (call say (bytes 8192 ",\"total_p95_ns\":"))
+        (and (call say (call ns total))
+        (and (call say (bytes 8192 ",\"focus_p95_bytes\":"))
+        (and (call say bytes) (call say (bytes 8192 "}}"))))))))))))))))))
+        (and (call say (bytes 8192 "  "))
+        (and (call say (call cli_num (field s correct)))
+        (and (call say (bytes 8192 "/"))
+        (and (call say (call cli_num n))
+        (and (call say (bytes 8192 " correct, "))
+        (and (call say (call cli_num (field s wrong)))
+        (and (call say (bytes 8192 " incorrect acceptances, "))
+        (and (call say (call cli_num (field s unresolved)))
+        (and (call say (bytes 8192 " unresolved, "))
+        (and (call say (call cli_num (field s fast)))
+        (and (call say (bytes 8192 " within 100 ms\n  p95  impact "))
+        (and (call say (call ms impact))
+        (and (call say (bytes 8192 " ms, full edit "))
+        (and (call say (call ms total))
+        (and (call say (bytes 8192 " ms, focus "))
+        (and (call say bytes) (call say (bytes 8192 " bytes\n")))))))))))))))))))))))))
+
+(fn print_row (export)
+  (contract (in
+      (number u32)
+      (item $edit)
+      (base (array u8 8192))
+      (bytes u32)
+      (row $replay_result)
+      (ok bool)
+      (stable bool)
+      (json bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let v (field row verdict)
+    (let calls
+      (if (eq (field (field row change) code) (u32 4294967293))
+        (u32 1)
+      (if (eq (field (field row impact) code) (u32 4294967293)) (u32 2) (u32 3)))
+    (let detail
+      (if (not (eq (at (field v detail) 0) 0))
+        (field v detail)
+      (if stable
+        (bytes 8192 "Unexpected decision")
+        (bytes 8192 "Decision, draft or checker changed between passes")))
+      (if json
+        (and
+          (and (call say (bytes 8192 "{\"case\":"))
+          (and (call say (call cli_num number))
+          (and (call say (bytes 8192 ",\"program\":"))
+          (and (call say (call quoted (field item program)))
+          (and (call say (bytes 8192 ",\"label\":"))
+          (and (call say (call quoted (field item name)))
+          (and (call say (bytes 8192 ",\"expected\":"))
+          (and (call say (call quoted (field item expected)))
+          (and (call say (bytes 8192 ",\"base\":"))
+          (and (call say (call json_id base))
+          (and (call say (bytes 8192 ",\"source_bytes\":"))
+          (and (call say (call cli_num bytes))
+          (and (call say (bytes 8192 ",\"tool_calls\":"))
+          (and (call say (call cli_num calls))
+          (and (call say (bytes 8192 ",\"focus_ns\":"))
+          (and (call say (call ns (field (field row focus) delta)))
+          (and (call say (bytes 8192 ",\"focus_bytes\":"))
+            (call say (call cli_num (field (field row focus) size))))))))))))))))))))
+        (and
+          (and (call say (bytes 8192 ",\"proposal_bytes\":"))
+          (and (call say (call cli_num (field row proposed)))
+          (and (call say (bytes 8192 ",\"change_ns\":"))
+          (and (call say (call ns (field (field row change) delta)))
+          (and (call say (bytes 8192 ",\"draft\":"))
+          (and (call say (call json_id (field row draft)))
+          (and (call say (bytes 8192 ",\"draft_bytes\":"))
+          (and (call say (call cli_num (field (field row change) size)))
+          (and (call say (bytes 8192 ",\"impact_ns\":"))
+          (and (call say (call ns (field (field row impact) delta)))
+          (and (call say (bytes 8192 ",\"report_bytes\":"))
+          (and (call say (call cli_num (field (field row impact) size)))
+          (and (call say (bytes 8192 ",\"checker\":"))
+          (and (call say (call json_id (field v checker)))
+          (and (call say (bytes 8192 ",\"definitions\":")) (call say (call cli_num (field v count))))))))))))))))))
+        (and
+          (and (call say (bytes 8192 ",\"actual\":"))
+          (and (call say (call quoted (field v actual)))
+          (and (call say (bytes 8192 ",\"total_ns\":"))
+          (and (call say (call ns (field row total)))
+          (and (call say (bytes 8192 ",\"correct\":")) (call say (call bool_text ok)))))))
+        (and
+          (or ok
+            (and (call say (bytes 8192 ",\"detail\":"))
+              (if (and stable (eq (at (field v detail) 0) 0))
+                (call cli_copy (call t_path (bytes 8192 "report")) (bytes 8192 "-"))
+                (call say (call quoted detail)))))
+          (call say (bytes 8192 "}"))))))
+        (or ok
+          (call t_line
+            (call cli_cat
+              (bytes 8192 "  #")
+              (call cli_cat
+                (call cli_num number)
+                (call cli_cat
+                  (bytes 8192 " ")
+                  (call cli_cat
+                    (field item program)
+                    (call cli_cat
+                      (bytes 8192 " ")
+                      (call cli_cat
+                        (field item name)
+                        (call cli_cat
+                          (bytes 8192 " expected ")
+                          (call cli_cat
+                            (field item expected)
+                            (call cli_cat
+                              (bytes 8192 ", got ")
+                              (call cli_cat (field v actual) (call cli_cat (bytes 8192 " ") detail)))))))))))))))))))
+
+(fn run_case (export)
+  (contract (in (i u32) (warm bool) (json bool)) (out $measure) (require true) (ensure true))
+  (body
+    (let item (call case_at i)
+    (let file (call program_file (field item program))
+    (let base (call t_read (call base_file (field item program)))
+    (let row (call replay item file base)
+    (let identity
+      (call cli_cat
+        (field (field row verdict) actual)
+        (call cli_cat
+          (bytes 8192 "/")
+          (call cli_cat
+            (field row draft)
+            (call cli_cat (bytes 8192 "/") (field (field row verdict) checker)))))
+    (let stable
+      (if warm
+        (call cli_eq (first (call io_fetch (u32 1) i)) identity)
+        (call io_store (u32 1) i identity))
+    (let point
+      (call measure_result
+        (field (field row verdict) actual)
+        (field item expected)
+        stable
+        (field (field row impact) delta)
+        (field row total)
+        (if (eq (field (field row focus) code) (u32 0)) (field (field row focus) size) (u32 4294967295)))
+    (let printed
+      (call t_check
+        (call print_row
+          (add i (u32 1))
+          item
+          base
+          (call t_size file)
+          row
+          (field point correct)
+          stable
+          json)
+        (bytes 8192 "Could not write a measurement."))
+      point))))))))))
+
+(fn empty_rows (export)
+  (contract (in) (out (array $measure 100)) (require true) (ensure true))
+  (body
+    (fill
+      $measure
+      100
+      (call measure_result
+        (bytes 8192 "error")
+        (bytes 8192 "")
+        false
+        (call no_time)
+        (call no_time)
+        (u32 4294967295)))))
+
+(fn run_phase (export)
+  (contract (in (warm bool) (smoke bool) (json bool)) (out $score) (require true) (ensure true))
+  (body
+    (let name (if warm (bytes 8192 "warm") (bytes 8192 "first"))
+    (let title
+      (if json
+        (and (call say (bytes 8192 ","))
+        (and (call say (call quoted name)) (call say (bytes 8192 ":{\"edits\":["))))
+        (call say name))
+    (let set
+      (loop (state (pair (u32 0) (call empty_rows))) (i (range (u32 100)))
+        (if (and smoke (not (call smoke_case (add i (u32 1)))))
+          (next state)
+          (let pos (first state)
+          (let comma (or (not json) (or (eq pos (u32 0)) (call say (bytes 8192 ","))))
+          (let point (call run_case i warm json)
+            (next (pair (add pos (u32 1)) (put (second state) pos point)))))))
+        (finish state))
+    (let stats (call summary (second set) (first set))
+    (let shown
+      (call t_check
+        (and title (call print_score (second set) (first set) stats json))
+        (bytes 8192 "Could not write a summary."))
+      stats)))))))
+
+(fn run_benchmark (export)
+  (contract (in (smoke bool) (target bool) (json bool) (machine (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let prepared
+      (call t_check (call prepare_sources smoke) (bytes 8192 "Could not prepare input sources."))
+    (let title
+      (if json
+        (and (call say (bytes 8192 "{\"machine\":"))
+        (and (call say (call quoted machine))
+        (and (call say (bytes 8192 ",\"smoke\":")) (call say (call bool_text smoke)))))
+        (and (call say machine) (call say (bytes 8192 "\n"))))
+    (let first_pass (call run_phase false smoke json)
+    (let warm (call run_phase true smoke json)
+    (let met (le (u32 95) (field warm fast))
+    (let finished
+      (if json
+        (and (or smoke (and (call say (bytes 8192 ",\"target_met\":")) (call say (call bool_text met))))
+          (call say (bytes 8192 "}\n")))
+        (or smoke
+          (call say (if met (bytes 8192 "Warm target met\n") (bytes 8192 "Warm target missed\n")))))
+    (let n (if smoke (u32 5) (u32 100))
+      (and title
+      (and finished
+      (and (eq (field first_pass correct) n) (and (eq (field warm correct) n) (or (not target) met))))))))))))))
+
+(fn extra_function (export)
+  (contract (in (index u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let id
+      (put
+        (put
+          (put (bytes 8192 "00000000000000000000000000000000") 29 (call hex (shr index 8)))
+          30
+          (call hex (shr index 4)))
+        31
+        (call hex index))
+      (call cli_cat
+        (bytes 8192 "(fn @")
+        (call cli_cat
+          id
+          (call cli_cat
+            (bytes 8192 " (label extra_")
+            (call cli_cat
+              (call cli_num index)
+              (bytes
+                8192
+                ") (export) (contract (in (x u8)) (out u8) (require true) (ensure true)) (body x))\n"))))))))
+
+(fn growth_source (export)
+  (contract (in (path (array u8 8192)) (count u32)) (out bool) (require true) (ensure true))
+  (body
+    (let src (call source_name (bytes 8192 "impact"))
+    (let ready (call t_clear path)
+    (let fd (call io_open (call io_cwd) path (u32 2))
+    (let input (call t_open src)
+    (let copied (call cli_stream input fd)
+    (let closed (call io_close input)
+    (let written
+      (loop (ok true) (i (range count))
+        (if (call cli_print fd (call extra_function (add i (u32 1000)))) (next ok) (stop false))
+        (finish ok))
+      (and (call io_close fd) (and ready (and copied (and closed written)))))))))))))
+
+(fn padded (export)
+  (contract (in (width u32) (text (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let n (call cli_len text)
+      (if (gt width n)
+        (call cli_cat (call t_slice (bytes 8192 "              ") (u32 0) (sub width n)) text)
+        text))))
+
+(fn growth_sample (export)
+  (contract (in (warm bool) (count u32) (item $edit)) (out bool) (require true) (ensure true))
+  (body
+    (let path (call program_file (bytes 8192 "impact"))
+    (let ready
+      (call t_check (call growth_source path count) (bytes 8192 "Could not add unrelated definitions."))
+    (let row (call replay item path (call snapshot path))
+    (let v (field row verdict)
+      (if (and (call cli_eq (field v actual) (bytes 8192 "accept")) (eq (field v count) (u32 4)))
+        (and (call say (if warm (bytes 8192 "warm ") (bytes 8192 "first")))
+        (and (call say (call padded (u32 8) (call cli_num count)))
+        (and (call say (call padded (u32 10) (call cli_num (call t_size path))))
+        (and (call say (call padded (u32 9) (call cli_num (field (field row focus) size))))
+        (and (call say (call padded (u32 10) (call cli_num (field v count))))
+        (and (call say (call padded (u32 10) (call ms (field (field row focus) delta))))
+        (and (call say (call padded (u32 11) (call ms (field (field row change) delta))))
+        (and (call say (call padded (u32 11) (call ms (field (field row impact) delta))))
+          (call say (bytes 8192 "\n"))))))))))
+        (let printed
+          (call t_line
+            (call cli_cat
+              (bytes 8192 "Unexpected result with ")
+              (call cli_cat
+                (call cli_num count)
+                (call cli_cat
+                  (bytes 8192 " extra definitions. ")
+                  (call cli_cat (field v actual) (call cli_cat (bytes 8192 " ") (field v detail)))))))
+          false))))))))
+
+(fn growth (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let idx
+      (loop (pos (u32 100)) (i (range (u32 100)))
+        (let item (call case_at i)
+          (if
+            (and (call cli_eq (field item program) (bytes 8192 "impact"))
+            (and (call cli_eq (field item name) (bytes 8192 "low_bits"))
+              (call cli_eq (field item expected) (bytes 8192 "accept"))))
+            (stop i)
+            (next pos)))
+        (finish pos))
+    (let found (call t_check (gt (u32 100) idx) (bytes 8192 "Missing low_bits rewrite."))
+    (let item (call case_at idx)
+      (and
+        (call say
+          (bytes 8192 "pass    added  source B  focus B  affected  focus ms  change ms  impact ms\n"))
+        (loop (ok true) (i (range (u32 6)))
+          (let k (rem i (u32 3))
+            (if
+              (call growth_sample
+                (le (u32 3) i)
+                (if (eq k (u32 0)) (u32 0) (if (eq k (u32 1)) (u32 100) (u32 900)))
+                item)
+              (next ok)
+              (stop false)))
+          (finish ok))))))))

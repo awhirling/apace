@@ -1,6 +1,6 @@
 # Native execution examples
 
-After [building apace-author](../../apps/author/readme.md#build), run `verification/execution/run.py` on Apple silicon or Linux x86-64. This exercises the [decimal reader and append example](../../docs/execution-examples.md), the [ID reader](../../docs/graph-examples.md#reading-apaces-own-ids) and the [original reversal function](../../docs/fixtures/reverse.apace).
+After [building the native tools](../../readme.md), run `.build/verification-execution` from the repository root on Apple silicon or Linux x86-64. This exercises the [decimal reader and append example](../../docs/execution-examples.md), the [ID reader](../../docs/graph-examples.md#reading-apaces-own-ids) and the [original reversal function](../../docs/fixtures/reverse.apace).
 
 ## Try one input
 
@@ -25,10 +25,10 @@ The outputs in decimal are `255`, `1` and `10 99 30 2`.
 
 ## What the tests cover
 
-[The driver](run.py) gives the examples and reversal fixture private entries and adds [a batch entry](sweep.apace) in a temporary file. Compiler C checks each invocation's predicates. The tests also compare the results independently.
+[The driver](run.draft) gives the examples and reversal fixture private entries and adds [a batch entry](sweep.apace) in a temporary file. Compiler C checks each invocation's predicates. The tests also compare the results independently.
 
-- **Decimal.** Enumerate every byte string through length three, including empty input. Emit the original buffer and value for every success. Compare this stream with all 256 spellings generated from the integers by the host. Repeat lengths zero through two with unused bytes set to 57 and 255 instead of zero. Removing the final digit check must fault on `256` before returning. Allowing a leading zero must fail the postcondition on `01`.
-- **IDs.** Substitute all 256 byte values at each of 32 positions surrounded by valid digits. Check all 512 pairs of prior validity and next byte with the native step and the [scalar checker](../scalar/readme.md). The host uses membership in the literal alphabet. The [fold argument](../../docs/verification-examples.md#proving-a-fold) explains the additional reasoning required to cover combinations of substitutions.
+- **Decimal.** Enumerate every byte string through length three, including empty input. Emit the original buffer and value for every success. Compare this stream with all 256 spellings the test driver generates from the integers. Repeat lengths zero through two with unused bytes set to 57 and 255 instead of zero. Removing the final digit check must fault on `256` before returning. Allowing a leading zero must fail the postcondition on `01`.
+- **IDs.** Substitute all 256 byte values at each of 32 positions surrounded by valid digits. Check all 512 pairs of prior validity and next byte with the native step and the [scalar checker](../scalar/readme.md). The driver checks membership in the literal alphabet. The [fold argument](../../docs/verification-examples.md#proving-a-fold) explains the additional reasoning required to cover combinations of substitutions.
 - **Append.** Vary each original position independently over every byte, holding the others at the example values `10, 20, 30`. Try all 256 incoming bytes at each of the four legal lengths. Check the answer and read the original storage again after the call. The 786,432 checks include repeated buffers. The example represents the option payload as three byte fields and a length, so this helper has its own ID.
 - **Reversal.** Invoke the pure function for all 65,536 two-byte buffers at each admitted length. Compare both output bytes, including unused storage, the length, status and both original bytes. These 196,608 calls exercise the pure entry inside one process. They do not test every host stream separately.
 

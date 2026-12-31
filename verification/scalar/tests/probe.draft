@@ -1,0 +1,107 @@
+(apace 0)
+
+(fn copy_tool (export)
+  (contract (in (source (array u8 8192)) (dest (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_copy source dest)
+      (let fd (call io_open (call io_cwd) dest (u32 0))
+      (let ok (call io_chmod fd (u32 448))
+        (and (call io_close fd) ok))))))
+
+(fn install (export)
+  (contract (in (work (array u8 8192)) (worker (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let build (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD"))
+    (let bin (if (eq (at build 0) 0) (bytes 8192 "apps/author/.build") build)
+    (let compiler (call cli_eq worker (bytes 8192 "compiler"))
+    (let other (if compiler (bytes 8192 "scalar") (bytes 8192 "compiler"))
+    (let native (call cli_cat (bytes 8192 "native-") worker)
+      (and (or compiler (call cli_eq worker (bytes 8192 "scalar")))
+      (and (call copy_tool (call cli_join bin (bytes 8192 "author")) (call cli_join work (bytes 8192 "author")))
+      (and (call copy_tool (call cli_join bin other) (call cli_join work other))
+      (and (call copy_tool (call cli_join bin worker) (call cli_join work native))
+           (call copy_tool (call cli_exe) (call cli_join work worker)))))))))))))
+
+(fn log_request (export)
+  (contract (in (work (array u8 8192)) (count u32)) (out u32)
+    (require (le count (u32 64))) (ensure true))
+  (body
+    (let path (call cli_join work (bytes 8192 "counts"))
+    (let fd (call io_open (call io_cwd) path (u32 3))
+    (let info (call io_stat fd)
+    (let n (field info size_lo)
+    (let data (put (fill u8 8192 0) 0 (convert u8 count))
+    (let ok
+      (and (field info valid)
+      (and (eq (field info size_hi) (u32 0))
+      (and (call io_seek fd n (u32 0)) (call io_write fd data (u32 1)))))
+      (if (and (call io_close fd) ok) n (u32 4294967295))))))))))
+
+(fn request_size (export)
+  (contract (in (fd u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (size (u32 1)) (i (range (u32 65537)))
+      (let chunk (call io_read (u32 0) (u32 8192))
+      (let n (second chunk)
+        (if (eq n (u32 0)) (stop size)
+          (if (and (le n (u32 8192)) (call io_write fd (first chunk) n))
+            (next
+              (loop (total size) (j (range n))
+                (next (if (eq (at (first chunk) j) 30) (add total (u32 1)) total))
+                (finish total)))
+            (stop (u32 0))))))
+      (finish (u32 0)))))
+
+(fn dispatch_request (export)
+  (contract (in (native (array u8 8192)) (fd u32)) (out u8) (require true) (ensure true))
+  (body
+    (let code (call io_run native (u32 1) fd (u32 1) (u32 2))
+      (if (le code (u32 255)) (convert u8 code) 125))))
+
+(fn scalar_request (export)
+  (contract (in (work (array u8 8192)) (fd u32)) (out u8) (require true) (ensure true))
+  (body
+    (let n (call request_size fd)
+      (if (or (eq n (u32 0)) (gt n (u32 64))) 125
+        (let previous (call log_request work n)
+          (if (eq previous (u32 4294967295)) 125
+            (if (and (eq previous (u32 1)) (call cli_exists (call cli_join work (bytes 8192 "short"))))
+              (if (call cli_print (u32 1) (bytes 8192 "short")) 0 125)
+              (if (call io_seek fd (u32 0) (u32 0))
+                (call dispatch_request (call cli_join work (bytes 8192 "native-scalar")) fd)
+                125))))))))
+
+(fn replay_batch (export)
+  (contract (in (work (array u8 8192)) (dir (array u8 8192))) (out u8)
+    (require (eq (at dir 0) 47)) (ensure true))
+  (body
+    (let path (call cli_join dir (bytes 8192 "request"))
+    (let fd (call io_open (call io_cwd) path (u32 3))
+    (let status
+      (if (eq fd (u32 4294967295)) 125
+        (let rc (call scalar_request work fd)
+          (if (call io_close fd) rc 125)))
+      (if (call cli_remove dir) status 125))))))
+
+(fn probe (export)
+  (contract (in (work (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (let compiler (call cli_join work (bytes 8192 "native-compiler"))
+      (if (call cli_exists compiler)
+        (if (eq (call log_request work (u32 1)) (u32 4294967295)) 125
+          (call dispatch_request compiler (u32 0)))
+        (if (not (call cli_exists (call cli_join work (bytes 8192 "native-scalar")))) 2
+          (let dir (call cli_temp work)
+            (if (eq (at dir 0) 47) (call replay_batch work dir) 125)))))))
+
+(fn main (export run)
+  (contract (in (input (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let work (call cli_env (bytes 8192 "APACE_TEST_WORK"))
+    (let n (call io_argc)
+    (let rc
+      (if (not (eq (at work 0) 47)) 2
+        (if (eq n (u32 1)) (call probe work)
+          (if (and (eq n (u32 2)) (call install work (call cli_arg (u32 1)))) 0 2)))
+      (pair rc (pair input (u32 0))))))))

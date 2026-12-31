@@ -10,8 +10,8 @@ Start at the repository root and set `c` to a verified [C2](../../c/readme.md) e
 set -eu
 umask 077
 out=$(mktemp -d /tmp/apace-process.XXXXXXXX)
-compiler/process/build.py "$c" "$out/tools"
-compiler/process/linux/tests/run.py "$out/tools/lib/compiler" "$c"
+.build/build-process "$c" "$out/tools"
+.build/process-linux "$out/tools/lib/compiler" "$c"
 ```
 
 To inspect the [two-call fixture](tests/calls.apace), assemble one canonical stream with the [import](../import.apace) first, then link the result with the [platform entry](../linux.S).
@@ -29,11 +29,11 @@ test "$status" -eq 217
 
 The example checks the argument count twice, directly and through a helper, then returns 217. Closing stdin exercises startup without a stream read. Run only trusted programs. The process has the authority of its host.
 
-The [shared layout](../readme.md) allows up to 512 MiB along any chain of `use` bindings. The limit for an individual value is 256 MiB. The compiler reserves only the space required by the program. The [boundary test](tests/run.py) places the entry and helper at the top of a 512 MiB frame area and checks both limits independently.
+The [shared layout](../readme.md) allows up to 512 MiB along any chain of `use` bindings. The limit for an individual value is 256 MiB. The compiler reserves only the space required by the program. The [boundary test](tests/run.draft) places the entry and helper at the top of a 512 MiB frame area and checks both limits independently.
 
 ## Object layout
 
-[Assembly of the compiler source](../assemble.py) adds a check for the entire 216-byte header and import, including both line endings. It also requires zero input and output capacities on `run`. Changing the imported ID, label or dummy body makes compilation fail. The build checks both the assembled source and the native compiler against pinned digests.
+[Assembly of the compiler source](profile.txt) adds a check for the entire 216-byte header and import, including both line endings. It also requires zero input and output capacities on `run`. Changing the imported ID, label or dummy body makes compilation fail. The build checks both the assembled source and the native compiler against pinned digests.
 
 The [Apace object writer](object.apace) keeps C's private calls and fault branches at their original relative positions. Positions below are byte offsets in the object. Let `A` be the old stream adapter's start and `H` the next multiple of eight at or after `A + 43`.
 

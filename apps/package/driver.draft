@@ -26,28 +26,6 @@
               (stop (call package_error (bytes 8192 "Package sources must use unquoted Apace forms.\n"))))))))
       (finish false))))
 
-(fn stage_file (export)
-  (contract
-    (in (dirfd u32) (file (array u8 8192)) (work (array u8 8192)) (key (array u8 8192)) (files u32))
-    (out bool) (require true) (ensure true))
-  (body
-    (let src (call io_open dirfd file (u32 0))
-      (if (eq src (u32 4294967295))
-        (call package_error (call cli_cat (bytes 8192 "Expected a regular file at ") (call cli_cat file (bytes 8192 "\n"))))
-        (let info (call io_stat src)
-        (let staged
-          (if (and (field info valid) (eq (band (field info mode) (u32 61440)) (u32 32768)))
-            (let dst (call io_open (call io_cwd) (call cli_join work key) (u32 2))
-              (if (eq dst (u32 4294967295)) false
-                (let copied
-                  (if (call cli_eq key (bytes 8192 "expected"))
-                    (call cli_stream src dst)
-                    (and (call stage_text src dst)
-                      (call cli_print files (call cli_cat key (bytes 8192 "\n")))))
-                  (and (call io_close dst) copied))))
-            (call package_error (bytes 8192 "Expected a regular package file.\n")))
-          (and (call io_close src) staged)))))))
-
 (fn source_name (export)
   (contract (in (file (array u8 8192)) (n u32)) (out bool) (require (le n (len file))) (ensure true))
   (body
@@ -56,25 +34,6 @@
         (loop (matches true) (i (range (len suffix)))
           (if (eq (at suffix i) (at file (add i (sub n (len suffix))))) (next matches) (stop false))
           (finish matches))))))
-
-(fn stage_sources (export)
-  (contract (in (dirfd u32) (work (array u8 8192)) (slot (array u8 8192)) (files u32))
-    (out bool) (require true) (ensure true))
-  (body
-    (let prefix (call cli_cat (bytes 8192 "s.") (call cli_cat slot (bytes 8192 ".")))
-      (loop (count (u32 0)) (i (range (u32 4294967295)))
-        (let item (call io_next)
-        (let n (second item)
-          (if (eq n (u32 0))
-            (stop (or (gt count (u32 0)) (call package_error (bytes 8192 "Expected at least one .apace file.\n"))))
-            (if (gt n (u32 8191)) (stop false)
-              (if (call source_name (first item) n)
-                (let index (add count (u32 1))
-                  (if (call stage_file dirfd (first item) work (call cli_cat prefix (call cli_num index)) files)
-                    (next index)
-                    (stop false)))
-                (next count))))))
-        (finish false)))))
 
 (fn package_path (export)
   (contract (in (here (array u8 8192)) (arg (array u8 8192))) (out (array u8 8192))
@@ -85,27 +44,6 @@
       (call cli_join (call cli_join here (bytes 8192 "../../stdlib"))
         (let base (fill u8 8192 0) (copy base 0 (view arg 1 (sub (call cli_len arg) (u32 1))))))
       arg)))
-
-(fn stage_package (export)
-  (contract
-    (in (dir (array u8 8192)) (work (array u8 8192)) (files u32) (index u32) (lock bool))
-    (out bool) (require true) (ensure true))
-  (body
-    (let dirfd (call io_open (call io_cwd) dir (u32 1))
-    (let slot (call cli_num index)
-      (if (eq dirfd (u32 4294967295))
-        (call package_error (call cli_cat (bytes 8192 "Cannot open package ") (call cli_cat dir (bytes 8192 "\n"))))
-        (if (not (call io_names dirfd))
-          (let closed (call io_close dirfd) false)
-          (let staged
-            (and
-              (call stage_file dirfd (bytes 8192 "apace.pkg") work (call cli_cat (bytes 8192 "m.") slot) files)
-              (and
-                (if (eq index (u32 1))
-                  (or lock (call stage_file dirfd (bytes 8192 "apace.lock") work (bytes 8192 "expected") files))
-                  (call stage_file dirfd (bytes 8192 "apace.version") work (call cli_cat (bytes 8192 "v.") slot) files))
-                (call stage_sources dirfd work slot files)))
-            (and (call io_end) staged))))))))
 
 (fn stage_inputs (export)
   (contract (in (here (array u8 8192)) (work (array u8 8192)) (start u32) (count u32) (lock bool))
@@ -120,36 +58,1334 @@
             (finish true))
           (and (call io_close files) staged))))))
 
-(fn package_pass (export)
-  (contract (in (here (array u8 8192)) (work (array u8 8192)) (count u32))
+(fn manifest (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) slot (u32 0))))
+
+(fn set_manifest (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) slot (u32 0) value)))
+
+(fn release (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) slot (u32 1))))
+
+(fn set_release (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) slot (u32 1) value)))
+
+(fn dependents (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) slot (u32 2))))
+
+(fn set_dependents (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) slot (u32 2) value)))
+
+(fn package_order (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) slot (u32 3))))
+
+(fn set_package_order (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) slot (u32 3) value)))
+
+(fn ready_slot (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) slot (u32 4))))
+
+(fn set_ready_slot (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) slot (u32 4) value)))
+
+(fn member_id (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 1) slot (u32 0))))
+
+(fn set_member_id (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 1) slot (u32 0) value)))
+
+(fn owner (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 1) slot (u32 1))))
+
+(fn set_owner (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 1) slot (u32 1) value)))
+
+(fn module_id (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 1) slot (u32 2))))
+
+(fn set_module_id (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 1) slot (u32 2) value)))
+
+(fn access (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 1) slot (u32 3))))
+
+(fn set_access (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 1) slot (u32 3) value)))
+
+(fn definition (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 1) slot (u32 4))))
+
+(fn set_definition (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 1) slot (u32 4) value)))
+
+(fn params (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 1) slot (u32 5))))
+
+(fn set_params (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 1) slot (u32 5) value)))
+
+(fn export_name (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 1) slot (u32 6))))
+
+(fn set_export_name (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 1) slot (u32 6) value)))
+
+(fn member_order (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 1) slot (u32 7))))
+
+(fn set_member_order (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 1) slot (u32 7) value)))
+
+(fn instance_base (export)
+  (contract (in (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 1) slot (u32 8))))
+
+(fn set_instance_base (export)
+  (contract (in (slot u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 1) slot (u32 8) value)))
+
+(fn file_count (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) (u32 0) (u32 0))))
+
+(fn set_file_count (export)
+  (contract (in (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) (u32 0) (u32 0) value)))
+
+(fn package_count (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) (u32 0) (u32 1))))
+
+(fn set_package_count (export)
+  (contract (in (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) (u32 0) (u32 1) value)))
+
+(fn member_count (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) (u32 0) (u32 2))))
+
+(fn set_member_count (export)
+  (contract (in (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) (u32 0) (u32 2) value)))
+
+(fn run_member (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) (u32 0) (u32 3))))
+
+(fn set_run_member (export)
+  (contract (in (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) (u32 0) (u32 3) value)))
+
+(fn concrete_count (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) (u32 0) (u32 4))))
+
+(fn set_concrete_count (export)
+  (contract (in (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) (u32 0) (u32 4) value)))
+
+(fn ready_count (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) (u32 0) (u32 5))))
+
+(fn set_ready_count (export)
+  (contract (in (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) (u32 0) (u32 5) value)))
+
+(fn edge (export)
+  (contract (in (slot u32) (index u32)) (out u32) (require true) (ensure true))
+  (body
+    (let key (sub index (u32 1))
+      (call io_peek (u32 2) (add (mul (sub slot (u32 1)) (u32 8)) (shr key 7)) (band key (u32 127))))))
+
+(fn set_edge (export)
+  (contract (in (slot u32) (index u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (let key (sub index (u32 1))
+      (call io_poke (u32 2) (add (mul (sub slot (u32 1)) (u32 8)) (shr key 7)) (band key (u32 127)) value))))
+
+(fn import_from (export)
+  (contract (in (slot u32) (index u32)) (out u32) (require true) (ensure true))
+  (body
+    (let key (sub index (u32 1))
+      (call io_peek (u32 3) (add (mul (sub slot (u32 1)) (u32 8)) (shr key 7)) (band key (u32 127))))))
+
+(fn set_import_from (export)
+  (contract (in (slot u32) (index u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (let key (sub index (u32 1))
+      (call io_poke (u32 3) (add (mul (sub slot (u32 1)) (u32 8)) (shr key 7)) (band key (u32 127)) value))))
+
+(fn file_property (export)
+  (contract (in (index u32) (col u32)) (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 4) (shr index 5) (add (mul (band index (u32 31)) (u32 4)) col))))
+
+(fn store_file_property (export)
+  (contract (in (index u32) (col u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 4) (shr index 5) (add (mul (band index (u32 31)) (u32 4)) col) value)))
+
+(fn remember_file (export)
+  (contract (in (fd u32) (slot u32) (kind u32)) (out bool) (require true) (ensure true))
+  (body
+    (let info (call io_stat fd)
+    (let index (add (call file_count) (u32 1))
+      (and
+        (or
+          (and (field info valid)
+          (and (eq (field info size_hi) (u32 0))
+          (and (le (field info size_lo) (u32 4194304)) (le index (u32 524288)))))
+          (call package_error (bytes 8192 "Package inputs exceed the reader limit.\n")))
+      (and (call store_file_property index (u32 0) slot)
+      (and (call store_file_property index (u32 1) kind)
+      (and (call store_file_property index (u32 2) (field info size_lo)) (call set_file_count index)))))))))
+
+(fn stage_file (export)
+  (contract
+    (in (dirfd u32) (file (array u8 8192)) (work (array u8 8192)) (kind u32) (slot u32) (files u32))
     (out bool) (require true) (ensure true))
   (body
-    (let argv (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "-v"))
-    (let value (call cli_cat (bytes 8192 "packages=") (call cli_num count))
-    (let forms (call cli_join here (bytes 8192 "../author/forms.awk"))
-    (let reader (call cli_join here (bytes 8192 "package.awk"))
-    (let args (call cli_add (call cli_add (call cli_add argv value) (bytes 8192 "-f")) forms)
-    (let command (call cli_add (call cli_add (call cli_add args (bytes 8192 "-f")) reader) work)
-    (let dst (call cli_join work (if (eq count (u32 0)) (bytes 8192 "draft") (bytes 8192 "template")))
-      (eq (call cli_run command (bytes 8192 "/dev/null") dst (bytes 8192 "-")) (u32 0)))))))))))
+    (let src (call io_open dirfd file (u32 0))
+      (if (eq src (u32 4294967295))
+        (call package_error
+          (call cli_cat (bytes 8192 "Expected a regular file at ") (call cli_cat file (bytes 8192 "\n"))))
+        (let info (call io_stat src)
+        (let staged
+          (if (and (field info valid) (eq (band (field info mode) (u32 61440)) (u32 32768)))
+            (if (eq kind (u32 0))
+              (let dst
+                (call io_open (call io_cwd) (call cli_join work (bytes 8192 "expected")) (u32 2))
+                (and (not (eq dst (u32 4294967295)))
+                  (let copied (call cli_stream src dst) (and (call io_close dst) copied))))
+              (and
+                (or
+                  (and (eq (field info size_hi) (u32 0)) (gt (u32 4194304) (field info size_lo)))
+                  (call package_error (bytes 8192 "Package inputs exceed the reader limit.\n")))
+              (and (call stage_text src files)
+              (and (call cli_print files (bytes 8192 "\n")) (call remember_file files slot kind)))))
+            (call package_error (bytes 8192 "Expected a regular package file.\n")))
+          (and (call io_close src) staged)))))))
 
-(fn digest_objects (export)
-  (contract (in (work (array u8 8192))) (out bool) (require true) (ensure true))
+(fn stage_sources (export)
+  (contract
+    (in (dirfd u32) (work (array u8 8192)) (slot u32) (files u32))
+    (out bool) (require true) (ensure true))
   (body
-    (let hashes (call io_open (call io_cwd) (call cli_join work (bytes 8192 "hashes")) (u32 2))
-      (if (eq hashes (u32 4294967295)) false
-        (let prefix (call cli_join work (bytes 8192 "object."))
-        (let complete
-          (loop (ok true) (i (range (u32 4294967295)))
-            (let path (call cli_cat prefix (call cli_num (add i (u32 1))))
-              (if (not (call cli_exists path)) (stop true)
-                (let digest (call cli_digest path)
-                  (if (and (eq (call cli_len digest) (u32 64))
-                        (call cli_print hashes (call cli_cat digest (bytes 8192 "\n"))))
-                    (next ok)
-                    (stop false)))))
+    (loop (found false) (i (range (u32 4294967295)))
+      (let item (call io_next)
+      (let n (second item)
+        (if (eq n (u32 0))
+          (stop (or found (call package_error (bytes 8192 "Expected at least one .apace file.\n"))))
+          (if (gt n (u32 8191))
+            (stop false)
+            (if (call source_name (first item) n)
+              (if (call stage_file dirfd (first item) work (u32 3) slot files) (next true) (stop false))
+              (next found))))))
+      (finish false))))
+
+(fn stage_package (export)
+  (contract
+    (in (dir (array u8 8192)) (work (array u8 8192)) (files u32) (slot u32) (lock bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let dirfd (call io_open (call io_cwd) dir (u32 1))
+      (if (eq dirfd (u32 4294967295))
+        (call package_error
+          (call cli_cat (bytes 8192 "Cannot open package ") (call cli_cat dir (bytes 8192 "\n"))))
+        (if (not (call io_names dirfd))
+          (let closed (call io_close dirfd) false)
+          (let staged
+            (and (call stage_file dirfd (bytes 8192 "apace.pkg") work (u32 1) slot files)
+            (and
+              (if (eq slot (u32 1))
+                (or lock (call stage_file dirfd (bytes 8192 "apace.lock") work (u32 0) slot files))
+                (call stage_file dirfd (bytes 8192 "apace.version") work (u32 2) slot files))
+              (call stage_sources dirfd work slot files)))
+            (and (call io_end) staged)))))))
+
+(fn tagged (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32) (tag (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (gt (field (at nodes p) arity) (u32 0)) (call form_eq src (at nodes (add p (u32 1))) tag))))
+
+(fn shape_is (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32) (tag (array u8 8192)) (lo u32) (hi u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (or
+      (and (le lo (field (at nodes p) arity))
+      (and (le (field (at nodes p) arity) hi) (call tagged src nodes p tag)))
+      (call package_error (call cli_cat (bytes 8192 "Expected ") (call cli_cat tag (bytes 8192 ".\n")))))))
+
+(fn valid_id (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let id (at nodes p)
+      (or
+        (and (eq (sub (field id end) (field id start)) (u32 33))
+        (and (eq (at src (field id start)) 64)
+          (loop (i_ok true) (i (range (u32 32)))
+            (if
+              (let c (at src (add (add (field id start) (u32 1)) i))
+                (or (and (le 48 c) (le c 57)) (and (le 97 c) (le c 102))))
+              (next i_ok)
+              (stop false))
+            (finish i_ok))))
+        (call package_error (bytes 8192 "Invalid ID.\n"))))))
+
+(fn valid_name (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (sub (field (at nodes p) end) (field (at nodes p) start))
+      (or
+        (and (gt n (u32 0))
+        (and (le n (u32 128))
+          (loop (i_ok true) (i (range n))
+            (if
+              (let c (at src (add (field (at nodes p) start) i))
+                (or (eq c 95)
+                (or (and (le 97 c) (le c 122)) (and (gt i (u32 0)) (and (le 48 c) (le c 57))))))
+              (next i_ok)
+              (stop false))
+            (finish i_ok))))
+        (call package_error (bytes 8192 "Invalid name.\n"))))))
+
+(fn valid_label (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call shape_is src nodes p (bytes 8192 "label") (u32 2) (u32 2))
+      (call valid_name src nodes (call form_child nodes p (u32 2))))))
+
+(fn earlier (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32) (q u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (sub (field (at nodes p) end) (field (at nodes p) start))
+    (let m (sub (field (at nodes q) end) (field (at nodes q) start))
+      (if (not (eq n m))
+        (gt m n)
+        (loop (less false) (i (range n))
+          (let a (at src (add (field (at nodes p) start) i))
+          (let b (at src (add (field (at nodes q) start) i)) (if (eq a b) (next less) (stop (gt b a)))))
+          (finish less)))))))
+
+(fn valid_number (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (sub (field (at nodes p) end) (field (at nodes p) start))
+      (and (gt n (u32 0))
+      (and (le n (u32 10))
+      (and (or (eq n (u32 1)) (not (eq (at src (field (at nodes p) start)) 48)))
+        (loop (value (u32 0)) (i (range n))
+          (let c (at src (add (field (at nodes p) start) i))
+            (if (or (gt 48 c) (gt c 57))
+              (stop false)
+              (let digit (convert u32 (sub c 48))
+                (if (gt value (div (sub (u32 4294967295) digit) (u32 10)))
+                  (stop false)
+                  (next (add (mul value (u32 10)) digit))))))
+          (finish true))))))))
+
+(fn valid_version (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (or
+      (and (eq (field (at nodes p) arity) (u32 3))
+        (loop (i_ok true) (i (range (u32 3)))
+          (if (call valid_number src nodes (add (add p (u32 1)) i)) (next i_ok) (stop false))
+          (finish i_ok)))
+      (call package_error (bytes 8192 "Invalid version.\n")))))
+
+(fn older (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32) (q u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (less false) (i (range (u32 3)))
+      (let a (add (add p (u32 1)) i)
+      (let b (add (add q (u32 1)) i)
+        (if (call form_same src (at nodes a) (at nodes b)) (next less) (stop (call earlier src nodes a b)))))
+      (finish less))))
+
+(fn package_id (export)
+  (contract (in (nodes (array $form 524289)) (slot u32)) (out u32) (require true) (ensure true))
+  (body
+    (call form_child nodes (call manifest slot) (u32 3))))
+
+(fn find_package (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (missing (u32 0)) (i (range (call package_count)))
+      (let id (add i (u32 1))
+        (if (call form_same src (at nodes p) (at nodes (call package_id nodes id)))
+          (stop id)
+          (next missing)))
+      (finish missing))))
+
+(fn rank_package (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (rank (u32 1)) (i (range (call package_count)))
+      (let id (add i (u32 1))
+        (next (if (call earlier src nodes (call package_id nodes id) p) (add rank (u32 1)) rank)))
+      (finish rank))))
+
+(fn find_member (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (missing (u32 0)) (i (range (call member_count)))
+      (let id (add i (u32 1))
+        (if (call form_same src (at nodes p) (at nodes (call member_id id))) (stop id) (next missing)))
+      (finish missing))))
+
+(fn rank_member (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (p u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (rank (u32 1)) (i (range (call member_count)))
+      (let id (add i (u32 1))
+        (next (if (call earlier src nodes (call member_id id) p) (add rank (u32 1)) rank)))
+      (finish rank))))
+
+(fn member_group (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (slot u32) (module u32) (group u32) (kind u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let tag
+      (if (eq kind (u32 0))
+        (bytes 8192 "members")
+        (if (eq kind (u32 1)) (bytes 8192 "share") (bytes 8192 "expose")))
+      (and (call shape_is src nodes group tag (u32 1) (u32 524288))
+        (loop (item (call form_child nodes group (u32 2))) (i (range (sub (field (at nodes group) arity) (u32 1))))
+          (if
+            (and (call valid_id src nodes item)
+              (let old (call find_member src nodes item)
+                (if (eq kind (u32 0))
+                  (let index (add (call member_count) (u32 1))
+                    (and
+                      (or (eq old (u32 0))
+                        (call package_error
+                          (call cli_cat
+                            (bytes 8192 "Duplicate member ")
+                            (call cli_cat (call form_text src (at nodes item)) (bytes 8192 "\n")))))
+                    (and
+                      (or (le index (u32 1024))
+                        (call package_error (bytes 8192 "Too many concrete definitions.\n")))
+                    (and (call set_member_id index item)
+                    (and (call set_owner index slot)
+                    (and (call set_module_id index module) (call set_member_count index)))))))
+                  (and
+                    (or
+                      (and (gt old (u32 0))
+                      (and (eq (call module_id old) module) (eq (call access old) (u32 0))))
+                      (call package_error
+                        (call cli_cat
+                          (bytes 8192 "Invalid visibility for ")
+                          (call cli_cat (call form_text src (at nodes item)) (bytes 8192 "\n")))))
+                    (call set_access old kind)))))
+            (next (field (at nodes item) after))
+            (stop false))
+          (finish true))))))
+
+(fn module (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (slot u32) (modules u32) (p u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let id (call form_child nodes p (u32 2))
+      (and (call shape_is src nodes p (bytes 8192 "module") (u32 6) (u32 6))
+      (and (call valid_id src nodes id)
+      (and (call valid_label src nodes (call form_child nodes p (u32 3)))
+      (and
+        (or
+          (loop (other (call form_child nodes modules (u32 2))) (i (range (field (at nodes modules) arity)))
+            (if (eq other p)
+              (stop true)
+              (if
+                (call form_same src (at nodes id) (at nodes (call form_child nodes other (u32 2))))
+                (stop false)
+                (next (field (at nodes other) after))))
             (finish false))
-          (and (call io_close hashes) complete)))))))
+          (call package_error (bytes 8192 "Duplicate module.\n")))
+        (loop (k_ok true) (k (range (u32 3)))
+          (if
+            (call member_group src nodes slot id (call form_child nodes p (add k (u32 4))) k)
+            (next k_ok)
+            (stop false))
+          (finish k_ok)))))))))
+
+(fn read_manifest (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (slot u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let p (call manifest slot)
+    (let id (call package_id nodes slot)
+    (let modules (call form_child nodes p (u32 6))
+      (and (call shape_is src nodes p (bytes 8192 "package") (u32 6) (u32 6))
+      (and
+        (or (call form_eq src (at nodes (call form_child nodes p (u32 2))) (bytes 8192 "0"))
+          (call package_error (bytes 8192 "Unknown package revision.\n")))
+      (and (call valid_id src nodes id)
+      (and
+        (or (eq (call find_package src nodes id) slot)
+          (call package_error (bytes 8192 "Duplicate package.\n")))
+      (and (call valid_label src nodes (call form_child nodes p (u32 4)))
+      (and (or (eq slot (u32 1)) (call valid_version src nodes (call release slot)))
+      (and
+        (call shape_is
+          src
+          nodes
+          (call form_child nodes p (u32 5))
+          (bytes 8192 "requires")
+          (u32 1)
+          (u32 524288))
+      (and (call shape_is src nodes modules (bytes 8192 "modules") (u32 2) (u32 524288))
+      (and
+        (loop (mod (call form_child nodes modules (u32 2))) (i (range (sub (field (at nodes modules) arity) (u32 1))))
+          (if (call module src nodes slot modules mod) (next (field (at nodes mod) after)) (stop false))
+          (finish true))
+        (call set_package_order (call rank_package src nodes id) slot)))))))))))))))
+
+(fn end_of_file (export)
+  (contract
+    (in (nodes (array $form 524289)) (p u32) (limit u32) (count u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (cursor p) (tick (range count))
+      (if (or (gt cursor count) (le limit (field (at nodes cursor) start)))
+        (stop cursor)
+        (if (gt (field (at nodes cursor) end) limit) (stop (u32 0)) (next (field (at nodes cursor) after))))
+      (finish cursor))))
+
+(fn index_files (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let total (call file_count)
+      (loop (p (u32 1)) (i (range total))
+        (let index (add i (u32 1))
+        (let slot (call file_property index (u32 0))
+        (let kind (call file_property index (u32 1))
+        (let q (call end_of_file nodes p (call file_property index (u32 2)) count)
+          (if
+            (and
+              (or (gt q p)
+                (call package_error
+                  (bytes 8192 "Incomplete source file or unclosed list at a file boundary.\n")))
+              (if (eq kind (u32 3))
+                (and (call shape_is src nodes p (bytes 8192 "apace") (u32 2) (u32 2))
+                (and
+                  (or
+                    (call form_eq src (at nodes (call form_child nodes p (u32 2))) (bytes 8192 "0"))
+                    (call package_error (bytes 8192 "Unknown source revision.\n")))
+                (and (call store_file_property index (u32 3) (field (at nodes p) after))
+                  (call store_file_property index (u32 2) q))))
+                (and
+                  (or (eq (field (at nodes p) after) q)
+                    (call package_error (bytes 8192 "Expected one record per manifest or version file.\n")))
+                  (if (eq kind (u32 1)) (call set_manifest slot p) (call set_release slot p)))))
+            (next q)
+            (stop false))))))
+        (finish (eq p (add count (u32 1))))))))
+
+(fn read_need (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (slot u32) (need u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let id (call form_child nodes need (u32 2))
+    (let lo (call form_child nodes need (u32 3))
+    (let hi (call form_child nodes need (u32 4))
+    (let imports (call form_child nodes need (u32 5))
+      (and (call shape_is src nodes need (bytes 8192 "need") (u32 5) (u32 5))
+      (and (call valid_id src nodes id)
+      (and (call valid_version src nodes lo)
+      (and (call valid_version src nodes hi)
+      (and
+        (or (call older src nodes lo hi) (call package_error (bytes 8192 "Empty version range.\n")))
+      (and (call shape_is src nodes imports (bytes 8192 "imports") (u32 2) (u32 524288))
+        (let target (call find_package src nodes id)
+          (and
+            (or (gt target (u32 0))
+              (call package_error
+                (call cli_cat
+                  (bytes 8192 "Missing dependency ")
+                  (call cli_cat (call form_text src (at nodes id)) (bytes 8192 "\n")))))
+          (and
+            (or (not (eq target (u32 1)))
+              (call package_error (bytes 8192 "Cyclic package requirements.\n")))
+          (and
+            (or (eq (call edge slot target) (u32 0))
+              (call package_error (bytes 8192 "Duplicate dependency.\n")))
+          (and
+            (or
+              (and (not (call older src nodes (call release target) lo))
+                (call older src nodes (call release target) hi))
+              (call package_error
+                (call cli_cat
+                  (bytes 8192 "Version outside requested range for ")
+                  (call cli_cat (call form_text src (at nodes id)) (bytes 8192 "\n")))))
+          (and (call set_edge slot target need)
+          (and (call set_dependents target (add (call dependents target) (u32 1)))
+            (loop (item (call form_child nodes imports (u32 2))) (i (range (sub (field (at nodes imports) arity) (u32 1))))
+              (if
+                (and (call valid_id src nodes item)
+                  (let member (call find_member src nodes item)
+                    (and
+                      (or (gt member (u32 0)) (call package_error (bytes 8192 "Unused import.\n")))
+                    (and
+                      (or (eq (call import_from slot member) (u32 0))
+                        (call package_error (bytes 8192 "Duplicate import.\n")))
+                      (call set_import_from slot member target)))))
+                (next (field (at nodes item) after))
+                (stop false))
+              (finish true)))))))))))))))))))))
+
+(fn read_requires (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (slot u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let group (call form_child nodes (call manifest slot) (u32 5))
+      (loop (need (call form_child nodes group (u32 2))) (i (range (sub (field (at nodes group) arity) (u32 1))))
+        (if (call read_need src nodes slot need) (next (field (at nodes need) after)) (stop false))
+        (finish true)))))
+
+(fn queue_package (export)
+  (contract (in (slot u32)) (out bool) (require true) (ensure true))
+  (body
+    (let index (add (call ready_count) (u32 1))
+      (and (call set_ready_slot index slot) (call set_ready_count index)))))
+
+(fn visit_package (export)
+  (contract (in (slot u32) (count u32)) (out bool) (require true) (ensure true))
+  (body
+    (loop (i_ok true) (i (range count))
+      (if
+        (let target (add i (u32 1))
+          (or (eq (call edge slot target) (u32 0))
+            (let remaining (sub (call dependents target) (u32 1))
+              (and (call set_dependents target remaining)
+                (or (gt remaining (u32 0)) (call queue_package target))))))
+        (next i_ok)
+        (stop false))
+      (finish i_ok))))
+
+(fn validate_packages (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and
+      (loop (i_ok true) (i (range count))
+        (if (call read_manifest src nodes (add i (u32 1))) (next i_ok) (stop false))
+        (finish i_ok))
+    (and
+      (loop (i_ok true) (i (range count))
+        (if (call read_requires src nodes (add i (u32 1))) (next i_ok) (stop false))
+        (finish i_ok))
+    (and
+      (loop (i_ok true) (i (range (sub count (u32 1))))
+        (if
+          (let p (add i (u32 2))
+            (or (gt (call dependents p) (u32 0))
+              (call package_error
+                (call cli_cat
+                  (bytes 8192 "Unused dependency ")
+                  (call cli_cat
+                    (call form_text src (at nodes (call package_id nodes p)))
+                    (bytes 8192 "\n"))))))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))
+    (and (call queue_package (u32 1))
+      (loop (i_ok true) (i (range count))
+        (if
+          (and
+            (or (gt (call ready_count) i)
+              (call package_error (bytes 8192 "Cyclic package requirements.\n")))
+            (call visit_package (call ready_slot (add i (u32 1))) count))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))))))))
+
+(fn read_export (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (slot u32) (member u32) (p u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call shape_is src nodes p (bytes 8192 "export") (u32 1) (u32 2))
+    (and
+      (or (not (eq (call access member) (u32 2)))
+        (call package_error (bytes 8192 "Use export to publish a function.\n")))
+      (or (eq (field (at nodes p) arity) (u32 1))
+        (let name (call form_child nodes p (u32 2))
+          (and (call valid_name src nodes name)
+          (and
+            (or
+              (and (eq (call access member) (u32 0))
+                (loop (i_ok true) (i (range (call member_count)))
+                  (if
+                    (let d (add i (u32 1))
+                      (not
+                        (and (eq (call owner d) slot)
+                          (call form_same src (at nodes name) (at nodes (call export_name d))))))
+                    (next i_ok)
+                    (stop false))
+                  (finish i_ok)))
+              (call package_error
+                (call cli_cat
+                  (bytes 8192 "Invalid or duplicate export ")
+                  (call cli_cat (call form_text src (at nodes name)) (bytes 8192 "\n")))))
+          (and (call set_access member (u32 3))
+          (and (call set_export_name member name)
+            (or
+              (not (and (eq slot (u32 1)) (call form_eq src (at nodes name) (bytes 8192 "run"))))
+              (call set_run_member member))))))))))))
+
+(fn read_params (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (member u32) (schema u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let p (call form_child nodes schema (u32 2))
+      (or (not (call tagged src nodes p (bytes 8192 "params")))
+        (and (call shape_is src nodes p (bytes 8192 "params") (u32 2) (u32 3))
+        (and
+          (loop (item (call form_child nodes p (u32 2))) (i (range (sub (field (at nodes p) arity) (u32 1))))
+            (if (call valid_name src nodes item) (next (field (at nodes item) after)) (stop false))
+            (finish true))
+        (and
+          (or
+            (or (eq (field (at nodes p) arity) (u32 2))
+              (not
+                (call form_same
+                  src
+                  (at nodes (call form_child nodes p (u32 2)))
+                  (at nodes (call form_child nodes p (u32 3))))))
+            (call package_error (bytes 8192 "Duplicate parameter.\n")))
+          (call set_params member p))))))))
+
+(fn read_definition (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (slot u32) (p u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let id (call form_child nodes p (u32 2))
+    (let member (call find_member src nodes id)
+    (let function (call tagged src nodes p (bytes 8192 "fn"))
+    (let schema (call form_child nodes p (if function (u32 5) (u32 4)))
+      (and (call valid_id src nodes id)
+      (and
+        (or
+          (and (gt member (u32 0))
+          (and (eq (call owner member) slot) (eq (call definition member) (u32 0))))
+          (call package_error
+            (call cli_cat
+              (bytes 8192 "Missing or duplicate membership for ")
+              (call cli_cat (call form_text src (at nodes id)) (bytes 8192 "\n")))))
+      (and (call valid_label src nodes (call form_child nodes p (u32 3)))
+      (and
+        (if function
+          (and (call shape_is src nodes p (bytes 8192 "fn") (u32 6) (u32 6))
+          (and (call read_export src nodes slot member (call form_child nodes p (u32 4)))
+            (call shape_is src nodes schema (bytes 8192 "contract") (u32 5) (u32 6))))
+          (and (call shape_is src nodes p (bytes 8192 "type") (u32 4) (u32 4))
+            (call shape_is src nodes schema (bytes 8192 "shape") (u32 2) (u32 3))))
+      (and (call read_params src nodes member schema)
+      (and (call set_definition member p) (call set_member_order (call rank_member src nodes id) member)))))))))))))
+
+(fn read_definitions (export)
+  (contract (in (src (view u8)) (nodes (array $form 524289))) (out bool) (require true) (ensure true))
+  (body
+    (and
+      (loop (i_ok true) (i (range (call file_count)))
+        (if
+          (let index (add i (u32 1))
+            (or (not (eq (call file_property index (u32 1)) (u32 3)))
+              (let slot (call file_property index (u32 0))
+              (let start (call file_property index (u32 3))
+              (let limit (call file_property index (u32 2))
+                (loop (p start) (k (range (sub limit start)))
+                  (if (eq p limit)
+                    (stop true)
+                    (if (call read_definition src nodes slot p)
+                      (next (field (at nodes p) after))
+                      (stop false)))
+                  (finish (eq p limit))))))))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))
+    (and
+      (loop (i_ok true) (i (range (call member_count)))
+        (if
+          (let m (add i (u32 1))
+            (or (gt (call definition m) (u32 0))
+              (call package_error
+                (call cli_cat
+                  (bytes 8192 "Missing member ")
+                  (call cli_cat (call form_text src (at nodes (call member_id m))) (bytes 8192 "\n"))))))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))
+      (or (and (gt (call run_member) (u32 0)) (eq (call params (call run_member)) (u32 0)))
+        (call package_error (bytes 8192 "The root must export one concrete run function.\n")))))))
+
+(fn param_count (export)
+  (contract (in (nodes (array $form 524289)) (member u32)) (out u32) (require true) (ensure true))
+  (body
+    (let p (call params member) (if (eq p (u32 0)) (u32 0) (sub (field (at nodes p) arity) (u32 1))))))
+
+(fn type_word (export)
+  (contract (in (bit u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq bit (u32 0)) (bytes 8192 "u8") (bytes 8192 "u32"))))
+
+(fn specialization_key (export)
+  (contract
+    (in (id (array u8 8192)) (count u32) (variant u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let first_arg (if (eq count (u32 1)) variant (shr variant 1))
+    (let left (call cli_cat (call cli_cat id (bytes 8192 "_")) (call type_word first_arg))
+      (if (eq count (u32 1))
+        left
+        (call cli_cat (call cli_cat left (bytes 8192 "_")) (call type_word (band variant (u32 1)))))))))
+
+(fn specialization_id (export)
+  (contract
+    (in (work (array u8 8192)) (key (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let path (call cli_join work (bytes 8192 "key"))
+    (let fd (call io_open (call io_cwd) path (u32 2))
+    (let empty (fill u8 8192 0)
+      (if (eq fd (u32 4294967295))
+        empty
+        (let written (call cli_print fd (call cli_cat key (bytes 8192 "\n")))
+        (let hash (if (and (call io_close fd) written) (call cli_digest path) empty)
+          (if
+            (and (call io_unlink (call io_cwd) path false) (eq (call cli_len hash) (u32 64)))
+            (let prefix (bytes 8192 "@") (copy prefix 1 (view hash 0 32)))
+            empty)))))))))
+
+(fn instance_id (export)
+  (contract (in (index u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (first (call io_fetch (u32 5) index))))
+
+(fn unique_instance (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (id (array u8 8192)) (index u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and
+      (loop (i_ok true) (i (range (call member_count)))
+        (if (not (call form_eq src (at nodes (call member_id (add i (u32 1)))) id))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))
+      (loop (i_ok true) (i (range index))
+        (if (not (call cli_eq (call instance_id i) id)) (next i_ok) (stop false))
+        (finish i_ok)))))
+
+(fn prepare_instances (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (work (array u8 8192)) (member u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let id (call form_text src (at nodes (call member_id member)))
+    (let count (call param_count nodes member)
+    (let size (shl (u32 1) (convert u8 count))
+    (let base (call concrete_count)
+      (and
+        (or (le (add base size) (u32 1024))
+          (call package_error (bytes 8192 "Too many concrete definitions.\n")))
+      (and (call set_instance_base member base)
+      (and
+        (loop (variant_ok true) (variant (range size))
+          (if
+            (let index (add base variant)
+            (let name
+              (if (eq count (u32 0))
+                id
+                (call specialization_id work (call specialization_key id count variant)))
+              (and (eq (call cli_len name) (u32 33))
+              (and
+                (or (or (eq count (u32 0)) (call unique_instance src nodes name index))
+                  (call package_error (bytes 8192 "Duplicate specialization ID.\n")))
+                (call io_store (u32 5) index name)))))
+            (next variant_ok)
+            (stop false))
+          (finish variant_ok))
+        (call set_concrete_count (add base size)))))))))))
+
+(fn allowed_reference (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (member u32) (p u32) (target u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let slot (call owner member)
+    (let supplier (call owner target)
+      (and
+        (or (gt target (u32 0))
+          (call package_error
+            (call cli_cat
+              (bytes 8192 "Missing definition ")
+              (call cli_cat (call form_text src (at nodes p)) (bytes 8192 "\n")))))
+        (if (eq supplier slot)
+          (or (eq (call module_id member) (call module_id target))
+          (or (gt (call access target) (u32 0))
+            (call package_error
+              (call cli_cat
+                (bytes 8192 "Private module member ")
+                (call cli_cat (call form_text src (at nodes p)) (bytes 8192 "\n"))))))
+          (and
+            (or (eq (band (call import_from slot target) (u32 2047)) supplier)
+              (call package_error
+                (call cli_cat
+                  (bytes 8192 "Missing direct import ")
+                  (call cli_cat (call form_text src (at nodes p)) (bytes 8192 "\n")))))
+          (and
+            (or (le (u32 2) (call access target))
+              (call package_error
+                (call cli_cat
+                  (bytes 8192 "Private dependency ")
+                  (call cli_cat (call form_text src (at nodes p)) (bytes 8192 "\n")))))
+            (call set_import_from slot target (add supplier (u32 2048)))))))))))
+
+(fn all_used (export)
+  (contract (in (count u32) (size u32)) (out bool) (require true) (ensure true))
+  (body
+    (or
+      (loop (i_ok true) (i (range count))
+        (if
+          (loop (j_ok true) (j (range size))
+            (if
+              (let value (call import_from (add i (u32 1)) (add j (u32 1)))
+                (or (eq value (u32 0)) (gt value (u32 2048))))
+              (next j_ok)
+              (stop false))
+            (finish j_ok))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))
+      (call package_error (bytes 8192 "Unused import.\n")))))
+
+(fn word_type (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (member u32) (variant u32) (p u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (call form_eq src (at nodes p) (bytes 8192 "u8"))
+      (u32 0)
+      (if (call form_eq src (at nodes p) (bytes 8192 "u32"))
+        (u32 1)
+        (if (call shape_is src nodes p (bytes 8192 "param") (u32 2) (u32 2))
+          (let decl (call params member)
+          (let key (call form_child nodes p (u32 2))
+            (if
+              (and (gt decl (u32 0))
+                (call form_same src (at nodes key) (at nodes (call form_child nodes decl (u32 2)))))
+              (if (eq (field (at nodes decl) arity) (u32 2)) variant (shr variant 1))
+              (if
+                (and (gt decl (u32 0))
+                (and (eq (field (at nodes decl) arity) (u32 3))
+                  (call form_same src (at nodes key) (at nodes (call form_child nodes decl (u32 3))))))
+                (band variant (u32 1))
+                (let failed (call package_error (bytes 8192 "Free type parameter.\n")) (u32 2))))))
+          (u32 2))))))
+
+(fn emit_reference (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (fd u32) (member u32) (variant u32) (p u32) (applied bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let id (if applied (call form_child nodes p (u32 2)) p)
+    (let target (call find_member src nodes id)
+    (let count (call param_count nodes target)
+      (and (call valid_id src nodes id)
+      (and (call allowed_reference src nodes member id target)
+        (if applied
+          (and
+            (or (and (gt count (u32 0)) (eq (field (at nodes p) arity) (add count (u32 2))))
+              (call package_error
+                (call cli_cat
+                  (bytes 8192 "Wrong type arguments for ")
+                  (call cli_cat (call form_text src (at nodes id)) (bytes 8192 "\n")))))
+            (let index
+              (loop (offset (u32 0)) (i (range count))
+                (let word
+                  (call word_type src nodes member variant (call form_child nodes p (add i (u32 3))))
+                  (if (gt word (u32 1)) (stop (u32 4)) (next (add (mul offset (u32 2)) word))))
+                (finish offset))
+              (and (le index (u32 3))
+                (call cli_print fd (call instance_id (add (call instance_base target) index))))))
+          (and
+            (or (eq count (u32 0))
+              (call package_error
+                (call cli_cat
+                  (bytes 8192 "Missing type arguments for ")
+                  (call cli_cat (call form_text src (at nodes id)) (bytes 8192 "\n")))))
+            (call cli_print fd (call form_text src (at nodes id))))))))))))
+
+(fn emit_value (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (fd u32) (member u32) (variant u32) (p u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (eq (field (at nodes p) arity) (u32 0))
+      (if (eq (at src (field (at nodes p) start)) 64)
+        (call emit_reference src nodes fd member variant p false)
+        (and
+          (or (le (sub (field (at nodes p) end) (field (at nodes p) start)) (u32 8191))
+            (call package_error (bytes 8192 "Atom too long.\n")))
+          (call cli_print fd (call form_text src (at nodes p)))))
+      (if (call tagged src nodes p (bytes 8192 "of"))
+        (call emit_reference src nodes fd member variant p true)
+        (let word (call word_type src nodes member variant p)
+          (and (le word (u32 1)) (call cli_print fd (call type_word word))))))))
+
+(fn emit_piece (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (fd u32) (member u32) (variant u32) (p u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let written
+      (if (eq member (u32 0))
+        (and (le (sub (field (at nodes p) end) (field (at nodes p) start)) (u32 8191))
+          (call cli_print fd (call form_text src (at nodes p))))
+        (call emit_value src nodes fd member variant p))
+      (if written (field (at nodes p) after) (u32 0)))))
+
+(fn emit_token (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (fd u32) (root u32) (member u32) (variant u32) (p u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (and (gt member (u32 0)) (eq p (call form_child nodes root (u32 2))))
+      (if (call cli_print fd (call instance_id (add (call instance_base member) variant)))
+        (field (at nodes p) after)
+        (u32 0))
+      (if
+        (and (gt member (u32 0))
+        (and (eq p (call form_child nodes root (u32 4))) (call tagged src nodes root (bytes 8192 "fn"))))
+        (if
+          (call cli_print
+            fd
+            (if (eq member (call run_member)) (bytes 8192 "(export run)") (bytes 8192 "(export)")))
+          (field (at nodes p) after)
+          (u32 0))
+        (if
+          (and (gt (field (at nodes p) arity) (u32 0))
+            (or (eq member (u32 0))
+              (not
+                (or (call tagged src nodes p (bytes 8192 "of"))
+                  (call tagged src nodes p (bytes 8192 "param"))))))
+          (if (call cli_print fd (bytes 8192 "(")) (add p (u32 1)) (u32 0))
+          (call emit_piece src nodes fd member variant p))))))
+
+(fn close_lists (export)
+  (contract
+    (in (nodes (array $form 524289)) (fd u32) (root u32) (p u32) (q u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (ancestor (field (at nodes p) parent)) (i (range (u32 257)))
+      (if (or (gt root ancestor) (not (eq (field (at nodes ancestor) after) q)))
+        (stop true)
+        (if (call cli_print fd (bytes 8192 ")")) (next (field (at nodes ancestor) parent)) (stop false)))
+      (finish false))))
+
+(fn render_record (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (fd u32) (root u32) (member u32) (variant u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let limit (field (at nodes root) after)
+    (let omit (call params member)
+      (loop (p root) (i (range (sub limit root)))
+        (if (eq p limit)
+          (stop true)
+          (let spaced
+            (or (eq p root)
+            (or (eq p omit)
+            (or (eq p (add (field (at nodes p) parent) (u32 1))) (call cli_print fd (bytes 8192 " ")))))
+          (let q
+            (if (eq p omit)
+              (field (at nodes p) after)
+              (call emit_token src nodes fd root member variant p))
+            (if (and spaced (and (gt q p) (call close_lists nodes fd root p q))) (next q) (stop false)))))
+        (finish (eq p limit)))))))
+
+(fn dependency_bytes (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (fd u32) (slot u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call render_record src nodes fd (call manifest slot) (u32 0) (u32 0))
+    (and (call cli_print fd (bytes 8192 "\n(apace 0)\n"))
+      (loop (i_ok true) (i (range (call member_count)))
+        (if
+          (let member (call member_order (add i (u32 1)))
+            (or (not (eq (call owner member) slot))
+              (and (call render_record src nodes fd (call definition member) (u32 0) (u32 0))
+                (call cli_print fd (bytes 8192 "\n")))))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))))))
+
+(fn pin (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (fd u32) (slot u32) (work (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let path (call cli_join work (bytes 8192 "object"))
+    (let object (call io_open (call io_cwd) path (u32 2))
+      (and (not (eq object (u32 4294967295)))
+        (let written (call dependency_bytes src nodes object slot)
+          (and (call io_close object)
+          (and written
+            (let digest (call cli_digest path)
+              (and (call io_unlink (call io_cwd) path false)
+              (and (eq (call cli_len digest) (u32 64))
+              (and (call cli_print fd (bytes 8192 " ("))
+              (and
+                (call cli_print fd (call form_text src (at nodes (call package_id nodes slot))))
+              (and (call cli_print fd (bytes 8192 " "))
+              (and (call render_record src nodes fd (call release slot) (u32 0) (u32 0))
+              (and (call cli_print fd (bytes 8192 " h"))
+              (and (call cli_print fd digest) (call cli_print fd (bytes 8192 ")")))))))))))))))))))
+
+(fn lock_bytes (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (fd u32) (count u32) (work (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_print fd (bytes 8192 "(lock 0 (root "))
+    (and (call cli_print fd (call form_text src (at nodes (call package_id nodes (u32 1)))))
+    (and (call cli_print fd (bytes 8192 ") (direct"))
+    (and
+      (loop (i_ok true) (i (range count))
+        (if
+          (let slot (call package_order (add i (u32 1)))
+          (let need (call edge (u32 1) slot)
+            (or (eq need (u32 0))
+              (and (call cli_print fd (bytes 8192 " ("))
+              (and
+                (call cli_print fd (call form_text src (at nodes (call package_id nodes slot))))
+              (and (call cli_print fd (bytes 8192 " "))
+              (and
+                (call render_record src nodes fd (call form_child nodes need (u32 3)) (u32 0) (u32 0))
+              (and (call cli_print fd (bytes 8192 " "))
+              (and
+                (call render_record src nodes fd (call form_child nodes need (u32 4)) (u32 0) (u32 0))
+                (call cli_print fd (bytes 8192 ")")))))))))))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))
+    (and (call cli_print fd (bytes 8192 ") (selected"))
+    (and
+      (loop (i_ok true) (i (range count))
+        (if
+          (let slot (call package_order (add i (u32 1)))
+            (or (eq slot (u32 1)) (call pin src nodes fd slot work)))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))
+      (call cli_print fd (bytes 8192 "))\n"))))))))))
+
+(fn write_lock (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (work (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) (call cli_join work (bytes 8192 "selected")) (u32 2))
+      (and (not (eq fd (u32 4294967295)))
+        (let written (call lock_bytes src nodes fd (call package_count) work)
+          (and (call io_close fd) written))))))
+
+(fn emit_program (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (fd u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_print fd (bytes 8192 "(apace 0)\n"))
+    (and
+      (loop (i_ok true) (i (range (call member_count)))
+        (if
+          (let member (call member_order (add i (u32 1)))
+          (let root (call definition member)
+          (let size (shl (u32 1) (convert u8 (call param_count nodes member)))
+            (loop (variant_ok true) (variant (range size))
+              (if
+                (and (call render_record src nodes fd root member variant)
+                  (call cli_print fd (bytes 8192 "\n")))
+                (next variant_ok)
+                (stop false))
+              (finish variant_ok)))))
+          (next i_ok)
+          (stop false))
+        (finish i_ok))
+      (call all_used (call package_count) (call member_count))))))
+
+(fn write_program (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (work (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) (call cli_join work (bytes 8192 "draft")) (u32 2))
+      (and (not (eq fd (u32 4294967295)))
+        (let written (call emit_program src nodes fd) (and (call io_close fd) written))))))
+
+(fn link_packages (export)
+  (contract
+    (in (src (view u8)) (nodes (array $form 524289)) (work (array u8 8192)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call index_files src nodes count)
+    (and (call validate_packages src nodes (call package_count))
+    (and (call read_definitions src nodes)
+    (and
+      (loop (i_ok true) (i (range (call member_count)))
+        (if (call prepare_instances src nodes work (add i (u32 1))) (next i_ok) (stop false))
+        (finish i_ok))
+    (and (call write_program src nodes work) (call write_lock src nodes work))))))))
+
+(fn parse_packages (export)
+  (contract (in (work (array u8 8192)) (src (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let parsed (call parse_forms src false)
+    (let count (first parsed)
+      (and (not (eq count (u32 4294967295))) (call link_packages src (second parsed) work count))))))
+
+(fn load_packages (export)
+  (contract (in (work (array u8 8192)) (fd u32) (used u32)) (out bool) (require true) (ensure true))
+  (body
+    (let loaded
+      (loop (state (pair (fill u8 4194304 0) (u32 0))) (i (range used))
+        (let pos (second state)
+          (if (eq pos used)
+            (stop state)
+            (let part (call io_read fd (u32 8192))
+            (let data (first part)
+            (let n (second part)
+              (if (or (eq n (u32 0)) (gt n (sub used pos)))
+                (stop state)
+                (let bytes (first state) (next (pair (copy bytes pos (view data 0 n)) (add pos n))))))))))
+        (finish state))
+      (and (eq (second loaded) used) (call parse_packages work (view (first loaded) 0 used))))))
+
+(fn assemble_package (export)
+  (contract
+    (in (here (array u8 8192)) (work (array u8 8192)) (start u32) (count u32) (lock bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (or (le count (u32 1024)) (call package_error (bytes 8192 "Too many packages.\n")))
+    (and (call io_resize (u32 0) (u32 1025))
+    (and (call io_resize (u32 1) (u32 1025))
+    (and (call io_resize (u32 2) (mul count (u32 8)))
+    (and (call io_resize (u32 3) (mul count (u32 8)))
+    (and (call io_resize (u32 4) (u32 16385))
+    (and (call io_resize (u32 5) (u32 1024))
+    (and (call set_package_count count)
+    (and (call stage_inputs here work start count lock)
+    (and
+      (let fd (call io_open (call io_cwd) (call cli_join work (bytes 8192 "files")) (u32 0))
+        (and (not (eq fd (u32 4294967295)))
+          (let ok (call load_packages work fd (call file_property (call file_count) (u32 2)))
+            (and (call io_close fd) ok))))
+      (call package_output here work lock)))))))))))))
 
 (fn matching_lock (export)
   (contract (in (work (array u8 8192)) (selected (array u8 8192)))
@@ -178,17 +1414,6 @@
         (and (eq (call cli_run canon discard program inherit) (u32 0))
           (and (eq (call cli_run check discard discard inherit) (u32 0))
             (call cli_copy (if lock selected program) inherit))))))))))))))
-
-(fn assemble_package (export)
-  (contract (in (here (array u8 8192)) (work (array u8 8192)) (start u32) (count u32) (lock bool))
-    (out bool) (require true) (ensure true))
-  (body
-    (and (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
-      (and (call stage_inputs here work start count lock)
-        (and (call package_pass here work count)
-          (and (call digest_objects work)
-            (and (call package_pass here work (u32 0))
-              (call package_output here work lock))))))))
 
 (fn package_main (export)
   (contract (in) (out bool) (require true) (ensure true))

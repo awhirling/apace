@@ -4,12 +4,12 @@ Read a binary from stdin or, with the [file build](#open-a-file-by-name), from a
 
 ## Build with apace-author
 
-Build [apace-author](../author/readme.md#build) with Compiler C on Apple silicon or Linux x86-64. From the repository root, run the following with Python 3 and `xxd` on your path.
+Build [apace-author](../author/readme.md#build) with Compiler C on Apple silicon or Linux x86-64. From the repository root, run the following with `xxd` on your path.
 
 ```sh
 set -eu
 tmp=$(mktemp -d)
-apps/inspect/build.py "$tmp/apace-inspect"
+.build/build-inspect "$tmp/apace-inspect"
 xxd -r -p docs/fixtures/service/writer.apx.hex > "$tmp/writer"
 "$tmp/apace-inspect" < "$tmp/writer"
 ```
@@ -89,15 +89,15 @@ For an executable that accepts a path, build with the [native process target](..
 ```sh
 set -eu
 tmp=$(mktemp -d)
-compiler/process/build.py "$c" "$tmp/tools"
-apps/inspect/build.py --process "$tmp/tools" "$tmp/apace-inspect"
+.build/build-process "$c" "$tmp/tools"
+.build/build-inspect --process "$tmp/tools" "$tmp/apace-inspect"
 "$tmp/apace-inspect" bootstrap/seed/0/expander.elf
 "$tmp/apace-inspect" "$tmp/apace-inspect"
 ```
 
 Omit the argument or pass `-` to read stdin. Use `./-` or `./--json` for a file named like an option. A path must name a regular file of at most 16 MiB. The command rejects a final symlink. Too many arguments or oversized input exit 64. File access and transfer errors exit 65. Discard partial output after a failed write.
 
-The [process entry](process.apace) reads the complete input, closes any file it opened and shares the `inspect_report` reader with the stream build. Use `apps/inspect/build.py --process "$tmp/tools" --source` to print the assembled program for editing.
+The [process entry](process.apace) reads the complete input, closes any file it opened and shares the `inspect_report` reader with the stream build. Use `.build/build-inspect --process "$tmp/tools" --source` to print the assembled program for editing.
 
 ### Read the report as JSON
 
@@ -119,7 +119,7 @@ A successful read prints one JSON object followed by a newline. The `format` and
 
 ## Individual readers
 
-[inspect.apace](inspect.apace) is the standalone ELF reader used in compiler benchmarks. [apx.apace](apx.apace) handles APX 0 and APX 1. Each builds independently with `apace-author build`. The Mach-O reader shares the APX word and text helpers. For the combined program, `apps/inspect/build.py --source` prints one canonical stream with [entry.apace](entry.apace) as its only export. The entry selects APX by its three-byte prefix and Mach-O by its four-byte magic, then falls back to ELF.
+[inspect.apace](inspect.apace) is the standalone ELF reader used in compiler benchmarks. [apx.apace](apx.apace) handles APX 0 and APX 1. Each builds independently with `apace-author build`. The Mach-O reader shares the APX word and text helpers. For the combined program, `.build/build-inspect --source` prints one canonical stream with [entry.apace](entry.apace) as its only export. The entry selects APX by its three-byte prefix and Mach-O by its four-byte magic, then falls back to ELF.
 
 Each APX template is a zero-terminated byte array. Bytes 1–5 insert decimal arguments, 6 prints the ID, 10 starts a new line and 11–15 pluralize the corresponding arguments. The [checks](tests/readme.md) exercise both formats, including all 1,024 slots and 1,024 sites.
 

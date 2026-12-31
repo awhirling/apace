@@ -1,0 +1,51 @@
+(apace 0)
+
+(fn record_read (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) (call cli_env (bytes 8192 "APACE_PROBE_READS")) (u32 3))
+      (and (not (eq fd (u32 4294967295)))
+           (let info (call io_stat fd)
+           (let wrote (and (field info valid)
+                      (and (call io_seek fd (field info size_lo) (field info size_hi))
+                           (call cli_print fd (bytes 8192 "x"))))
+             (and (call io_close fd) wrote)))))))
+
+(fn relay (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let original (call cli_cmd (call cli_env (bytes 8192 "APACE_PROBE_REAL")))
+    (let args (loop
+                (argv original)
+                (i (range (sub (call io_argc) (u32 1))))
+                (next (call cli_add argv (call cli_arg (add i (u32 1)))))
+                (finish argv))
+    (let status (call io_run (first args) (second args) (u32 0) (u32 1) (u32 2))
+      (if (gt status (u32 255)) 1 (convert u8 status)))))))
+
+(fn probe (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let mode (call cli_env (bytes 8192 "APACE_PROBE_MODE"))
+      (if
+        (and (call cli_eq mode (bytes 8192 "resolve"))
+             (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "resolve")))
+        (if (call cli_print (u32 1) (bytes 8192 "base\nparent\ncurrent\nextra\n")) 0 1)
+        (if
+          (and (call cli_eq mode (bytes 8192 "apply"))
+               (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "apply-program")))
+          (if (call cli_print (u32 1) (call cli_cat (call cli_arg (u32 3)) (bytes 8192 "\n"))) 0 1)
+          (if
+            (and (call cli_eq mode (bytes 8192 "reads"))
+            (and (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "program")) (not (call record_read))))
+            1
+            (call relay)))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (pair (call probe) (pair input used))))

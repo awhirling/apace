@@ -1,0 +1,168 @@
+(fn row_let (export)
+  (contract (in (name u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (let id (call g (const t_fn))
+      (call seq3
+        (call set (const t_prefix) id
+          (call cat6 (call get (const t_prefix) id) (call txt (bytes 128 "(let "))
+            name (call space) value (call space)))
+        (call set (const t_suffix) id
+          (call cat2 (call get (const t_suffix) id) (call close)))
+        name))))
+
+(fn packed_child (export)
+  (contract
+    (in (mode u32) (k u32) (pos u32) (value u32) (params u32) (kind u32) (index u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let source (call cat2 (call txt (bytes 128 "v ")) pos)
+      (if (call is mode (bytes 128 "write"))
+        (call invoke (call txt (bytes 128 "cv_pack"))
+          (call cat5 source (call space) value params kind))
+        (let read
+          (if (call is mode (bytes 128 "lend"))
+            (call invoke (call txt (bytes 128 "cv_lend")) (call cat3 source params kind))
+            (let stride
+              (if (eq (call get (const t_row_id) k) (u32 0)) (u32 0) (call get (const t_stride) k))
+              (call invoke (call txt (bytes 128 "cv_unpack"))
+                (call cat3 source params (call row_integer stride)))))
+          (call row_let (call cat2 (call txt (bytes 128 "cv_child")) index) read))))))
+
+(fn packed_collection (export)
+  (contract
+    (in (mode u32) (x u32) (pos u32) (value u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let id (call g (const t_fn))
+    (let index (call num (call inc (const t_field_index) id))
+    (let k (call get (const t_field_element) x)
+    (let kind
+      (if (eq (call get (const t_row_id) k) (u32 0))
+        (call txt (bytes 128 "false")) (call txt (bytes 128 "true")))
+    (let params
+      (call cat5 (call space) (call row_integer (call get (const t_field_units) x))
+        (call space) (call wide k) (call space))
+    (let part (call packed_child mode k pos value params kind index)
+    (let child (if (call is mode (bytes 128 "write")) value part)
+    (let width
+      (call invoke (call txt (bytes 128 "cv_field_words"))
+        (call cat5 child (call space) (call wide k) (call space) kind))
+    (let end
+      (call row_let (call cat2 (call txt (bytes 128 "cv_end")) index)
+        (call cat5 (call txt (bytes 128 "(add ")) (call get (const t_cursor) id)
+          (call space) width (call close)))
+      (call seq2 (call set (const t_cursor) id end) part))))))))))))
+
+(fn packed_field (export)
+  (contract
+    (in (mode u32) (x u32) (value u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let id (call g (const t_fn))
+    (let cursor (call get (const t_cursor) id)
+    (let pos
+      (if (call is mode (bytes 128 "write"))
+        (call cat3 (call txt (bytes 128 "(add start ")) cursor (call close))
+        cursor)
+      (if (eq (call get (const t_collection_field) x) (u32 0))
+        (let op (if (call is mode (bytes 128 "lend")) (call txt (bytes 128 "read")) mode)
+        (let part (call field_io op x pos value)
+          (call seq2 (call set (const t_cursor) id (call plus_words cursor (call words x))) part)))
+        (call packed_collection mode x pos value)))))))
+
+(fn packed_push (export)
+  (contract
+    (in (depth u32) (write bool) (k u32) (path u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (call seq5
+      (call set (const t_packed_type) depth k)
+      (call set (const t_packed_path) depth path)
+      (call set (const t_packed_index) depth (u32 2))
+      (call set (const t_packed_body) depth
+        (if write (u32 0) (call cat2 (call txt (bytes 128 "(make ")) k)))
+      depth)))
+
+(fn packed_append (export)
+  (contract
+    (in (depth u32) (write bool) (part u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let expr (call get (const t_packed_body) depth)
+    (let content
+      (if write
+        (if (eq expr (u32 0)) part
+          (call cat5 (call txt (bytes 128 "(and ")) expr (call space) part (call close)))
+        (let record (call get (const t_record_shape) (call get (const t_packed_type) depth))
+        (let name (call head (call child record (call get (const t_packed_index) depth)))
+          (call cat6 expr (call txt (bytes 128 " (")) name (call space) part (call close)))))
+      (call seq3
+        (call set (const t_packed_body) depth content)
+        (call inc (const t_packed_index) depth)
+        depth)))))
+
+(fn packed_io (export)
+  (contract
+    (in (mode u32) (k u32) (path u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let write (call is mode (bytes 128 "write"))
+      (loop (depth (call packed_push (u32 0) write k path)) (step (range (u32 4294967295)))
+        (let key (call get (const t_packed_type) depth)
+        (let record (call get (const t_record_shape) key)
+        (let i (call get (const t_packed_index) depth)
+          (if (call failed) (stop (u32 0))
+          (if (gt i (call arity record))
+            (let expr (call get (const t_packed_body) depth)
+            (let complete (if write expr (call cat2 expr (call close)))
+              (if (eq depth (u32 0)) (stop complete)
+                (next (call packed_append (sub depth (u32 1)) write complete)))))
+            (let field (call child record i)
+            (let name (call head field)
+            (let value
+              (call cat5 (call txt (bytes 128 "(field ")) (call get (const t_packed_path) depth)
+                (call space) name (call close))
+            (let inner (call get2 (const t_nested) key name)
+              (if (eq inner (u32 0))
+                (next (call packed_append depth write
+                  (call packed_field mode (call child field (u32 2)) value)))
+                (next (call packed_push (add depth (u32 1)) write inner value))))))))))))
+        (finish (call fail (call txt (bytes 128 "Record layout is too large."))))))))
+
+(fn packed_writer (export)
+  (contract (in (expr u32)) (out u32) (require true) (ensure true))
+  (body
+    (let after (call txt (bytes 128 "after"))
+      (call seq5
+        (call row_let after
+          (call invoke (call txt (bytes 128 "cv_resize_row"))
+            (call cat2 (call txt (bytes 128 "table i ")) (call get (const t_cursor) (call g (const t_fn))))))
+        (call row_let (call txt (bytes 128 "start"))
+          (call invoke (call txt (bytes 128 "cv_position")) (call txt (bytes 128 "after i"))))
+        (call row_let (call txt (bytes 128 "v"))
+          (call invoke (call txt (bytes 128 "cv_raw")) after))
+        (call row_let (call txt (bytes 128 "written")) expr)
+        after))))
+
+(fn packed_codec (export)
+  (contract (in (mode u32) (k u32) (name u32)) (out u32) (require true) (ensure true))
+  (body
+    (let id (call g (const t_fn))
+    (let owner (call get (const t_runtime) (call txt (bytes 128 "cv_owner")))
+    (let write (call is mode (bytes 128 "write"))
+    (let table (call cat3 (call txt (bytes 128 "(in (table ")) owner (call txt (bytes 128 ") (i u32)")))
+    (let args (if write
+      (call cat4 table (call txt (bytes 128 " (row ")) k (call txt (bytes 128 ") (appending bool)")))
+      table)
+    (let pre
+      (if write
+        (call txt (bytes 128 "(if appending (eq (field table size) i) (gt (field table size) i))"))
+        (call txt (bytes 128 "(gt (field table size) i)")))
+    (let cursor (call set (const t_cursor) id (call row_integer (u32 0)))
+    (let begin (if write (u32 0)
+      (call row_let (call txt (bytes 128 "v"))
+        (call invoke (call txt (bytes 128 "cv_row")) (call txt (bytes 128 "table i")))))
+    (let io (call packed_io mode k (call txt (bytes 128 "row")))
+    (let expr (if write (call packed_writer io) io)
+      (call codec_definition name args (if write owner k) pre
+        (call cat3 (call get (const t_prefix) id) expr (call get (const t_suffix) id)))))))))))))))

@@ -1,0 +1,200 @@
+(apace 0)
+
+(fn locate (export)
+  (contract (in (src (view u8)) (pos u32) (key (array u8 8192))) (out u32)
+    (require true) (ensure true))
+  (body
+    (let n (call cli_len key)
+    (let bad (u32 4294967295)
+      (if (or (eq n (u32 0)) (gt pos (len src))) bad
+        (loop (end bad) (i (range (sub (len src) pos)))
+          (let p (add pos i)
+            (if (gt n (sub (len src) p)) (stop bad)
+              (if (and (eq (at src p) (at key 0))
+                       (call span_equal (view src p n) (view key 0 n)))
+                (stop p) (next end))))
+          (finish bad)))))))
+
+(fn splice (export)
+  (contract
+    (in (fd u32) (src (view u8)) (pos u32) (start (array u8 8192))
+        (until (array u8 8192)) (replacement (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let p (call locate src pos start)
+    (let bad (u32 4294967295)
+      (if (eq p bad) bad
+        (let after (add p (call cli_len start))
+        (let end (if (eq (at until 0) 0) after (call locate src after until))
+          (if (and (not (eq end bad))
+                   (and (call write_span fd src pos p) (call cli_print fd replacement)))
+            end bad))))))))
+
+(fn replace_text (export)
+  (contract
+    (in (fd u32) (src (view u8)) (pos u32) (old (array u8 8192)) (new (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body (call splice fd src pos old (fill u8 8192 0) new)))
+
+(fn trap_offsets (export)
+  (contract (in (fd u32) (src (view u8))) (out u32) (require true) (ensure true))
+  (body
+    (let guard (call replace_text fd src (u32 0)
+      (bytes 8192 "(add (u32 241) (mul (sub status (u32 64)) (u32 10)))")
+      (bytes 8192 "(add (u32 64) (mul (sub status (u32 67)) (u32 2)))"))
+    (let bounds (call replace_text fd src guard (bytes 8192 "(u32 311)") (bytes 8192 "(u32 72)"))
+    (let fault (call replace_text fd src bounds (bytes 8192 "(u32 301)") (bytes 8192 "(u32 70)"))
+      (call replace_text fd src fault (bytes 8192 "(u32 301)") (bytes 8192 "(u32 70)")))))))
+
+(fn input_layout (export)
+  (contract (in (fd u32) (src (view u8)) (pos u32)) (out u32) (require true) (ensure true))
+  (body
+    (let capacity (call replace_text fd src pos (bytes 8192 "50331648") (bytes 8192 "50331664"))
+    (let minimum (call replace_text fd src capacity (bytes 8192 "(u32 485)") (bytes 8192 "(u32 89)"))
+    (let uses (call replace_text fd src minimum (bytes 8192 "(body ")
+      (bytes 8192 "(body (use stack_bytes @d741f3611435bc7d48ca71a471bcee57) (use image_prefix @abb640de9d5c6a87b8ac09e551fc9f8a) "))
+    (let check (call replace_text fd src uses (bytes 8192 "(if (gt used (u32 50331648))")
+      (bytes 8192 "(if (or (gt used (u32 50331664)) (le used (u32 16)))"))
+    (let available (call replace_text fd src check (bytes 8192 "(le used delta)")
+      (bytes 8192 "(le (sub used (u32 16)) delta)"))
+    (let offset (call replace_text fd src available (bytes 8192 "(at input delta)")
+      (bytes 8192 "(at input (add delta (u32 16)))"))
+    (let start (call replace_text fd src offset (bytes 8192 "(first header) (u32 321)")
+      (bytes 8192 "(add (first header) (u32 16)) (u32 74)"))
+    (let budget (call replace_text fd src start (bytes 8192 "(u32 16777067)") (bytes 8192 "(u32 16776820)"))
+      (call replace_text fd src budget (bytes 8192 "(let adapter ") (bytes 8192 "(let extent "))))))))))))
+
+(fn emit_image (export)
+  (contract (in (fd u32) (src (view u8)) (pos u32)) (out bool) (require true) (ensure true))
+  (body
+    (let stack (call splice fd src pos (bytes 8192 "(let entry_call ") (bytes 8192 "(loop (walk ")
+      (bytes 8192 "(let stack (call stack_bytes input used (add (first header) (u32 16)) rows target) (let file_size extent (if (and (gt stack (u32 0)) (le (u32 16777216) (at table target))) "))
+    (let prefix (call splice fd src stack (bytes 8192 "(let start_addr ") (bytes 8192 "(let row (sub tick")
+      (call cli_cat
+        (bytes 8192 "(let prefix (call image_prefix input params extent (call offset_of (at table target)) stack) (next (pair (loop (dst (first walk)) (i (range (u32 74))) ")
+        (bytes 8192 "(next (put dst i (at prefix i))) (finish dst)) (pair (add (first header) (u32 16)) (pair (u32 0) (pair (u32 0) (u32 74))))))) ")))
+    (let final (call splice fd src prefix (bytes 8192 "(if (eq row rows) ") (bytes 8192 "(let fresh ")
+      (bytes 8192 "(if (eq row rows) (if (and (eq pc extent) (eq pos used)) (stop (pair 0 (pair (first walk) extent))) (stop (pair 1 (pair (fill u8 16777216 0) (u32 0))))) "))
+    (let end (call replace_text fd src final (bytes 8192 "(if (eq tick rows) adapter ")
+      (bytes 8192 "(if (eq tick rows) extent "))
+      (and (le end (len src)) (call write_span fd src end (len src)))))))))
+
+(fn assemble (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let base (call read_text (bytes 8192 "bootstrap/expander.apace"))
+      (if (gt (second base) (len (first base))) false
+        (let src (view (first base) 0 (second base))
+        (let fd (call io_open (call io_cwd) path (u32 2))
+          (if (eq fd (u32 4294967295)) false
+            (let pos (call input_layout fd src (call trap_offsets fd src))
+            (let ok (call emit_image fd src pos)
+            (let extra (call io_open (call io_cwd) (bytes 8192 "compiler/apx/image.apace") (u32 0))
+            (let copied (and ok (call cli_stream extra fd))
+            (let closed (call io_close extra)
+              (and (call io_close fd) (and closed copied))))))))))))))
+
+(fn run (export)
+  (contract (in (cmd (pair (array u8 8192) u32))) (out bool) (require true) (ensure true))
+  (body (eq (call io_run (first cmd) (second cmd) (u32 0) (u32 1) (u32 2)) (u32 0))))
+
+(fn compile_tool (export)
+  (contract (in (author (array u8 8192)) (source (array u8 8192)) (dir (array u8 8192)) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let build (call cli_add (call cli_cmd author) (bytes 8192 "build"))
+      (call run (call cli_add (call cli_add build source) (call cli_join dir name))))))
+
+(fn copy_tool (export)
+  (contract (in (workers (array u8 8192)) (dir (array u8 8192)) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let src (call cli_join workers name)
+    (let dest (call cli_join dir name)
+    (let fd (call io_open (call io_cwd) dest (u32 2))
+      (if (eq fd (u32 4294967295)) false
+        (let input (call io_open (call io_cwd) src (u32 0))
+        (let copied (and (call cli_stream input fd)
+          (or (call cli_eq name (bytes 8192 "usage.txt")) (call io_chmod fd (u32 448))))
+        (let closed (call io_close input)
+          (and (call io_close fd) (and copied closed)))))))))))
+
+(fn install (export)
+  (contract (in (author (array u8 8192)) (workers (array u8 8192)) (image (array u8 8192))
+                (stage (array u8 8192)) (lib (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call compile_tool author (bytes 8192 "bootstrap/planner.apace") lib (bytes 8192 "plan"))
+    (and (call compile_tool author image lib (bytes 8192 "expand"))
+    (and (call compile_tool author (bytes 8192 "bootstrap/expander.apace") lib (bytes 8192 "elf"))
+    (and (call copy_tool workers lib (bytes 8192 "apace-author"))
+    (and (call copy_tool workers lib (bytes 8192 "apace-read"))
+    (and (call copy_tool workers lib (bytes 8192 "apace-declarations"))
+    (and (call copy_tool workers lib (bytes 8192 "apace-diagnose"))
+    (and (call copy_tool workers lib (bytes 8192 "author"))
+    (and (call copy_tool workers lib (bytes 8192 "byte-expand"))
+    (and (call copy_tool workers lib (bytes 8192 "byte-origin"))
+    (and (call copy_tool workers lib (bytes 8192 "specialize"))
+    (and (call copy_tool workers lib (bytes 8192 "usage.txt"))
+         (call copy_tool workers stage (bytes 8192 "apace-apx"))))))))))))))))
+
+(fn publish (export)
+  (contract (in (author (array u8 8192)) (workers (array u8 8192)) (image (array u8 8192))
+                (output (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let cwd (call io_cwd)
+    (let stage (call cli_temp (call cli_dir output))
+      (if (eq (at stage 0) 0) false
+        (let lib (call cli_join stage (bytes 8192 "lib"))
+        (let published
+          (and (call io_mkdir cwd lib (u32 448))
+          (and (call install author workers image stage lib)
+               (call io_move cwd stage cwd output (u32 2))))
+          (if published true
+            (let removed (call cli_remove lib)
+            (let clean (call cli_remove stage)
+              false))))))))))
+
+(fn build (export)
+  (contract (in (author (array u8 8192)) (workers (array u8 8192)) (work (array u8 8192))
+                (output (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let path (call cli_join work (bytes 8192 "assembled"))
+    (let image (call cli_join work (bytes 8192 "image"))
+    (let cmd (call cli_add (call cli_add (call cli_cmd author) (bytes 8192 "canon")) path)
+    (let dash (bytes 8192 "-")
+      (and (call assemble path)
+        (if (call cli_eq output (bytes 8192 "--source")) (call run cmd)
+          (and (eq (call cli_run cmd dash image dash) (u32 0))
+            (if (call cli_eq (call cli_digest image)
+                  (bytes 8192 "3e6e94ada41262c78fdb07099769826f1fc6cdc550806625c78dc7c4cccfdb91"))
+              (call publish author workers image output)
+              (let msg (call cli_print (u32 2) (bytes 8192 "The assembled expander changed. Review the --source output.\n"))
+                false)))))))))))
+
+(fn dispatch (export)
+  (contract (in (output (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (let key (bytes 8192 "APACE_AUTHOR_BUILD")
+    (let env (call cli_env key)
+    (let dir (if (eq (at env 0) 0) (bytes 8192 "apps/author/.build") env)
+    (let workers (if (eq (at dir 0) 47) dir (call cli_join (first (call io_getcwd)) dir))
+    (let local (call cli_join workers (bytes 8192 "apace-author"))
+    (let author (if (call cli_exists local) local (bytes 8192 "apps/author/apace-author"))
+      (if (not (and (call io_setenv key workers) (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C")))) 1
+        (let work (call cli_temp (fill u8 8192 0))
+          (if (eq (at work 0) 0) 1
+            (let ok (call build author workers work output)
+              (if (and (call cli_remove work) ok) 0
+                (let msg (call cli_print (u32 2) (bytes 8192 "Could not build APX tools. Check the author build and choose a new directory.\n")) 1))))))))))))))
+
+(fn main (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let output (call cli_arg (u32 1))
+      (if (and (eq (call io_argc) (u32 2)) (not (eq (at output 0) 0))) (call dispatch output)
+        (let usage (call cli_print (u32 2) (bytes 8192 "Usage: .build/build-apx NEW_DIRECTORY | --source\n")) 2)))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (call main) (pair input (u32 0)))))

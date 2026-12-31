@@ -1,0 +1,20 @@
+(fn request_header (export)
+  (contract (in (calls bool) (loops bool)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let keywords (bytes 8192 "(bool u8 u32 true false result let if not and or eq le gt add sub band bor bxor bnot shl shr convert as use mul div rem")
+      (call cli_cat keywords
+        (if loops (bytes 8192 " call loop range next stop finish)\n")
+          (if calls (bytes 8192 " call)\n") (bytes 8192 ")\n")))))))
+
+(fn has_loop (export)
+  (contract (in (line (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let keyword (bytes 6 "(loop ")
+      (and (le (len keyword) (len line))
+        (loop (seen false) (i (range (add (sub (len line) (len keyword)) (u32 1))))
+          (let matched
+            (loop (ok true) (j (range (len keyword)))
+              (if (eq (at line (add i j)) (at keyword j)) (next ok) (stop false))
+              (finish ok))
+            (if matched (stop true) (next seen)))
+          (finish seen))))))

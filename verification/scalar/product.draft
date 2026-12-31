@@ -128,6 +128,15 @@
         (and (eq (call cli_len digest) (u32 64))
           (call cli_print fd digest))))))
 
+(fn pin_worker (export)
+  (contract (in (fd u32)) (out bool) (require true) (ensure true))
+  (body
+    (let worker (bytes 8192 "project")
+      (and (call pin_rule fd worker worker)
+        (let image (call io_open (call io_cwd) worker (u32 0))
+        (let executable (call io_chmod image (u32 448))
+          (and (call io_close image) executable)))))))
+
 (fn pin_translation (export)
   (contract
     (in)
@@ -137,21 +146,13 @@
     (let fd (call io_open (call io_cwd) file (u32 2))
     (let pinned
       (and (call cli_print fd (call cli_cat (call cli_arg (u32 5)) (bytes 8192 "\n")))
-        (and (call pin_rule fd (bytes 8192 "../../apps/author/forms.awk") (bytes 8192 "forms.awk"))
-          (and (call pin_rule fd (bytes 8192 "product.awk") (bytes 8192 "product.awk"))
-            (and (call pin_rule fd (bytes 8192 "structured.awk") (bytes 8192 "structured.awk"))
-              (call pin_rule fd (bytes 8192 "probe.apace") (bytes 8192 "probe.apace"))))))
+        (and (call pin_worker fd)
+          (call pin_rule fd (bytes 8192 "probe.apace") (bytes 8192 "probe.apace"))))
       (if (and (call io_close fd) pinned) (call cli_digest file) (fill u8 8192 0)))))))
 
-(fn set_variable (export)
-  (contract
-    (in
-      (cmd (pair (array u8 8192) u32))
-      (key (array u8 8192))
-      (value (array u8 8192)))
-    (out (pair (array u8 8192) u32)) (require true) (ensure true))
-  (body
-    (call cli_add (call cli_add cmd (bytes 8192 "-v")) (call cli_cat key value))))
+(fn switch_arg (export)
+  (contract (in (on bool)) (out (array u8 8192)) (require true) (ensure true))
+  (body (if on (bytes 8192 "1") (bytes 8192 "0"))))
 
 (fn lower (export)
   (contract
@@ -165,24 +166,31 @@
       (destination (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
-    (let cmd (call cli_cmd (bytes 8192 "awk"))
-    (let target (call set_variable cmd (bytes 8192 "id=") id)
-    (let comparison (call set_variable target (bytes 8192 "compare=") (if compare (bytes 8192 "1") (bytes 8192 "0")))
-    (let abstraction (call set_variable comparison (bytes 8192 "abstract=") (if abstract (bytes 8192 "1") (bytes 8192 "0")))
-    (let interface (call set_variable abstraction (bytes 8192 "signature=") (call cli_cat side (bytes 8192 ".signature")))
-    (let action (call set_variable interface (bytes 8192 "mode=") mode)
-    (let named (call set_variable action (bytes 8192 "label=") original_name)
-    (let part (call set_variable named (bytes 8192 "side=") side)
-    (let both (call set_variable part (bytes 8192 "both=") (if (call comparing) (bytes 8192 "1") (bytes 8192 "0")))
-    (let json (call set_variable both (bytes 8192 "json=") (call cli_arg (u32 6)))
-    (let report (call set_variable json (bytes 8192 "projection=") (bytes 8192 "projection"))
-    (let dir (call set_variable report (bytes 8192 "directory=") (bytes 8192 "."))
-    (let parser (call cli_add (call cli_add dir (bytes 8192 "-f")) (bytes 8192 "forms.awk"))
-    (let proof (call cli_add (call cli_add parser (bytes 8192 "-f")) (bytes 8192 "product.awk"))
-    (let explain (call cli_add (call cli_add proof (bytes 8192 "-f")) (bytes 8192 "structured.awk"))
-    (let records (call cli_add explain (call cli_cat side (bytes 8192 ".types")))
-    (let full (call cli_add records (call cli_cat side (bytes 8192 ".group")))
-      (eq (call invoke full destination) (u32 0)))))))))))))))))))))
+    (let named (call cli_add (call cli_add (call cli_cmd (bytes 8192 "./project")) id) side)
+    (let flags (call cli_add (call cli_add named (call switch_arg compare)) (call switch_arg abstract))
+    (let action (call cli_add (call cli_add flags mode) original_name)
+    (let options (call cli_add action (call switch_arg (call comparing)))
+    (let cmd (call cli_add options (call cli_arg (u32 6)))
+      (and (or (not (eq (at mode 0) 0)) (call erase (call cli_cat side (bytes 8192 ".signature"))))
+        (eq (call invoke cmd destination) (u32 0))))))))))
+
+(fn append_probe_file (export)
+  (contract (in (out_fd u32) (source (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) source (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let copied (call cli_stream fd out_fd)
+          (and (call io_close fd) copied))))))
+
+(fn write_probe (export)
+  (contract (in (destination (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call erase destination)
+      (let fd (call io_open (call io_cwd) destination (u32 2))
+        (if (eq fd (u32 4294967295)) false
+          (let ok (and (call append_probe_file fd (bytes 8192 "probe.apace"))
+                       (call append_probe_file fd (bytes 8192 "product.fn")))
+            (and (call io_close fd) ok)))))))
 
 (fn project (export)
   (contract
@@ -194,10 +202,9 @@
       (replay bool))
     (out bool) (require true) (ensure true))
   (body
-    (let combined (call cli_add (call cli_add (call cli_cmd (bytes 8192 "cat")) (bytes 8192 "probe.apace")) (bytes 8192 "product.fn"))
     (let mode (if replay (bytes 8192 "replay") (fill u8 8192 0))
       (and (call lower side id compare abstract mode (fill u8 8192 0) (bytes 8192 "product.fn"))
-        (eq (call invoke combined (call cli_cat side (bytes 8192 ".probe"))) (u32 0)))))))
+        (call write_probe (call cli_cat side (bytes 8192 ".probe")))))))
 
 (fn probe (export)
   (contract
@@ -414,12 +421,8 @@
     (in (side (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
-    (let types (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "$1==\"(type\""))
-    (let extract (call cli_add types (call cli_cat side (bytes 8192 ".canon")))
-    (let fields (bytes 8192 "{ print (index($0,\" (ensure true)) (body \") ? 1 : 0), $2, substr($4,1,length($4)-1) }")
-    (let labels (call cli_add (call cli_add (call cli_cmd (bytes 8192 "awk")) fields) (call cli_cat side (bytes 8192 ".group")))
-      (and (eq (call invoke extract (call cli_cat side (bytes 8192 ".types"))) (u32 0))
-        (eq (call invoke labels (call cli_cat side (bytes 8192 ".labels"))) (u32 0)))))))))
+    (call lower side (call cli_arg (u32 1)) false false (bytes 8192 "labels")
+      (fill u8 8192 0) (bytes 8192 "product.index"))))
 
 (fn side_guarantee (export)
   (contract
@@ -564,20 +567,22 @@
                     (call compare_probes translation)
                     (call unknown (bytes 8192 "interface") (bytes 8192 "The draft has a different signature."))))))))))))
 
+(fn stage_side (export)
+  (contract (in (dir (array u8 8192)) (side (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let canon (call cli_cat side (bytes 8192 ".canon"))
+    (let group (call cli_cat side (bytes 8192 ".group"))
+      (and (call cli_copy canon (call cli_join dir canon))
+           (call cli_copy group (call cli_join dir group)))))))
+
 (fn stage_programs (export)
   (contract
     (in (dir (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
-    (let copy_files (call cli_cmd (bytes 8192 "cp"))
-    (let base (call cli_add (call cli_add copy_files (bytes 8192 "base.canon")) (bytes 8192 "base.group"))
-    (let files
-      (if (call comparing)
-        (call cli_add (call cli_add base (bytes 8192 "draft.canon")) (bytes 8192 "draft.group"))
-        base)
-    (let cmd (call cli_add files dir)
-      (and (eq (call cli_run cmd (bytes 8192 "-") (bytes 8192 "-") (bytes 8192 "-")) (u32 0))
-        (call io_chdir dir))))))))
+    (and (call stage_side dir (bytes 8192 "base"))
+      (and (or (not (call comparing)) (call stage_side dir (bytes 8192 "draft")))
+        (call io_chdir dir)))))
 
 (fn run_checks (export)
   (contract

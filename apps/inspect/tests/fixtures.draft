@@ -1,0 +1,354 @@
+(fn fx_file (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (path (array u8 8192)) (status u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let input (call t_open path)
+    (let ready (and (call t_clear (call t_out)) (call t_clear (call t_err)))
+    (let output (call cli_redirect (call t_out) (u32 1))
+    (let err (call cli_redirect (call t_err) (u32 2))
+    (let code (call io_run_timeout (first cmd) (second cmd) input output err (u32 60))
+    (let closed (call io_close input)
+    (let written (call io_close output)
+      (and (call t_check (and (call io_close err) (and closed written)) (bytes 8192 "Failed to capture command output."))
+           (call t_status cmd code status)))))))))))
+
+(fn fx_run (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (status u32))
+    (out bool) (require true) (ensure true))
+  (body (call fx_file cmd (bytes 8192 "/dev/null") status)))
+
+(fn fx_digit (export)
+  (contract (in (c u8)) (out u8) (require (or (and (le 48 c) (le c 57)) (and (le 97 c) (le c 102)))) (ensure true))
+  (body
+    (if (le c 57) (sub c 48) (sub c 87))))
+
+(fn fx_hex (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let src (call t_read path)
+    (let n (call cli_len src)
+      (loop (dst (fill u8 8192 0)) (i (range (div n (u32 3))))
+        (let at_byte (mul i (u32 3))
+        (let hi (call fx_digit (at src at_byte))
+        (let lo (call fx_digit (at src (add at_byte (u32 1))))
+          (next (put dst i (add (mul hi 16) lo))))))
+        (finish dst))))))
+
+(fn fx_pad (export)
+  (contract (in (path (array u8 8192)) (size u32)) (out bool) (require (gt size (u32 0))) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 3))
+    (let ok (and (call io_seek fd (sub size (u32 1)) (u32 0))
+                 (call io_write fd (fill u8 8192 0) (u32 1)))
+      (call t_check (and (call io_close fd) ok) (bytes 8192 "Could not extend fixture."))))))
+
+(fn fx_word (export)
+  (contract (in (data (array u8 8192)) (pos u32) (value u32)) (out (array u8 8192)) (require (le pos (u32 8188))) (ensure true))
+  (body
+    (let a (put data pos (convert u8 (band value (u32 255))))
+    (let b (put a (add pos (u32 1)) (convert u8 (band (shr value 8) (u32 255))))
+    (let c (put b (add pos (u32 2)) (convert u8 (band (shr value 16) (u32 255))))
+      (put c (add pos (u32 3)) (convert u8 (shr value 24))))))))
+
+(fn fx_count (export)
+  (contract (in (n u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat (call cli_num n) (if (eq n (u32 1)) (bytes 8192 " byte") (bytes 8192 " bytes")))))
+
+(fn fx_comma (export)
+  (contract (in (i u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq i (u32 0)) (bytes 8192 "") (bytes 8192 ","))))
+
+(fn fx_key (export)
+  (contract (in (key u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let hex (bytes 16 "0123456789abcdef")
+      (loop (text (bytes 8192 "@00000000000000000000000000000000")) (i (range (u32 4)))
+        (let nibble (band (shr key (convert u8 (mul i (u32 4)))) (u32 15))
+          (next (put text (sub (u32 32) i) (at hex nibble))))
+        (finish text)))))
+
+(fn fx_slots (export)
+  (contract (in (fd u32) (report_fd u32) (slots u32) (json bool)) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range slots))
+      (let limit (if (eq (add i (u32 1)) slots) (u32 4294967295) (add i (u32 1)))
+      (let row (call fx_word (put (fill u8 8192 0) 0 1) (u32 4) limit)
+        (if (and (call io_write fd row (u32 8))
+                 (if json
+                   (call cli_print report_fd
+                     (call cli_cat (call fx_comma i)
+                     (call cli_cat (bytes 8192 "{\"index\":")
+                     (call cli_cat (call cli_num i)
+                     (call cli_cat (bytes 8192 ",\"protocol\":\"write/0\",\"limit\":")
+                     (call cli_cat (call cli_num limit)
+                                   (bytes 8192 "}")))))))
+                   (call cli_print report_fd
+                     (call cli_cat (bytes 8192 "slot ")
+                     (call cli_cat (call cli_num i)
+                     (call cli_cat (bytes 8192 "   write/0   up to ")
+                     (call cli_cat (call fx_count limit)
+                                   (bytes 8192 " per request\n"))))))))
+          (next ok) (stop false))))
+      (finish ok))))
+
+(fn fx_sites (export)
+  (contract (in (fd u32) (report_fd u32) (slots u32) (sites u32) (json bool)) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range sites))
+      (let last (sub slots (u32 1))
+      (let slot (sub last (rem i slots))
+      (let limit (if (eq slot last) (u32 268435432) (add slot (u32 1)))
+      (let row (call fx_word (call fx_word (fill u8 8192 0) (u32 0) slot) (u32 4) limit)
+        (if (and (call io_write fd row (u32 8))
+                 (if json
+                   (call cli_print report_fd
+                     (call cli_cat (call fx_comma i)
+                     (call cli_cat (bytes 8192 "{\"index\":")
+                     (call cli_cat (call cli_num i)
+                     (call cli_cat (bytes 8192 ",\"slot\":")
+                     (call cli_cat (call cli_num slot)
+                     (call cli_cat (bytes 8192 ",\"limit\":")
+                     (call cli_cat (call cli_num limit)
+                     (call cli_cat (bytes 8192 ",\"resume\":")
+                     (call cli_cat (call cli_num (add i (u32 2)))
+                                   (bytes 8192 "}")))))))))))
+                   (call cli_print report_fd
+                     (call cli_cat (bytes 8192 "site ")
+                     (call cli_cat (call cli_num i)
+                     (call cli_cat (bytes 8192 "   slot ")
+                     (call cli_cat (call cli_num slot)
+                     (call cli_cat (bytes 8192 "   up to ")
+                     (call cli_cat (call fx_count limit)
+                     (call cli_cat (bytes 8192 "   resume row ")
+                     (call cli_cat (call cli_num (add i (u32 2)))
+                                   (bytes 8192 "\n"))))))))))))
+          (next ok) (stop false))))))
+      (finish ok))))
+
+(fn fx_entries (export)
+  (contract (in (fd u32) (report_fd u32) (sites u32) (json bool)) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (add sites (u32 2))))
+      (let last (eq i (add sites (u32 1)))
+      (let key (if (and last (gt sites (u32 1))) (sub i (u32 1)) i)
+      (let role (if (eq i (u32 0)) (bytes 8192 "turn") (if (eq i (u32 1)) (bytes 8192 "commit") (bytes 8192 "resume")))
+      (let space (if (eq i (u32 0)) (u32 268435456) (u32 20))
+      (let stack (if last (u32 8192) (u32 8))
+      (let id (put (put (fill u8 8192 0) 14 (convert u8 (shr key 8))) 15 (convert u8 (band key (u32 255))))
+      (let start (add (u32 10) i)
+      (let extent (call fx_word id (u32 16) start)
+      (let row (call fx_word (call fx_word extent (u32 20) space) (u32 24) stack)
+        (if (and (call io_write fd row (u32 28))
+                 (if json
+                   (call cli_print report_fd
+                     (call cli_cat (call fx_comma i)
+                     (call cli_cat (bytes 8192 "{\"role\":\"")
+                     (call cli_cat role
+                     (call cli_cat (bytes 8192 "\",\"id\":\"")
+                     (call cli_cat (call fx_key key)
+                     (call cli_cat (bytes 8192 "\",\"start\":")
+                     (call cli_cat (call cli_num start)
+                     (call cli_cat (bytes 8192 ",\"end\":")
+                     (call cli_cat (call cli_num (add start (u32 1)))
+                     (call cli_cat (bytes 8192 ",\"workspace\":")
+                     (call cli_cat (call cli_num space)
+                     (call cli_cat (bytes 8192 ",\"stack\":")
+                     (call cli_cat (call cli_num stack)
+                                   (bytes 8192 "}")))))))))))))))
+                   (call cli_print report_fd
+                     (call cli_cat role
+                     (call cli_cat (if (eq i (u32 0)) (bytes 8192 "     ") (bytes 8192 "   "))
+                     (call cli_cat (call fx_key key)
+                     (call cli_cat (bytes 8192 "   text[")
+                     (call cli_cat (call cli_num start)
+                     (call cli_cat (bytes 8192 ",")
+                     (call cli_cat (call cli_num (add start (u32 1)))
+                     (call cli_cat (bytes 8192 ")   workspace ")
+                     (call cli_cat (call cli_num space)
+                     (call cli_cat (bytes 8192 "   stack ")
+                     (call cli_cat (call cli_num stack)
+                                   (bytes 8192 "\n")))))))))))))))
+          (next ok) (stop false)))))))))))
+      (finish ok))))
+
+(fn fx_service_rows (export)
+  (contract (in (fd u32) (report_fd u32) (slots u32) (sites u32) (json bool)) (out bool) (require true) (ensure true))
+  (body
+    (let text (add (u32 12) sites)
+    (let flags (call fx_word (bytes 8192 "APX") (u32 4) (u32 1))
+    (let version (call fx_word (call fx_word flags (u32 8) (u32 1)) (u32 12) (u32 2))
+    (let lengths (call fx_word (call fx_word version (u32 16) text) (u32 20) (u32 268435432))
+    (let counts (call fx_word (call fx_word lengths (u32 24) slots) (u32 28) sites)
+    (let header (call fx_word counts (u32 32) (u32 1))
+      (and (call io_write fd header (u32 40))
+      (and (if json
+        (call cli_print report_fd
+          (call cli_cat (bytes 8192 "{\"format\":\"APX\",\"version\":1,\"arch\":\"x86-64\",\"interface\":\"service/0\",\"progress\":\"prefix/0\",\"message\":268435432,\"text\":")
+          (call cli_cat (call cli_num text)
+                        (bytes 8192 ",\"slots\":["))))
+        (call cli_print report_fd
+          (call cli_cat (bytes 8192 "APX 1   x86-64   service/0   prefix/0\nmessage 268435432 bytes   text ")
+          (call cli_cat (call fx_count text)
+                        (bytes 8192 "\n")))))
+      (and (call fx_slots fd report_fd slots json)
+      (and (or (not json) (call cli_print report_fd
+        (bytes 8192 "],\"sites\":[")))
+      (and (call fx_sites fd report_fd slots sites json)
+      (and (if json
+        (call cli_print report_fd
+          (bytes 8192 "],\"entries\":["))
+        (call cli_print report_fd
+          (bytes 8192 "\n")))
+      (and (call fx_entries fd report_fd sites json)
+      (and (or (not json) (call cli_print report_fd
+        (bytes 8192 "]}\n")))
+           (call io_write fd (bytes 8192 "\x0f\x0b\x0f\x0b\x0f\x0b\x0f\x0b\x0f\x0b") text)))))))))))))))))
+
+(fn fx_service (export)
+  (contract (in (slots u32) (sites u32) (image (array u8 8192)) (report (array u8 8192)) (json bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let reset (and (call t_write image (bytes 8192 "")) (call t_write report (bytes 8192 "")))
+    (let fd (call io_open (call io_cwd) image (u32 3))
+    (let report_fd (call io_open (call io_cwd) report (u32 3))
+    (let ok (and reset (call fx_service_rows fd report_fd slots sites json))
+    (let closed (call io_close report_fd)
+      (call t_check (and (call io_close fd) (and closed ok)) (bytes 8192 "Could not construct service fixture.")))))))))
+
+(fn fx_header (export)
+  (contract (in (kind u32) (commands u32) (size u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let base (bytes 8192 "\xcf\xfa\xed\xfe\x0c\x00\x00\x01")
+    (let filekind (call fx_word base (u32 12) kind)
+    (let count (call fx_word filekind (u32 16) commands)
+      (call fx_word count (u32 20) size))))))
+
+(fn fx_segment (export)
+  (contract (in (name (array u8 8192)) (addrhi u32) (size u32) (start u32) (length u32) (prot u32) (count u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let blank (fill u8 8192 0)
+    (let base (copy blank 8 (view name 0 16))
+    (let command (call fx_word base (u32 0) (u32 25))
+    (let width (call fx_word command (u32 4) (add (u32 72) (mul count (u32 80))))
+    (let address (call fx_word width (u32 28) addrhi)
+    (let memory (call fx_word address (u32 32) size)
+    (let offset (call fx_word memory (u32 40) start)
+    (let extent (call fx_word offset (u32 48) length)
+    (let protection (call fx_word (call fx_word extent (u32 56) prot) (u32 60) prot)
+      (call fx_word protection (u32 64) count))))))))))))
+
+(fn fx_section (export)
+  (contract (in (name (array u8 8192)) (seg (array u8 8192)) (addr u32) (size u32) (start u32) (align u32) (relocs u32) (count u32) (kind u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let blank (fill u8 8192 0)
+    (let base (copy blank 0 (view name 0 16))
+    (let names (copy base 16 (view seg 0 16))
+    (let address (call fx_word names (u32 32) addr)
+    (let length (call fx_word address (u32 40) size)
+    (let offset (call fx_word length (u32 48) start)
+    (let aligned (call fx_word offset (u32 52) align)
+    (let records (call fx_word aligned (u32 56) relocs)
+    (let n (call fx_word records (u32 60) count)
+      (call fx_word n (u32 64) kind))))))))))))
+
+(fn fx_object (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let header (call fx_header (u32 1) (u32 2) (u32 256))
+    (let segment (call fx_segment (bytes 8192 "") (u32 0) (u32 9) (u32 288) (u32 8) (u32 7) (u32 2))
+    (let text (call fx_section (bytes 8192 "__text") (bytes 8192 "__TEXT")
+                (u32 0) (u32 8) (u32 288) (u32 2) (u32 296) (u32 1) (u32 0))
+    (let bss (call fx_section (bytes 8192 "__bss") (bytes 8192 "__DATA")
+                (u32 8) (u32 1) (u32 0) (u32 0) (u32 0) (u32 0) (u32 1))
+    (let commands (copy header 32 (view segment 0 72))
+    (let first_row (copy commands 104 (view text 0 80))
+    (let sections (copy first_row 184 (view bss 0 80))
+    (let table (call fx_word (call fx_word sections (u32 264) (u32 2)) (u32 268) (u32 24))
+    (let symbols (call fx_word (call fx_word table (u32 272) (u32 304)) (u32 276) (u32 1))
+    (let strings (call fx_word (call fx_word symbols (u32 280) (u32 320)) (u32 284) (u32 8))
+    (let symbol (call fx_word (call fx_word strings (u32 304) (u32 1)) (u32 308) (u32 270))
+    (let name (bytes 8192 "_alpha")
+      (copy symbol (u32 321) (view name 0 6))))))))))))))))
+
+(fn fx_skip (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call fx_word (call fx_word (fill u8 8192 0) (u32 0) (u32 1911)) (u32 4) (u32 8))))
+
+(fn fx_executable (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let header (call fx_header (u32 2) (u32 4) (u32 256))
+    (let base (call fx_segment (bytes 8192 "__PAGEZERO") (u32 0) (u32 0) (u32 0) (u32 0) (u32 0) (u32 0))
+    (let zero (call fx_word base (u32 36) (u32 1))
+    (let segment (call fx_segment (bytes 8192 "__TEXT") (u32 1) (u32 16384) (u32 0) (u32 296) (u32 5) (u32 1))
+    (let section (call fx_section (bytes 8192 "__text") (bytes 8192 "__TEXT")
+                (u32 288) (u32 8) (u32 288) (u32 2) (u32 0) (u32 0) (u32 0))
+    (let text (call fx_word section (u32 36) (u32 1))
+    (let skip (call fx_skip)
+    (let first_segment (copy header 32 (view zero 0 72))
+    (let segments (copy first_segment 104 (view segment 0 72))
+    (let sections (copy segments 176 (view text 0 80))
+    (let extra (copy sections (u32 256) (view skip 0 8))
+    (let main (call fx_word (call fx_word extra (u32 264) (u32 2147483688)) (u32 268) (u32 24))
+      (call fx_word main (u32 272) (u32 288))))))))))))))))
+
+(fn fx_table_rows (export)
+  (contract (in (fd u32) (report_fd u32) (commands u32) (sections u32) (json bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let skips (sub commands (u32 1))
+    (let size (add (mul skips (u32 8)) (add (u32 72) (mul sections (u32 80))))
+    (let start (add size (u32 32))
+    (let segment (call fx_segment (bytes 8192 "") (u32 0) sections start sections (u32 3) sections)
+    (let padding (call fx_skip)
+      (and (call io_write fd (call fx_header (u32 1) commands size) (u32 32))
+      (and (loop (ok true) (i (range skips))
+        (if (call io_write fd padding (u32 8)) (next ok) (stop false))
+        (finish ok))
+      (and (call io_write fd segment (u32 72))
+      (and (if json
+        (call cli_print report_fd
+          (bytes 8192 "{\"format\":\"Mach-O\",\"bits\":64,\"arch\":\"arm64\",\"kind\":\"object\",\"sections\":["))
+        (call cli_print report_fd
+          (bytes 8192 "Mach-O 64   arm64   object\n")))
+      (and (loop (ok true) (i (range sections))
+        (let offset (add start i)
+        (let name (call cli_cat (bytes 8192 "__row") (call cli_num i))
+        (let section (call fx_section name (bytes 8192 "__DATA") i (u32 1) offset
+                     (u32 0) (u32 0) (u32 0) (u32 0))
+          (if (and (call io_write fd section (u32 80))
+                   (if json
+                     (call cli_print report_fd
+                       (call cli_cat (call fx_comma i)
+                       (call cli_cat (bytes 8192 "{\"segment\":\"__DATA\",\"section\":\"")
+                       (call cli_cat name
+                       (call cli_cat (bytes 8192 "\",\"offset\":")
+                       (call cli_cat (call cli_num offset)
+                                     (bytes 8192 ",\"size\":1,\"relocations\":0}")))))))
+                     (call cli_print report_fd
+                       (call cli_cat (bytes 8192 "__DATA,")
+                       (call cli_cat name
+                       (call cli_cat (bytes 8192 "   file+")
+                       (call cli_cat (call cli_num offset)
+                                     (bytes 8192 "   1 byte   0 relocations\n"))))))))
+            (next ok) (stop false)))))
+        (finish ok))
+      (and (or (not json) (call cli_print report_fd
+        (bytes 8192 "]}\n")))
+           (call io_write fd (fill u8 8192 0) sections))))))))))))))
+
+(fn fx_table (export)
+  (contract (in (commands u32) (sections u32) (image (array u8 8192)) (report (array u8 8192)) (json bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let reset (and (call t_write image (bytes 8192 "")) (call t_write report (bytes 8192 "")))
+    (let fd (call io_open (call io_cwd) image (u32 3))
+    (let report_fd (call io_open (call io_cwd) report (u32 3))
+    (let ok (and reset (call fx_table_rows fd report_fd commands sections json))
+    (let closed (call io_close report_fd)
+      (call t_check (and (call io_close fd) (and closed ok)) (bytes 8192 "Could not construct table fixture.")))))))))

@@ -1,0 +1,245 @@
+(apace 0)
+
+(fn say (export)
+  (contract (in (msg (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call cli_print (u32 1) msg)))
+
+(fn bool_text (export)
+  (contract (in (valid bool)) (out (array u8 8192)) (require true) (ensure true))
+  (body (if valid (bytes 8192 "true") (bytes 8192 "false"))))
+
+(fn pad_num (export)
+  (contract (in (value u32) (width u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let s (call cli_num value)
+    (let n (call cli_len s)
+      (if (le width n) s (call cli_cat (call t_slice (bytes 8192 "000000000") (u32 0) (sub width n)) s))))))
+
+(fn ns (export)
+  (contract (in (delta (pair u32 u32))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq (first delta) (u32 4294967295))
+      (bytes 8192 "null")
+    (if (eq (first delta) (u32 0))
+      (call cli_num (second delta))
+      (call cli_cat (call cli_num (first delta)) (call pad_num (second delta) (u32 9)))))))
+
+(fn ms (export)
+  (contract (in (delta (pair u32 u32))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let cs (div (add (second delta) (u32 5000)) (u32 10000))
+      (if (eq (first delta) (u32 4294967295))
+        (bytes 8192 "incomplete")
+        (call cli_cat
+          (call cli_num (add (mul (first delta) (u32 1000)) (div cs (u32 100))))
+          (call cli_cat (bytes 8192 ".") (call pad_num (rem cs (u32 100)) (u32 2))))))))
+
+(fn clock (export)
+  (contract (in) (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let t (call io_clock)
+    (let ok
+      (call t_check (not (eq (first t) (u32 4294967295))) (bytes 8192 "Monotonic clock unavailable."))
+      t))))
+
+(fn elapsed (export)
+  (contract (in (start (pair u32 u32))) (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let now (call clock)
+    (let s (sub (first now) (first start))
+      (if (le (second start) (second now))
+        (pair s (sub (second now) (second start)))
+        (pair (sub s (u32 1)) (sub (add (u32 1000000000) (second now)) (second start))))))))
+
+(fn earlier (export)
+  (contract (in (a (pair u32 u32)) (b (pair u32 u32))) (out bool) (require true) (ensure true))
+  (body (or (gt (first b) (first a)) (and (eq (first a) (first b)) (gt (second b) (second a))))))
+
+(fn no_time (export)
+  (contract (in) (out (pair u32 u32)) (require true) (ensure true))
+  (body (pair (u32 4294967295) (u32 0))))
+
+(fn hex (export)
+  (contract (in (n u32)) (out u8) (require true) (ensure true))
+  (body (let digits (bytes 8192 "0123456789abcdef") (at digits (band n (u32 15))))))
+
+(fn escaped (export)
+  (contract (in (s (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let n (call cli_len s)
+      (loop (buf (bytes 8192 "")) (i (range n))
+        (let c (at s i)
+        (let esc
+          (if (gt 32 c)
+            (put
+              (put (bytes 8192 "\\u00") 4 (call hex (shr (convert u32 c) 4)))
+              5
+              (call hex (convert u32 c)))
+          (if (or (eq c 34) (eq c 92)) (put (bytes 8192 "\\") 1 c) (put (bytes 8192 "") 0 c)))
+          (if (gt (add (call cli_len buf) (call cli_len esc)) (u32 8180))
+            (stop buf)
+            (next (call cli_cat buf esc)))))
+        (finish buf)))))
+
+(fn quoted (export)
+  (contract (in (s (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_cat (bytes 8192 "\"") (call cli_cat (call escaped s) (bytes 8192 "\"")))))
+
+(fn json_id (export)
+  (contract (in (s (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (if (eq (at s 0) 0) (bytes 8192 "null") (call quoted s))))
+
+(fn range_text (export)
+  (contract (in (data (view u8)) (start u32) (end u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let outbuf (bytes 8192 "")
+      (if (and (le start end) (and (le end (len data)) (gt (len outbuf) (sub end start))))
+        (copy outbuf 0 (view data start (sub end start)))
+        outbuf))))
+
+(fn find_byte (export)
+  (contract (in (data (view u8)) (start u32) (needle u8)) (out u32) (require true) (ensure true))
+  (body
+    (if (le (len data) start)
+      (len data)
+      (loop (end (len data)) (i (range (sub (len data) start)))
+        (let k (add start i) (if (eq (at data k) needle) (stop k) (next end)))
+        (finish end)))))
+
+(fn read_all (export)
+  (contract (in (path (array u8 8192))) (out (array u8 1048576)) (require true) (ensure true))
+  (body
+    (let n (call t_size path) (let check (call t_check (le n (u32 1048576)) path) (call tj_read path n)))))
+
+(fn snapshot (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let digest (call cli_digest path)
+    (let ok (call t_check (eq (call cli_len digest) (u32 64)) path)
+      (call cli_cat (bytes 8192 "s") digest)))))
+
+(fn source_name (export)
+  (contract (in (program (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call cli_eq program (bytes 8192 "author"))
+      (bytes 8192 "apps/author/author.apace")
+    (if (call cli_eq program (bytes 8192 "compact"))
+      (bytes 8192 "apps/author/compact.apace")
+    (if (call cli_eq program (bytes 8192 "expand"))
+      (bytes 8192 "apps/author/expand.apace")
+    (if (call cli_eq program (bytes 8192 "checker"))
+      (bytes 8192 "verification/scalar/checker.apace")
+    (if (call cli_eq program (bytes 8192 "reverse"))
+      (bytes 8192 "docs/fixtures/reverse.apace")
+    (if (call cli_eq program (bytes 8192 "impact"))
+      (bytes 8192 "verification/scalar/tests/impact.apace")
+      (bytes 8192 "")))))))))
+
+(fn inspect_source (export)
+  (contract (in) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (pair (bytes 8192 ".build/build-inspect\x00--source") (u32 2))))
+
+(fn mac_source (export)
+  (contract (in) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (pair (bytes 8192 ".build/macos\x00assemble\x00--draft") (u32 3))))
+
+(fn default_machine (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (if (call io_darwin) (bytes 8192 "macOS arm64") (bytes 8192 "Linux x86-64"))))
+
+(fn usage_text (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes
+      8192
+      "Usage: benchmark [--smoke | --require-target] [--json] [--machine NAME]\n       benchmark authoring [--prompts | --json] [--machine NAME]\n       benchmark growth | test")))
+
+(fn usage (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (call t_usage (call usage_text))))
+
+(type settings
+  (shape
+    (record
+      (json bool)
+      (smoke bool)
+      (require_target bool)
+      (prompts bool)
+      (machine (array u8 8192))
+      (next_arg u32))))
+
+(fn options (export)
+  (contract (in (authoring bool)) (out $settings) (require true) (ensure true))
+  (body
+    (let initial
+      (make $settings
+        (json false)
+        (smoke false)
+        (require_target false)
+        (prompts false)
+        (machine (call default_machine))
+        (next_arg (if authoring (u32 2) (u32 1))))
+      (loop (state initial) (i (range (call io_argc)))
+        (let j (field state next_arg)
+        (let arg (call cli_arg j)
+        (let value (add j (u32 1))
+        (let json (or (field state json) (call cli_eq arg (bytes 8192 "--json")))
+        (let smoke (or (field state smoke) (call cli_eq arg (bytes 8192 "--smoke")))
+        (let require_target
+          (or (field state require_target) (call cli_eq arg (bytes 8192 "--require-target")))
+        (let prompts (or (field state prompts) (call cli_eq arg (bytes 8192 "--prompts")))
+        (let machine_arg (call cli_eq arg (bytes 8192 "--machine"))
+          (if (le (call io_argc) j)
+            (stop state)
+            (let valid
+              (or
+                (and
+                  (or (call cli_eq arg (bytes 8192 "--json"))
+                  (or (call cli_eq arg (bytes 8192 "--smoke"))
+                  (or (call cli_eq arg (bytes 8192 "--require-target"))
+                  (or (call cli_eq arg (bytes 8192 "--prompts"))
+                    (and machine_arg
+                    (and (gt (call io_argc) value) (not (eq (at (call cli_arg value) 0) 45))))))))
+                (and (not (and smoke require_target))
+                (and (not (and prompts json))
+                  (if authoring (not (or smoke require_target)) (not prompts)))))
+                (call usage))
+              (next
+                (make $settings
+                  (json json)
+                  (smoke smoke)
+                  (require_target require_target)
+                  (prompts prompts)
+                  (machine (if machine_arg (call cli_arg value) (field state machine)))
+                  (next_arg (if machine_arg (add value (u32 1)) value))))))))))))))
+        (finish state)))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let mode (call cli_arg (u32 1))
+    (let authoring (call cli_eq mode (bytes 8192 "authoring"))
+    (let ready (call io_setenv (bytes 8192 "TMPDIR") (call cli_env (bytes 8192 "APACE_TEST_WORK")))
+      (and ready
+        (if
+          (or (call cli_eq mode (bytes 8192 "--help"))
+          (or (call cli_eq mode (bytes 8192 "-h"))
+            (and authoring (call cli_eq (call cli_arg (u32 2)) (bytes 8192 "--help")))))
+          (and (call say (call usage_text)) (call say (bytes 8192 "\n")))
+        (if (call cli_eq mode (bytes 8192 "test"))
+          (if (eq (call io_argc) (u32 2))
+            (call score_tests)
+            (call timeout_helper (call cli_arg (u32 2))))
+        (if (call cli_eq mode (bytes 8192 "growth"))
+          (if (eq (call io_argc) (u32 2)) (and (call load_corpus) (call growth)) (call usage))
+          (let config (call options authoring)
+            (if authoring
+              (if (field config prompts)
+                (call prompts)
+                (call run_trials (field config json) (field config machine)))
+              (and (call load_corpus)
+                (call run_benchmark
+                  (field config smoke)
+                  (field config require_target)
+                  (field config json)
+                  (field config machine))))))))))))))

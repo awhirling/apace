@@ -1,0 +1,188 @@
+(apace 0)
+
+(fn read_build_directory (export)
+  (contract (in (file (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let data (call host_block file)
+    (let text (first data)
+    (let count (second data)
+      (if (and (eq count (call cli_len text))
+          (and (le (u32 3) count)
+          (and (eq (at text 0) 47)
+               (eq (at text (sub count (u32 1))) 10))))
+        (put text (sub count (u32 1)) 0)
+        (fill u8 8192 0)))))))
+
+(fn build_directory (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (file (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq (call cli_run cmd (bytes 8192 "/dev/null") file (bytes 8192 "-")) (u32 0))
+      (call read_build_directory file)
+      (fill u8 8192 0))))
+
+(fn mac_build (export)
+  (contract (in (mode (array u8 8192)) (source (array u8 8192)) (work (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cli_cmd (bytes 8192 ".build/macos")) mode)
+      (call build_directory (call cli_add cmd source)
+        (call cli_join work (bytes 8192 "mac-path"))))))
+
+(fn transfer (export)
+  (contract (in (dir (array u8 8192)) (file (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_copy (call cli_join dir file)
+      (call cli_join (bytes 8192 "/result") file))))
+
+(fn transfer_objects (export)
+  (contract (in (dir (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call transfer dir (bytes 8192 "mac.apace"))
+    (and (call transfer dir (bytes 8192 "mac0.o"))
+      (loop (ok true) (i (range (u32 16)))
+        (let name (call cli_cat (call host_stem i) (bytes 8192 ".cross.o"))
+          (if (call transfer dir name) (next ok) (stop false)))
+        (finish ok))))))
+
+(fn cross_build (export)
+  (contract (in (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let seed_dir
+      (call build_directory (call cli_cmd (bytes 8192 ".build/compiler"))
+        (call cli_join work (bytes 8192 "linux-path")))
+      (if (eq (at seed_dir 0) 0) (call host_error (bytes 8192 "Could not rebuild the Linux seed."))
+        (let b2 (call cli_join seed_dir (bytes 8192 "compiler/b2"))
+        (let cross (call mac_build (bytes 8192 "cross") b2 work)
+          (or (and (eq (at cross 0) 47) (call transfer_objects cross))
+              (call host_error (bytes 8192 "Could not export the cross-compiled objects.")))))))))
+
+(fn stage_start (export)
+  (contract (in (src (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let manifest (bytes 8192 "bootstrap/inputs")
+      (and (call host_stage manifest src)
+        (let data (call host_block (call cli_join src manifest))
+        (let text (first data)
+        (let n (second data)
+          (and (and (gt n (u32 0)) (eq n (call cli_len text)))
+            (loop (start (u32 0)) (i (range n))
+              (if (eq (at text i) 10)
+                (let empty (fill u8 8192 0)
+                (let name (copy empty 0 (view text start (sub i start)))
+                  (if (call host_stage name src) (next (add i (u32 1))) (stop false))))
+                (next start))
+              (finish (eq start n)))))))))))
+
+(fn stage_inputs (export)
+  (contract (in (src (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call host_make src)
+    (and (call host_make (call cli_join src (bytes 8192 ".build")))
+    (and (call stage_start src)
+    (and (call host_manifest_copy (bytes 8192 "bootstrap/seed/0/sha256sums") src)
+    (and (call host_manifest_copy (bytes 8192 "compiler/sha256sums") src)
+         (call host_manifest_copy (bytes 8192 "compiler/macos/sha256sums") src))))))))
+
+(fn add_mount (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (dir (array u8 8192)) (target (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call cli_add cmd (bytes 8192 "-v")) (call cli_cat dir target))))
+
+(fn docker_options (export)
+  (contract (in) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let run (call cli_add (call cli_cmd (bytes 8192 "docker")) (bytes 8192 "run"))
+    (let local (call cli_add (call cli_add run (bytes 8192 "--rm")) (bytes 8192 "--pull=never"))
+    (let amd64 (call cli_add local (bytes 8192 "--platform=linux/amd64"))
+    (let offline (call cli_add amd64 (bytes 8192 "--network=none"))
+    (let readonly (call cli_add offline (bytes 8192 "--read-only"))
+    (let tmp (call cli_add readonly (bytes 8192 "--tmpfs=/tmp:exec,nosuid,size=1g"))
+      (call cli_add tmp (bytes 8192 "--workdir=/src"))))))))))
+
+(fn docker_run (export)
+  (contract (in (work (array u8 8192)) (image (array u8 8192)) (exe (array u8 8192)) (ready bool))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let input (call add_mount (call docker_options) work (bytes 8192 "/input:/src:ro"))
+    (let tools (call add_mount input work
+                 (if ready (bytes 8192 "/tools:/src/.build:ro") (bytes 8192 "/tools:/src/.build")))
+    (let mounts (if ready (call add_mount tools work (bytes 8192 "/output:/result")) tools)
+    (let command (call cli_add (call cli_add mounts (bytes 8192 "--entrypoint")) exe)
+      (call cli_add command image)))))))
+
+(fn prepare_tools (export)
+  (contract (in (work (array u8 8192)) (image (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let cc (call docker_run work image (bytes 8192 "cc") false)
+    (let options (call cli_add (call cli_add cc (bytes 8192 "-O2")) (bytes 8192 "-o"))
+    (let compile (call cli_add options (bytes 8192 ".build/start"))
+    (let start (call docker_run work image (bytes 8192 "/src/.build/start") false)
+      (and (call host_run (call cli_add compile (bytes 8192 "bootstrap/start.c")))
+           (call host_run start))))))))
+
+(fn docker_build (export)
+  (contract (in (work (array u8 8192)) (image (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let src (call cli_join work (bytes 8192 "input"))
+    (let outputs (call cli_join work (bytes 8192 "output"))
+    (let tools (call cli_join work (bytes 8192 "tools"))
+    (let cross (call docker_run work image (bytes 8192 "/src/.build/bootstrap") true)
+      (and (call host_make tools)
+      (and (call host_make outputs)
+      (if (not (call stage_inputs src))
+        (call host_error (bytes 8192 "Could not stage the bootstrap inputs."))
+        (or (and (call prepare_tools work image)
+                 (call host_run (call cli_add cross (bytes 8192 "--cross"))))
+            (call host_error (bytes 8192 "Check Docker and the local amd64 image."))))))))))))
+
+(fn bootstrap (export)
+  (contract (in (work (array u8 8192)) (image (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (and (call docker_build work image)
+      (let outputs (call cli_join work (bytes 8192 "output"))
+      (let native (call mac_build (bytes 8192 "bootstrap") outputs work)
+        (and (eq (at native 0) 47)
+        (and (call host_test (bytes 8192 "macos-tests") (call cli_join native (bytes 8192 "mac2")))
+             (call cli_print (u32 1) (call cli_cat native (bytes 8192 "\n"))))))))))
+
+(fn valid_mount (export)
+  (contract (in (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (loop (valid true) (i (range (call cli_len work)))
+      (if (eq (at work i) 58) (stop false) (next valid))
+      (finish valid))))
+
+(fn dispatch (export)
+  (contract (in (arg (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (let cross (call cli_eq arg (bytes 8192 "--cross"))
+      (if (or (not (eq (call io_argc) (u32 2)))
+              (or (eq (at arg 0) 0) (and (eq (at arg 0) 45) (not cross))))
+        (let printed (call host_error (bytes 8192 "Usage: .build/bootstrap LOCAL_LINUX_IMAGE")) 2)
+        (if (eq cross (call io_darwin))
+          (let printed (call host_error
+            (if cross (bytes 8192 "Run --cross on Linux x86-64.")
+                      (bytes 8192 "Run .build/bootstrap IMAGE on Apple silicon."))) 1)
+          (let work (call cli_temp (fill u8 8192 0))
+            (if (eq (at work 0) 0)
+              (let printed (call host_error (bytes 8192 "Could not create a temporary directory.")) 1)
+              (let ok
+                (if cross (call cross_build work)
+                  (if (call valid_mount work) (call bootstrap work arg)
+                    (call host_error (bytes 8192 "Choose a temporary directory without colons."))))
+                (if (and (call host_rm work) ok) 0 1)))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (pair
+      (if (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+        (call dispatch (call cli_arg (u32 1))) 1)
+      (pair input (u32 0)))))

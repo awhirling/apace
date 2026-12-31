@@ -82,13 +82,13 @@ The stream has accepted exactly `ok=12\nok=13\n`. Inspecting the host immediatel
 
 ## Run the writer model
 
-With [apace-author built](../apps/author/readme.md#build), run the [fixture checks](fixtures/host/check.py) from the repository root.
+With [the tools built](fixtures/readme.md), run the [fixture checks](fixtures/host/check.draft) from the repository root.
 
 ```sh
-python3 docs/fixtures/host/check.py
+.build/fixture-host
 ```
 
-The [Apace model](fixtures/host/writer.apace) uses ordinary stream functions. Build it with compiler C. It starts with the two lines already admitted, a valid six-byte binding and one possible transfer. Each test supplies up to 128 ASCII events. The alphabet is private to this fixture.
+The [Apace model](fixtures/host/writer.apace) uses ordinary stream functions. It starts with the two lines already admitted, a valid six-byte binding and one possible transfer. Each test supplies up to 128 ASCII events. The alphabet is private to this fixture.
 
 | Input | Model action |
 |---|---|
@@ -110,4 +110,4 @@ S3KS4K3KS     1-Q033ok=    invalid progress, no retry
 
 The special input `*` checks all 32 positive partitions of each six-byte line, pairing them in 1,024 ways. Before each advance insert a blocked attempt, duplicate notifications and a readiness signal before or after commit. For every possible advancing submission, request one transfer during that submission. Try again after confirmation and after commit. Across **7,168 schedules**, require owner 2, an empty inbox, zero cursor and hold, and all twelve accepted bytes in order.
 
-During design, a separate trace generator exercised the same schedule count and 120 combinations of cursor, generation and reported progress. A temporary x86-64 emulator ran all 65,793 exchange inputs and the diagnostic edits. The checked-in script runs the writer model only. It assumes a running host and faithful model inputs. The [APX 1 cases](service-image-examples.md) exercise the writer's image separately. Native isolation, actual callback races and recovery across host loss still need implementation and testing.
+During design, a separate trace generator exercised the same schedule count and 120 combinations of cursor, generation and reported progress. A temporary x86-64 emulator ran all 65,793 exchange inputs and the diagnostic edits. The fixture checker runs the writer model only. It assumes a running host and faithful model inputs. The [APX 1 cases](service-image-examples.md) exercise the writer's image separately. Native isolation, actual callback races and recovery across host loss still need implementation and testing.

@@ -1,0 +1,325 @@
+(fn exercise_tool (export)
+  (contract (in (name (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_cmd (call cli_join (call cli_dir (call cli_exe)) name))))
+
+(fn last_key (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let answer (call t_read (call t_out))
+    (let value (call ac_strip answer)
+    (let ok (call t_check
+              (and (gt (call cli_len value) (u32 0))
+              (and (eq (call cli_len answer) (call t_size (call t_out)))
+                   (eq (call cli_len value) (call ac_index value (bytes 8192 "\n") (u32 0)))))
+              (bytes 8192 "Expected one Accord key."))
+      value)))))
+
+(fn run_key (export)
+  (contract (in (args (pair (array u8 8192) u32))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let success (call t_run args (u32 0)) (call last_key))))
+
+(fn key_with_input (export)
+  (contract
+    (in (args (pair (array u8 8192) u32)) (data (array u8 8192)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (let success (call t_input args data (u32 0)) (call last_key))))
+
+(fn save_as (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call t_clear path) (call t_check (call cli_copy (call t_out) path) path))))
+
+(fn export_to (export)
+  (contract
+    (in (args (pair (array u8 8192) u32)) (path (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_run args (u32 0)) (call save_as path))))
+
+(fn expect_error (export)
+  (contract
+    (in (reason (array u8 8192)) (args (pair (array u8 8192) u32)) (data (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (and (call t_write (call t_path (bytes 8192 "input")) data)
+    (and (call t_clear (call t_out))
+    (and (call t_clear (call t_err))
+         (let status (call cli_run args (call t_path (bytes 8192 "input")) (call t_out) (call t_err))
+           (and (call t_check
+                  (and (gt status (u32 0)) (gt (u32 126) status))
+                  (bytes 8192 "Expected a rejection."))
+           (and (call t_is (call t_out) (bytes 8192 ""))
+           (and (call t_check
+                  (gt (call t_size (call t_err)) (u32 0))
+                  (bytes 8192 "Expected an error message."))
+                (call t_has (call t_err) reason))))))))))
+
+(fn ac_id (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call run_key (call ac_command (bytes 8192 "id")))))
+
+(fn ac_store (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_env (bytes 8192 "APACE_EXERCISE_STORE"))))
+
+(fn ac_tree (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_env (bytes 8192 "APACE_EXERCISE_TREE"))))
+
+(fn ac_project (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_env (bytes 8192 "APACE_EXERCISE_PROJECT"))))
+
+(fn ac_author (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_env (bytes 8192 "APACE_EXERCISE_AUTHOR"))))
+
+(fn ac_begin (export)
+  (contract (in (title (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call t_context title)
+         (let folder (call t_path title)
+           (and (call t_check (call ac_mkdir folder) folder)
+           (and (call io_setenv
+                  (bytes 8192 "APACE_EXERCISE_STORE")
+                  (call cli_join folder (bytes 8192 "project store")))
+           (and (call io_setenv
+                  (bytes 8192 "APACE_EXERCISE_TREE")
+                  (call cli_join folder (bytes 8192 "tree")))
+           (and (call io_setenv (bytes 8192 "APACE_EXERCISE_PROJECT") (call ac_id))
+           (and (call io_setenv (bytes 8192 "APACE_EXERCISE_AUTHOR") (call ac_id))
+           (and (call t_check
+                  (call ac_mkdir (call ac_store))
+                  (bytes 8192 "Could not create the project store."))
+                (call t_check
+                  (call ac_mkdir (call ac_tree))
+                  (bytes 8192 "Could not create the working tree."))))))))))))
+
+(fn ac_repo (export)
+  (contract (in (op (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call ac_command op) (call ac_store))))
+
+(fn ac_history (export)
+  (contract (in (op (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call ac_repo op) (call ac_project))))
+
+(fn ac_head (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call run_key (call ac_history (bytes 8192 "head")))))
+
+(fn ac_resolve (export)
+  (contract (in (revision (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call run_key (call cli_add (call ac_history (bytes 8192 "resolve")) revision))))
+
+(fn expect_head (export)
+  (contract (in (revision (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (call t_check (call cli_eq (call ac_head) revision) (bytes 8192 "The project head changed."))))
+
+(fn ac_advance (export)
+  (contract
+    (in (op (array u8 8192)) (target (array u8 8192)) (parent (array u8 8192)))
+    (out (pair (array u8 8192) u32))
+    (require true)
+    (ensure true))
+  (body
+    (call cli_add
+      (call cli_add
+        (call cli_add
+          (call cli_add
+            (call cli_add
+              (call cli_add (call cli_add (call ac_history op) target) (bytes 8192 "--parent"))
+              parent)
+            (bytes 8192 "--author"))
+          (call ac_author))
+        (bytes 8192 "--event"))
+      (call ac_id))))
+
+(fn ac_commit (export)
+  (contract
+    (in (target (array u8 8192)) (parent (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (call t_run (call ac_advance (bytes 8192 "checkpoint") target parent) (u32 0))))
+
+(fn task_change (export)
+  (contract
+    (in (base (array u8 8192)) (task (array u8 8192)) (change (array u8 8192)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (call cli_cat
+      (bytes 8192 "(change ")
+      (call cli_cat
+        base
+        (call cli_cat
+          (bytes 8192 " (task ")
+          (call cli_cat task (call cli_cat (bytes 8192 ") ") (call cli_cat change (bytes 8192 ")\n")))))))))
+
+(fn ac_focus (export)
+  (contract (in (args (pair (array u8 8192) u32))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let ok (call t_run args (u32 0))
+    (let data (call t_read (call t_out))
+    (let pos (add (u32 1) (call t_find data (bytes 8192 " ")))
+    (let rev (call t_slice data pos (u32 65))
+    (let checked (call t_check (eq (at rev 0) 115) (bytes 8192 "Missing snapshot handle.")) rev)))))))
+
+(fn ac_program (export)
+  (contract (in (snapshot (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add (call ac_repo (bytes 8192 "program")) snapshot)))
+
+(fn ac_local (export)
+  (contract
+    (in (op (array u8 8192)) (base (array u8 8192)))
+    (out (pair (array u8 8192) u32))
+    (require true)
+    (ensure true))
+  (body
+    (call cli_add
+      (call cli_add (call cli_add (call t_author op) (bytes 8192 "--accord")) (call ac_store))
+      base)))
+
+(fn ac_at (export)
+  (contract
+    (in (op (array u8 8192)) (revision (array u8 8192)))
+    (out (pair (array u8 8192) u32))
+    (require true)
+    (ensure true))
+  (body
+    (call cli_add
+      (call cli_add
+        (call cli_add (call cli_add (call t_author op) (bytes 8192 "--project")) (call ac_store))
+        (call ac_project))
+      revision)))
+
+(fn split_source (export)
+  (contract
+    (in
+      (tree (array u8 8192))
+      (program (array u8 8192))
+      (marker (array u8 8192))
+      (before (array u8 8192))
+      (after (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (let n (call cli_len program)
+    (let pos (call t_find program marker)
+      (and (call t_check (gt n pos) (bytes 8192 "Expected a helper definition."))
+           (let start (loop
+                        (offset (u32 0))
+                        (i (range pos))
+                        (next (if (eq (at program i) 10) (add i (u32 1)) offset))
+                        (finish offset))
+           (let end (add (u32 1) (call ac_index program (bytes 8192 "\n") pos))
+           (let helper (call t_replace (call ac_slice program start end) before after)
+           (let header (call ac_slice
+                         program
+                         (u32 0)
+                         (add (u32 1) (call t_find program (bytes 8192 "\n"))))
+           (let callers (call cli_cat (call ac_slice program (u32 0) start) (call ac_slice program end n))
+             (and (call t_write (call cli_join tree (bytes 8192 "helper")) (call cli_cat header helper))
+                  (call t_write (call cli_join tree (bytes 8192 "callers")) callers))))))))))))
+
+(fn split_snapshot (export)
+  (contract (in (folder (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call run_key
+      (call cli_add
+        (call cli_add
+          (call cli_add
+            (call cli_add
+              (call cli_add
+                (call cli_add
+                  (call cli_add (call ac_repo (bytes 8192 "snapshot")) folder)
+                  (bytes 8192 "--source"))
+                (bytes 8192 "helper"))
+              (bytes 8192 "--source"))
+            (bytes 8192 "callers"))
+          (bytes 8192 "--file"))
+        (bytes 8192 "asset")))))
+
+(fn start_probe (export)
+  (contract (in (mode (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call io_setenv (bytes 8192 "APACE_PROBE_REAL") (call cli_env (bytes 8192 "ACCORD")))
+    (and (call io_setenv (bytes 8192 "APACE_PROBE_MODE") mode)
+    (and (call io_setenv (bytes 8192 "APACE_PROBE_READS") (call t_path (bytes 8192 "reads")))
+         (call io_setenv
+           (bytes 8192 "ACCORD")
+           (call cli_join (call cli_dir (call cli_exe)) (bytes 8192 "accord-probe"))))))))
+
+(fn stop_probe (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (call io_setenv (bytes 8192 "ACCORD") (call cli_env (bytes 8192 "APACE_PROBE_REAL")))))
+
+(fn expect_keys (export)
+  (contract
+    (in (parent (array u8 8192)) (current (array u8 8192)) (candidate (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (call t_is
+      (call t_out)
+      (call cli_cat
+        parent
+        (call cli_cat
+          (bytes 8192 "\n")
+          (call cli_cat
+            current
+            (call cli_cat (bytes 8192 "\n") (call cli_cat candidate (bytes 8192 "\n")))))))))
+
+(fn third_key (export)
+  (contract
+    (in (parent (array u8 8192)) (current (array u8 8192)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (let text (call t_read (call t_out))
+    (let keys (call cli_cat
+                parent
+                (call cli_cat (bytes 8192 "\n") (call cli_cat current (bytes 8192 "\n"))))
+    (let candidate (call ac_strip (call ac_slice text (call cli_len keys) (call cli_len text)))
+    (let verified (call expect_keys parent current candidate) candidate))))))
+
+(fn check_key (export)
+  (contract
+    (in (actual (array u8 8192)) (expected (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (call t_check
+      (call cli_eq actual expected)
+      (call cli_cat
+        (bytes 8192 "Expected ")
+        (call cli_cat
+          expected
+          (call cli_cat (bytes 8192 ", received ") (call cli_cat actual (bytes 8192 "."))))))))

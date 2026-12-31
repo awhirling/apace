@@ -42,7 +42,9 @@ main:
     .long .Lplatform-.Lops, .Lvector-.Lops, .Lvector-.Lops, .Lvector-.Lops
     .long .Lvector-.Lops, .Lvector-.Lops, .Lseek-.Lops, .Lfilefits-.Lops
     .long .Lcopywords-.Lops, .Lrun-.Lops, .Lenv-.Lops, .Lsetenv-.Lops
-    .long .Lexecutable-.Lops, .Lchdir-.Lops, .Lgetcwd-.Lops
+    .long .Lexecutable-.Lops, .Lchdir-.Lops, .Lgetcwd-.Lops, .Lclock-.Lops
+    .long .Lexit-.Lops, .Lrun-.Lops, .Lwait-.Lops, .Lpipe-.Lops
+    .long .Lfile_limit-.Lops, .Lkill-.Lops, .Lrun-.Lops
 .set op_count, (. - .Lops) / 4
 
 .text
@@ -58,6 +60,25 @@ host:
     addq %rax, %rdi
     jmp *%rdi
 
+.Lkill:
+    movl %esi, %edi
+    movl %edx, %esi
+    jmp apace_kill@PLT
+.Lfile_limit:
+    movl %esi, %edi
+    jmp apace_file_limit@PLT
+.Lpipe:
+    leaq .Lscratch(%rip), %rdi
+    jmp apace_pipe@PLT
+.Lwait:
+    movl %esi, %edi
+    jmp apace_wait@PLT
+.Lclock:
+    leaq .Lscratch(%rip), %rdi
+    jmp apace_clock@PLT
+.Lexit:
+    movl %esi, %edi
+    jmp _exit@PLT
 .Lgetcwd:
     leaq .Lscratch(%rip), %rdi
     jmp apace_getcwd@PLT
@@ -67,6 +88,10 @@ host:
     movl %ecx, %edx
     movl %r8d, %ecx
     movq %r9, %r8
+    cmpl $41, %r10d
+    je apace_spawn@PLT
+    cmpl $46, %r10d
+    je apace_run_timeout@PLT
     jmp apace_run@PLT
 .Lenv:
     movq %r9, %rdi

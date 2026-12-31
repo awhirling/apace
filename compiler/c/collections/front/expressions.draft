@@ -1,0 +1,155 @@
+(fn walk_atom (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let name (call atom p)
+    (let b (call get (const t_active) name)
+    (let tag (call form b)
+      (if (eq tag (u32 0)) (call finish_expr p name)
+      (if (call is tag (bytes 128 "rowloan"))
+        (call error_at p (call txt (bytes 128 "A borrowed row cannot escape its scope.")))
+      (if (call is tag (bytes 128 "loan"))
+        (call error_at p (call txt (bytes 128 "Read-only sequence cannot escape its scope.")))
+        (call seq4
+          (call set (const t_moved) b (u32 1))
+          (call transfer (u32 4) (call kind b) (call own b) b p)
+          (call inherit p b)
+          (call finish_expr p name))))))))))
+
+(fn join_owners (export)
+  (contract (in (p u32) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let first_owner (call append_owner p (call own a) (call kind a))
+    (let group (call get (const t_group) b)
+    (let rest
+      (if (call linear b) (call append_owner p (call own b) (call kind b))
+        (loop (ok (u32 0)) (i (range (call get (const t_count_owner) group)))
+          (let j (add i (u32 1))
+            (next (call append_owner p (call get2 (const t_origin) group j)
+              (call get2 (const t_element_of) group j))))
+          (finish ok)))
+      (call code b))))))
+
+(fn pair_right (export)
+  (contract (in (p u32) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq (call form a) (u32 0)) (call scalar b)
+    (if (or (call linear b) (call is (call form b) (bytes 128 "owners"))) (call join_owners p a b)
+    (if (gt (call form b) (u32 0))
+      (call error_at p (call txt (bytes 128 "Expected another owner or a boolean success flag.")))
+      (call seq2 (call mark p (call txt (bytes 128 "pair")) (call kind a) (call own a))
+        (call cat3 (call txt (bytes 128 "(as bool ")) (call code b) (call close))))))))
+
+(fn walk_pair (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child p (u32 2))
+    (let b (call child p (u32 3))
+      (if (eq step (u32 0)) (call seq2 (call expect p (u32 3)) a)
+      (if (eq step (u32 1))
+        (if (or (eq (call form a) (u32 0)) (call linear a)) b
+          (call error_at p (call txt (bytes 128 "Expected an owner in the first position."))))
+        (call finish_expr p
+          (call cat5 (call txt (bytes 128 "(pair ")) (call code a) (call space)
+            (call pair_right p a b) (call close)))))))))
+
+(fn walk_minimum (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq step (u32 0))
+      (call seq2 (call expect p (u32 3)) (call child p (u32 2)))
+    (if (eq step (u32 1)) (call child p (u32 3))
+      (call finish_expr p
+        (call invoke (call txt (bytes 128 "cv_min"))
+          (call cat3 (call index_arg (call child p (u32 2))) (call space)
+            (call index_arg (call child p (u32 3))))))))))
+
+(fn walk_field (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let a (call child p (u32 2))
+      (if (eq step (u32 0))
+        (let d (call reference a)
+          (if (call record_ref d) (call finish_expr p (call read_field p d))
+            (call seq2 (call expect p (u32 3)) a)))
+        (call finish_expr p
+          (call cat5 (call txt (bytes 128 "(field ")) (call scalar a) (call space)
+            (call item p (u32 3)) (call close)))))))
+
+(fn ordinary_field (export)
+  (contract (in (q u32)) (out u32) (require true) (ensure true))
+  (body
+    (call cat5 (call txt (bytes 128 "(")) (call head q) (call space)
+      (call scalar (call child q (u32 2))) (call close))))
+
+(fn walk_ordinary (export)
+  (contract (in (p u32) (step u32) (op u32)) (out u32) (require true) (ensure true))
+  (body
+    (let record (call is op (bytes 128 "make"))
+    (let typed (or record (or (call is op (bytes 128 "as"))
+          (or (call is op (bytes 128 "fill")) (call is op (bytes 128 "convert")))))
+    (let index (add step (if typed (u32 3) (u32 2)))
+    (let prefix
+      (if (eq step (u32 0))
+        (let start (call cat2 (call txt (bytes 128 "(")) op)
+          (if typed (call cat3 start (call space) (call render (call child p (u32 2)))) start))
+        (let prior (call child p (sub index (u32 1)))
+          (call cat3 (call get (const t_tmp) p) (call space)
+            (if record (call ordinary_field prior) (call scalar prior)))))
+      (if (gt index (call arity p))
+        (call finish_expr p (call cat2 prefix (call close)))
+        (let q (call child p index)
+          (call seq2 (call set (const t_tmp) p prefix)
+            (if record (call seq2 (call expect q (u32 2)) (call child q (u32 2))) q))))))))))
+
+(fn is_mutation (export)
+  (contract (in (op u32)) (out bool) (require true) (ensure true))
+  (body
+    (or (or (call is op (bytes 128 "push")) (call is op (bytes 128 "store")))
+    (or (or (call is op (bytes 128 "truncate")) (call is op (bytes 128 "discard")))
+        (or (call is op (bytes 128 "freeze")) (call is op (bytes 128 "extend")))))))
+
+(fn is_inspection (export)
+  (contract (in (p u32) (op u32)) (out bool) (require true) (ensure true))
+  (body
+    (or (or (call is op (bytes 128 "load")) (call is op (bytes 128 "limit")))
+      (and (or (call is op (bytes 128 "len")) (call is op (bytes 128 "at")))
+        (gt (call form (call reference (call child p (u32 2)))) (u32 0))))))
+
+(fn walk_form (export)
+  (contract (in (p u32) (step u32)) (out u32) (require true) (ensure true))
+  (body
+    (let op (call head p)
+      (if (eq (call arity p) (u32 0)) (call walk_atom p)
+      (if (call is op (bytes 128 "let")) (call walk_let_expr p step)
+      (if (call is op (bytes 128 "unpack")) (call walk_unpack p step)
+      (if (call is op (bytes 128 "borrow")) (call walk_loan p step)
+      (if (call is op (bytes 128 "call")) (call walk_call_expr p step)
+      (if (call is op (bytes 128 "pair")) (call walk_pair p step)
+      (if (call is op (bytes 128 "loop")) (call walk_loop_expr p step)
+      (if (call is op (bytes 128 "min")) (call walk_minimum p step)
+      (if (call is op (bytes 128 "field")) (call walk_field p step)
+      (if (or (call is op (bytes 128 "next")) (call is op (bytes 128 "stop"))) (call walk_exit_step p step)
+      (if (or (or (call is op (bytes 128 "if")) (call is op (bytes 128 "match")))
+              (or (call is op (bytes 128 "and")) (call is op (bytes 128 "or"))))
+        (call walk_branch p step)
+      (if (or (call is op (bytes 128 "vector")) (call is op (bytes 128 "edit"))) (call walk_construct p step)
+      (if (call is_mutation op) (call walk_mutation p step)
+      (if (call is_inspection p op) (call walk_inspect p step)
+      (if (and (call is op (bytes 128 "copy")) (gt (call form (call reference (call child p (u32 4)))) (u32 0)))
+        (call walk_copy_slice p step)
+      (if (and (call is op (bytes 128 "make")) (call has (const t_record_layout) (call item p (u32 2))))
+        (call walk_make_record p step)
+        (call walk_ordinary p step op))))))))))))))))))))
+
+(fn walk_expression (export)
+  (contract (in (root u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (p root) (i (range (u32 1048577)))
+      (if (call failed) (stop (u32 0))
+      (if (eq p (u32 0)) (stop (u32 1))
+        (let child (call walk_form p (call child_done p))
+          (if (eq child (u32 0)) (next (call get (const t_parent_expr) p))
+            (if (or (le child p) (le (call next_node p) child))
+              (stop (call error_at p (call txt (bytes 128 "Expected a child expression."))))
+              (next (call seq3 (call inc (const t_step) p) (call set (const t_parent_expr) child p) child)))))))
+      (finish (call error_at root (call txt (bytes 128 "Too many expressions.")))))))

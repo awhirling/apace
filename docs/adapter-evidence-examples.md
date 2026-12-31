@@ -53,7 +53,7 @@ For example, omit `failed` and `isolated`. The other phases contribute 1,532 row
 
 ## Reproduce a disagreement
 
-The [checks](fixtures/adapter-evidence/check.py) create each edit in a temporary draft, confirm its independent source identity and replay the matching witness. The original provider and service stay unchanged.
+The [checks](fixtures/adapter-evidence/check.draft) create each edit in a temporary draft, confirm its independent source identity and replay the matching witness. The original provider and service stay unchanged.
 
 | Edit | First observable violation |
 |---|---|
@@ -67,14 +67,14 @@ The last trace takes seven events. Submit the suffix, receive an inline blocked 
 
 ## Run the checks
 
-With [apace-author built](../apps/author/readme.md#build), run this from the repository root.
+With [the tools built](fixtures/readme.md), run this from the repository root.
 
 ```sh
-python3 docs/fixtures/adapter-evidence/check.py
+.build/fixture-adapter-evidence
 ```
 
-The driver pins and type-checks the controller and five drafts. The [shared evaluator](fixtures/provider-evidence/source.py) interprets the canonical source with at most 1,024 expression visits per call. The [reference transitions](fixtures/adapter-evidence/adapter_model.py) derive the cases and expected actions. The [evidence reader](fixtures/adapter-evidence/evidence.py) checks proposed relations and failures. The checker never launches emitted code.
+The driver pins and type-checks the controller and five drafts. The [shared evaluator](fixtures/provider-evidence/source.draft) interprets the canonical source with at most 1,024 expression visits per call. The [reference transitions](fixtures/adapter-evidence/model.draft) derive the cases and expected actions. The [evidence reader](fixtures/adapter-evidence/check.draft) checks proposed relations and failures. The checker never launches emitted code.
 
-The [concrete examples](fixtures/adapter-evidence/examples.py) also connect the two Apace models. Delay the first report, block on the full queue, drain one byte before arming, and transfer while parked. Deliver a stale signal followed by the current one. The three advances of three, one and two bytes must drain as `ok=12\n` with six spent and nothing held.
+The concrete examples also connect the two Apace models. Delay the first report, block on the full queue, drain one byte before arming, and transfer while parked. Deliver a stale signal followed by the current one. The three advances of three, one and two bytes must drain as `ok=12\n` with six spent and nothing held.
 
 Finally run the [foreign notification sweep](foreign-examples.md#settling-a-foreign-write) for six offer lengths, all 256 tags and ten payload shapes. Expect 21 advances, six blocked, six closed and 15,327 isolated operations. Insert a stale notice before and a duplicate after each case. Neither can authorize a read. These examples exercise the model. A real callback path still requires the [native deployment checks](adapter-evidence.md#joining-the-live-path).

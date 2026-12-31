@@ -1,0 +1,181 @@
+(fn reserve (export)
+  (contract (in (slot u32) (words u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (call io_resize slot (div (add words (u32 127)) (u32 128)))))
+
+(fn save (export)
+  (contract (in (address u32) (data u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (call io_poke (u32 0) (shr address 7) (band address (u32 127)) data)))
+
+(fn mem (export)
+  (contract (in (address u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (call io_peek (u32 0) (shr address 7) (band address (u32 127)))))
+
+(fn failed (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (not (eq (call mem (u32 0)) (u32 0)))))
+
+(fn fail (export)
+  (contract (in (message (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let first_error (not (call failed))
+    (let recorded (call save (u32 0) (u32 1))
+    (let sent (and first_error (call cli_print (u32 2) (call cli_cat message (bytes 8192 "\n"))))
+      (u32 0))))))
+
+(fn store_word (export)
+  (contract (in (slot u32) (address u32) (data u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call io_poke slot (shr address 7) (band address (u32 127)) data)
+      true
+      (let error (call fail (bytes 8192 "Projection storage exceeded.")) false))))
+
+(fn load_word (export)
+  (contract (in (slot u32) (address u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (call io_peek slot (shr address 7) (band address (u32 127)))))
+
+(fn mode_compare (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 3)) (bytes 8192 "1"))))
+
+(fn mode_abstract (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 4)) (bytes 8192 "1"))))
+
+(fn mode_replay (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 5)) (bytes 8192 "replay"))))
+
+(fn mode_describe (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 5)) (bytes 8192 "describe"))))
+
+(fn mode_both (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 7)) (bytes 8192 "1"))))
+
+(fn mode_json (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 8)) (bytes 8192 "1"))))
+
+(fn side_name (export)
+  (contract (in)
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_arg (u32 2))))
+
+(fn source_label (export)
+  (contract (in)
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_arg (u32 6))))
+
+(fn capture (export)
+  (contract
+    (in (path (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let info (call io_stat fd)
+    (let n (field info size_lo)
+    (let chunk (call io_read fd (u32 8192))
+    (let ok
+      (and (call io_close fd)
+        (and (field info valid)
+          (and (eq (field info size_hi) (u32 0))
+            (and (gt (u32 8192) n) (eq n (second chunk))))))
+      (if ok
+        (if (and (gt n (u32 0)) (eq (at (first chunk) (sub n (u32 1))) 10))
+          (put (first chunk) (sub n (u32 1)) 0)
+          (first chunk))
+        (fill u8 8192 0)))))))))
+
+(fn slice_text (export)
+  (contract
+    (in (line (array u8 8192)) (start u32) (end u32))
+    (out (array u8 8192)) (require (and (le start end) (le end (u32 8191)))) (ensure true))
+  (body
+    (let empty (fill u8 8192 0) (copy empty 0 (view line start (sub end start))))))
+
+(fn find_text (export)
+  (contract
+    (in (line (array u8 8192)) (start u32) (needle (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let n (call cli_len line)
+    (let width (call cli_len needle)
+      (loop (pos start) (step (range n))
+        (if (or (gt pos n) (gt width (sub n pos)))
+          (stop n)
+          (if
+            (loop (equal true) (i (range width))
+              (if (eq (at line (add pos i)) (at needle i))
+                (next equal)
+                (stop false))
+              (finish equal))
+            (stop pos)
+            (next (add pos (u32 1)))))
+        (finish n))))))
+
+(fn env_put (export)
+  (contract (in (frame u32) (token u32) (v u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let previous (add (u32 1000) frame)
+    (let next_slot (add (call mem (u32 1)) (u32 3))
+      (and (gt v (u32 0))
+        (and (le next_slot (u32 36864))
+          (and (call store_word (u32 10) next_slot (call mem previous))
+            (and (call store_word (u32 10) (add next_slot (u32 1)) token)
+              (and (call store_word (u32 10) (add next_slot (u32 2)) v)
+                (and (call save (u32 1) next_slot) (call save previous next_slot)))))))))))
+
+(fn env_get (export)
+  (contract (in (frame u32) (token u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let name (call atom token)
+      (if (call cli_eq name (bytes 8192 "result"))
+        (call mem (u32 2))
+        (loop (pos (call mem (add (u32 1000) frame))) (i (range (u32 12288)))
+          (if (eq pos (u32 0))
+            (stop (call fail (bytes 8192 "Unbound value.")))
+            (if (call cli_eq name (call atom (call load_word (u32 10) (add pos (u32 1)))))
+              (stop (call load_word (u32 10) (add pos (u32 2))))
+              (next (call load_word (u32 10) pos))))
+          (finish (call fail (bytes 8192 "Unbound value."))))))))
+
+(fn condition_put (export)
+  (contract (in (node u32) (v u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (call store_word (u32 13) node v)))
+
+(fn condition_get (export)
+  (contract (in (node u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (call load_word (u32 13) node)))

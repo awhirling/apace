@@ -1,0 +1,23 @@
+base apace-author apps/author/driver.draft
+base apace-read apps/author/read.draft
+base apace-compile apps/author/compile.draft
+base apace-diagnose apps/author/diagnose.draft
+base apace-declarations apps/author/declarations.draft apps/author/forms.draft apps/author/spans.draft
+base apace-project apps/author/project.draft apps/author/spans.draft
+base apace-select apps/author/select.draft apps/author/spans.draft
+author apace-tasks apps/author/tasks.draft apps/author/fields.draft
+author apace-diff apps/author/diff.draft apps/author/fields.draft
+author apace-apx compiler/apx/driver.draft
+author cmd-package apps/package/driver.draft apps/author/forms.draft
+author cmd-adopt verification/adoption/adopt.draft
+author cmd-snapshots verification/accord/snapshots.draft
+author cmd-check verification/scalar/driver.draft verification/scalar/request.draft verification/scalar/source.draft
+author cmd-batch verification/scalar/batch.draft verification/scalar/groups.draft verification/scalar/request.draft
+author cmd-product verification/scalar/product.draft
+author cmd-reconcile verification/scalar/reconcile.draft
+author cmd-report verification/scalar/report.draft verification/scalar/source.draft
+author cmd-graph verification/scalar/graph.draft
+process lower compiler/c/collections/driver.draft
+process apace-process compiler/process/driver.draft
+author cmd-project verification/scalar/project.draft verification/scalar/projection/compare.draft verification/scalar/projection/describe.draft verification/scalar/projection/expressions.draft verification/scalar/projection/inputs.draft verification/scalar/projection/memory.draft verification/scalar/projection/operations.draft verification/scalar/projection/parser.draft verification/scalar/projection/values.draft
+process lower-forms compiler/c/collections/front.draft compiler/c/collections/front/context.draft compiler/c/collections/front/control.draft compiler/c/collections/front/expressions.draft compiler/c/collections/front/fields.draft compiler/c/collections/front/limits.draft compiler/c/collections/front/ops.draft compiler/c/collections/front/order.draft compiler/c/collections/front/output.draft compiler/c/collections/front/owners.draft compiler/c/collections/front/packed.draft compiler/c/collections/front/parser.draft compiler/c/collections/front/passes.draft compiler/c/collections/front/program.draft compiler/c/collections/front/records.draft compiler/c/collections/front/rows.draft compiler/c/collections/front/signature.draft compiler/c/collections/front/tables.draft compiler/c/collections/front/text.draft

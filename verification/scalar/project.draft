@@ -1,0 +1,171 @@
+(apace 0)
+
+(fn close_source (export)
+  (contract (in (file (array u8 8192)) (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) file (u32 2))
+      (if (eq fd (u32 4294967295))
+        false
+        (let closed (call close_lets_stream text fd)
+          (and (call io_close fd) closed))))))
+
+(fn emit_function (export)
+  (contract (in (require_path (array u8 8192)) (body_path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let arguments (if (call mode_abstract) (call abstract_params) (call params))
+    (let tag (if (call mode_replay) (bytes 8192 "replay") (bytes 8192 "projection"))
+    (let guarantee (if (call mode_replay) (bytes 8192 "false") (bytes 8192 "(gt result 0)"))
+      (and (not (call failed))
+        (and (call cli_print (u32 1) (bytes 8192 "(fn "))
+          (and (call cli_print (u32 1) (call cli_arg (u32 1)))
+            (and (call cli_print (u32 1) (bytes 8192 " (label "))
+              (and (call cli_print (u32 1) tag)
+                (and (call cli_print (u32 1) (bytes 8192 ") (export) (contract (in"))
+                  (and (call cli_print (u32 1) arguments)
+                    (and (call cli_print (u32 1) (bytes 8192 ") (out u8) (require "))
+                      (and (call cli_copy require_path (bytes 8192 "-"))
+                        (and (call cli_print (u32 1) (bytes 8192 ") (ensure "))
+                          (and (call cli_print (u32 1) guarantee)
+                            (and (call cli_print (u32 1) (bytes 8192 ")) (body "))
+                              (and (call cli_copy body_path (bytes 8192 "-"))
+                                (call cli_print (u32 1) (bytes 8192 "))\n"))))))))))))))))))))
+
+(fn source_body (export)
+  (contract (in (function u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let code (call child function (u32 6)) (call child code (call arity code)))))
+
+(fn source_condition (export)
+  (contract (in (function u32) (index u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (call child (call child (call child function (u32 5)) index) (u32 2))))
+
+(fn ensure_expr (export)
+  (contract (in (p u32) (v u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (and (gt v (u32 0)) (call save (u32 2) v)) (call expr p) (u32 0))))
+
+(fn classify (export)
+  (contract (in (actual u32) (body_value u32) (test u32) (allowed u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let matching
+      (if (call mode_compare)
+        (call cli_cat (bytes 8192 "(if ") (call cli_cat (call equal_value body_value test) (call cli_cat (bytes 8192 " 3 (if ") (call cli_cat (call scalar allowed) (bytes 8192 " 2 1))")))))
+        (bytes 8192 "1"))
+      (call cli_cat (bytes 8192 "(if ") (call cli_cat (call scalar actual) (call cli_cat (bytes 8192 " ") (call cli_cat matching (bytes 8192 " 0)"))))))))
+
+(fn lower_body (export)
+  (contract (in (function u32) (test u32) (body_path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let guarantee (call source_condition function (u32 5))
+    (let body_value (call expr (call source_body function))
+    (let actual (call ensure_expr guarantee body_value)
+    (let allowed (call ensure_expr guarantee test)
+      (and (and (and (gt actual (u32 0)) (gt allowed (u32 0))) (not (call failed)))
+        (call close_source body_path (call classify actual body_value test allowed)))))))))
+
+(fn lower_function (export)
+  (contract (in (function u32) (test u32) (require_path (array u8 8192)) (body_path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let pre (call source_condition function (u32 4))
+      (and (or (not (call mode_abstract)) (and (not (call mode_compare)) (call cli_eq (call atom pre) (bytes 8192 "true"))))
+        (let checked (call expr pre)
+          (and (and (gt checked (u32 0)) (call close_source require_path (call scalar checked)))
+            (call lower_body function test body_path)))))))
+
+(fn rejecting_clause (export)
+  (contract (in (p u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let count (call clauses p)
+      (loop (text (bytes 8192 "0")) (i (range count))
+        (let index (sub count i)
+        (let condition (call condition_get (call clause index))
+        (let tail (call cli_cat (bytes 8192 " ") (call cli_cat (call cli_num index) (bytes 8192 ")")))
+        (let prefix (call cli_cat (bytes 8192 "(if ") (call cli_cat (call scalar condition) (bytes 8192 " ")))
+          (if (or (eq condition (u32 0)) (call failed))
+            (stop (fill u8 8192 0))
+            (next (call cli_cat prefix (call cli_cat text tail))))))))
+        (finish text)))))
+
+(fn lower_replay (export)
+  (contract (in (function u32) (test u32) (require_path (array u8 8192)) (body_path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let body_value (call expr (call source_body function))
+    (let reason (call witness_reason)
+    (let explain (or (call cli_eq reason (bytes 8192 "ensure")) (call cli_eq reason (bytes 8192 "body_fault")))
+      (and (and (gt body_value (u32 0)) (call close_source require_path (call equal_value body_value test)))
+        (if explain
+          (let p (call source_condition function (u32 5))
+          (let full (call ensure_expr p test)
+            (and (and (gt full (u32 0)) (call condition_put p full))
+              (call close_source body_path (call rejecting_clause p)))))
+          (call close_source body_path (bytes 8192 "0")))))))))
+
+(fn render_function (export)
+  (contract (in (function u32) (test u32) (dir (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let require_path (call cli_join dir (bytes 8192 "require"))
+    (let body_path (call cli_join dir (bytes 8192 "body"))
+    (let complete
+      (if (call mode_replay)
+        (and (eq (call witness_width) (call input_count))
+          (and (call reserve (u32 13) (u32 524289))
+            (call lower_replay function test require_path body_path)))
+        (call lower_function function test require_path body_path))
+      (and complete (call emit_function require_path body_path)))))))
+
+(fn prepare_projection (export)
+  (contract (in (function u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let test (call init_inputs function)
+      (if (or (eq test (u32 0)) (call failed)) false
+        (if (call mode_describe) (call describe function test)
+          (let dir (call cli_temp (bytes 8192 ""))
+            (if (eq (at dir 0) 0) false
+              (let ok (call render_function function test dir)
+                (and (call cli_remove dir) ok)))))))))
+
+(fn select_projection (export)
+  (contract (in (function u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (gt function (u32 0))
+      (and (call save (u32 1101) function)
+        (and (call reserve (u32 9) (u32 32776))
+          (and (call reserve (u32 10) (u32 36867))
+            (and (call reserve (u32 15) (u32 4096))
+              (and (call init_values)
+                (and (or (not (or (call mode_replay) (call mode_describe))) (call init_witness))
+                  (call prepare_projection function))))))))))
+
+(fn project_main (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let side (call side_name)
+      (and (or (call cli_eq side (bytes 8192 "base")) (call cli_eq side (bytes 8192 "draft")))
+        (and (call parse_program side)
+          (if (call cli_eq (call cli_arg (u32 5)) (bytes 8192 "labels"))
+            (call write_labels side)
+            (call select_projection (call function_id (call cli_arg (u32 1))))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let success
+      (and (and (eq (call io_argc) (u32 9)) (call reserve (u32 0) (u32 1133)))
+        (and (call project_main) (not (call failed))))
+      (pair (if success 0 1) (pair input (u32 0))))))

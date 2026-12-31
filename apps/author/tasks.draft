@@ -66,23 +66,118 @@
   (body
     (eq (call cli_run cmd input output (bytes 8192 "-")) (u32 0))))
 
-(fn set_var (export)
-  (contract (in (cmd (pair (array u8 8192) u32)) (key (array u8 8192)) (value (array u8 8192)))
-    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+(fn matches (export)
+  (contract (in (text (view u8)) (pos u32) (token (array u8 8192)))
+    (out bool) (require true) (ensure true))
   (body
-    (call cli_add (call cli_add cmd (bytes 8192 "-v")) (call cli_cat key value))))
+    (let size (call cli_len token)
+      (and (le pos (len text))
+        (and (le size (sub (len text) pos))
+          (loop (ok true) (i (range size))
+            (if (eq (at text (add pos i)) (at token i)) (next ok) (stop false))
+            (finish ok)))))))
 
-(fn awk_file (export)
-  (contract (in (name (array u8 8192)))
-    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+(fn find_text (export)
+  (contract (in (text (view u8)) (token (array u8 8192)))
+    (out u32) (require true) (ensure true))
   (body
-    (call cli_add (call cli_add (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "-f")) (call near name))))
+    (loop (miss (len text)) (i (range (len text)))
+      (if (and (eq (at text i) (at token 0)) (call matches text i token)) (stop i) (next miss))
+      (finish miss))))
 
-(fn task_rule (export)
-  (contract (in (action (array u8 8192)))
-    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+(fn load_file (export)
+  (contract (in (path (array u8 8192)) (n u32))
+    (out (array u8 4194304)) (require true) (ensure true))
   (body
-    (call set_var (call awk_file (bytes 8192 "tasks.awk")) (bytes 8192 "action=") action)))
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let data
+      (loop (contents (fill u8 4194304 0)) (i (range (div (add n (u32 8191)) (u32 8192))))
+        (let pos (mul i (u32 8192))
+        (let remn (sub n pos)
+        (let len1 (if (gt remn (u32 8192)) (u32 8192) remn)
+        (let part (call read_exact fd len1)
+          (if (eq (second part) len1)
+            (next (copy contents pos (view (first part) 0 len1)))
+            (stop (fill u8 4194304 0)))))))
+        (finish contents))
+      (if (call io_close fd) data (fill u8 4194304 0))))))
+
+(fn write_range (export)
+  (contract (in (fd u32) (text (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (div (add (len text) (u32 8191)) (u32 8192))))
+      (let pos (mul i (u32 8192))
+      (let remaining (sub (len text) pos)
+      (let n (if (gt remaining (u32 8192)) (u32 8192) remaining)
+      (let blank (fill u8 8192 0)
+        (if (call io_write fd (copy blank 0 (view text pos n)) n) (next ok) (stop false))))))
+      (finish ok))))
+
+(fn profile_stream (export)
+  (contract (in (text (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let prefix (bytes 8192 "(fn ")
+    (let marker (bytes 8192 " (out (option u8)) (require ")
+      (loop (state (pair false false)) (i (range (len text)))
+        (let c (at text i)
+          (if (eq c 10)
+            (if (and (first state) (not (second state))) (stop true) (next (pair false false)))
+            (if (eq c 40)
+              (if
+                (and (or (eq i (u32 0)) (eq (at text (sub i (u32 1))) 10))
+                  (call matches text i prefix))
+                (next (pair true false))
+                (next state))
+              (if
+                (and (first state) (and (eq c 32) (call matches text i marker)))
+                (next (pair true true))
+                (next state)))))
+        (finish (and (first state) (not (second state)))))))))
+
+(fn extract_rule (export)
+  (contract (in (text (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let marker (bytes 8192 " (preserve exports exact)")
+    (let start (call find_text text marker)
+    (let p (add start (call cli_len marker))
+      (and (gt (len text) p)
+        (let tail (view text p (sub (len text) p))
+        (let n (call find_text tail (bytes 8192 "\n"))
+          (if (and (eq n (u32 1)) (eq (at tail 0) 41))
+            (call save_text (call work (bytes 8192 "intent")) (bytes 8192 ""))
+            (and (gt (len tail) n)
+              (and
+                (or (call matches tail (u32 0) (bytes 8192 " (replace "))
+                  (call matches tail (u32 0) (bytes 8192 " (extend ")))
+                (let fd (call fresh (call work (bytes 8192 "intent")))
+                  (and (not (eq fd (u32 4294967295)))
+                    (call saved
+                      fd
+                      (and (call cli_print fd (bytes 8192 "(intent"))
+                        (call write_range fd (view tail 0 (add n (u32 1)))))))))))))))))))
+
+(fn route_task (export)
+  (contract (in (record (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let path (call work (bytes 8192 "base"))
+    (let n (call count_bytes path)
+    (let m (call count_bytes record)
+      (and (gt m (u32 0))
+        (and (le m (u32 4194304))
+          (and (gt n (u32 0))
+            (and (le n (u32 4194304))
+              (let data (call load_file record m)
+              (let source (call load_file path n)
+                (if
+                  (and (eq (at source 0) 40) (call extract_rule (view data 0 m)))
+                  (call route
+                    (call profile_stream (view source 0 n))
+                    (gt (call count_bytes (call work (bytes 8192 "intent"))) (u32 0)))
+                  (call fail (bytes 8192 "Invalid issued task.\n"))))))))))))))
 
 (fn count_bytes (export)
   (contract (in (path (array u8 8192)))
@@ -92,12 +187,38 @@
       (if (and (field info valid) (eq (field info size_hi) (u32 0)))
         (field info size_lo) (u32 4294967295)))))
 
+(fn same_streams (export)
+  (contract (in (a u32) (b u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (ok false) (i (range (u32 4294967295)))
+      (let left (call io_read a (u32 8192))
+      (let n (second left)
+        (if (eq n (u32 0))
+          (stop (eq (second (call io_read b (u32 1))) (u32 0)))
+          (if (gt n (u32 8192))
+            (stop false)
+            (let right (call read_exact b n)
+            (let identical
+              (and (eq (second right) n)
+                (loop (match_all true) (j (range n))
+                  (if (eq (at (first left) j) (at (first right) j))
+                    (next match_all)
+                    (stop false))
+                  (finish match_all)))
+              (if identical (next ok) (stop false))))))))
+      (finish false))))
+
 (fn same_bytes (export)
   (contract (in (left (array u8 8192)) (right (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
-    (let cmd (call cli_add (call cli_add (call cli_add (call cli_cmd (bytes 8192 "cmp")) (bytes 8192 "-s")) left) right)
-      (eq (call run_to cmd (u32 1)) (u32 0)))))
+    (let a (call io_open (call io_cwd) left (u32 0))
+      (and (not (eq a (u32 4294967295)))
+        (let b (call io_open (call io_cwd) right (u32 0))
+          (call saved
+            a
+            (and (not (eq b (u32 4294967295))) (call saved b (call same_streams a b)))))))))
 
 (fn fresh (export)
   (contract (in (path (array u8 8192)))
@@ -141,12 +262,16 @@
   (contract (in (path (array u8 8192)))
     (out (array u8 8192)) (require true) (ensure true))
   (body
-    (let fd (call io_open (call io_cwd) path (u32 0))
-    (let part (call io_read fd (u32 8192))
-    (let n (second part)
-      (if (and (call io_close fd) (and (gt n (u32 0)) (le n (u32 8192))))
-        (put (first part) (sub n (u32 1)) 0)
-        (fill u8 8192 0)))))))
+    (let n (call count_bytes path)
+      (if (or (eq n (u32 0)) (gt n (u32 8192)))
+        (bytes 8192 "")
+        (let fd (call io_open (call io_cwd) path (u32 0))
+        (let part (call read_exact fd n)
+          (if
+            (and (call io_close fd)
+              (and (eq (second part) n) (eq (at (first part) (sub n (u32 1))) 10)))
+            (put (first part) (sub n (u32 1)) 0)
+            (bytes 8192 ""))))))))
 
 (fn discard (export)
   (contract (in (name (array u8 8192)))
@@ -184,13 +309,114 @@
               (or (call op (bytes 8192 "issue"))
                 (and (call separator fd 10) (call emit fd dst))))))))))
 
+(fn failure_detail (export)
+  (contract (in (line (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let reason (call word line (u32 2))
+    (let args (call triple line)
+      (if
+        (and (call cli_eq reason (bytes 8192 "call_require"))
+          (and (call op (bytes 8192 "rebase")) (eq (call row_width line) (u32 8))))
+        (call cli_cat
+          (bytes 8192 "A call violates its precondition for input ")
+          (call cli_cat
+            args
+            (call cli_cat
+              (bytes 8192 ". ")
+              (call cli_cat (call word line (u32 8)) (bytes 8192 " inputs fail.")))))
+        (if
+          (and (call cli_eq reason (bytes 8192 "expected")) (eq (call row_width line) (u32 8)))
+          (call cli_cat
+            (bytes 8192 "For input ")
+            (call cli_cat
+              args
+              (call cli_cat
+                (bytes 8192 ", expected ")
+                (call cli_cat
+                  (call show_option (call word line (u32 7)))
+                  (call cli_cat
+                    (bytes 8192 " but got ")
+                    (call cli_cat (call show_option (call word line (u32 8))) (bytes 8192 ".")))))))
+          (if (call cli_eq reason (bytes 8192 "empty_case"))
+            (bytes 8192 "A repair case selects no inputs.")
+            (if (call cli_eq reason (bytes 8192 "no_change"))
+              (bytes 8192 "A repair case already holds for every selected input.")
+              (if (call cli_eq reason (bytes 8192 "overlap"))
+                (call cli_cat
+                  (bytes 8192 "Two cases select input ")
+                  (call cli_cat args (bytes 8192 ".")))
+                (if (call cli_eq reason (bytes 8192 "case_domain"))
+                  (call cli_cat
+                    (bytes 8192 "Check input ")
+                    (call cli_cat
+                      args
+                      (bytes 8192 ". Use replace for existing inputs and extend for new ones.")))
+                  (if (call cli_eq reason (bytes 8192 "case_fault"))
+                    (call cli_cat
+                      (bytes 8192 "The task expression failed on input ")
+                      (call cli_cat args (bytes 8192 ".")))
+                    line)))))))))))
+
+(fn valid_reason (export)
+  (contract (in (line (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let reason (call word line (u32 2))
+    (let n (call cli_len reason)
+      (and (gt n (u32 0))
+        (loop (ok true) (i (range n))
+          (let c (at reason i)
+            (if (or (eq c 95) (and (le 97 c) (le c 122))) (next ok) (stop false)))
+          (finish ok)))))))
+
+(fn valid_negative (export)
+  (contract (in (line (array u8 8192)) (width u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and
+      (or (call is_word line (u32 1) (bytes 8192 "refuted"))
+        (or (call is_word line (u32 1) (bytes 8192 "invalid"))
+          (call is_word line (u32 1) (bytes 8192 "unknown"))))
+      (and (call valid_reason line) (call numbers line (u32 3) width)))))
+
+(fn established (export)
+  (contract (in (line (array u8 8192)) (action (array u8 8192)) (width u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let single (call cli_eq action (bytes 8192 "single"))
+    (let baseline (call cli_eq action (bytes 8192 "baseline"))
+    (let pos (if single (u32 2) (u32 3))
+    (let expected (if baseline (bytes 8192 "exact") action)
+    (let count (if single (u32 3) (if (call cli_eq expected (bytes 8192 "exact")) (u32 4) (u32 5)))
+      (and (eq width count)
+        (and (call is_word line (u32 1) (bytes 8192 "established"))
+          (and (or single (call is_word line (u32 2) expected))
+            (and (call numbers line pos width)
+              (or (not (or single baseline)) (not (eq (at (call word line pos) 0) 48))))))))))))))
+
 (fn plan_verdict (export)
   (contract (in (action (array u8 8192)) (silent bool))
     (out bool) (require true) (ensure true))
   (body
-    (let op_name (if silent (bytes 8192 "silent") (call cli_arg (u32 1)))
-    (let rule (call set_var (call task_rule action) (bytes 8192 "op=") op_name)
-      (eq (call run_to (call cli_add rule (call work (bytes 8192 "verdict"))) (u32 2)) (u32 0))))))
+    (let path (call work (bytes 8192 "verdict"))
+    (let line (call short_line path)
+    (let width (call row_width line)
+      (and (eq (call count_bytes path) (add (call cli_len line) (u32 1)))
+        (and (gt (call cli_len line) (u32 0))
+          (if (call established line action width)
+            (or silent
+              (or
+                (not (or (call op (bytes 8192 "verify")) (call op (bytes 8192 "rebase"))))
+                (call emit (u32 2) (bytes 8192 "verdict"))))
+            (or
+              (and (call op (bytes 8192 "diff")) (call valid_negative line width))
+              (call fail
+                (if
+                  (and (call cli_eq action (bytes 8192 "baseline"))
+                    (call is_word line (u32 1) (bytes 8192 "refuted")))
+                  (call cli_cat line (bytes 8192 "\nConflict. The starting behavior changed.\n"))
+                  (call cli_cat (call failure_detail line) (bytes 8192 "\n")))))))))))))
 
 (fn verify_plan (export)
   (contract (in (src (array u8 8192)) (dst (array u8 8192)) (repair bool) (silent bool))
@@ -271,13 +497,13 @@
   (contract (in (draft (array u8 8192)) (tool (array u8 8192)) (id (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
-    (let opts (call set_var (call awk_file (bytes 8192 "diff.awk")) (bytes 8192 "json=") (if (call json_mode) (bytes 8192 "1") (bytes 8192 "0")))
-    (let base (call set_var opts (bytes 8192 "base=") (call task_snapshot))
-    (let images (call set_var (call set_var base (bytes 8192 "draft=") draft) (bytes 8192 "checker=") tool)
-    (let record (call set_var (call set_var images (bytes 8192 "report=") (call cli_cat (bytes 8192 "d") id)) (bytes 8192 "task=") (call task_version))
-    (let cmd (call set_var record (bytes 8192 "decision=") (call short_line (call work (bytes 8192 "verdict"))))
-      (and (eq (call cli_len id) (u32 64))
-        (eq (call run_to (call cli_add (call cli_add cmd (call work (bytes 8192 "names"))) (call work (bytes 8192 "diff"))) (u32 1)) (u32 0))))))))))
+    (let app (call cli_cmd (call near (bytes 8192 "apace-diff")))
+    (let args (call cli_add (call cli_add app draft) tool)
+    (let cmd
+      (call cli_add
+        (call cli_add args (call cli_cat (bytes 8192 "d") id))
+        (if (call json_mode) (bytes 8192 "1") (bytes 8192 "0")))
+      (and (eq (call cli_len id) (u32 64)) (eq (call run_to cmd (u32 1)) (u32 0))))))))
 
 (fn planner_diff (export)
   (contract (in)
@@ -355,15 +581,54 @@
     (let cmd (call cli_cmd (call near (bytes 8192 "../../verification/scalar/impact")))
       (call cli_add (call cli_add (call cli_add cmd (bytes 8192 "--preserve")) (call work src)) (call work dst)))))
 
+(fn refuted_count (export)
+  (contract (in (text (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let token (bytes 8192 "\"refuted\":")
+    (let p (add (call find_text text token) (call cli_len token))
+      (and (gt (len text) p) (and (le 49 (at text p)) (le (at text p) 57)))))))
+
+(fn stream_record (export)
+  (contract (in (text (view u8)) (rc u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (len text)
+      (and (le (u32 3) n)
+        (and (eq (at text 0) 123)
+          (and (eq (at text (sub n (u32 2))) 125)
+            (and (eq (call find_text text (bytes 8192 "\n")) (sub n (u32 1)))
+              (let state
+                (if (eq rc (u32 0))
+                  (bytes 8192 "established")
+                  (if (call refuted_count text) (bytes 8192 "refuted") (bytes 8192 "unknown")))
+                (and
+                  (call cli_print
+                    (u32 1)
+                    (call cli_cat
+                      (bytes 8192 "{\"task\":\"")
+                      (call cli_cat
+                        (call task_version)
+                        (call cli_cat
+                          (bytes 8192 "\",\"scope\":\"authorized\",\"decision\":\"")
+                          (call cli_cat state (bytes 8192 "\","))))))
+                  (call write_range (u32 1) (view text (u32 1) (sub n (u32 1)))))))))))))
+
 (fn stream_json (export)
   (contract (in (cmd (pair (array u8 8192) u32)))
     (out bool) (require true) (ensure true))
   (body
     (let file (call work (bytes 8192 "report"))
-    (let rc (call cli_run (call cli_add cmd (bytes 8192 "--json")) (bytes 8192 "-") file (bytes 8192 "-"))
-    (let rule (call set_var (call task_rule (bytes 8192 "stream")) (bytes 8192 "rc=") (call cli_num rc))
-    (let report (call set_var rule (bytes 8192 "version=") (call task_version))
-      (and (eq (call run_to (call cli_add report file) (u32 1)) (u32 0)) (eq rc (u32 0)))))))))
+    (let rc
+      (call cli_run
+        (call cli_add cmd (bytes 8192 "--json"))
+        (bytes 8192 "-")
+        file
+        (bytes 8192 "-"))
+    (let n (call count_bytes file)
+      (and (le n (u32 4194304))
+        (let data (call load_file file n)
+          (and (call stream_record (view data 0 n) rc) (eq rc (u32 0))))))))))
 
 (fn stream_diff (export)
   (contract (in (cmd (pair (array u8 8192) u32)))
@@ -462,30 +727,34 @@
           (if (call op (bytes 8192 "issue")) (call issue_task) (call emit (u32 1) (bytes 8192 "output"))))))))
 
 (fn route (export)
-  (contract (in (repair bool))
+  (contract (in (stream bool) (repair bool))
     (out bool) (require true) (ensure true))
   (body
-    (let profile (call short_line (call work (bytes 8192 "profile")))
-      (if (call cli_eq profile (bytes 8192 "planner"))
-        (call planner_work repair)
-        (and (call cli_eq profile (bytes 8192 "stream"))
-          (if repair
-            (call fail (bytes 8192 "Only exact refactors are supported for stream programs. Repair cases require a planner.\n"))
-            (call stream_work
-              (if (call cli_exists (call work (bytes 8192 "source.quoted"))) (bytes 8192 "source.quoted") (bytes 8192 "source")))))))))
+    (if (not stream)
+      (call planner_work repair)
+      (if repair
+        (call fail
+          (bytes
+            8192
+            "Only exact refactors are supported for stream programs. Repair cases require a planner.\n"))
+        (call stream_work
+          (if (call cli_exists (call work (bytes 8192 "source.quoted")))
+            (bytes 8192 "source.quoted")
+            (bytes 8192 "source")))))))
 
 (fn process_task (export)
   (contract (in)
     (out bool) (require true) (ensure true))
   (body
-    (if (call cli_eq (call cli_env (bytes 8192 "APACE_MODE")) (bytes 8192 "d"))
-      (and (call save_text (call work (bytes 8192 "verdict")) (bytes 8192 "")) (call planner_diff))
-      (let record (call work (if (call op (bytes 8192 "issue")) (bytes 8192 "output") (bytes 8192 "task")))
-        (and (call canon (bytes 8192 "source") (bytes 8192 "base"))
-          (and (call capture (call task_rule (bytes 8192 "profile")) (call work (bytes 8192 "base")) (call work (bytes 8192 "profile")))
-            (if (call capture (call task_rule (bytes 8192 "extract")) record (call work (bytes 8192 "intent")))
-              (call route (gt (call count_bytes (call work (bytes 8192 "intent"))) (u32 0)))
-              (call fail (bytes 8192 "Invalid issued task.\n")))))))))
+    (if
+      (call cli_eq (call cli_env (bytes 8192 "APACE_MODE")) (bytes 8192 "d"))
+      (and
+        (call save_text (call work (bytes 8192 "verdict")) (bytes 8192 ""))
+        (call planner_diff))
+      (and (call canon (bytes 8192 "source") (bytes 8192 "base"))
+        (call route_task
+          (call work
+            (if (call op (bytes 8192 "issue")) (bytes 8192 "output") (bytes 8192 "task"))))))))
 
 (fn entry (export run)
   (contract

@@ -1,0 +1,958 @@
+(apace 0)
+
+(fn local_path (export)
+  (contract (in (name (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_join (call cli_env (bytes 8192 "APACE_WORK")) name)))
+
+(fn read_names (export)
+  (contract (in (path (array u8 8192)) (n u32))
+    (out (array u8 32768)) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let data
+      (loop (contents (fill u8 32768 0)) (i (range (div (add n (u32 8191)) (u32 8192))))
+        (let pos (mul i (u32 8192))
+        (let remn (sub n pos)
+        (let len1 (if (gt remn (u32 8192)) (u32 8192) remn)
+        (let part (call read_exact fd len1)
+          (if (eq (second part) len1)
+            (next (copy contents pos (view (first part) 0 len1)))
+            (stop (fill u8 32768 0)))))))
+        (finish contents))
+      (if (call io_close fd) data (fill u8 32768 0))))))
+
+(fn read_report (export)
+  (contract (in (name (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let path (call local_path name)
+    (let meta (call io_lookup (call io_cwd) path)
+    (let n (field meta size_lo)
+      (if
+        (and (field meta valid)
+          (and (eq (field meta size_hi) (u32 0)) (and (gt n (u32 0)) (le n (u32 8192)))))
+        (let fd (call io_open (call io_cwd) path (u32 0))
+        (let part (call read_exact fd n)
+          (if
+            (and (call io_close fd)
+              (and (eq (second part) n)
+                (and (eq (at (first part) (sub n (u32 1))) 10)
+                  (eq (call cli_len (first part)) n))))
+            (put (first part) (sub n (u32 1)) 0)
+            (bytes 8192 ""))))
+        (bytes 8192 "")))))))
+
+(fn json_mode (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 4)) (bytes 8192 "1"))))
+
+(fn key (export)
+  (contract (in (i u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq i (u32 0))
+      (bytes 8192 "gained")
+      (if (eq i (u32 1))
+        (bytes 8192 "lost")
+        (if (eq i (u32 2))
+          (bytes 8192 "added")
+          (if (eq i (u32 3)) (bytes 8192 "removed") (bytes 8192 "returned")))))))
+
+(fn title (export)
+  (contract (in (row u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq row (u32 0))
+      (bytes 8192 "diff")
+      (if (eq row (u32 1))
+        (bytes 8192 "export")
+        (if (gt (u32 7) row) (call key (sub row (u32 2))) (bytes 8192 "caller"))))))
+
+(fn columns (export)
+  (contract (in (row u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (eq row (u32 0))
+      (u32 8)
+      (if (eq row (u32 1)) (u32 6) (if (gt (u32 7) row) (u32 10) (u32 4))))))
+
+(fn at_col (export)
+  (contract (in (data (array u32 768)) (row u32) (col u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (at data (add (mul row (u32 10)) col))))
+
+(fn unsigned (export)
+  (contract (in (value (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (n (u32 0)) (i (range (call cli_len value)))
+      (let c (at value i)
+        (if (or (not (call digit_value c)) (gt n (u32 99999999)))
+          (stop (u32 4294967295))
+          (next (add (mul n (u32 10)) (convert u32 (sub c 48))))))
+      (finish n))))
+
+(fn end_of_row (export)
+  (contract (in (text (array u8 8192)) (start u32) (size u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (last size) (i (range (sub size start)))
+      (let pos (add start i) (if (eq 10 (at text pos)) (stop pos) (next last)))
+      (finish last))))
+
+(fn append_row (export)
+  (contract (in (data (array u32 768)) (line (array u8 8192)) (row u32) (width u32))
+    (out (array u32 768)) (require true) (ensure true))
+  (body
+    (loop (values data) (i (range (sub width (u32 1))))
+      (next
+        (put values (add (mul row (u32 10)) i) (call unsigned (call word line (add i (u32 2))))))
+      (finish values))))
+
+(fn parse_rows (export)
+  (contract (in (text (array u8 8192)))
+    (out (array u32 768)) (require true) (ensure true))
+  (body
+    (let n (call cli_len text)
+    (let invalid_rows (fill u32 768 (u32 0))
+      (loop (state (pair (u32 0) invalid_rows)) (row (range (u32 72)))
+        (let start (first state)
+        (let end (call end_of_row text start n)
+        (let line (call span text start end)
+        (let width (call columns row)
+          (if (eq end n)
+            (if (and (le (u32 7) row) (call cli_eq line (bytes 8192 "end")))
+              (stop (put (second state) (u32 767) row))
+              (stop invalid_rows))
+            (if
+              (and (call is_word line (u32 1) (call title row))
+                (and (eq (call row_width line) width) (call numbers line (u32 2) width)))
+              (next (pair (add end (u32 1)) (call append_row (second state) line row width)))
+              (stop invalid_rows)))))))
+        (finish invalid_rows))))))
+
+(fn valid_char (export)
+  (contract (in (c u8))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (eq c 64) (or (eq c 95) (or (and (le 97 c) (le c 122)) (call digit_value c))))))
+
+(fn name_at (export)
+  (contract (in (src (array u8 32768)) (pos u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (le (len src) pos)
+      (bytes 8192 "")
+      (loop (value (fill u8 8192 0)) (i (range (sub (len src) pos)))
+        (let c (at src (add pos i))
+          (if (not (call valid_char c))
+            (stop value)
+            (if (le (u32 128) i) (stop (bytes 8192 "")) (next (put value i c)))))
+        (finish value)))))
+
+(fn valid_rows (export)
+  (contract (in (data (array u32 768)) (src (array u8 32768)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (le (u32 7) (at data (u32 767)))
+      (and (le (at data 0) (u32 16777216))
+        (loop (ok true) (row (range (at data (u32 767))))
+          (let n (sub (call columns row) (u32 1))
+          (let valid
+            (loop (fine true) (col (range n))
+              (let value (call at_col data row col)
+                (if
+                  (if
+                    (or (eq row (u32 1)) (and (le (u32 7) row) (gt col (u32 0))))
+                    (gt (call cli_len (call name_at src value)) (u32 0))
+                    (if (and (le (u32 2) row) (gt (u32 7) row))
+                      (le value (if (le col (u32 2)) (u32 16777216) (u32 257)))
+                      (le value (u32 16777216))))
+                  (next fine)
+                  (stop false)))
+              (finish fine))
+            (if valid (next ok) (stop false))))
+          (finish ok))))))
+
+(fn quoted (export)
+  (contract (in (value (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq (at value 0) 0)
+      (bytes 8192 "null")
+      (call cli_cat (bytes 8192 "\"") (call cli_cat value (bytes 8192 "\""))))))
+
+(fn number (export)
+  (contract (in (n u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let s (call cli_num n)
+    (let width (call cli_len s)
+      (loop (state (pair (fill u8 8192 0) (u32 0))) (i (range width))
+        (let comma (and (gt i (u32 0)) (eq (rem (sub width i) (u32 3)) (u32 0)))
+        (let digits (if comma (put (first state) (second state) 44) (first state))
+        (let p (if comma (add (second state) (u32 1)) (second state))
+          (next (pair (put digits p (at s i)) (add p (u32 1)))))))
+        (finish (first state)))))))
+
+(fn pair_count (export)
+  (contract (in (n u32) (factor u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (or (eq factor (u32 0)) (le n (div (u32 4294967295) factor)))
+      (call cli_num (mul n factor))
+      (let high (mul (div n (u32 100)) factor)
+      (let low (mul (rem n (u32 100)) factor)
+      (let tail (call cli_num (add (u32 100) (rem low (u32 100))))
+        (call cli_cat
+          (call cli_num (add high (div low (u32 100))))
+          (call span tail (u32 1) (u32 3)))))))))
+
+(fn coordinates (export)
+  (contract (in (n u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat
+      (call cli_num (shr n 16))
+      (call cli_cat
+        (bytes 8192 ", ")
+        (call cli_cat
+          (call cli_num (band (shr n 8) (u32 255)))
+          (call cli_cat (bytes 8192 ", ") (call cli_num (band n (u32 255)))))))))
+
+(fn opt (export)
+  (contract (in (n u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call show_option (call cli_num n))))
+
+(fn has_bit (export)
+  (contract (in (bits u32) (mask u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (not (eq (band bits mask) (u32 0)))))
+
+(fn formula (export)
+  (contract (in (flags u32) (x (array u8 8192)) (y (array u8 8192)) (z (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call has_bit flags (u32 1))
+      (bytes 8192 "none")
+      (if (call has_bit flags (u32 2))
+        (call cli_cat (bytes 8192 "some(") (call cli_cat x (bytes 8192 ")")))
+        (if (call has_bit flags (u32 4))
+          (call cli_cat (bytes 8192 "some(") (call cli_cat y (bytes 8192 ")")))
+          (if (call has_bit flags (u32 8))
+            (call cli_cat (bytes 8192 "some(") (call cli_cat z (bytes 8192 ")")))
+            (if (call has_bit flags (u32 16))
+              (call cli_cat
+                (bytes 8192 "some(")
+                (call cli_cat
+                  y
+                  (call cli_cat (bytes 8192 " + ") (call cli_cat z (bytes 8192 ")")))))
+              (bytes 8192 ""))))))))
+
+(fn condition (export)
+  (contract (in (mask u32) (x (array u8 8192)) (y (array u8 8192)) (z (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let total (call cli_cat y (call cli_cat (bytes 8192 " + ") z))
+      (if (eq mask (u32 0))
+        (bytes 8192 "")
+        (if (eq mask (u32 15))
+          (bytes 8192 "all inputs")
+          (if (eq mask (u32 3))
+            (call cli_cat total (call cli_cat (bytes 8192 " <= ") x))
+            (if (eq mask (u32 7))
+              (call cli_cat y (call cli_cat (bytes 8192 " <= ") x))
+              (if (eq mask (u32 12))
+                (call cli_cat total (call cli_cat (bytes 8192 " > ") x))
+                (if (eq mask (u32 14))
+                  (call cli_cat total (call cli_cat (bytes 8192 " >= ") x))
+                  (loop (s (fill u8 8192 0)) (bit (range (u32 4)))
+                    (if (call has_bit mask (shl (u32 1) bit))
+                      (let part
+                        (if (eq bit (u32 0))
+                          (call cli_cat total (call cli_cat (bytes 8192 " < ") x))
+                          (if (eq bit (u32 1))
+                            (call cli_cat total (call cli_cat (bytes 8192 " = ") x))
+                            (if (eq bit (u32 2))
+                              (call cli_cat
+                                y
+                                (call cli_cat
+                                  (bytes 8192 " <= ")
+                                  (call cli_cat
+                                    x
+                                    (call cli_cat
+                                      (bytes 8192 " and ")
+                                      (call cli_cat total (call cli_cat (bytes 8192 " > ") x))))))
+                              (call cli_cat y (call cli_cat (bytes 8192 " > ") x)))))
+                        (next
+                          (if (eq (at s 0) 0)
+                            part
+                            (call cli_cat s (call cli_cat (bytes 8192 " or ") part)))))
+                      (next s))
+                    (finish s)))))))))))
+
+(fn target_name (export)
+  (contract (in (data (array u32 768)) (src (array u8 32768)) (index u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call name_at src (call at_col data (u32 1) index))))
+
+(fn complete (export)
+  (contract (in (data (array u32 768)))
+    (out bool) (require true) (ensure true))
+  (body
+    (eq (at data 0) (u32 16777216))))
+
+(fn coverage (export)
+  (contract (in (full bool) (n u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if full
+      (bytes 8192 "complete")
+      (if (eq n (u32 0)) (bytes 8192 "unknown") (bytes 8192 "partial")))))
+
+(fn emit (export)
+  (contract (in (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_print (u32 1) text)))
+
+(fn line (export)
+  (contract (in (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call emit (call cli_cat text (bytes 8192 "\n")))))
+
+(fn optional (export)
+  (contract (in (include bool) (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (not include) (call emit text))))
+
+(fn machine_header (export)
+  (contract (in (coverage (array u8 8192)) (decision (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let version (call cli_env (bytes 8192 "APACE_VERSION"))
+      (and
+        (call emit
+          (call cli_cat
+            (bytes 8192 "{\"version\":1,\"report\":")
+            (call cli_cat
+              (call quoted (call cli_arg (u32 3)))
+              (call cli_cat
+                (bytes 8192 ",\"base\":")
+                (call cli_cat
+                  (call quoted (call cli_env (bytes 8192 "APACE_SNAPSHOT")))
+                  (call cli_cat (bytes 8192 ",\"draft\":") (call quoted (call cli_arg (u32 1)))))))))
+        (and
+          (call emit
+            (call cli_cat
+              (bytes 8192 ",\"checker\":")
+              (call cli_cat
+                (call quoted (call cli_arg (u32 2)))
+                (call cli_cat
+                  (bytes 8192 ",\"policy\":\"exact\",\"coverage\":")
+                  (call quoted coverage)))))
+          (call optional
+            (not (call cli_eq version (bytes 8192 "_")))
+            (call cli_cat
+              (bytes 8192 ",\"task\":")
+              (call cli_cat
+                (call quoted version)
+                (call cli_cat (bytes 8192 ",\"decision\":") (call quoted decision))))))))))
+
+(fn allowed (export)
+  (contract (in (old u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq old (u32 2)) (bytes 8192 "any") (bytes 8192 "singleton"))))
+
+(fn machine_counts (export)
+  (contract (in (data (array u32 768)) (src (array u8 32768)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and
+      (call emit
+        (call cli_cat
+          (bytes 8192 ",\"target\":")
+          (call cli_cat
+            (call quoted (call target_name data src (u32 0)))
+            (call cli_cat
+              (bytes 8192 ",\"export\":")
+              (call quoted (call target_name data src (u32 1)))))))
+      (and
+        (call emit
+          (call cli_cat
+            (bytes 8192 ",\"arguments\":[")
+            (call cli_cat
+              (call quoted (call target_name data src (u32 2)))
+              (call cli_cat
+                (bytes 8192 ",")
+                (call cli_cat
+                  (call quoted (call target_name data src (u32 3)))
+                  (call cli_cat
+                    (bytes 8192 ",")
+                    (call cli_cat
+                      (call quoted (call target_name data src (u32 4)))
+                      (bytes 8192 "]"))))))))
+        (and
+          (call emit
+            (call cli_cat
+              (bytes 8192 ",\"checked\":")
+              (call cli_cat
+                (call cli_num (at data 0))
+                (call cli_cat
+                  (bytes 8192 ",\"remaining\":")
+                  (call cli_num (sub (u32 16777216) (at data 0)))))))
+          (and
+            (if (call complete data)
+              (call emit
+                (call cli_cat
+                  (bytes 8192 ",\"admitted_before\":")
+                  (call cli_cat
+                    (call cli_num (at data 1))
+                    (call cli_cat
+                      (bytes 8192 ",\"admitted_after\":")
+                      (call cli_cat
+                        (call cli_num (at data 2))
+                        (call cli_cat
+                          (bytes 8192 ",\"common\":")
+                          (call cli_cat
+                            (call cli_num (at data 3))
+                            (call cli_cat
+                              (bytes 8192 ",\"changed\":")
+                              (call cli_num (at data 4))))))))))
+              (call emit
+                (call cli_cat
+                  (bytes 8192 ",\"diagnostic\":\"check_limit\",\"witnessed_changes\":")
+                  (call cli_num (at data 4)))))
+            (call emit
+              (call cli_cat
+                (bytes 8192 ",\"allowed_before\":")
+                (call cli_cat
+                  (call quoted (call allowed (at data 5)))
+                  (call cli_cat
+                    (bytes 8192 ",\"allowed_after\":")
+                    (call cli_cat
+                      (call quoted (call allowed (at data 6)))
+                      (bytes 8192 ",\"affected_callers\":["))))))))))))
+
+(fn caller_name (export)
+  (contract (in (data (array u32 768)) (src (array u8 32768)) (id (array u8 8192)) (side u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (empty (fill u8 8192 0)) (i (range (sub (at data (u32 767)) (u32 7))))
+      (let row (add i (u32 7))
+        (if
+          (and (eq (call at_col data row (u32 0)) side)
+            (call cli_eq (call name_at src (call at_col data row (u32 1))) id))
+          (stop (call name_at src (call at_col data row (u32 2))))
+          (next empty)))
+      (finish empty))))
+
+(fn caller_seen (export)
+  (contract (in (data (array u32 768)) (src (array u8 32768)) (id (array u8 8192)) (limit u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (seen false) (i (range limit))
+      (if
+        (call cli_eq (call name_at src (call at_col data (add i (u32 7)) (u32 1))) id)
+        (stop true)
+        (next seen))
+      (finish seen))))
+
+(fn callers (export)
+  (contract (in (data (array u32 768)) (src (array u8 32768)) (json bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (sub (at data (u32 767)) (u32 7))))
+      (let id (call name_at src (call at_col data (add (u32 7) i) (u32 1)))
+        (if (call caller_seen data src id i)
+          (next ok)
+          (let before (call caller_name data src id (u32 0))
+          (let after (call caller_name data src id (u32 1))
+          (let text
+            (if json
+              (call cli_cat
+                (if (eq i (u32 0)) (bytes 8192 "") (bytes 8192 ","))
+                (call cli_cat
+                  (bytes 8192 "{\"id\":")
+                  (call cli_cat
+                    (call quoted id)
+                    (call cli_cat
+                      (bytes 8192 ",\"before\":")
+                      (call cli_cat
+                        (call quoted before)
+                        (call cli_cat
+                          (bytes 8192 ",\"after\":")
+                          (call cli_cat (call quoted after) (bytes 8192 "}"))))))))
+              (call cli_cat
+                (if (eq i (u32 0)) (bytes 8192 "Affected callers  ") (bytes 8192 ", "))
+                (if (eq (at after 0) 0) before after)))
+            (if (call emit text) (next ok) (stop false)))))))
+      (finish (or json (or (eq (at data (u32 767)) (u32 7)) (call line (bytes 8192 ""))))))))
+
+(fn machine_finding (export)
+  (contract (in (data (array u32 768)) (row u32) (area (array u8 8192)) (lhs (array u8 8192)) (rhs (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call at_col data row (u32 0))
+    (let permission (or (eq row (u32 4)) (eq row (u32 5)))
+    (let full (call complete data)
+      (and
+        (call emit
+          (call cli_cat
+            (if (eq row (u32 2)) (bytes 8192 "") (bytes 8192 ","))
+            (call cli_cat
+              (call quoted (call key (sub row (u32 2))))
+              (call cli_cat
+                (bytes 8192 ":{\"coverage\":")
+                (call cli_cat
+                  (call quoted (call coverage full n))
+                  (call cli_cat
+                    (if full (bytes 8192 ",\"inputs\":") (bytes 8192 ",\"witnessed_inputs\":"))
+                    (call cli_num n)))))))
+        (and
+          (call optional
+            permission
+            (call cli_cat
+              (if full (bytes 8192 ",\"pairs\":") (bytes 8192 ",\"witnessed_pairs\":"))
+              (call pair_count n (call at_col data row (u32 8)))))
+          (and
+            (or (eq n (u32 0))
+              (and
+                (call emit
+                  (call cli_cat
+                    (bytes 8192 ",\"when\":")
+                    (call cli_cat
+                      (call quoted area)
+                      (call cli_cat
+                        (bytes 8192 ",\"before_formula\":")
+                        (call cli_cat
+                          (call quoted lhs)
+                          (call cli_cat (bytes 8192 ",\"after_formula\":") (call quoted rhs)))))))
+                (and
+                  (call emit
+                    (call cli_cat
+                      (bytes 8192 ",\"example\":{\"input\":[")
+                      (call cli_cat
+                        (call coordinates (call at_col data row (u32 2)))
+                        (call cli_cat
+                          (bytes 8192 "],\"before\":")
+                          (call cli_cat
+                            (call quoted (call opt (call at_col data row (u32 3))))
+                            (call cli_cat
+                              (bytes 8192 ",\"after\":")
+                              (call quoted (call opt (call at_col data row (u32 4))))))))))
+                  (and
+                    (call optional
+                      permission
+                      (call cli_cat
+                        (bytes 8192 ",\"result\":")
+                        (call quoted (call opt (call at_col data row (u32 7))))))
+                    (call emit (bytes 8192 "}"))))))
+            (call emit (bytes 8192 "}"))))))))))
+
+(fn qty (export)
+  (contract (in (n u32) (full bool))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat
+      (if full (bytes 8192 "") (bytes 8192 "at least "))
+      (call cli_cat
+        (call number n)
+        (if (eq n (u32 1)) (bytes 8192 " input") (bytes 8192 " inputs"))))))
+
+(fn changed_domain (export)
+  (contract (in (data (array u32 768)) (row u32) (amount (array u8 8192)) (lhs (array u8 8192)) (rhs (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let gain (eq row (u32 2))
+    (let form (if gain rhs lhs)
+    (let open_result (eq (at data (if gain (u32 6) (u32 5))) (u32 2))
+    (let rule
+      (if open_result
+        (bytes 8192 "any result allowed")
+        (call cli_cat
+          (bytes 8192 "only ")
+          (call cli_cat
+            (if (eq (at form 0) 0) (bytes 8192 "the returned result") form)
+            (bytes 8192 " allowed"))))
+      (call line
+        (call cli_cat
+          (if gain (bytes 8192 "Now accepts ") (bytes 8192 "No longer accepts "))
+          (call cli_cat
+            amount
+            (call cli_cat (bytes 8192 ", ") (call cli_cat rule (bytes 8192 "."))))))))))))
+
+(fn changed_option (export)
+  (contract (in (data (array u32 768)) (amount (array u8 8192)) (lhs (array u8 8192)) (rhs (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let closed (and (not (eq (at data 5) (u32 2))) (not (eq (at data 6) (u32 2))))
+      (and
+        (call line
+          (call cli_cat
+            (if closed
+              (bytes 8192 "Required and returned results")
+              (bytes 8192 "Returned results"))
+            (call cli_cat (bytes 8192 " changed for ") (call cli_cat amount (bytes 8192 ".")))))
+        (or (eq (at lhs 0) 0)
+          (or (eq (at rhs 0) 0)
+            (call line
+              (call cli_cat
+                (bytes 8192 "  ")
+                (call cli_cat lhs (call cli_cat (bytes 8192 " -> ") rhs))))))))))
+
+(fn changed_permissions (export)
+  (contract (in (data (array u32 768)) (row u32) (amount (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let more (eq row (u32 4))
+      (and
+        (call line
+          (call cli_cat
+            (bytes 8192 "The contract allows ")
+            (call cli_cat
+              (call cli_num (call at_col data row (u32 8)))
+              (call cli_cat
+                (if more (bytes 8192 " more") (bytes 8192 " fewer"))
+                (call cli_cat
+                  (bytes 8192 " results for ")
+                  (call cli_cat amount (bytes 8192 ".")))))))
+        (call line
+          (call cli_cat
+            (bytes 8192 "  (")
+            (call cli_cat
+              (call coordinates (call at_col data row (u32 2)))
+              (call cli_cat
+                (bytes 8192 ")  ")
+                (call cli_cat
+                  (call opt (call at_col data row (u32 7)))
+                  (call cli_cat
+                    (if more (bytes 8192 " newly") (bytes 8192 " no longer"))
+                    (bytes 8192 " permitted")))))))))))
+
+(fn human_finding (export)
+  (contract (in (data (array u32 768)) (row u32) (area (array u8 8192)) (lhs (array u8 8192)) (rhs (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call at_col data row (u32 0))
+    (let scope
+      (if (eq (at area 0) 0)
+        (bytes 8192 "")
+        (call cli_cat (bytes 8192 " (") (call cli_cat area (bytes 8192 ")"))))
+    (let amount (call cli_cat (call qty n (call complete data)) scope)
+      (or (eq n (u32 0))
+        (if (or (eq row (u32 4)) (eq row (u32 5)))
+          (or
+            (and (not (eq (at data 5) (u32 2))) (not (eq (at data 6) (u32 2))))
+            (call changed_permissions data row amount))
+          (and
+            (if (eq row (u32 6))
+              (call changed_option data amount lhs rhs)
+              (call changed_domain data row amount lhs rhs))
+            (call line
+              (call cli_cat
+                (bytes 8192 "  Example  (")
+                (call cli_cat
+                  (call coordinates (call at_col data row (u32 2)))
+                  (call cli_cat
+                    (bytes 8192 ")  ")
+                    (call cli_cat
+                      (call opt (call at_col data row (u32 3)))
+                      (call cli_cat
+                        (bytes 8192 " -> ")
+                        (call opt (call at_col data row (u32 4)))))))))))))))))
+
+(fn findings (export)
+  (contract (in (data (array u32 768)) (src (array u8 32768)) (json bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let x (call target_name data src (u32 2))
+    (let y (call target_name data src (u32 3))
+    (let z (call target_name data src (u32 4))
+      (loop (ok true) (i (range (u32 5)))
+        (let row (add (u32 2) i)
+        (let area (call condition (call at_col data row (u32 1)) x y z)
+        (let lhs (call formula (call at_col data row (u32 5)) x y z)
+        (let rhs (call formula (call at_col data row (u32 6)) x y z)
+          (if
+            (if json
+              (call machine_finding data row area lhs rhs)
+              (call human_finding data row area lhs rhs))
+            (next ok)
+            (stop false))))))
+        (finish ok)))))))
+
+(fn machine (export)
+  (contract (in (data (array u32 768)) (src (array u8 32768)) (decision (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and
+      (call machine_header (call coverage (call complete data) (at data 4)) decision)
+      (and (call machine_counts data src)
+        (and (call callers data src true)
+          (and (call emit (bytes 8192 "],\"findings\":{"))
+            (and (call findings data src true) (call line (bytes 8192 "}}")))))))))
+
+(fn explain (export)
+  (contract (in (message (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let reason (call word message (u32 2))
+    (let args (call triple message)
+      (if (call cli_eq reason (bytes 8192 "expected"))
+        (call cli_cat
+          (bytes 8192 "For ")
+          (call cli_cat
+            args
+            (call cli_cat
+              (bytes 8192 ", expected ")
+              (call cli_cat
+                (call show_option (call word message (u32 7)))
+                (call cli_cat
+                  (bytes 8192 " but got ")
+                  (call cli_cat (call show_option (call word message (u32 8))) (bytes 8192 ".")))))))
+        (if (call cli_eq reason (bytes 8192 "result"))
+          (call cli_cat
+            (bytes 8192 "The answer changed outside the task at ")
+            (call cli_cat args (bytes 8192 ".")))
+          (if (call cli_eq reason (bytes 8192 "domain"))
+            (call cli_cat
+              (bytes 8192 "The draft accepts the wrong set of inputs, including a mismatch at ")
+              (call cli_cat args (bytes 8192 ".")))
+            (if (call cli_eq reason (bytes 8192 "call_require"))
+              (call cli_cat
+                (bytes 8192 "A call violated its precondition at ")
+                (call cli_cat args (bytes 8192 ".")))
+              (if (call cli_eq reason (bytes 8192 "ensure"))
+                (call cli_cat
+                  (bytes 8192 "A guarantee failed at ")
+                  (call cli_cat args (bytes 8192 ".")))
+                (if (call cli_eq reason (bytes 8192 "baseline"))
+                  (call cli_cat
+                    (bytes 8192 "The original failed at ")
+                    (call cli_cat args (bytes 8192 ".")))
+                  (if
+                    (or (call cli_eq reason (bytes 8192 "overflow"))
+                      (call cli_eq reason (bytes 8192 "underflow")))
+                    (call cli_cat
+                      (bytes 8192 "Arithmetic ")
+                      (call cli_cat
+                        reason
+                        (call cli_cat (bytes 8192 " at ") (call cli_cat args (bytes 8192 ".")))))
+                    (if (call cli_eq reason (bytes 8192 "postcondition"))
+                      (bytes 8192 "The checker cannot compare this guarantee.")
+                      (if (call cli_eq reason (bytes 8192 "check_limit"))
+                        (bytes 8192 "The checker reached its work limit.")
+                        (if
+                          (or
+                            (call cli_eq reason (bytes 8192 "token_limit"))
+                            (call cli_eq reason (bytes 8192 "input_limit")))
+                          (bytes 8192 "The programs exceed the checker's input limit.")
+                          (if
+                            (call cli_eq reason (bytes 8192 "empty_domain"))
+                            (bytes 8192 "A function accepts no inputs.")
+                            message)))))))))))))))
+
+(fn accepted (export)
+  (contract (in (decision (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (or
+      (call cli_eq (call cli_env (bytes 8192 "APACE_VERSION")) (bytes 8192 "_"))
+      (call is_word decision (u32 1) (bytes 8192 "established")))))
+
+(fn human_verdict (export)
+  (contract (in (decision (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (or
+      (call cli_eq (call cli_env (bytes 8192 "APACE_VERSION")) (bytes 8192 "_"))
+      (call line
+        (if (call accepted decision)
+          (if (call is_word decision (u32 2) (bytes 8192 "repair"))
+            (bytes 8192 "All requested changes verified.")
+            (bytes 8192 "Exact preservation verified."))
+          (call cli_cat (bytes 8192 "Task check failed. ") (call explain decision)))))))
+
+(fn human_counts (export)
+  (contract (in (data (array u32 768)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let checked (call number (at data 0))
+    (let changed (at data 4)
+      (if (not (call complete data))
+        (and
+          (call line
+            (call cli_cat
+              (bytes 8192 "Incomplete comparison. Checked ")
+              (call cli_cat
+                checked
+                (call cli_cat
+                  (bytes 8192 " inputs. ")
+                  (call cli_cat
+                    (call number (sub (u32 16777216) (at data 0)))
+                    (bytes 8192 " remain unchecked."))))))
+          (call line
+            (bytes
+              8192
+              "The checker reached its work limit. Only confirmed differences are shown.")))
+        (and
+          (call line
+            (call cli_cat
+              checked
+              (call cli_cat
+                (bytes 8192 " inputs checked. ")
+                (call cli_cat (call number changed) (bytes 8192 " changed.")))))
+          (if (eq changed (u32 0))
+            (call line (bytes 8192 "Admission, allowed results and answers are unchanged."))
+            (let return_same (eq (at data 60) (u32 0))
+            (let perms_same (and (eq (at data 40) (u32 0)) (eq (at data 50) (u32 0)))
+              (and
+                (call optional
+                  (and (eq (at data 20) (u32 0)) (eq (at data 30) (u32 0)))
+                  (bytes 8192 "Both versions accept the same inputs.\n"))
+                (and
+                  (call optional
+                    (and perms_same (not return_same))
+                    (bytes 8192 "Allowed results are unchanged on shared inputs.\n"))
+                  (call optional
+                    (and return_same (not perms_same))
+                    (bytes 8192 "Returned results are unchanged on shared inputs.\n")))))))))))))
+
+(fn human (export)
+  (contract (in (data (array u32 768)) (src (array u8 32768)) (decision (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let admitted (add (at data 1) (at data 2))
+    (let excluded (add (at data 3) (at data 4))
+      (and
+        (call line
+          (call cli_cat
+            (call target_name data src (u32 1))
+            (call cli_cat
+              (bytes 8192 "(")
+              (call cli_cat
+                (call target_name data src (u32 2))
+                (call cli_cat
+                  (bytes 8192 ", ")
+                  (call cli_cat
+                    (call target_name data src (u32 3))
+                    (call cli_cat
+                      (bytes 8192 ", ")
+                      (call cli_cat
+                        (call target_name data src (u32 4))
+                        (bytes 8192 ") \xc2\xb7 exact")))))))))
+        (and (call human_counts data)
+          (and (call findings data src false)
+            (and
+              (or (not (call complete data))
+                (or (eq (at data 4) (u32 0))
+                  (or (le admitted excluded)
+                    (call line
+                      (call cli_cat
+                        (call number (sub admitted excluded))
+                        (bytes 8192 " admitted inputs are unchanged."))))))
+              (and (call callers data src false) (call human_verdict decision))))))))))
+
+(fn interface_pair (export)
+  (contract (in (src (array u8 32768)) (msg (array u8 8192)) (slot u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat
+      (call name_at src (call unsigned (call word msg (add slot (u32 1)))))
+      (call cli_cat (bytes 8192 " ") (call name_at src (call unsigned (call word msg slot)))))))
+
+(fn invalid_diff (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let sent (call cli_print (u32 2) (bytes 8192 "Incomplete diff response.\n")) false)))
+
+(fn diagnostic (export)
+  (contract (in (src (array u8 32768)) (msg (array u8 8192)) (decision (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let iface (call is_word msg (u32 1) (bytes 8192 "interface"))
+    (let prev (if iface (call interface_pair src msg (u32 2)) (bytes 8192 ""))
+    (let repl (if iface (call interface_pair src msg (u32 4)) (bytes 8192 ""))
+      (if (call json_mode)
+        (and (call machine_header (bytes 8192 "unknown") decision)
+          (and
+            (call emit
+              (call cli_cat
+                (bytes 8192 ",\"diagnostic\":")
+                (call quoted (if iface (bytes 8192 "interface") msg))))
+            (and
+              (call optional
+                iface
+                (call cli_cat
+                  (bytes 8192 ",\"before\":")
+                  (call cli_cat
+                    (call quoted prev)
+                    (call cli_cat (bytes 8192 ",\"after\":") (call quoted repl)))))
+              (call line (bytes 8192 "}")))))
+        (and
+          (if iface
+            (and
+              (call line (bytes 8192 "The public interface changed. Compare matching exports."))
+              (call line
+                (call cli_cat
+                  (bytes 8192 "  ")
+                  (call cli_cat prev (call cli_cat (bytes 8192 " -> ") repl)))))
+            (call line (call cli_cat (bytes 8192 "No verified comparison. ") (call explain msg))))
+          (call human_verdict decision))))))))
+
+(fn render (export)
+  (contract (in (src (array u8 32768)) (text (array u8 8192)) (decision (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (call is_word text (u32 1) (bytes 8192 "diff"))
+      (let data (call parse_rows text)
+        (if (call valid_rows data src)
+          (and
+            (if (call json_mode) (call machine data src decision) (call human data src decision))
+            (and (call complete data) (call accepted decision)))
+          (call invalid_diff)))
+      (if
+        (or (call is_word text (u32 1) (bytes 8192 "unknown"))
+          (or (call is_word text (u32 1) (bytes 8192 "refuted"))
+            (or (call is_word text (u32 1) (bytes 8192 "invalid"))
+              (and (call is_word text (u32 1) (bytes 8192 "interface"))
+                (and (eq (call row_width text) (u32 5)) (call numbers text (u32 2) (u32 5)))))))
+        (let printed (call diagnostic src text decision) false)
+        (call invalid_diff)))))
+
+(fn show_report (export)
+  (contract (in)
+    (out bool) (require true) (ensure true))
+  (body
+    (let path (call local_path (bytes 8192 "names"))
+    (let info (call io_lookup (call io_cwd) path)
+    (let n (field info size_lo)
+      (and (field info valid)
+        (and (eq (field info size_hi) (u32 0))
+          (and (le n (u32 32768))
+            (let src (call read_names path n)
+              (call render
+                src
+                (call read_report (bytes 8192 "diff"))
+                (call read_report (bytes 8192 "verdict"))))))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (pair (if (and (eq (call io_argc) (u32 5)) (call show_report)) 0 1)
+      (pair input (u32 0)))))

@@ -1,0 +1,722 @@
+(apace 0)
+
+(type subject
+  (shape (record (id (array u8 8192)) (name (array u8 8192)) (caller (array u8 8192)) (side (array u8 8192)))))
+
+(type outcome
+  (shape (record (words (array u32 113)) (error u32) (failure u32) (both bool)
+    (literal bool) (later bool))))
+
+(fn output (export)
+  (contract (in (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_print (u32 1) text)))
+
+(fn line (export)
+  (contract (in (text (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call output text) (call output (bytes 8192 "\n")))))
+
+(fn enabled (export)
+  (contract (in (pos u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg pos) (bytes 8192 "1"))))
+
+(fn is_mode (export)
+  (contract (in (arg (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call cli_eq (call cli_arg (u32 1)) arg)))
+
+(fn slice (export)
+  (contract (in (text (array u8 8192)) (start u32) (end u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let zero (fill u8 8192 0)
+      (copy zero 0 (view text start (sub end start))))))
+
+(fn is_literal (export)
+  (contract (in (row (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let clue (bytes 22 " (ensure true)) (body ")
+      (loop (found false) (i (range (len row)))
+        (if (and (eq (at row i) 32) (call matches row i (view clue 0 (len clue))))
+          (stop true) (next found))
+        (finish false)))))
+
+(fn index_rows (export)
+  (contract (in (data (view u8)))
+    (out (pair (array u32 1024) u32)) (require true) (ensure true))
+  (body
+    (let bad (pair (fill u32 1024 (u32 0)) (u32 4294967295))
+      (loop (state (pair (pair (fill u32 1024 (u32 0)) (u32 0)) (u32 0))) (i (range (u32 1026)))
+        (let start (second state)
+        (let found (first state)
+          (if (eq start (len data)) (stop found)
+            (let end (call until data start 10)
+            (let size (sub end start)
+              (if (eq end (len data)) (stop bad)
+                (let row (view data start size)
+                (let literal
+                  (and (le (u32 37) size)
+                    (and (eq (at row 4) 64) (call is_literal row)))
+                  (if (and literal (eq (second found) (u32 1024))) (stop bad)
+                    (let updated
+                      (if literal
+                        (pair (put (first found) (second found) (add start (u32 4))) (add (second found) (u32 1)))
+                        found)
+                      (next (pair updated (add end (u32 1))))))))))))))
+        (finish bad)))))
+
+(fn load_index (export)
+  (contract (in (path (array u8 8192)))
+    (out (array u8 33792)) (require true) (ensure true))
+  (body
+    (let source (call read_program path)
+    (let data (view (first source) 0 (second source))
+    (let rows (call index_rows data)
+      (if (or (eq (len data) (u32 0)) (gt (second rows) (u32 1024)))
+        (fill u8 33792 255)
+        (loop (ids (fill u8 33792 0)) (i (range (second rows)))
+          (next (copy ids (mul i (u32 33)) (view data (at (first rows) i) 33)))
+          (finish ids))))))))
+
+(fn literal (export)
+  (contract (in (ids (array u8 33792)) (target (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (found false) (i (range (u32 1024)))
+      (let pos (mul i (u32 33))
+        (if (eq (at ids pos) 0) (stop false)
+          (if (call matches (view ids pos 33) (u32 0) (view target 0 33)) (stop true) (next found))))
+      (finish found))))
+
+(fn read_word (export)
+  (contract (in (data (array u8 8192)) (start u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (v (u32 0)) (i (range (u32 4)))
+      (let byte (convert u32 (at data (add start i)))
+        (next (bor v (shl byte (convert u8 (mul i (u32 8)))))))
+      (finish v))))
+
+(fn invalid (export)
+  (contract (in)
+    (out (array u32 113)) (require true) (ensure true))
+  (body
+    (fill u32 113 (u32 4294967295))))
+
+(fn read_answer (export)
+  (contract (in (fd u32))
+    (out (array u32 113)) (require true) (ensure true))
+  (body
+    (let data (call io_read fd (u32 452))
+      (if (not (eq (second data) (u32 452))) (call invalid)
+        (loop (words (fill u32 113 (u32 0))) (i (range (u32 113)))
+          (next (put words i (call read_word (first data) (mul i (u32 4)))))
+          (finish words))))))
+
+(fn at_end (export)
+  (contract (in (fd u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (eq (second (call io_read fd (u32 1))) (u32 0))))
+
+(fn valid_limbs (export)
+  (contract (in (words (array u32 113)))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (u32 99)))
+      (if (gt (u32 100000000) (at words (add i (u32 14)))) (next ok) (stop false))
+      (finish ok))))
+
+(fn nonzero (export)
+  (contract (in (words (array u32 113)) (k u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let pos (add (u32 14) (mul k (u32 11)))
+      (loop (found false) (i (range (u32 11)))
+        (if (eq (at words (add pos i)) (u32 0)) (next found) (stop true))
+        (finish found)))))
+
+(fn status_code (export)
+  (contract (in (words (array u32 113)) (both bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (let error (at words 0)
+    (let failure (at words 1)
+    (let kind (shr (at words 2) 16)
+    (let shape_ok (and (le (u32 1) kind) (le kind (u32 3)))
+      (if (and (call valid_limbs words)
+           (and (le error (u32 5))
+           (and (le failure (if both (u32 15) (u32 5)))
+             (or (gt error (u32 0)) (and shape_ok (call nonzero words (u32 0)))))))
+        error (u32 6))))))))
+
+(fn count_text (export)
+  (contract (in (words (array u32 113)) (k u32) (commas bool))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let start (add (u32 14) (mul k (u32 11)))
+    (let digits
+      (loop (dst (fill u8 88 0)) (i (range (u32 88)))
+        (let limb (at words (add start (div i (u32 8))))
+        (let shifted
+          (loop (v limb) (j (range (rem i (u32 8))))
+            (next (div v (u32 10))) (finish v))
+          (next (put dst i (add 48 (convert u8 (rem shifted (u32 10))))))))
+        (finish dst))
+    (let n
+      (loop (width (u32 1)) (i (range (len digits)))
+        (next (if (eq (at digits i) 48) width (add i (u32 1))))
+        (finish width))
+    (let width (if commas (add n (div (sub n (u32 1)) (u32 3))) n)
+      (loop (text (fill u8 8192 0)) (i (range width))
+        (let pos (sub (sub width (u32 1)) i)
+        (let index (if commas (sub pos (div pos (u32 4))) pos)
+        (let comma (and commas (eq (rem pos (u32 4)) (u32 3)))
+          (next (put text i (if comma 44 (at digits index)))))))
+        (finish text))))))))
+
+(fn scalar (export)
+  (contract (in (kind u32) (value u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq kind (u32 1))
+      (if (eq value (u32 0)) (bytes 8192 "false") (bytes 8192 "true"))
+      (call cli_num value))))
+
+(fn inputs (export)
+  (contract (in (words (array u32 113)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (text (fill u8 8192 0)) (i (range (u32 8)))
+      (let shift (convert u8 (mul i (u32 2)))
+      (let kind (band (shr (at words 2) shift) (u32 3))
+        (if (eq kind (u32 0)) (next text)
+          (let prefix (if (eq i (u32 0)) text (call cli_cat text (bytes 8192 ", ")))
+            (next (call cli_cat prefix (call scalar kind (at words (add i (u32 3))))))))))
+      (finish text))))
+
+(fn answer (export)
+  (contract (in (words (array u32 113)) (pos u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call scalar (shr (at words 2) 16) (at words pos))))
+
+(fn wording (export)
+  (contract (in (literal bool))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if literal (bytes 8192 "literal_true") (bytes 8192 "expression"))))
+
+(fn unavailable (export)
+  (contract (in (error u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq error (u32 1)) (bytes 8192 "signature")
+    (if (eq error (u32 2)) (bytes 8192 "interface")
+    (if (eq error (u32 3)) (bytes 8192 "expression")
+    (if (eq error (u32 4)) (bytes 8192 "work_limit")
+    (if (eq error (u32 5)) (bytes 8192 "token_limit") (bytes 8192 "checker_error"))))))))
+
+(fn message (export)
+  (contract (in (error u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq error (u32 1)) (bytes 8192 "Select a scalar function with at most eight arguments.")
+    (if (eq error (u32 2)) (bytes 8192 "The draft has a different signature.")
+    (if (eq error (u32 3)) (bytes 8192 "An expression is unsupported or exceeds the checker\xe2\x80\x99s capacity.")
+    (if (eq error (u32 4)) (bytes 8192 "The checker reached its work limit.")
+    (if (eq error (u32 5)) (bytes 8192 "The selected source exceeds the checker\xe2\x80\x99s input limit.")
+      (bytes 8192 "The checker returned an invalid response."))))))))
+
+(fn normalize (export)
+  (contract (in (failure u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (and (gt failure (u32 5)) (le failure (u32 10)))
+      (sub failure (u32 5)) failure)))
+
+(fn reason (export)
+  (contract (in (failure u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let kind (call normalize failure)
+      (if (eq kind (u32 1)) (bytes 8192 "require_fault")
+      (if (eq kind (u32 2)) (bytes 8192 "empty_domain")
+      (if (eq kind (u32 3)) (bytes 8192 "post_fault")
+      (if (eq kind (u32 4)) (bytes 8192 "body_fault")
+      (if (eq kind (u32 5)) (bytes 8192 "ensure")
+      (if (eq kind (u32 11)) (bytes 8192 "lost")
+      (if (eq kind (u32 12)) (bytes 8192 "gained")
+      (if (eq kind (u32 13)) (bytes 8192 "returned")
+      (if (eq kind (u32 14)) (bytes 8192 "added") (bytes 8192 "removed")))))))))))))
+
+(fn pair_case (export)
+  (contract (in (failure u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (eq (call normalize failure) (u32 3)) (le (u32 14) failure))))
+
+(fn valid (export)
+  (contract (in (failure u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (eq failure (u32 0)) (gt failure (u32 10)))))
+
+(fn verdict (export)
+  (contract (in (error u32) (failure u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (gt error (u32 0)) (bytes 8192 "unknown")
+      (if (gt failure (u32 0)) (bytes 8192 "refuted") (bytes 8192 "established")))))
+
+(fn is_helper (export)
+  (contract (in (item $subject))
+    (out bool) (require true) (ensure true))
+  (body
+    (not (eq (at (field item side) 0) 0))))
+
+(fn json_value (export)
+  (contract (in (key (array u8 8192)) (value (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call output (bytes 8192 ",\""))
+    (and (call output key)
+    (and (call output (bytes 8192 "\":")) (call output value))))))
+
+(fn json_text (export)
+  (contract (in (key (array u8 8192)) (value (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call json_value key (call cli_cat (bytes 8192 "\"") (call cli_cat value (bytes 8192 "\""))))))
+
+(fn json_count (export)
+  (contract (in (words (array u32 113)) (key (array u8 8192)) (pos u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (call json_value key (call count_text words pos false))))
+
+(fn json_witness (export)
+  (contract (in (words (array u32 113)) (failure u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let kind (call normalize failure)
+    (let actual (if (eq failure (u32 5)) (u32 12) (u32 13))
+      (and (call output (bytes 8192 ",\"example\":{\"input\":["))
+      (and (call output (call inputs words))
+      (and (call output (bytes 8192 "]"))
+      (and (or (not (call pair_case failure)) (call json_value (bytes 8192 "result") (call answer words (u32 11))))
+      (and (or (not (eq kind (u32 5))) (call json_value (bytes 8192 "returned") (call answer words actual)))
+      (and (or (le failure (u32 10))
+             (and (or (eq failure (u32 12)) (call json_value (bytes 8192 "before") (call answer words (u32 12))))
+                  (or (eq failure (u32 11)) (call json_value (bytes 8192 "after") (call answer words (u32 13))))))
+           (call output (bytes 8192 "}"))))))))))))
+
+(fn json_failure (export)
+  (contract (in (item $subject) (value $outcome))
+    (out bool) (require true) (ensure true))
+  (body
+    (let failure (field value failure)
+    (let side (if (le failure (u32 5)) (bytes 8192 "base") (bytes 8192 "draft"))
+    (let counter (if (call pair_case failure) (bytes 8192 "failing_pairs") (bytes 8192 "failing_inputs"))
+      (and (call json_text (bytes 8192 "reason") (call reason failure))
+      (and (or (or (call valid failure) (call is_helper item))
+               (call json_text (bytes 8192 "side") side))
+           (or (eq (call normalize failure) (u32 2))
+             (and (call json_count (field value words) counter (u32 8))
+                  (call json_witness (field value words) failure))))))))))
+
+(fn json_totals (export)
+  (contract (in (words (array u32 113)) (both bool) (failure u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call json_count words (bytes 8192 "checked") (u32 0))
+      (or (not (call valid failure))
+        (and (call json_count words (bytes 8192 "admitted") (u32 1))
+          (or (not both)
+            (and (call json_count words (bytes 8192 "admitted_after") (u32 2))
+            (and (call json_count words (bytes 8192 "lost") (u32 3))
+            (and (call json_count words (bytes 8192 "gained") (u32 4))
+            (and (call json_count words (bytes 8192 "returned") (u32 5))
+            (and (call json_count words (bytes 8192 "added_pairs") (u32 6))
+                 (call json_count words (bytes 8192 "removed_pairs") (u32 7)))))))))))))
+
+(fn json_heading (export)
+  (contract (in (item $subject) (value $outcome) (base (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let helper (call is_helper item)
+    (let key (if helper (bytes 8192 "snapshot") (bytes 8192 "base"))
+      (and (call output (if helper (bytes 8192 "{\"target\":\"") (bytes 8192 "{\"version\":1,\"target\":\"")))
+      (and (call output (field item id))
+      (and (call output (bytes 8192 "\""))
+      (and (call json_text (bytes 8192 "label") (field item name))
+      (and (call json_text key base)
+      (and (call json_text (bytes 8192 "checker") (call cli_arg (u32 4)))
+      (and (or (not (field value both)) (call json_text (bytes 8192 "draft") (call cli_arg (u32 3))))
+      (and (call json_text (bytes 8192 "guarantee") (call wording (field value literal)))
+           (or (not (field value both))
+             (call json_text (bytes 8192 "guarantee_after") (call wording (field value later))))))))))))))))
+
+(fn json_helper (export)
+  (contract (in (item $subject))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call output (bytes 8192 "{\"version\":1"))
+    (and (call json_text (bytes 8192 "target") (field item caller))
+    (and (call output (bytes 8192 ",\"status\":\"unknown\",\"reason\":\"helper\""))
+    (and (call json_text (bytes 8192 "side") (field item side))
+         (call output (bytes 8192 ",\"helper\":"))))))))
+
+(fn json_report (export)
+  (contract (in (item $subject) (value $outcome) (base (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let error (field value error)
+    (let failure (field value failure)
+    (let helper (call is_helper item)
+      (and (or (not helper) (call json_helper item))
+      (and (call json_heading item value base)
+      (and (call json_text (bytes 8192 "status") (call verdict error failure))
+      (and (if (gt error (u32 0)) (call json_text (bytes 8192 "reason") (call unavailable error))
+             (and (call json_totals (field value words) (field value both) failure)
+                  (or (eq failure (u32 0)) (call json_failure item value))))
+           (call line (if helper (bytes 8192 "}}") (bytes 8192 "}"))))))))))))
+
+(fn description (export)
+  (contract (in (k u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq k (u32 3)) (bytes 8192 "Inputs lost")
+    (if (eq k (u32 4)) (bytes 8192 "Inputs gained")
+    (if (eq k (u32 5)) (bytes 8192 "Answers changed")
+    (if (eq k (u32 6)) (bytes 8192 "Newly allowed input and result pairs")
+      (bytes 8192 "No longer allowed input and result pairs")))))))
+
+(fn changes (export)
+  (contract (in (words (array u32 113)))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (u32 5)))
+      (let k (add i (u32 3))
+        (if (or (not (call nonzero words k))
+              (and (call output (call description k))
+                (and (call output (bytes 8192 "  ")) (call line (call count_text words k true)))))
+          (next ok) (stop false)))
+      (finish ok))))
+
+(fn difference (export)
+  (contract (in (words (array u32 113)) (failure u32) (example (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call changes words)
+    (and (call output (bytes 8192 "Example  "))
+    (and (call output example)
+    (and (call output (bytes 8192 "  "))
+      (if (le (u32 14) failure)
+        (and (call output (call answer words (u32 11)))
+             (call line (if (eq failure (u32 14)) (bytes 8192 " newly permitted") (bytes 8192 " no longer permitted"))))
+        (and (call output (if (eq failure (u32 12)) (bytes 8192 "outside") (call answer words (u32 12))))
+        (and (call output (bytes 8192 " -> "))
+             (call line (if (eq failure (u32 11)) (bytes 8192 "outside") (call answer words (u32 13)))))))))))))
+
+(fn fault (export)
+  (contract (in (words (array u32 113)) (failure u32) (example (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let kind (call normalize failure)
+      (if (eq kind (u32 2)) (call line (bytes 8192 "No input satisfies the requirement."))
+        (and
+          (if (eq kind (u32 5))
+            (and (call output (bytes 8192 "The guarantee rejects the returned value "))
+            (and (call output (call answer words (if (eq failure (u32 5)) (u32 12) (u32 13))))
+                 (call output (bytes 8192 " at "))))
+            (call output
+              (if (eq kind (u32 1)) (bytes 8192 "The requirement fails to evaluate at ")
+              (if (eq kind (u32 3)) (bytes 8192 "The guarantee fails to evaluate at ")
+                (bytes 8192 "The body fails to evaluate at ")))))
+        (and (call output example)
+        (and (or (not (eq kind (u32 3)))
+               (and (call output (bytes 8192 " for result ")) (call output (call answer words (u32 11)))))
+             (call line (bytes 8192 ".")))))))))
+
+(fn successful (export)
+  (contract (in (value $outcome))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (field value both)
+      (call line (bytes 8192 "Admission, allowed results and answers are unchanged."))
+      (let admitted (call count_text (field value words) (u32 1) true)
+        (and (call output (bytes 8192 "No faults for "))
+        (and (call output admitted)
+        (and (call output (if (call cli_eq admitted (bytes 8192 "1")) (bytes 8192 " admitted input. ") (bytes 8192 " admitted inputs. ")))
+             (call line (if (field value literal) (bytes 8192 "The guarantee permits every result.")
+               (bytes 8192 "The stated guarantee holds."))))))))))
+
+(fn human_line (export)
+  (contract (in (item $subject) (value $outcome))
+    (out bool) (require true) (ensure true))
+  (body
+    (let words (field value words)
+    (let n (call count_text words (u32 0) true)
+    (let failure (field value failure)
+      (and (call output (field item name))
+      (and (call output (bytes 8192 " \xc2\xb7 "))
+      (and (call output n)
+      (and (call line (if (call cli_eq n (bytes 8192 "1")) (bytes 8192 " input checked") (bytes 8192 " inputs checked")))
+        (if (eq failure (u32 0)) (call successful value)
+          (let example (call cli_cat (bytes 8192 "(") (call cli_cat (call inputs words) (bytes 8192 ")")))
+            (if (call valid failure) (call difference words failure example)
+              (and (or (not (field value both))
+                     (call output (if (le failure (u32 5)) (bytes 8192 "Base  ") (bytes 8192 "Draft  "))))
+                   (call fault words failure example))))))))))))))
+
+(fn human_helper (export)
+  (contract (in (item $subject))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call output (bytes 8192 "No verdict on "))
+    (and (call output (field item caller))
+    (and (call output (bytes 8192 ". Check the "))
+    (and (call output (field item side))
+    (and (call output (bytes 8192 " helper "))
+    (and (call output (field item name))
+    (and (call output (bytes 8192 " ("))
+    (and (call output (field item id))
+         (call line (bytes 8192 ")."))))))))))))
+
+(fn human_report (export)
+  (contract (in (item $subject) (value $outcome))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (or (not (call is_helper item)) (call human_helper item))
+      (if (eq (field value error) (u32 0))
+        (call human_line item value)
+        (and (call output (bytes 8192 "No verdict. ")) (call line (call message (field value error))))))))
+
+(fn render (export)
+  (contract (in (item $subject) (value $outcome) (base (array u8 8192)) (annotate bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let mark
+      (if (call is_helper item) (bytes 8192 "unknown")
+        (call verdict (field value error) (field value failure)))
+      (and (or (not annotate)
+             (and (call output mark)
+             (and (call output (bytes 8192 " ")) (call line (call wording (field value literal))))))
+           (if (call enabled (u32 5)) (call json_report item value base)
+             (call human_report item value))))))
+
+(fn inspect_answer (export)
+  (contract (in (words (array u32 113)) (both bool) (literal bool) (later bool))
+    (out $outcome) (require true) (ensure true))
+  (body
+    (make $outcome (words words) (error (call status_code words both))
+      (failure (at words 1)) (both both) (literal literal) (later later))))
+
+(fn passed (export)
+  (contract (in (value $outcome))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (eq (field value error) (u32 0)) (eq (field value failure) (u32 0)))))
+
+(fn single (export)
+  (contract (in)
+    (out u8) (require true) (ensure true))
+  (body
+    (let item
+      (make $subject (id (call cli_arg (u32 7))) (name (call cli_arg (u32 8)))
+        (caller (call cli_arg (u32 9))) (side (call cli_arg (u32 10))))
+    (let fd (call open_file (bytes 8192 "result"))
+    (let raw (call read_answer fd)
+    (let words (if (call at_end fd) raw (call invalid))
+    (let both (not (eq (at (call cli_arg (u32 3)) 0) 0))
+      (if (not (call io_close fd)) 2
+      (if (and (call is_helper item) (call passed (call inspect_answer words both false false))) 0
+        (let use_draft (call cli_eq (field item side) (bytes 8192 "draft"))
+        (let base (call load_index (if use_draft (bytes 8192 "draft.canon") (bytes 8192 "base.canon")))
+        (let draft (if both (call load_index (bytes 8192 "draft.canon")) (fill u8 33792 0))
+          (if (or (eq (at base 0) 255) (eq (at draft 0) 255)) 2
+            (let value
+              (call inspect_answer words both
+                (call literal base (field item id)) (call literal draft (field item id)))
+              (if (call render item value (call cli_arg (u32 2)) (call enabled (u32 6)))
+                (if (call passed value) 0 1)
+                2)))))))))))))))
+
+(fn proof (export)
+  (contract (in (id (array u8 8192)) (value $outcome))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call output id)
+      (if (call passed value) (call line (bytes 8192 " established"))
+        (and (call output (bytes 8192 " blocked"))
+          (loop (ok true) (i (range (u32 113)))
+            (if (and (call output (bytes 8192 " ")) (call output (call cli_num (at (field value words) i))))
+              (next ok) (stop false))
+            (finish (call line (bytes 8192 "")))))))))
+
+(fn read_line (export)
+  (contract (in (fd u32) (offset u32))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let bad (pair (fill u8 8192 0) (u32 4294967295))
+      (if (not (call io_seek fd offset (u32 0))) bad
+        (let part (call io_read fd (u32 8192))
+        (let n (second part)
+          (if (gt n (u32 8192)) bad
+          (if (eq n (u32 0)) (pair (first part) offset)
+            (let text (view (first part) 0 n)
+            (let size (call until text (u32 0) 10)
+              (if (or (eq size n) (not (eq size (call until (view text 0 size) (u32 0) 0)))) bad
+                (pair (put (first part) size 0) (add offset (add size (u32 1)))))))))))))))
+
+(fn number (export)
+  (contract (in (text (view u8)) (start u32))
+    (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let bad (pair (u32 4294967295) (u32 0))
+      (loop (v (u32 0)) (i (range (u32 11)))
+        (let pos (add start i)
+          (if (or (le (len text) pos) (eq (at text pos) 32))
+            (stop (if (eq i (u32 0)) bad (pair (add pos (u32 1)) v)))
+            (let digit (at text pos)
+              (if (or (gt 48 digit) (gt digit 57)) (stop bad)
+                (let value (convert u32 (sub digit 48))
+                  (if (gt v (div (sub (u32 4294967295) value) (u32 10))) (stop bad)
+                    (next (add (mul v (u32 10)) value))))))))
+        (finish bad)))))
+
+(fn parse_proof (export)
+  (contract (in (text (view u8)) (start u32))
+    (out (array u32 113)) (require true) (ensure true))
+  (body
+    (loop (state (pair start (fill u32 113 (u32 0)))) (i (range (u32 113)))
+      (let part (call number text (first state))
+        (if (eq (first part) (u32 4294967295)) (stop (call invalid))
+          (next (pair (first part) (put (second state) i (second part))))))
+      (finish (if (eq (first state) (add (len text) (u32 1))) (second state) (call invalid))))))
+
+(fn print_result (export)
+  (contract (in (item $subject) (value $outcome) (proofs bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let helper (call is_helper item)
+    (let stamp
+      (if (call cli_eq (field item side) (bytes 8192 "draft"))
+        (call cli_arg (u32 3)) (call cli_arg (u32 2)))
+      (and (not (eq (field value error) (u32 6)))
+      (and
+        (if proofs
+          (call proof (field item id) value)
+          (and (call line (if helper (field item caller) (field item id)))
+            (call render item value stamp true)))
+        (or proofs (or (call enabled (u32 5)) (call line (bytes 8192 ""))))))))))
+
+(fn render_key (export)
+  (contract (in
+      (row (array u8 8192))
+      (fd u32)
+      (left (array u8 33792))
+      (right (array u8 33792))
+      (proofs bool)
+      (both bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len row)
+    (let text (view row 0 n)
+    (let end (call until text (u32 0) 32)
+    (let start (add end (u32 1))
+      (if (or (le n start) (not (eq (call until text start 32) n)))
+        false
+        (let id (call slice row (u32 0) end)
+        (let name (call slice row start n)
+        (let item (make $subject (id id) (name name) (caller (bytes 8192 "")) (side (bytes 8192 "")))
+        (let value
+          (call inspect_answer (call read_answer fd) both
+            (call literal left id) (call literal right id))
+          (call print_result item value proofs))))))))))))
+
+(fn render_blocked (export)
+  (contract (in (row (array u8 8192)) (left (array u8 33792)) (right (array u8 33792)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len row)
+    (let text (view row 0 n)
+      (if (or (le n (u32 75)) (not (eq (call until text (u32 0) 32) (u32 33)))) false
+        (let dot (call until text (u32 34) 46)
+          (if (or (gt (u32 38) dot) (gt dot (u32 39))) false
+            (let side (call slice row (u32 34) dot)
+            (let draft (call cli_eq side (bytes 8192 "draft"))
+            (let begin (add dot (u32 35))
+            (let end (call until text begin 32)
+              (if (or (not (or draft (call cli_eq side (bytes 8192 "base"))))
+                    (or (not (eq (at text (sub begin (u32 1))) 32)) (or (eq end n) (eq end begin))))
+                false
+                (let caller (call slice row (u32 0) (u32 33))
+                (let id (call slice row (add dot (u32 1)) (sub begin (u32 1)))
+                (let name (call slice row begin end)
+                (let item (make $subject (id id) (name name) (caller caller) (side side))
+                (let words (call parse_proof text (add end (u32 1)))
+                (let flag (if draft (call literal right id) (call literal left id))
+                (let value (call inspect_answer words false flag false)
+                  (and (not (call passed value))
+                    (call print_result item value false)))))))))))))))))))))
+
+(fn render_all (export)
+  (contract (in
+      (keys u32)
+      (answers u32)
+      (left (array u8 33792))
+      (right (array u8 33792))
+      (blocked bool)
+      (proofs bool)
+      (both bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (pos (u32 0)) (i (range (u32 1025)))
+      (let row (call read_line keys pos)
+      (let end (second row)
+        (if (eq end pos) (stop (or blocked (call at_end answers)))
+        (if (eq end (u32 4294967295)) (stop false)
+          (if (if blocked (call render_blocked (first row) left right)
+                          (call render_key (first row) answers left right proofs both))
+            (next end) (stop false))))))
+      (finish false))))
+
+(fn batch (export)
+  (contract (in (blocked bool) (proofs bool))
+    (out u8) (require true) (ensure true))
+  (body
+    (let both (and (not proofs) (not (eq (at (call cli_arg (u32 3)) 0) 0)))
+    (let left (if proofs (fill u8 33792 0) (call load_index (bytes 8192 "base.canon")))
+    (let right (if both (call load_index (bytes 8192 "draft.canon")) (fill u8 33792 0))
+      (if (or (eq (at left 0) 255) (eq (at right 0) 255)) 2
+        (let keys (call open_file (if blocked (bytes 8192 "blocked") (call cli_arg (u32 6))))
+        (let answers (if blocked (u32 0) (call open_file (bytes 8192 "answers")))
+        (let ok (call render_all keys answers left right blocked proofs both)
+        (let closed (or blocked (call io_close answers))
+          (if (and (call io_close keys) (and closed ok)) 0 2)))))))))))
+
+(fn run_report (export)
+  (contract (in)
+    (out u8) (require true) (ensure true))
+  (body
+    (let n (call io_argc)
+      (if (and (eq n (u32 11)) (call is_mode (bytes 8192 "single"))) (call single)
+      (if (and (eq n (u32 6)) (call is_mode (bytes 8192 "blocked"))) (call batch true false)
+      (if (and (eq n (u32 7)) (or (call is_mode (bytes 8192 "batch")) (call is_mode (bytes 8192 "proofs"))))
+        (call batch false (call is_mode (bytes 8192 "proofs")))
+        2))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (pair (call run_report) (pair input (u32 0)))))

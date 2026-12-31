@@ -1,0 +1,326 @@
+(type edit
+  (shape
+    (record
+      (program (array u8 8192))
+      (name (array u8 8192))
+      (expected (array u8 8192))
+      (part (array u8 8192)))))
+
+(fn parse_edit (export)
+  (contract (in (line (array u8 8192))) (out $edit) (require true) (ensure true))
+  (body
+    (let data (view line (u32 0) (call cli_len line))
+    (let p (call find_byte data (u32 0) 32)
+    (let q (call find_byte data (add p (u32 1)) 32)
+    (let r (call find_byte data (add q (u32 1)) 32)
+      (make $edit
+        (program (call range_text data (u32 0) p))
+        (name (call range_text data (add p (u32 1)) q))
+        (expected (call range_text data (add q (u32 1)) r))
+        (part (call range_text data (add r (u32 1)) (len data))))))))))
+
+(fn case_at (export)
+  (contract (in (i u32)) (out $edit) (require true) (ensure true))
+  (body (call parse_edit (first (call io_fetch (u32 0) i)))))
+
+(fn source_bit (export)
+  (contract (in (program (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (if (call cli_eq program (bytes 8192 "author"))
+      (u32 1)
+    (if (call cli_eq program (bytes 8192 "compact"))
+      (u32 2)
+    (if (call cli_eq program (bytes 8192 "expand"))
+      (u32 4)
+    (if (call cli_eq program (bytes 8192 "checker"))
+      (u32 8)
+    (if (call cli_eq program (bytes 8192 "reverse"))
+      (u32 16)
+    (if (call cli_eq program (bytes 8192 "impact"))
+      (u32 32)
+    (if (call cli_eq program (bytes 8192 "inspect"))
+      (u32 64)
+    (if (call cli_eq program (bytes 8192 "mac")) (u32 128) (u32 0)))))))))))
+
+(fn balanced (export)
+  (contract (in (part (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (loop (depth (u32 0)) (i (range (call cli_len part)))
+      (let c (at part i)
+        (if (eq c 40)
+          (next (add depth (u32 1)))
+        (if (not (eq c 41)) (next depth) (if (eq depth (u32 0)) (stop false) (next (sub depth (u32 1)))))))
+      (finish (eq depth (u32 0))))))
+
+(fn distinct (export)
+  (contract (in (i u32) (key (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (j (range i))
+      (if (call cli_eq (first (call io_fetch (u32 2) j)) key) (stop false) (next ok))
+      (finish ok))))
+
+(type corpus_state
+  (shape
+    (record
+      (start u32)
+      (count u32)
+      (accepted u32)
+      (sources u32))))
+
+(fn load_edits (export)
+  (contract (in (data (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let initial
+      (make $corpus_state (start (u32 0)) (count (u32 0)) (accepted (u32 0)) (sources (u32 0)))
+    (let final
+      (loop (state initial) (line (range (add (len data) (u32 1))))
+        (let start (field state start)
+        (let end (call find_byte data start 10)
+        (let pos (add end (u32 1))
+        (let n (field state count)
+          (if (le (len data) start)
+            (stop state)
+          (if (or (eq end start) (eq (at data start) 35))
+            (next
+              (make $corpus_state
+                (start pos)
+                (count n)
+                (accepted (field state accepted))
+                (sources (field state sources))))
+            (let text (call range_text data start end)
+            (let item (call parse_edit text)
+            (let good (call cli_eq (field item expected) (bytes 8192 "accept"))
+            (let bit (call source_bit (field item program))
+            (let key
+              (call cli_cat
+                (field item program)
+                (call cli_cat
+                  (bytes 8192 " ")
+                  (call cli_cat (field item name) (call cli_cat (bytes 8192 " ") (field item part)))))
+            (let valid
+              (call t_check
+                (and (gt (u32 100) n)
+                (and (le (sub end start) (u32 511))
+                (and (eq (call cli_len text) (sub end start))
+                (and (gt bit (u32 0))
+                (and (not (eq (at (field item name) 0) 0))
+                (and (or good (call refutation (field item expected)))
+                (and (eq (at (field item part) 0) 40)
+                (and (call balanced (field item part))
+                (and (call distinct n key)
+                (and (call io_store (u32 0) n text) (call io_store (u32 2) n key)))))))))))
+                (bytes 8192 "Malformed or duplicate benchmark edit."))
+              (next
+                (make $corpus_state
+                  (start pos)
+                  (count (add n (u32 1)))
+                  (accepted (add (field state accepted) (if good (u32 1) (u32 0))))
+                  (sources (bor (field state sources) bit))))))))))))))))
+        (finish state))
+      (call t_check
+        (and (eq (field final count) (u32 100))
+        (and (eq (field final accepted) (u32 50)) (eq (field final sources) (u32 255))))
+        (bytes 8192 "Expected 100 edits across all eight programs and 50 accepted edits."))))))
+
+(fn load_corpus (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let path (bytes 8192 "verification/benchmark/cases.txt")
+    (let data (call read_all path)
+      (and (call io_resize (u32 0) (u32 100))
+      (and (call io_resize (u32 1) (u32 100))
+      (and (call io_resize (u32 2) (u32 100)) (call load_edits (view data (u32 0) (call t_size path))))))))))
+
+(fn smoke_case (export)
+  (contract (in (number u32)) (out bool) (require true) (ensure true))
+  (body
+    (or (eq number (u32 1))
+    (or (eq number (u32 5)) (or (eq number (u32 40)) (or (eq number (u32 97)) (eq number (u32 99))))))))
+
+(fn program_file (export)
+  (contract (in (program (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call t_path (call cli_cat program (bytes 8192 ".apace")))))
+
+(fn base_file (export)
+  (contract (in (program (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call t_path (call cli_cat program (bytes 8192 ".base")))))
+
+(fn prepare_source (export)
+  (contract (in (program (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let path (call program_file program)
+    (let src (call source_name program)
+      (or (call cli_exists path)
+        (and
+          (if (eq (at src 0) 0)
+            (and
+              (call t_run
+                (if (call cli_eq program (bytes 8192 "inspect")) (call inspect_source) (call mac_source))
+                (u32 0))
+              (call cli_copy (call t_out) path))
+            (call cli_copy src path))
+          (call t_write (call base_file program) (call snapshot path))))))))
+
+(fn prepare_sources (export)
+  (contract (in (smoke bool)) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (u32 100)))
+      (if
+        (or (and smoke (not (call smoke_case (add i (u32 1)))))
+          (call prepare_source (field (call case_at i) program)))
+        (next ok)
+        (stop false))
+      (finish ok))))
+
+(type timing
+  (shape
+    (record
+      (code u32)
+      (delta (pair u32 u32))
+      (size u32)
+      (errors u32))))
+
+(fn invoke (export)
+  (contract (in
+      (cmd (pair (array u8 8192) u32))
+      (input (array u8 8192))
+      (output (array u8 8192))
+      (seconds u32))
+    (out $timing) (require true) (ensure true))
+  (body
+    (let src (call t_open input)
+    (let err (call t_err)
+    (let ready (and (call t_clear output) (call t_clear err))
+    (let dst (call io_open (call io_cwd) output (u32 2))
+    (let log (call io_open (call io_cwd) err (u32 2))
+    (let start (call clock)
+    (let rc (call io_run_timeout (first cmd) (second cmd) src dst log seconds)
+    (let delta (call elapsed start)
+    (let a (call io_close src)
+    (let b (call io_close dst)
+    (let closed
+      (call t_check (and (call io_close log) (and a b)) (bytes 8192 "Could not save benchmark results."))
+      (make $timing (code rc) (delta delta) (size (call t_size output)) (errors (call t_size err))))))))))))))))
+
+(fn timed (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (input (array u8 8192)) (output (array u8 8192)))
+    (out $timing) (require true) (ensure true))
+  (body (call invoke cmd input output (u32 30))))
+
+(fn skipped (export)
+  (contract (in) (out $timing) (require true) (ensure true))
+  (body
+    (make $timing (code (u32 4294967293)) (delta (call no_time)) (size (u32 0)) (errors (u32 0)))))
+
+(fn error_text (export)
+  (contract (in (rc u32) (message (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq rc (u32 4294967294))
+      (bytes 8192 "timeout")
+    (if (eq rc (u32 4294967295)) (bytes 8192 "launch") message))))
+
+(fn command_error (export)
+  (contract (in (rc u32) (op (array u8 8192))) (out $verdict) (require true) (ensure true))
+  (body
+    (let why
+      (call error_text
+        rc
+        (if (eq (call t_size (call t_err)) (u32 0))
+          (bytes 8192 "failed")
+          (call t_slice (call t_read (call t_err)) (u32 0) (u32 1024))))
+      (call failure (call cli_cat op (call cli_cat (bytes 8192 " ") why))))))
+
+(fn proposal (export)
+  (contract (in (base (array u8 8192)) (name (array u8 8192)) (part (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat
+      (bytes 8192 "(change ")
+      (call cli_cat
+        base
+        (call cli_cat
+          (bytes 8192 " (set ")
+          (call cli_cat name (call cli_cat (bytes 8192 " ") (call cli_cat part (bytes 8192 "))\n")))))))))
+
+(fn impact_args (export)
+  (contract (in (base (array u8 8192)) (draft (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (call cli_add
+      (call cli_add
+        (call cli_add
+          (call cli_add (call t_author (bytes 8192 "impact")) (bytes 8192 "--preserve"))
+          base)
+        draft)
+      (bytes 8192 "--json"))))
+
+(fn private_focus (export)
+  (contract (in (path (array u8 8192)) (base (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let line (call t_read path)
+    (let prefix (call cli_cat (bytes 8192 "(focus ") (call cli_cat base (bytes 8192 "\n")))
+    (let attr (call t_find line (bytes 8192 "(export)"))
+      (and (eq (call t_find line prefix) (u32 0)) (gt (call t_find line (bytes 8192 "(contract")) attr)))))))
+
+(fn new_label (export)
+  (contract (in (item $edit)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq (call t_find (field item part) (bytes 8192 "(label ")) (u32 0))
+      (call t_slice (field item part) (u32 7) (sub (call cli_len (field item part)) (u32 8)))
+      (field item name))))
+
+(type replay_result
+  (shape
+    (record
+      (focus $timing)
+      (change $timing)
+      (impact $timing)
+      (proposed u32)
+      (draft (array u8 8192))
+      (verdict $verdict)
+      (total (pair u32 u32)))))
+
+(fn replay (export)
+  (contract (in (item $edit) (path (array u8 8192)) (base (array u8 8192)))
+    (out $replay_result) (require true) (ensure true))
+  (body
+    (let focus_path (call t_path (bytes 8192 "focus"))
+    (let draft_path (call t_path (bytes 8192 "draft.apace"))
+    (let change_path (call t_path (bytes 8192 "proposal"))
+    (let report (call t_path (bytes 8192 "report"))
+    (let start (call clock)
+    (let focus
+      (call timed
+        (call cli_add (call cli_add (call t_author (bytes 8192 "focus")) path) (field item name))
+        (bytes 8192 "/dev/null")
+        focus_path)
+    (let reviewed (and (eq (field focus code) (u32 0)) (call private_focus focus_path base))
+    (let proposal_text (call proposal base (field item name) (field item part))
+    (let proposed (and reviewed (call t_write change_path proposal_text))
+    (let change
+      (if proposed
+        (call timed (call cli_add (call t_author (bytes 8192 "change")) path) change_path draft_path)
+        (call skipped))
+    (let impact
+      (if (eq (field change code) (u32 0))
+        (call timed (call impact_args path draft_path) (bytes 8192 "/dev/null") report)
+        (call skipped))
+    (let draft (if (eq (field change code) (u32 0)) (call snapshot draft_path) (bytes 8192 ""))
+    (let verdict
+      (if (not (eq (field focus code) (u32 0)))
+        (call command_error (field focus code) (bytes 8192 "focus"))
+      (if (not reviewed)
+        (call failure (bytes 8192 "Expected a private definition at the selected snapshot"))
+      (if (not (eq (field change code) (u32 0)))
+        (call command_error (field change code) (bytes 8192 "change"))
+      (if (gt (field impact code) (u32 1))
+        (call command_error (field impact code) (bytes 8192 "impact"))
+        (call report_result report (field impact code) (call new_label item) base draft)))))
+      (make $replay_result
+        (focus focus)
+        (change change)
+        (impact impact)
+        (proposed (if proposed (call cli_len proposal_text) (u32 0)))
+        (draft draft)
+        (verdict verdict)
+        (total (call elapsed start))))))))))))))))))

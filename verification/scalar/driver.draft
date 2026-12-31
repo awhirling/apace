@@ -34,20 +34,6 @@
   (body
     (if enabled (bytes 8192 "1") (bytes 8192 "0"))))
 
-(fn set_variable (export)
-  (contract
-    (in (cmd (pair (array u8 8192) u32)) (key (array u8 8192)) (value (array u8 8192)))
-    (out (pair (array u8 8192) u32)) (require true) (ensure true))
-  (body
-    (call cli_add (call cli_add cmd (bytes 8192 "-v")) (call cli_cat key value))))
-
-(fn script (export)
-  (contract
-    (in (cmd (pair (array u8 8192) u32)) (name (array u8 8192)))
-    (out (pair (array u8 8192) u32)) (require true) (ensure true))
-  (body
-    (call cli_add (call cli_add cmd (bytes 8192 "-f")) (call sibling name))))
-
 (fn perform (export)
   (contract
     (in (cmd (pair (array u8 8192) u32)) (src (array u8 8192)) (dst (array u8 8192)))
@@ -233,67 +219,160 @@
     (let cmd (call dispatch (bytes 8192 "single") id base draft checker json)
       (call status (call perform (call cli_add (call cli_add cmd (bytes 8192 "0")) (call flag structured)) (bytes 8192 "-") (bytes 8192 "-"))))))
 
-(fn grants (export)
+(fn literal_at (export)
   (contract
-    (in (fd u32) (base (array u8 8192)) (checker (array u8 8192)))
+    (in (text (view u8)) (start u32) (word (array u8 16)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let n (call until (view word 0 (len word)) (u32 0) 0)
+      (call matches text start (view word 0 n)))))
+
+(fn find_form (export)
+  (contract
+    (in (text (view u8)) (start u32) (word (array u8 16)))
+    (out u32) (require (le start (len text)))
+    (ensure (and (le start result) (le result (len text)))))
+  (body
+    (loop (pos start) (i (range (sub (len text) start)))
+      (let open (call until text pos 40)
+        (if (or (eq open (len text)) (call literal_at text open word))
+          (stop open) (next (add open (u32 1)))))
+      (finish (len text)))))
+
+(fn definition_rows (export)
+  (contract
+    (in (text (view u8)))
+    (out (pair (array u32 1024) u32)) (require true)
+    (ensure (or (le (second result) (u32 1024)) (eq (second result) (u32 4294967295)))))
+  (body
+    (let failed (pair (fill u32 1024 (u32 0)) (u32 4294967295))
+      (if (not (call literal_at text (u32 0) (bytes 16 "(apace 0)\n"))) failed
+        (loop (state (pair (fill u32 1024 (u32 0)) (u32 10))) (i (range (u32 1025)))
+          (let pos (second state)
+            (if (eq pos (len text)) (stop (pair (first state) i))
+              (let end (call until text pos 10)
+                (if (or (eq i (u32 1024)) (eq end (len text))) (stop failed)
+                  (next (pair (put (first state) i pos) (add end (u32 1))))))))
+          (finish failed))))))
+
+(fn scalar_at (export)
+  (contract
+    (in (text (view u8)) (pos u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (call literal_at text pos (bytes 16 "bool)"))
+      (or (call literal_at text pos (bytes 16 "u8)")) (call literal_at text pos (bytes 16 "u32)"))))))
+
+(fn scalar_signature (export)
+  (contract
+    (in (row (view u8)) (label_end u32))
+    (out bool) (require (gt (len row) label_end)) (ensure true))
+  (body
+    (let exported (call until row (add label_end (u32 1)) 41)
+      (if (not (call literal_at row exported (bytes 16 ") (contract (in"))) false
+        (loop (pos (add exported (u32 15))) (i (range (len row)))
+          (if (call literal_at row pos (bytes 16 ") (out "))
+            (stop (call scalar_at row (add pos (u32 7))))
+            (if (not (call literal_at row pos (bytes 16 " ("))) (stop false)
+              (let space (call until row (add pos (u32 2)) 32)
+              (let ty (add space (u32 1))
+                (if (not (call scalar_at row ty)) (stop false)
+                  (next (add (call until row ty 41) (u32 1))))))))
+          (finish false))))))
+
+(fn select_rows (export)
+  (contract
+    (in (fd u32) (text (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let rows (call definition_rows text)
+      (and (le (second rows) (u32 1024))
+        (loop (ok true) (i (range (second rows)))
+          (let pos (at (first rows) i)
+          (let row (view text pos (sub (len text) pos))
+            (if (call literal_at row (u32 0) (bytes 16 "(type ")) (next ok)
+              (let end (call until row (u32 45) 41)
+              (let zero (fill u8 8192 0)
+              (let id (copy zero 0 (view row 4 33))
+              (let name (copy zero 0 (view row 45 (sub end (u32 45))))
+              (let action (if (call scalar_signature row end) (bytes 8192 " scalar compare\n") (bytes 8192 " scalar excluded\n"))
+                (if (and (call literal_at row (u32 0) (bytes 16 "(fn @"))
+                      (call cli_print fd (call cli_cat id (call cli_cat (bytes 8192 " ") (call cli_cat name action)))))
+                  (next ok) (stop false))))))))))
+          (finish ok))))))
+
+(fn function_start (export)
+  (contract
+    (in (text (view u8)) (rows (pair (array u32 1024) u32)) (id (view u8)))
+    (out u32) (require (and (le (second rows) (u32 1024)) (eq (len id) (u32 33))))
+    (ensure (le result (len text))))
+  (body
+    (loop (missing (len text)) (i (range (second rows)))
+      (let pos (at (first rows) i)
+        (if (and (call literal_at text pos (bytes 16 "(fn @")) (call matches text (add pos (u32 4)) id))
+          (stop pos)
+          (next missing)))
+      (finish missing))))
+
+(fn verify_grant (export)
+  (contract
+    (in (row (view u8)) (display_only bool) (base (array u8 8192)) (checker (array u8 8192)))
     (out u8) (require true) (ensure true))
   (body
-    (loop (code (u8 0)) (i (range (u32 1025)))
-      (let row (call io_read fd (u32 36))
-      (let data (first row)
-        (if (eq (second row) (u32 0)) (stop (if (eq i (u32 0)) 2 code))
-          (if (not (and (eq (second row) (u32 36)) (eq (at data 35) 10))) (stop 2)
-            (let id (put data 33 0)
-            (let method (at data 34)
-            (let label_only (eq method 108)
-            (let structured (eq method 112)
-            (let note (if label_only (bytes 8192 "  Label only. No contract check required.\n")
-                         (if structured (bytes 8192 "  Structured baseline.\n") (bytes 8192 "  Scalar baseline.\n")))
-            (let rc
-              (if (call cli_print (u32 1) (call cli_cat id note))
-                (if label_only 0 (call verify_one id base (bytes 8192 "") checker false structured))
-                2)
-              (if (eq rc 0) (next code) (stop rc))))))))))))
-      (finish (u8 2)))))
+    (let zero (fill u8 8192 0)
+    (let id (copy zero 0 (view row 4 33))
+    (let structured (not (call scalar_signature row (call until row (u32 45) 41)))
+    (let note
+      (if display_only (bytes 8192 "  Label only. No contract check required.\n")
+        (if structured (bytes 8192 "  Structured baseline.\n") (bytes 8192 "  Scalar baseline.\n")))
+      (if (call cli_print (u32 1) (call cli_cat id note))
+        (if display_only 0 (call verify_one id base (bytes 8192 "") checker false structured))
+        2)))))))
+
+(fn grants (export)
+  (contract
+    (in (text (view u8)) (record (view u8)) (base (array u8 8192)) (checker (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let rows (call definition_rows text)
+      (if (gt (second rows) (u32 1024)) 2
+        (loop (pos (u32 0)) (i (range (u32 1025)))
+          (let start (call find_form record pos (bytes 16 "(write @"))
+          (let at_id (add start (u32 7))
+          (let field_at (add at_id (u32 34))
+            (if (eq start (len record)) (stop (if (eq i (u32 0)) 1 0))
+              (if (le (len record) field_at) (stop 2)
+                (let id (view record at_id 33)
+                (let row (call function_start text rows id)
+                (let label_only (call literal_at record field_at (bytes 16 "label)"))
+                  (if (eq row (len text)) (stop 1)
+                    (let rc (call verify_grant (view text row (sub (len text) row)) label_only base checker)
+                      (if (eq rc 0) (next field_at) (stop rc))))))))))))
+          (finish (u8 2)))))))
 
 (fn task (export)
   (contract
     (in (base (array u8 8192)) (checker (array u8 8192)))
     (out u8) (require true) (ensure true))
   (body
-    (let signatures (call script (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "signatures.awk"))
-    (let grant (call script (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "grants.awk"))
-      (if (and (call succeeded signatures (bytes 8192 "base.canon") (bytes 8192 "methods"))
-            (call succeeded (call cli_add (call cli_add grant (bytes 8192 "methods")) (bytes 8192 "task")) (bytes 8192 "-") (bytes 8192 "grants")))
-        (let fd (call io_open (call io_cwd) (bytes 8192 "grants") (u32 0))
-        (let rc (call grants fd base checker)
-          (if (call io_close fd) rc 2)))
-        1)))))
-
-(fn ordering (export)
-  (contract
-    (in (filter (array u8 8192)) (file (array u8 8192)) (dst (array u8 8192)))
-    (out bool) (require true) (ensure true))
-  (body
-    (and (call succeeded (call cli_add (call cli_cmd (bytes 8192 "awk")) filter) (bytes 8192 "candidates") file)
-      (call succeeded (call cli_cmd (bytes 8192 "sort")) file dst))))
+    (let source (call read_program (bytes 8192 "base.canon"))
+    (let data (call read_program (bytes 8192 "task"))
+    (let text (view (first source) 0 (second source))
+    (let record (view (first data) 0 (second data))
+      (call grants text (view record 0 (call until record (u32 0) 10)) base checker)))))))
 
 (fn candidates (export)
   (contract
     (in (impact bool) (preserve bool))
     (out bool) (require true) (ensure true))
   (body
-    (let awk (call cli_cmd (bytes 8192 "awk"))
-    (let compare (call set_variable awk (bytes 8192 "preserve=") (call flag preserve))
-    (let planner (call script (call script compare (bytes 8192 "dependencies.awk")) (bytes 8192 "impact.awk"))
-      (and
-        (if impact
-          (call succeeded (call cli_add (call cli_add planner (bytes 8192 "base.canon")) (bytes 8192 "draft.canon")) (bytes 8192 "-") (bytes 8192 "candidates"))
-          (call succeeded (call script awk (bytes 8192 "signatures.awk")) (bytes 8192 "base.canon") (bytes 8192 "candidates")))
-        (if preserve
-          (and (call ordering (bytes 8192 "$3!=\"dependent\" && $4!=\"label\"") (bytes 8192 "edits") (bytes 8192 "ordered"))
-               (call ordering (bytes 8192 "$3==\"dependent\" || $4==\"label\"") (bytes 8192 "callers") (bytes 8192 "dependents")))
-          (call succeeded (call cli_cmd (bytes 8192 "sort")) (bytes 8192 "candidates") (bytes 8192 "ordered")))))))))
+    (if impact
+      (let graph (call cli_cmd (call sibling (bytes 8192 "graph")))
+        (call succeeded (call cli_add (call cli_add graph (bytes 8192 "impact")) (call flag preserve)) (bytes 8192 "-") (bytes 8192 "ordered")))
+      (let fd (call io_open (call io_cwd) (bytes 8192 "ordered") (u32 2))
+      (let src (call read_program (bytes 8192 "base.canon"))
+      (let ok (call select_rows fd (view (first src) 0 (second src)))
+        (and (call io_close fd) ok)))))))
 
 (fn check (export)
   (contract
@@ -374,9 +453,8 @@
     (in (name (array u8 8192)) (src (array u8 8192)) (dst (array u8 8192)) (heading (array u8 8192)))
     (out u32) (require true) (ensure true))
   (body
-    (let awk (call set_variable (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "target=") name)
-    (let cmd (call set_variable awk (bytes 8192 "heading=") heading)
-      (call perform (call script (call script cmd (bytes 8192 "dependencies.awk")) (bytes 8192 "closure.awk")) src dst)))))
+    (let cmd (call cli_add (call cli_cmd (call sibling (bytes 8192 "graph"))) (bytes 8192 "closure"))
+      (call perform (call cli_add (call cli_add cmd name) heading) src dst))))
 
 (fn select_target (export)
   (contract
@@ -412,12 +490,9 @@
 (fn newline (export)
   (contract
     (in (text (array u8 8192)) (start u32))
-    (out u32) (require true) (ensure true))
+    (out u32) (require (le start (len text))) (ensure (le result (len text))))
   (body
-    (loop (n (len text)) (i (range (sub (len text) start)))
-      (let j (add start i)
-        (if (eq (at text j) 10) (stop j) (next n)))
-      (finish n))))
+    (call until (view text 0 (len text)) start 10)))
 
 (fn piece (export)
   (contract
@@ -432,16 +507,12 @@
     (in (id (array u8 8192)) (name (array u8 8192)) (base (array u8 8192)) (draft (array u8 8192)) (caller (array u8 8192)) (side (array u8 8192)))
     (out u8) (require true) (ensure true))
   (body
-    (let cmd (call set_variable (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "target=") id)
-    (let named (call set_variable cmd (bytes 8192 "label=") name)
-    (let left (call set_variable named (bytes 8192 "base=") base)
-    (let right (call set_variable left (bytes 8192 "draft=") draft)
-    (let checked (call set_variable right (bytes 8192 "checker=") (call cli_arg (u32 4)))
-    (let root (call set_variable checked (bytes 8192 "caller=") caller)
-    (let helper (call set_variable root (bytes 8192 "helper_side=") side)
-    (let json (call set_variable helper (bytes 8192 "json=") (call cli_arg (u32 5)))
-    (let annotated (call set_variable json (bytes 8192 "annotate=") (call cli_arg (u32 6)))
-      (call status (call perform (call script annotated (bytes 8192 "report.awk")) (bytes 8192 "words") (bytes 8192 "-"))))))))))))))
+    (let start (call cli_add (call cli_cmd (call sibling (bytes 8192 "report"))) (bytes 8192 "single"))
+    (let cmd (call cli_add (call cli_add start base) draft)
+    (let checked (call cli_add cmd (call cli_arg (u32 4)))
+    (let formatted (call cli_add (call cli_add checked (call cli_arg (u32 5))) (call cli_arg (u32 6)))
+    (let target (call cli_add (call cli_add formatted id) name)
+      (call status (call perform (call cli_add (call cli_add target caller) side) (bytes 8192 "-") (bytes 8192 "-"))))))))))
 
 (fn clear (export)
   (contract
@@ -458,32 +529,69 @@
     (let meta (call io_lookup (call io_cwd) file)
       (if (and (field meta valid) (eq (field meta size_hi) (u32 0))) (field meta size_lo) (u32 4294967295)))))
 
+(fn grouped (export)
+  (contract
+    (in (text (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (gt (len text) (add (call until text (u32 0) 10) (u32 1)))))
+
+(fn emit_group (export)
+  (contract
+    (in (fd u32) (text (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let group (call grouped text)
+      (and (or (not group) (call cli_print fd (bytes 8192 "(\n")))
+        (and
+          (loop (ok true) (i (range (div (add (len text) (u32 8191)) (u32 8192))))
+            (let pos (mul i (u32 8192))
+            (let rest (sub (len text) pos)
+            (let n (if (gt rest (u32 8192)) (u32 8192) rest)
+            (let blank (fill u8 8192 0)
+              (if (call io_write fd (copy blank 0 (view text pos n)) n)
+                (next ok) (stop false))))))
+            (finish ok))
+          (or (not group) (call cli_print fd (bytes 8192 ")\n"))))))))
+
 (fn request (export)
+  (contract
+    (in (fd u32) (left (view u8)) (right (view u8)) (both bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (let calls (or (call grouped left) (call grouped right))
+    (let loops (or (call has_loop left) (call has_loop right))
+      (and (gt (len left) (u32 0))
+      (and (or (not both) (gt (len right) (u32 0)))
+      (and (call cli_print fd (call request_header calls loops))
+      (and (call emit_group fd left)
+           (or (not both) (call emit_group fd right))))))))))
+
+(fn write_request (export)
   (contract
     (in (group (array u8 8192)) (both bool))
     (out bool) (require true) (ensure true))
   (body
-    (let keywords (bytes 8192 "bool u8 u32 true false result let if not and or eq le gt add sub band bor bxor bnot shl shr convert as use mul div rem")
-    (let awk (call set_variable (call cli_cmd (bytes 8192 "awk")) (bytes 8192 "keywords=") keywords)
-    (let mode (call set_variable awk (bytes 8192 "both=") (call flag both))
-    (let left (call cli_add (call script mode (bytes 8192 "request.awk")) group)
-      (and (call clear (bytes 8192 "request"))
-        (call succeeded (if both (call cli_add left (bytes 8192 "draft.group")) left) (bytes 8192 "-") (bytes 8192 "request")))))))))
+    (let left (call read_program group)
+    (let right (if both (call read_program (bytes 8192 "draft.group")) (pair (fill u8 1048576 0) (u32 0)))
+      (if (not (call clear (bytes 8192 "request"))) false
+        (let fd (call io_open (call io_cwd) (bytes 8192 "request") (u32 2))
+        (let ok (call request fd (view (first left) 0 (second left)) (view (first right) 0 (second right)) both)
+          (and (call io_close fd) ok))))))))
 
 (fn worker (export)
   (contract
     (in (group (array u8 8192)) (both bool) (json bool) (batch bool))
     (out u8) (require true) (ensure true))
   (body
-    (if (not (call request group both)) 2
+    (if (not (call write_request group both)) 2
       (if (gt (call size (bytes 8192 "request")) (u32 65536))
         (call unknown json batch (bytes 8192 "input_limit") (bytes 8192 "The selected source exceeds the checker's input limit."))
-        (if (not (and (call clear (bytes 8192 "result")) (call succeeded (call cli_cmd (call cli_join (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD")) (bytes 8192 "scalar"))) (bytes 8192 "request") (bytes 8192 "result"))))
-          (call unknown json batch (bytes 8192 "checker_error") (bytes 8192 "The checker stopped without a result."))
-          (if (not (eq (call size (bytes 8192 "result")) (u32 452)))
-            (call unknown json batch (bytes 8192 "checker_error") (bytes 8192 "The checker returned an incomplete response."))
-            (let od (call cli_add (call cli_add (call cli_add (call cli_cmd (bytes 8192 "od")) (bytes 8192 "-An")) (bytes 8192 "-v")) (bytes 8192 "-tu4"))
-              (if (and (call clear (bytes 8192 "words")) (call succeeded od (bytes 8192 "result") (bytes 8192 "words"))) 0 2))))))))
+        (let exe (call cli_join (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD")) (bytes 8192 "scalar"))
+          (if (not (and (call clear (bytes 8192 "result")) (call succeeded (call cli_cmd exe) (bytes 8192 "request") (bytes 8192 "result"))))
+            (call unknown json batch (bytes 8192 "checker_error") (bytes 8192 "The checker stopped without a result."))
+            (if (eq (call size (bytes 8192 "result")) (u32 452)) 0
+              (call unknown json batch (bytes 8192 "checker_error") (bytes 8192 "The checker returned an incomplete response.")))))))))
 
 (fn helper (export)
   (contract

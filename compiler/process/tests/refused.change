@@ -1,0 +1,18 @@
+(change SNAPSHOT
+  (set io_resize
+    (body (and (le count (u32 2)) (eq (call io_request (u32 25) id count) (u32 0)))))
+  (set entry
+    (body
+      (let ok
+        (match (call io_buffer_open (u32 513))
+          (none false)
+          ((some id)
+            (and (call io_buffer_extend id (fill u8 8192 65) (u32 512))
+            (and (not (call io_buffer_push id 66))
+            (and (call has_length id (u32 512))
+            (and (call has_byte id (u32 511) 65)
+            (and (call io_buffer_truncate id (u32 511))
+            (and (call io_buffer_push id 67)
+            (and (call has_byte id (u32 511) 67)
+                 (call io_buffer_close id))))))))))
+        (pair (if ok 0 1) (pair input (u32 0)))))))

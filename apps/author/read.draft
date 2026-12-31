@@ -208,14 +208,10 @@
   (contract (in (src (array u8 8192)) (dst (array u8 8192)) (prepare bool))
     (out bool) (require true) (ensure true))
   (body
-    (let awk (call cli_cmd (bytes 8192 "awk"))
-    (let start
-      (if prepare
-        (call cli_add (call cli_add awk (bytes 8192 "-v")) (bytes 8192 "prepare=1"))
-        awk)
-    (let forms (call cli_add (call cli_add start (bytes 8192 "-f")) (call sibling (bytes 8192 "forms.awk")))
-    (let args (call cli_add (call cli_add forms (bytes 8192 "-f")) (call sibling (bytes 8192 "declarations.awk")))
-      (eq (call cli_run args src dst (bytes 8192 "-")) (u32 0))))))))
+    (let worker (call cli_cmd (call sibling (bytes 8192 "apace-declarations")))
+    (let mode (if prepare (bytes 8192 "prepare") (bytes 8192 "lower"))
+    (let args (call cli_add (call cli_add worker mode) src)
+      (eq (call cli_run args (bytes 8192 "-") dst (bytes 8192 "-")) (u32 0)))))))
 
 (fn specialize_source (export)
   (contract (in (source (array u8 8192)) (layout bool)) (out bool) (require true) (ensure true))

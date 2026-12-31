@@ -1,47 +1,67 @@
 # Apace B for Apple silicon
 
-Use the resulting `mac2` to [build compiler C](../c/readme.md) for ongoing compiler work.
+Use [compiler C](../c/readme.md) for ongoing compiler work. The first build produces `.build/c2`. You can also rebuild Mac compiler B and use the resulting `mac2` to check C2.
 
 The [front end](frontend.apace), [little-endian word operations](words.apace), [memory passes](memory.apace), [layout passes](layout.apace), [optimizer](optimize.apace), [arm64 backend](arm64.apace) and [Mach-O writer](macho.apace) are Apace definitions for compiler B. The compiler reads one canonical Apace stream on stdin and emits a relocatable object on stdout. See the [target notes](../../docs/macos.md) for the calling convention and object layout.
 
-For the first build, use [a local Linux container](#first-build-with-docker) or [a separate Linux host](#rebuild-from-linux-b2). If you already have a trusted [native compiler](#rebuild-on-the-mac), you can rebuild entirely on Apple silicon. Run the commands from the repository root. Use Python 3.9 or later on each host. The Mac steps also use Apple's command line tools.
+For the first build, use [a local Linux container](#first-build-with-docker) or [a separate Linux host](#rebuild-from-linux-b2). If you already have a trusted [native compiler](#rebuild-on-the-mac), you can rebuild entirely on Apple silicon. Run the commands from the repository root. The Mac steps use Apple’s command line tools. On Linux, use a C compiler, assembler, linker, glibc and standard Unix tools including `sha256sum`, `grep`, `sort` and `cmp`.
 
 ## First build with Docker
 
-Read the [development seed trust assumptions](../../bootstrap/seed/0/readme.md) first. Use a trusted checkout and a trusted local Linux x86-64 image with Python 3.9 or later. The bootstrap uses only the Python standard library.
+Read the [development seed trust assumptions](../../bootstrap/seed/0/readme.md) first. Use a trusted checkout and a trusted local Linux x86-64 image with the tools above. Set `image` to its name. The container reads the checkout and writes to a separate private directory. It runs without network access.
 
 ```sh
 set -eu
-work=$(compiler/macos/bootstrap.py python:3.13-slim)
-c=$(compiler/c/build.py native "$work/mac2")
-apps/author/build.py "$c/c2"
+mkdir -m 700 .build
+linux=$(mktemp -d)
+docker run --rm --pull=never --platform linux/amd64 --network none \
+  -v "$PWD:/src:ro" -v "$linux:/src/.build" -w /src "$image" \
+  cc -O2 -o .build/start bootstrap/start.c
+docker run --rm --pull=never --platform linux/amd64 --network none \
+  -v "$PWD:/src:ro" -v "$linux:/src/.build" -w /src "$image" .build/start
+docker run --rm --pull=never --platform linux/amd64 --network none \
+  -v "$PWD:/src:ro" -v "$linux:/src/.build" -w /src "$image" .build/setup cross
+cp "$linux/c0.o" .build/c0.o
+cc -O2 -o .build/start bootstrap/start.c
+.build/start
+.build/setup
+```
+
+The [startup adapter](../../bootstrap/start.c) checks the cross-compiled object before linking it on the Mac. You can now use `.build/c2` directly. Continue in the same terminal to repeat the full B2 bootstrap, run the target checks and rebuild C2 from the resulting Mac compiler.
+
+```sh
+work=$(.build/bootstrap "$image")
+c=$(.build/c native "$work/mac2")
+.build/build-author "$c/c2"
 apps/author/apace-author scalar "$work/mac.apace" log_base
 ```
 
-[bootstrap.py](bootstrap.py) uses the local Docker engine with Linux amd64 support. It never pulls the image. It copies the required inputs into a private read-only mount, disables container networking and rebuilds the seed, B2 and the cross compiler. A separate temporary mount carries the assembled source and object files back to the Mac. The script then runs the same native rebuild and target checks described below. If you have a different local image, pass its name instead.
+[`.build/bootstrap`](bootstrap.draft) uses the local Docker engine with Linux amd64 support. It never pulls the image. It copies the required inputs into a private read-only mount, disables container networking and rebuilds the seed, B2 and the cross compiler. A separate temporary mount carries the assembled source and object files back to the Mac. The command then runs the same native rebuild and target checks described below.
 
 ## Rebuild from Linux B2
 
 Read the [development seed trust assumptions](../../bootstrap/seed/0/readme.md) first. Use a trusted checkout and an isolated Linux x86-64 environment with no network, secrets or writable source tree. Keep a private executable temporary directory available on each host. Stop on the first failure.
 
-On Linux, run the [B2 rebuild](../readme.md#rebuild-from-source) and build the cross compiler. If you already have the verified B2 directory in `b`, start at the `cross` assignment.
+On Linux, [build the tools](../../readme.md#build-the-tools), run the [B2 rebuild](../readme.md#rebuild-from-source) and build the cross compiler. If you already have the verified B2 directory in `b`, start at the `cross` assignment.
 
 ```sh
 set -eu
-linux_work=$(compiler/build.py)
+linux_work=$(.build/compiler)
 b="$linux_work/compiler"
-cross=$(compiler/macos/build.py cross "$b/b2")
+cross=$(.build/macos cross "$b/b2")
 printf '%s\n' "$cross"
 ```
 
-[build.py](build.py) checks the inputs, assembled source, B2 and cross compiler against their saved digests. It runs the [compiler diagnostic checks](../tests/diagnostics.py) and emits the first Mac compiler object and 16 reference objects. Transfer the **entire printed directory** to a private location on the Mac. It contains `mac.apace`, `mac0.o` and the `*.cross.o` files. The Linux executables stay on Linux.
+The [builder](build.draft) checks the inputs, assembled source, B2 and cross compiler against their saved digests. It runs the [compiler diagnostic checks](../tests/diagnostics.draft) and emits the first Mac compiler object and 16 reference objects. Transfer the **entire printed directory** to a private location on the Mac. It contains `mac.apace`, `mac0.o` and the `*.cross.o` files. The Linux executables stay on Linux.
 
-On the Mac, use the same source revision. Set `cross` to the transferred directory and run the following.
+If the Mac has no Apace compiler yet, also run `.build/c cross "$b/b2"` on Linux. Transfer `c0.o` from the printed directory. In the same source revision on the Mac, create a private `.build` directory, place `c0.o` there and run the last three commands from [the Docker example](#first-build-with-docker), starting with `cc -O2 -o .build/start bootstrap/start.c`.
+
+On the Mac, set `cross` to the transferred directory and run the following.
 
 ```sh
 set -eu
-work=$(compiler/macos/build.py bootstrap "$cross")
-compiler/macos/tests/run.py "$work/mac2"
+work=$(.build/macos bootstrap "$cross")
+.build/macos-tests "$work/mac2"
 printf '%s\n' "$work/mac2"
 ```
 
@@ -49,12 +69,12 @@ The Mac assembles the source again and compares it with the transferred copy. It
 
 ## Rebuild on the Mac
 
-Set `prior` to the path of a trusted native Apace B compiler. For example, after the bootstrap above, use `prior="$work/mac0"`.
+[Build the tools](../../readme.md#build-the-tools) and set `prior` to the path of a trusted native Apace B compiler. For example, after the bootstrap above, use `prior="$work/mac0"`.
 
 ```sh
 set -eu
-work=$(compiler/macos/build.py native "$prior")
-compiler/macos/tests/run.py "$work/mac2"
+work=$(.build/macos native "$prior")
+.build/macos-tests "$work/mac2"
 printf '%s\n' "$work/mac2"
 ```
 
@@ -72,7 +92,7 @@ Keep `work` from either rebuild above. Build C2 from the verified Mac compiler t
 set -eu
 umask 077
 out=$(mktemp -d /tmp/apace-run.XXXXXXXX)
-c=$(compiler/c/build.py native "$work/mac2")
+c=$(.build/c native "$work/mac2")
 "$c/c2" < apps/inspect/inspect.apace > "$out/apace-inspect.o"
 xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign "$out/apace-inspect.o" -o "$out/apace-inspect"
 codesign --verify --strict "$out/apace-inspect"
@@ -88,12 +108,12 @@ To inspect the compiler with [apace-author](../../apps/author/readme.md), use `"
 ```sh
 set -eu
 out=$(mktemp -d /tmp/apace-source.XXXXXXXX)
-compiler/macos/build.py assemble > "$out/mac.apace"
+.build/macos assemble > "$out/mac.apace"
 apps/author/apace-author list "$out/mac.apace"
 apps/author/apace-author focus "$out/mac.apace" resolve_names
 ```
 
-B reads one canonical stream. The [build](build.py) takes five shared helpers from [Linux B](../b.apace) and combines them with the [Mac driver](driver.apace), front end, optimizer and emitter. It sorts the definitions by ID with the stream header first. The [input manifest](sha256sums) and the digest of the assembled source guard against unintended changes.
+B reads one canonical stream. The [build](build.draft) takes five shared helpers from [Linux B](../b.apace) and combines them with the [Mac driver](driver.apace), front end, optimizer and emitter. It sorts the definitions by ID with the stream header first. The [input manifest](sha256sums) and the digest of the assembled source guard against unintended changes.
 
 Edit these passes directly in [frontend.apace](frontend.apace). The process target uses [compiler C](../c/readme.md).
 
@@ -103,11 +123,11 @@ Edit these passes directly in [frontend.apace](frontend.apace). The process targ
 
 For the pinned build, `apace-author focus` prints 5,028 bytes for `check_grammar`, 11,166 for `resolve_names` and 1,379 for `type_schedule`. The remaining `compile` focus is 241,255 bytes. To repeat the measurement after a change, run `apps/author/apace-author focus "$out/mac.apace" resolve_names | wc -c` for each label.
 
-For local edits, `compiler/macos/build.py assemble --draft` prints the current stream without checking digests. This mode only emits source. Keep the original file boundaries when applying edits.
+For local edits, `.build/macos assemble --draft` prints the current stream without checking digests. This mode only emits source. Keep the original file boundaries when applying edits.
 
 ## Target checks
 
-Run [tests/run.py](tests/run.py) with a native compiler path. It checks 15 exact diagnostics and runs the [shared B fixtures](../tests/fixtures.py). It compiles the bootstrap tools for the Mac and uses them to reproduce both original plans and Linux executables. A Mac build of [Linux B](../b.apace) must regenerate the pinned B2 executable. Finally the script checks the 16 target fixtures below. For full-size streams, run the separate [inspector tests](../../apps/inspect/tests/readme.md).
+Run [`.build/macos-tests`](tests/run.draft) with a native compiler path. It checks 15 exact diagnostics and runs the [shared B fixtures](../tests/fixtures.draft). It compiles the bootstrap tools for the Mac and uses them to reproduce both original plans and Linux executables. A Mac build of [Linux B](../b.apace) must regenerate the pinned B2 executable. Finally the command checks the 16 target fixtures below. For full-size streams, run the separate [inspector tests](../../apps/inspect/tests/readme.md).
 
 [Branches](tests/branches.apace) checks a slot at offset 65,536 and both directions of a 2 MiB transfer, including the conditional skip and branch PC. It also checks the first out-of-range word on each side of the signed 19-bit displacement and the encoding of a short conditional branch. The test uses zero-length input and output. [Exits](tests/exits.apace) selects normalized status, length, contract, multiplication and bounds failures by input byte.
 
@@ -123,7 +143,7 @@ The same fixture checks the last partial word of a byte fill. Five bytes at offs
 
 [Widths and registers](tests/speed.apace) compares the size calculation against all 63 row encodings. It also checks the exact encodings of a leaf return, a register addition and a branch on equality. It covers both branch widths, prologues, short copies, literal pools through 64 words, the 64-row lookahead limit and loops with and without calls or nesting. It checks frame selection, the first and last base registers, large immediates and the fallback for unselected regions. [Appends](tests/append.apace) checks nested writes, preserved input and tail words, a full buffer, a different precondition and a failing guarantee.
 
-[Transfers](tests/transfers.apace) changes two different bytes through a borrowed parameter and keeps both results live. The test compares every output byte for 31–48 words and 1,048,577 words, including all 16 possible tail lengths. The [width checks](tests/speed.apace) also exercise nearby addresses and both sides of the loop counter’s 16-bit boundary. The [scalar reference tests](../../verification/scalar/tests/references.py) compare the width formula and the overlap test against independent definitions on every input.
+[Transfers](tests/transfers.apace) changes two different bytes through a borrowed parameter and keeps both results live. The test compares every output byte for 31–48 words and 1,048,577 words, including all 16 possible tail lengths. The [width checks](tests/speed.apace) also exercise nearby addresses and both sides of the loop counter’s 16-bit boundary. The [scalar reference tests](../../verification/scalar/tests/references.draft) compare the width formula and the overlap test against independent definitions on every input.
 
 [Fills](tests/fills.apace) checks a byte and a word initializer supplied at runtime. It compares every byte and word across the 32-byte boundary and all tail lengths, plus an 8 KiB buffer and a loop with more than 65,535 iterations. The [width checks](tests/speed.apace) also cover byte and word fills, zero clears and the suffix after a literal pool.
 
@@ -218,7 +238,7 @@ To generate that input, build [apace-author](../../apps/author/readme.md#build) 
 
 ```sh
 set -eu
-compiler/macos/measure.py --chain 1023 > "$work/chain.draft"
+.build/measure --chain 1023 > "$work/chain.draft"
 apps/author/apace-author init "$work/chain.draft" > "$work/chain.apace"
 ```
 
@@ -265,10 +285,10 @@ On the 179,002-byte input, the number of consecutive `cset w9`, `str w9`, `cbz w
 
 ### Repeat the measurements
 
-Run the [measurement tool](measure.py) on Apple silicon from the repository root. Supply the same canonical source paths to both compilers. The self-build and target tests verify their output separately.
+Run the [measurement tool](measure.draft) on Apple silicon from the repository root. Supply the same canonical source paths to both compilers. The self-build and target tests verify their output separately.
 
 ```sh
-compiler/macos/measure.py "$c/c2" docs/fixtures/reverse.apace apps/inspect/inspect.apace "$work/mac.apace"
+.build/measure "$c/c2" docs/fixtures/reverse.apace apps/inspect/inspect.apace "$work/mac.apace"
 ```
 
 For a comparison, add `--prior PATH_TO_PREVIOUS_COMPILER`. To include the [generated chain](#indexed-call-sites), append `"$work/chain.apace"` to the source list. Use `"$work/mac2"` as the compiler to reproduce the historical B measurements.

@@ -1,0 +1,247 @@
+(apace 0)
+
+(fn invoke (export)
+  (contract
+    (in (cmd (pair (array u8 8192) u32)) (src (array u8 8192)) (dst (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let status (call cli_run cmd src dst (bytes 8192 "-"))
+      (if (eq status (u32 0)) true
+        (let message (call cli_print (u32 2) (bytes 8192 "Test command failed: "))
+        (let command (call cli_print (u32 2) (first cmd))
+        (let detail (if (eq status (u32 4294967295))
+                      (bytes 8192 " (could not run)\n")
+                      (call cli_cat (bytes 8192 " (status ")
+                        (call cli_cat (call cli_num status) (bytes 8192 ")\n"))))
+        (let written (call cli_print (u32 2) detail)
+          false))))))))
+
+(fn execute (export)
+  (contract (in (cmd (pair (array u8 8192) u32))) (out bool) (require true) (ensure true))
+  (body (call invoke cmd (bytes 8192 "/dev/null") (bytes 8192 "-"))))
+
+(fn command (export)
+  (contract (in (name (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call cli_cmd (call cli_join (bytes 8192 ".build") name))))
+
+(fn run_test (export)
+  (contract (in (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call execute (call command name))))
+
+(fn run_with (export)
+  (contract (in (name (array u8 8192)) (arg (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call execute (call cli_add (call command name) arg))))
+
+(fn author_tests (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call run_test (bytes 8192 "author-run"))
+    (and (call run_test (bytes 8192 "author-bytes"))
+    (and (call run_test (bytes 8192 "author-diagnose"))
+    (and (call run_test (bytes 8192 "author-project"))
+    (and (call run_test (bytes 8192 "author-selection"))
+    (and (call run_test (bytes 8192 "author-tasks"))
+    (and (call run_test (bytes 8192 "test-package"))
+         (call run_test (bytes 8192 "adoption")))))))))))
+
+(fn apx_tests (export)
+  (contract (in (dir (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let tools (call cli_join dir (bytes 8192 "images"))
+      (and (call run_with (bytes 8192 "build-apx") tools)
+      (and (call run_with (bytes 8192 "build-inspect") (call cli_join tools (bytes 8192 "apace-inspect")))
+      (and (call run_with (bytes 8192 "test-apx") tools)
+           (call run_with (bytes 8192 "test-apx-limits") tools)))))))
+
+(fn process_tests (export)
+  (contract (in (dir (array u8 8192)) (compiler (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let tools (call cli_join dir (bytes 8192 "process tools"))
+    (let native (if (call io_darwin) (bytes 8192 "process-macos") (bytes 8192 "process-linux"))
+    (let image (call cli_join tools (bytes 8192 "lib/compiler"))
+      (and (call execute (call cli_add (call cli_add (call command (bytes 8192 "build-process")) compiler) tools))
+      (and (call execute (call cli_add (call cli_add (call command (bytes 8192 "process-tests")) compiler) tools))
+      (and (call run_with (bytes 8192 "test-inspect-process") tools)
+           (call execute (call cli_add (call cli_add (call command native) image) compiler))))))))))
+
+(fn build_verifier (export)
+  (contract
+    (in (dir (array u8 8192)) (source (array u8 8192)) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let exe (call cli_join dir name)
+    (let text (call cli_cat exe (bytes 8192 ".apace"))
+    (let cat (pair (bytes 8192 "/bin/cat\x00verification/core.apace") (u32 2))
+    (let build (pair (bytes 8192 "apps/author/apace-author\x00build") (u32 2))
+      (and (call invoke (call cli_add cat source) (bytes 8192 "/dev/null") text)
+           (call execute (call cli_add (call cli_add build text) exe)))))))))
+
+(fn verification_tests (export)
+  (contract (in (dir (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let workers (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD"))
+    (let check (call cli_join workers (bytes 8192 "check"))
+      (and (call execute (call cli_add (call cli_add (call cli_cmd (bytes 8192 "/bin/cp")) check) dir))
+      (and (call build_verifier dir (bytes 8192 "verification/evaluate.apace") (bytes 8192 "evaluate"))
+      (and (call build_verifier dir (bytes 8192 "verification/tests/oracle.apace") (bytes 8192 "oracle"))
+      (and (call run_with (bytes 8192 "verification-tests") dir)
+      (and (call run_test (bytes 8192 "scalar-run"))
+      (and (call run_test (bytes 8192 "scalar-product"))
+      (and (call run_test (bytes 8192 "scalar-application"))
+           (call run_test (bytes 8192 "verification-translation")))))))))))))
+
+(fn fixture (export)
+  (contract (in (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_print (u32 1) (call cli_cat (bytes 8192 "Checking ") (call cli_cat name (bytes 8192 "\n"))))
+         (call run_test (call cli_cat (bytes 8192 "fixture-") name)))))
+
+(fn examples (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call fixture (bytes 8192 "trust"))
+    (and (call fixture (bytes 8192 "release"))
+    (and (call fixture (bytes 8192 "service"))
+    (and (call fixture (bytes 8192 "service-release"))
+    (and (call fixture (bytes 8192 "installer"))
+    (and (call fixture (bytes 8192 "host"))
+    (and (call fixture (bytes 8192 "provider"))
+    (and (call fixture (bytes 8192 "host-evidence"))
+         (call fixture (bytes 8192 "recovery"))))))))))))
+
+(fn suite_name (export)
+  (contract (in (index u32)) (out (array u8 8192)) (require (gt (u32 8) index)) (ensure true))
+  (body
+    (if (eq index (u32 0)) (bytes 8192 "author")
+    (if (eq index (u32 1)) (bytes 8192 "inspect")
+    (if (eq index (u32 2)) (bytes 8192 "apx")
+    (if (eq index (u32 3)) (bytes 8192 "verification")
+    (if (eq index (u32 4)) (bytes 8192 "examples")
+    (if (eq index (u32 5)) (bytes 8192 "conformance")
+    (if (eq index (u32 6)) (bytes 8192 "process")
+      (bytes 8192 "tools"))))))))))
+
+(fn selected (export)
+  (contract (in (pos u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq (call io_argc) (u32 2)) pos
+      (let name (call cli_arg (add pos (u32 2)))
+        (loop (bad (u32 8)) (i (range (u32 8)))
+          (if (call cli_eq name (call suite_name i)) (stop i) (next bad))
+          (finish bad))))))
+
+(fn run_suite (export)
+  (contract
+    (in (index u32) (dir (array u8 8192)) (compiler (array u8 8192)))
+    (out bool) (require (gt (u32 8) index)) (ensure true))
+  (body
+    (let line (call cli_cat (bytes 8192 "\nRunning ") (call cli_cat (call suite_name index) (bytes 8192 "\n")))
+      (and (call cli_print (u32 1) line)
+        (if (eq index (u32 0)) (call author_tests)
+        (if (eq index (u32 1)) (call run_test (bytes 8192 "test-inspect"))
+        (if (eq index (u32 2)) (call apx_tests dir)
+        (if (eq index (u32 3)) (call verification_tests dir)
+        (if (eq index (u32 4)) (call examples)
+        (if (eq index (u32 5))
+          (and (call run_with (bytes 8192 "conformance") compiler)
+               (call run_test (bytes 8192 "verification-execution")))
+        (if (eq index (u32 6)) (call process_tests dir compiler)
+          (call run_with (bytes 8192 "test-tools") compiler))))))))))))
+
+(fn cleanup (export)
+  (contract (in (dir (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (and (eq (at dir 0) 47) (gt (call cli_len dir) (u32 23)))
+         (call execute (call cli_add (pair (bytes 8192 "/bin/rm\x00-rf") (u32 2)) dir)))))
+
+(fn run_suites (export)
+  (contract
+    (in (work (array u8 8192)) (compiler (array u8 8192)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range count))
+      (let dir (call cli_temp work)
+        (if (eq (at dir 0) 0) (stop false)
+          (let passed (call run_suite (call selected i) dir compiler)
+            (if (and (call cleanup dir) passed) (next ok) (stop false)))))
+      (finish ok))))
+
+(fn copy_sources (export)
+  (contract
+    (in (root (array u8 8192)) (work (array u8 8192)) (tree (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let archive (call cli_join work (bytes 8192 "sources.tar"))
+    (let create (pair (bytes 8192 "/usr/bin/tar\x00--exclude=.build\x00--exclude=__pycache__\x00--exclude=.apace.*\x00-cf\x00-\x00apps\x00bootstrap\x00compiler\x00docs\x00stdlib\x00tests\x00verification\x00license.md\x00readme.md\x00AGENTS.md") (u32 16))
+    (let extract (call cli_add (pair (bytes 8192 "/usr/bin/tar\x00-xf\x00-\x00-C") (u32 4)) tree)
+    (let commands (call cli_join root (bytes 8192 ".build"))
+    (let link (call cli_add (pair (bytes 8192 "/bin/ln\x00-s") (u32 2)) commands)
+      (and (call io_mkdir (call io_cwd) tree (u32 448))
+      (and (call invoke create (bytes 8192 "/dev/null") archive)
+      (and (call invoke extract archive (bytes 8192 "-"))
+      (and (call io_unlink (call io_cwd) archive false)
+           (call execute (call cli_add link (call cli_join tree (bytes 8192 ".build")))))))))))))))
+
+(fn test_tree (export)
+  (contract
+    (in (root (array u8 8192)) (work (array u8 8192)) (compiler (array u8 8192)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let tree (call cli_join work (bytes 8192 "src"))
+      (and (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+      (and (call io_setenv (bytes 8192 "COPYFILE_DISABLE") (bytes 8192 "1"))
+      (and (call io_setenv (bytes 8192 "TAR_OPTIONS") (bytes 8192 ""))
+      (and (call io_setenv (bytes 8192 "TMPDIR") work)
+      (and (call io_setenv (bytes 8192 "APACE_AUTHOR_BUILD") (call cli_join work (bytes 8192 "tools")))
+      (and (call io_setenv (bytes 8192 "APACE_TASK_DIR") (call cli_join work (bytes 8192 "tasks")))
+      (and (call copy_sources root work tree)
+      (and (call io_chdir tree)
+      (and (call run_with (bytes 8192 "build-author") compiler)
+           (call run_suites work compiler count)))))))))))))
+
+(fn test_main (export)
+  (contract
+    (in (root (array u8 8192)) (path (array u8 8192)) (count u32))
+    (out u8) (require true) (ensure true))
+  (body
+    (let compiler (if (eq (at path 0) 47) path (call cli_join root path))
+    (let work (call cli_temp (bytes 8192 ""))
+      (if (eq (at work 0) 0)
+        (let shown (call cli_print (u32 2) (bytes 8192 "Could not create a private test directory.\n")) 1)
+        (let ok (call test_tree root work compiler count)
+        (let back (call io_chdir root)
+        (let clean (call cleanup work)
+          (if (and ok (and back clean))
+            (let shown (call cli_print (u32 1) (bytes 8192 "All requested suites passed.\n")) 0)
+            1)))))))))
+
+(fn usage (export)
+  (contract (in (help bool)) (out u8) (require true) (ensure true))
+  (body
+    (let printed (call cli_print (if help (u32 1) (u32 2))
+      (bytes 8192 "Usage: .build/test COMPILER_C [author|inspect|apx|verification|examples|conformance|process|tools] ...\n"))
+      (if help 0 2))))
+
+(fn main (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let argc (call io_argc)
+      (if (gt (u32 2) argc) (call usage false)
+        (let path (call cli_arg (u32 1))
+        (let count (if (eq argc (u32 2)) (u32 6) (sub argc (u32 2)))
+        (let root (call io_getcwd)
+          (if (or (call cli_eq path (bytes 8192 "--help")) (call cli_eq path (bytes 8192 "-h")))
+            (call usage true)
+            (if (and (and (gt (call cli_len path) (u32 0))
+                     (and (le (second root) (u32 8170)) (le (add (second root) (call cli_len path)) (u32 8189))))
+                     (loop (ok true) (i (range count))
+                       (if (gt (u32 8) (call selected i)) (next ok) (stop false))
+                       (finish ok)))
+              (call test_main (first root) path count)
+              (call usage false))))))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (call main) (pair input (u32 0)))))

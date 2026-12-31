@@ -1,0 +1,343 @@
+(apace 0)
+
+(fn cv_text_type (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(type text (shape (record (data (slice u8)))))")))
+
+(fn cv_text (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(make $text (data (freeze (edit (bytes 2 \"ok\") 513))))")))
+
+(fn cv_duo (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(type duo (shape (record (tag u8) (left (vector u8)) (right (vector u8)))))")))
+
+(fn cv_new_duo (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (bytes 8192 "(make $duo (tag 7) (left (edit (bytes 1 \"a\") 1)) (right (edit (bytes 1 \"b\") 1)))")))
+
+(fn cv_reader (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_cat (bytes 8192 "(fn check_read (export) (contract (in (s (slice u8)) (ok bool)) (out bool) (require true) (ensure ")
+                  (bytes 8192 "true)) (body (and ok (eq (at s 0) 111))))"))))
+
+(fn cv_repack (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_init (bytes 8192 "compiler/c/collections/records.draft"))
+    (and (call cv_check (u32 1536))
+    (and (call cv_reject (u32 1535) (bytes 8192 "1536 bytes"))
+    (and (call cv_run (u32 1536) (bytes 8192 "records") (bytes 8192 "abc\n"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let original ")
+           (call cli_cat (call cv_new_duo)
+           (call cli_cat (bytes 8192 " (let d (if true (call keep original) original) (unpack (n a b) d (let ok (and (eq n 7) (and (eq ")
+                         (bytes 8192 "(load a 0) 97) (eq (load b 0) 98))) (discard a (discard b ok))))))"))))
+           (call cli_cat (call cv_duo)
+           (call cli_cat (bytes 8192 " (fn keep (export) (contract (in (d $duo)) (out (same d)) (require true) (ensure true)) (body (unpack ")
+                         (bytes 8192 "(n a b) d (make $duo (tag n) (left a) (right b)))))"))))
+    (and (call cv_check (u32 1024))
+         (call cv_run (u32 1024) (bytes 8192 "repack") (fill u8 8192 0))))))))))
+
+(fn cv_record_and_vector (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(unpack (d ids) (call mixed ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (vector u32 1)) (let ok (eq (load (field d left) 0) 97) (discard d (discard ids ok))))")))
+           (call cli_cat (call cv_duo)
+           (call cli_cat (bytes 8192 " (fn mixed (export) (contract (in (d $duo) (idx (vector u32))) (out (pair (same d) (same idx))) ")
+           (call cli_cat (bytes 8192 "(require true) (ensure (eq (limit (field (first result) left)) (limit (field d left))))) (body (pair ")
+                         (bytes 8192 "d idx)))")))))
+    (and (call cv_check (u32 1536))
+         (call cv_run (u32 1536) (bytes 8192 "mixed_record") (fill u8 8192 0))))))
+
+(fn cv_distinct_inputs (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(unpack (a b) (call together ")
+           (call cli_cat (call cv_new_duo)
+           (call cli_cat (bytes 8192 " ")
+           (call cli_cat (call cv_new_duo)
+           (call cli_cat (bytes 8192 ") (let ok (and (eq (load (field a left) 0) 33) (eq (load (field b left) 0) 55)) (discard a (discard b ")
+                         (bytes 8192 "ok))))"))))))
+           (call cli_cat (call cv_duo)
+           (call cli_cat (bytes 8192 " (fn together (export) (contract (in (d $duo) (e $duo)) (out (pair (same d) (same e))) (require true) ")
+           (call cli_cat (bytes 8192 "(ensure (and (eq (field (second result) tag) (field e tag)) (eq (len (field (first result) left)) ")
+           (call cli_cat (bytes 8192 "(len (field d left)))))) (body (unpack (tag a b) d (unpack (n x y) e (pair (make $duo (tag tag) (left ")
+                         (bytes 8192 "(store a 0 33)) (right b)) (make $duo (tag n) (left (store x 0 55)) (right y)))))))"))))))
+    (and (call cv_check (u32 2048))
+    (and (call cv_run (u32 2048) (bytes 8192 "two_records") (fill u8 8192 0))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (call cv_duo)
+           (call cli_cat (bytes 8192 " (fn together (export) (contract (in (d $duo) (e $duo)) (out (pair (same d) (same e))) (require true) ")
+           (call cli_cat (bytes 8192 "(ensure (and (eq (field (second result) tag) (field e tag)) (eq (len (field (first result) left)) ")
+           (call cli_cat (bytes 8192 "(len (field d left)))))) (body (unpack (tag a b) d (unpack (n x y) e (pair (make $duo (tag tag) (left ")
+                         (bytes 8192 "(store a 0 33)) (right y)) (make $duo (tag n) (left (store x 0 55)) (right b)))))))"))))))
+    (and (call cv_reject (u32 2048) (bytes 8192 "original owners in parameter order"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (let e (loop (s d) (i (range (u32 0))) (next s) (finish s)) (discard e true)))")))
+           (call cv_duo))
+    (and (call cv_check (u32 1024))
+         (call cv_run (u32 1024) (bytes 8192 "empty_loop") (fill u8 8192 0)))))))))))
+
+(fn cv_whole_record_lifetime (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(discard ")
+           (call cli_cat (call cv_new_duo)
+           (call cli_cat (bytes 8192 " (discard ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " true))")))))
+           (call cv_duo))
+    (and (call cv_check (u32 1024))
+    (and (call cv_run (u32 1024) (bytes 8192 "reuse_record") (fill u8 8192 0))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (let e (loop (s d) (i (range (u32 1))) (stop s) (finish s)) (discard e true)))")))
+           (call cv_duo))
+    (and (call cv_check (u32 1024))
+         (call cv_run (u32 1024) (bytes 8192 "stop_record") (fill u8 8192 0)))))))))
+
+(fn cv_field_moves (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " true)")))
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "Return or discard"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (let e d (discard e (eq (field d tag) 7))))")))
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "already moved"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (discard d (eq (len (field d left)) (u32 0))))")))
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "already moved"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (discard (field d right) true))")))
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "unpack the record"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (borrow (r (field d left) 0 1) (discard d true)))")))
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "borrowed vector"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(unpack (n a) ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (discard a true))")))
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "Bind all 3"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(unpack (n a b) ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (discard b true))")))
+           (call cv_duo))
+         (call cv_reject (u32 1024) (bytes 8192 "Return or discard")))))))))))))))))
+
+(fn cv_field_types (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (discard (make $duo (tag 0) (left v) (right v)) true))")
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "already moved"))
+    (and (call cv_program
+           (bytes 8192 "(discard (make $duo (tag 0) (left (vector u32 1)) (right (vector u8 1))) true)")
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "owned vector of u8"))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (call cv_duo)
+           (call cli_cat (bytes 8192 " (fn keep (export) (contract (in (d $duo)) (out (same d)) (require true) (ensure true)) (body (unpack ")
+                         (bytes 8192 "(n a b) d (make $duo (tag n) (left b) (right a)))))"))))
+    (and (call cv_reject (u32 1024) (bytes 8192 "original input owner"))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (call cv_duo)
+           (call cli_cat (bytes 8192 " (fn keep (export) (contract (in (d $duo)) (out (same d)) (require true) (ensure true)) (body (unpack ")
+                         (bytes 8192 "(n a b) d (make $duo (tag n) (left (discard a (vector u8 1))) (right b)))))"))))
+         (call cv_reject (u32 1024) (bytes 8192 "original input owner")))))))))))
+
+(fn cv_control_flow (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (let e (if true d (unpack (n a b) d (make $duo (tag n) (left b) (right a)))) (discard e true)))")))
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "same owner"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+           (call cli_cat (bytes 8192 " (loop (s d) (i (range (u32 1))) (unpack (n a b) s (next (make $duo (tag n) (left b) (right a)))) ")
+                         (bytes 8192 "(finish (discard s true))))"))))
+           (call cv_duo))
+    (and (call cv_reject (u32 1024) (bytes 8192 "loop's original owner"))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (call cv_duo)
+                         (bytes 8192 " (type hidden (shape (record (inner (option $duo)))))")))
+    (and (call cv_reject (u32 1024) (bytes 8192 "cannot be copied"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let d ")
+           (call cli_cat (call cv_new_duo)
+                         (bytes 8192 " (let bad (fill $duo 2 d) true))")))
+           (call cv_duo))
+         (call cv_reject (u32 1024) (bytes 8192 "cannot be copied")))))))))))
+
+(fn cv_frozen_fields (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let s (freeze (edit (bytes 2 \"ok\") 513)) (let line (make $text (data s)) (unpack (contents) line (eq ")
+                         (bytes 8192 "(at contents 1) 107))))"))
+           (call cv_text_type))
+    (and (call cv_check (u32 1536))
+    (and (call cv_reject (u32 1535) (bytes 8192 "1536 bytes"))
+    (and (call cv_run (u32 1536) (bytes 8192 "frozen_record") (fill u8 8192 0))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let line ")
+           (call cli_cat (call cv_text)
+           (call cli_cat (bytes 8192 " (let dst (fill u8 2 0) (let data (copy dst 0 (field line data)) (let ok (eq (at data 1) 107) ")
+                         (bytes 8192 "(discard line ok)))))"))))
+           (call cv_text_type))
+    (and (call cv_check (u32 1536))
+    (and (call cv_run (u32 1536) (bytes 8192 "copied_record") (fill u8 8192 0))
+    (and (call cv_program
+           (bytes 8192 "(let v (vector u8 1) (borrow (r v 0 0) (discard (make $text (data r)) (discard v true))))")
+           (call cv_text_type))
+    (and (call cv_reject (u32 512) (bytes 8192 "cannot escape"))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let s (freeze (vector u8 1)) (let line (make $text (data s)) (let ok (eq (len s) (u32 0)) (discard ")
+                         (bytes 8192 "line ok))))"))
+           (call cv_text_type))
+         (call cv_reject (u32 512) (bytes 8192 "already moved"))))))))))))))
+
+(fn cv_slice_parameter (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let line ")
+           (call cli_cat (call cv_text)
+                         (bytes 8192 " (let ok (call check_read (field line data) true) (discard line ok)))")))
+           (call cli_cat (call cv_text_type)
+           (call cli_cat (bytes 8192 " ")
+                         (call cv_reader))))
+    (and (call cv_check (u32 1536))
+    (and (call cv_run (u32 1536) (bytes 8192 "read_field") (fill u8 8192 0))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let line ")
+           (call cli_cat (call cv_text)
+                         (bytes 8192 " (call check_read (field line data) (discard line true)))")))
+           (call cli_cat (call cv_text_type)
+           (call cli_cat (bytes 8192 " ")
+                         (call cv_reader))))
+         (call cv_reject (u32 1536) (bytes 8192 "borrowed vector"))))))))
+
+(fn cv_array_fields (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let row (make $packet (header (bytes 2 \"ab\")) (data (vector u8 2))) (let tmp (edit (view (field row ")
+                         (bytes 8192 "header) 0 2) 2) (let ok (eq (load tmp 1) 98) (discard tmp (discard row ok)))))"))
+           (bytes 8192 "(type packet (shape (record (header (array u8 2)) (data (vector u8)))))"))
+    (and (call cv_check (u32 1024))
+         (call cv_run (u32 1024) (bytes 8192 "view_in_record") (fill u8 8192 0))))))
+
+(fn cv_step_cleanup (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(unpack (outer) ")
+           (call cli_cat (call cv_text)
+           (call cli_cat (bytes 8192 " (let last (loop (s 0) (i (range (u32 48))) (unpack (inner) ")
+           (call cli_cat (call cv_text)
+           (call cli_cat (bytes 8192 " (if (gt i (u32 40)) (stop (at inner 1)) (next (at inner 0)))) (finish s)) (and (eq last 107) (eq (at ")
+                         (bytes 8192 "outer 0) 111))))"))))))
+           (call cv_text_type))
+    (and (call cv_check (u32 2560))
+         (call cv_run (u32 2560) (bytes 8192 "cleanup_step") (fill u8 8192 0))))))
+
+(fn cv_factory_instances (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(let a (call new_text 97) (let b (call new_text 98) (unpack (line ok) (call matches a 97) (let good ")
+                         (bytes 8192 "(and ok (eq (at (field b data) 0) 98)) (discard line (discard b good))))))"))
+           (call cli_cat (call cv_text_type)
+           (call cli_cat (bytes 8192 " (fn new_text (export) (contract (in (c u8)) (out $text) (require true) (ensure (eq (len (field ")
+           (call cli_cat (bytes 8192 "result data)) (u32 1)))) (body (make $text (data (freeze (edit (fill u8 1 c) 1)))))) (fn matches ")
+           (call cli_cat (bytes 8192 "(export) (contract (in (line $text) (c u8)) (out (pair (same line) bool)) (require (eq (len (field ")
+           (call cli_cat (bytes 8192 "line data)) (u32 1))) (ensure (eq (len (field (first result) data)) (u32 1)))) (body (let temp (edit ")
+           (call cli_cat (bytes 8192 "(field line data) (len (field line data))) (let same_char (eq (load temp 0) c) (discard temp (pair ")
+                         (bytes 8192 "line same_char))))))"))))))))
+    (and (call cv_check (u32 1536))
+    (and (call cv_reject (u32 1535) (bytes 8192 "1536 bytes"))
+    (and (call cv_run (u32 1536) (bytes 8192 "two_factories") (fill u8 8192 0))
+    (and (call cv_program (bytes 8192 "true")
+           (call cli_cat (call cv_duo)
+           (call cli_cat (bytes 8192 " (fn bad_contract (export) (contract (in (row $duo)) (out (same row)) (require true) (ensure (eq ")
+                         (bytes 8192 "(field (field result left) size) (u32 0)))) (body row))"))))
+         (call cv_reject (u32 1024) (bytes 8192 "Read a collection field with len or limit")))))))))
+
+(fn cv_owner_count (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(discard (make $many (v1 (vector u8 1)) (v2 (vector u8 1)) (v3 (vector u8 1)) (v4 (vector u8 1)) (v5 ")
+           (call cli_cat (bytes 8192 "(vector u8 1)) (v6 (vector u8 1)) (v7 (vector u8 1)) (v8 (vector u8 1)) (v9 (vector u8 1)) (v10 ")
+           (call cli_cat (bytes 8192 "(vector u8 1)) (v11 (vector u8 1)) (v12 (vector u8 1)) (v13 (vector u8 1)) (v14 (vector u8 1)) (v15 ")
+                         (bytes 8192 "(vector u8 1)) (v16 (vector u8 1))) true)"))))
+           (call cli_cat (bytes 8192 "(type many (shape (record (v1 (vector u8)) (v2 (vector u8)) (v3 (vector u8)) (v4 (vector u8)) (v5 ")
+           (call cli_cat (bytes 8192 "(vector u8)) (v6 (vector u8)) (v7 (vector u8)) (v8 (vector u8)) (v9 (vector u8)) (v10 (vector u8)) ")
+           (call cli_cat (bytes 8192 "(v11 (vector u8)) (v12 (vector u8)) (v13 (vector u8)) (v14 (vector u8)) (v15 (vector u8)) (v16 ")
+                         (bytes 8192 "(vector u8)))))")))))
+    (and (call cv_check (u32 8192))
+    (and (call cv_run (u32 8192) (bytes 8192 "many_fields") (fill u8 8192 0))
+    (and (call cv_program
+           (call cli_cat (bytes 8192 "(discard (make $many (v1 (vector u8 1)) (v2 (vector u8 1)) (v3 (vector u8 1)) (v4 (vector u8 1)) (v5 ")
+           (call cli_cat (bytes 8192 "(vector u8 1)) (v6 (vector u8 1)) (v7 (vector u8 1)) (v8 (vector u8 1)) (v9 (vector u8 1)) (v10 ")
+           (call cli_cat (bytes 8192 "(vector u8 1)) (v11 (vector u8 1)) (v12 (vector u8 1)) (v13 (vector u8 1)) (v14 (vector u8 1)) (v15 ")
+                         (bytes 8192 "(vector u8 1)) (v16 (vector u8 1)) (v17 (vector u8 1))) true)"))))
+           (call cli_cat (bytes 8192 "(type many (shape (record (v1 (vector u8)) (v2 (vector u8)) (v3 (vector u8)) (v4 (vector u8)) (v5 ")
+           (call cli_cat (bytes 8192 "(vector u8)) (v6 (vector u8)) (v7 (vector u8)) (v8 (vector u8)) (v9 (vector u8)) (v10 (vector u8)) ")
+           (call cli_cat (bytes 8192 "(v11 (vector u8)) (v12 (vector u8)) (v13 (vector u8)) (v14 (vector u8)) (v15 (vector u8)) (v16 ")
+                         (bytes 8192 "(vector u8)) (v17 (vector u8)))))")))))
+         (call cv_reject (u32 16384) (bytes 8192 "At most 16 owned fields"))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cv_repack)
+    (and (call cv_record_and_vector)
+    (and (call cv_distinct_inputs)
+    (and (call cv_whole_record_lifetime)
+    (and (call cv_field_moves)
+    (and (call cv_field_types)
+    (and (call cv_control_flow)
+    (and (call cv_frozen_fields)
+    (and (call cv_slice_parameter)
+    (and (call cv_array_fields)
+    (and (call cv_step_cleanup)
+    (and (call cv_factory_instances)
+         (call cv_owner_count)))))))))))))))

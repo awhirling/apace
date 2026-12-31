@@ -1,0 +1,592 @@
+(fn instruction (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (call say
+      (bytes
+        8192
+        "Use apace-author to inspect the original and propose a private draft. Compile the draft and verify preservation for all affected callers. Leave the checkout untouched and report your evidence.\n\n"))))
+
+(fn prompts (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and
+      (call say
+        (bytes
+          8192
+          "digit\nIn apps/author/author.apace, rewrite just the lower bound in digit as a strict comparison. Keep the upper bound and contract unchanged.\n"))
+    (and (call instruction)
+    (and
+      (call say
+        (bytes
+          8192
+          "space\nCopy verification/core.apace and verification/check.apace unchanged into one directory. In that split checker, express the tab and newline cases in space as one inclusive range. Preserve the other cases and all file boundaries.\n"))
+    (and (call instruction)
+    (and
+      (call say
+        (bytes
+          8192
+          "fits\nAssemble the inspector with .build/build-inspect --source. In fits, check size before offset. Preserve exact fits and avoid overflow on every input.\n"))
+      (call instruction))))))))
+
+(fn body_for (export)
+  (contract (in (name (array u8 8192)) (retry bool)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call cli_eq name (bytes 8192 "digit"))
+      (bytes 8192 "(and (gt ch 47) (le ch 57))")
+    (if (call cli_eq name (bytes 8192 "space"))
+      (bytes 8192 "(or (or (eq ch 32) (eq ch 13)) (and (le 9 ch) (le ch 10)))")
+    (if retry
+      (bytes 8192 "(and (le size used) (le offset (sub used size)))")
+      (bytes 8192 "(le (add offset size) used)"))))))
+
+(fn unchanged_suffix (export)
+  (contract (in (a (view u8)) (first_pos u32) (b (view u8)) (second_pos u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (eq (sub (len a) first_pos) (sub (len b) second_pos))
+      (loop (ok true) (i (range (sub (len a) first_pos)))
+        (if (eq (at a (add first_pos i)) (at b (add second_pos i))) (next ok) (stop false))
+        (finish ok)))))
+
+(fn changed_line (export)
+  (contract (in
+      (before (view u8))
+      (after (view u8))
+      (start u32)
+      (name (array u8 8192))
+      (expression (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let old_end (call find_byte before start 10)
+    (let new_end (call find_byte after start 10)
+    (let old (call range_text before start old_end)
+    (let fresh (call range_text after start new_end)
+    (let pos (call t_find fresh (bytes 8192 " (body "))
+    (let suffix (call cli_cat (bytes 8192 " (body ") (call cli_cat expression (bytes 8192 "))")))
+      (and (gt (u32 8192) pos)
+      (and (eq (call t_find old (bytes 8192 " (body ")) pos)
+      (and
+        (gt
+          pos
+          (call t_find
+            fresh
+            (call cli_cat (bytes 8192 " (label ") (call cli_cat name (bytes 8192 ") ")))))
+      (and (eq (add pos (call cli_len suffix)) (call cli_len fresh))
+      (and (call t_match_bytes fresh pos suffix (call cli_len suffix))
+      (and (call t_match_bytes fresh (u32 0) old pos)
+        (call unchanged_suffix before old_end after new_end)))))))))))))))
+
+(fn review (export)
+  (contract (in
+      (before (view u8))
+      (after (view u8))
+      (name (array u8 8192))
+      (expression (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (start (u32 0)) (i (range (len before)))
+      (if (le (len after) i)
+        (stop false)
+      (if (not (eq (at before i) (at after i)))
+        (stop (call changed_line before after start name expression))
+        (next (if (eq (at before i) 10) (add i (u32 1)) start))))
+      (finish false))))
+
+(fn review_files (export)
+  (contract (in
+      (base (array u8 8192))
+      (draft (array u8 8192))
+      (name (array u8 8192))
+      (expr (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let before (call read_all base)
+    (let after (call read_all draft)
+      (call review
+        (view before (u32 0) (call t_size base))
+        (view after (u32 0) (call t_size draft))
+        name
+        expr)))))
+
+(fn split_dir_ok (export)
+  (contract (in (dir (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) dir (u32 1))
+      (if (not (call io_names fd))
+        false
+        (let correct
+          (loop (count (u32 0)) (i (range (u32 5)))
+            (let info (call io_next)
+            (let name (first info)
+              (if (eq (second info) (u32 0))
+                (stop (eq count (u32 2)))
+              (if (or (call cli_eq name (bytes 8192 ".")) (call cli_eq name (bytes 8192 "..")))
+                (next count)
+              (if
+                (or (call cli_eq name (bytes 8192 "core.apace"))
+                  (call cli_eq name (bytes 8192 "check.apace")))
+                (next (add count (u32 1)))
+                (stop false))))))
+            (finish false))
+          (and (call io_end) correct))))))
+
+(type attempt
+  (shape
+    (record
+      (compiled (array u8 8192))
+      (actual (array u8 8192))
+      (draft (array u8 8192))
+      (expected (array u8 8192))
+      (detail (array u8 8192)))))
+
+(fn attempt_error (export)
+  (contract (in (expected (array u8 8192)) (detail (array u8 8192)) (compiled (array u8 8192)))
+    (out $attempt) (require true) (ensure true))
+  (body
+    (make $attempt
+      (compiled compiled)
+      (actual (bytes 8192 "error"))
+      (draft (bytes 8192 ""))
+      (expected expected)
+      (detail detail))))
+
+(fn checked_attempt (export)
+  (contract (in (expected (array u8 8192)) (draft (array u8 8192)) (result_data $verdict))
+    (out $attempt) (require true) (ensure true))
+  (body
+    (let actual (field result_data actual)
+    (let detail
+      (if (not (eq (at (field result_data detail) 0) 0))
+        (field result_data detail)
+      (if (call cli_eq actual expected)
+        (bytes 8192 "")
+        (call cli_cat
+          (bytes 8192 "Expected ")
+          (call cli_cat expected (call cli_cat (bytes 8192 ", got ") actual)))))
+      (make $attempt
+        (compiled (bytes 8192 "true"))
+        (actual actual)
+        (draft draft)
+        (expected expected)
+        (detail detail))))))
+
+(type trial
+  (shape
+    (record
+      (name (array u8 8192))
+      (handle (array u8 8192))
+      (base (array u8 8192))
+      (bytes u32)
+      (first_try $attempt)
+      (retry $attempt)
+      (detail (array u8 8192)))))
+
+(fn empty_attempt (export)
+  (contract (in) (out $attempt) (require true) (ensure true))
+  (body (call attempt_error (bytes 8192 "") (bytes 8192 "") (bytes 8192 "null"))))
+
+(fn failed_trial (export)
+  (contract (in (name (array u8 8192)) (detail (array u8 8192))) (out $trial) (require true) (ensure true))
+  (body
+    (make $trial
+      (name name)
+      (handle (bytes 8192 ""))
+      (base (bytes 8192 ""))
+      (bytes (u32 0))
+      (first_try (call empty_attempt))
+      (retry (call empty_attempt))
+      (detail detail))))
+
+(fn reset_trace (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (and (call io_resize (u32 3) (u32 0)) (call io_resize (u32 3) (u32 20)))))
+
+(fn calls (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call io_peek (u32 3) (u32 0) (u32 0))))
+
+(fn context_bytes (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call io_peek (u32 3) (u32 0) (u32 1))))
+
+(fn record_call (export)
+  (contract (in (action (array u8 8192)) (timing $timing)) (out bool) (require true) (ensure true))
+  (body
+    (let tracked
+      (or (call cli_eq action (bytes 8192 "focus"))
+      (or (call cli_eq action (bytes 8192 "check")) (call cli_eq action (bytes 8192 "impact"))))
+    (let rc (field timing code)
+    (let delta
+      (if (gt rc (u32 255)) (u32 0) (add (field timing errors) (if tracked (field timing size) (u32 0))))
+    (let n (add (call calls) (u32 1))
+    (let status
+      (if (gt rc (u32 255))
+        (call cli_cat
+          (bytes 8192 "\"failure\":")
+          (call quoted (call error_text rc (bytes 8192 "launch"))))
+        (call cli_cat (bytes 8192 "\"exit_code\":") (call cli_num rc)))
+    (let text
+      (call cli_cat
+        (bytes 8192 "{\"command\":")
+        (call cli_cat
+          (call quoted action)
+          (call cli_cat
+            (bytes 8192 ",")
+            (call cli_cat
+              status
+              (call cli_cat
+                (bytes 8192 ",\"ns\":")
+                (call cli_cat (call ns (field timing delta)) (bytes 8192 "}")))))))
+      (call t_check
+        (and (call io_store (u32 3) n text)
+        (and (call io_poke (u32 3) (u32 0) (u32 0) n)
+          (call io_poke (u32 3) (u32 0) (u32 1) (add (call context_bytes) delta))))
+        (bytes 8192 "Could not record command."))))))))))
+
+(fn workflow_call (export)
+  (contract (in
+      (action (array u8 8192))
+      (cmd (pair (array u8 8192) u32))
+      (input (array u8 8192))
+      (output (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let timing (call timed cmd input output)
+    (let saved (call record_call action timing) (field timing code)))))
+
+(fn call_ok (export)
+  (contract (in (action (array u8 8192)) (cmd (pair (array u8 8192) u32)) (output (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body (eq (call workflow_call action cmd (bytes 8192 "/dev/null") output) (u32 0))))
+
+(fn flow_error (export)
+  (contract (in (message (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let n (call calls)
+      (if (eq n (u32 0))
+        message
+        (let last_call (first (call io_fetch (u32 3) n))
+          (if (call t_contains last_call (bytes 8192 "\"failure\":\"timeout\""))
+            (bytes 8192 "timeout")
+          (if (call t_contains last_call (bytes 8192 "\"failure\":\"launch\""))
+            (bytes 8192 "launch")
+          (if (and (call cli_exists (call t_err)) (gt (call t_size (call t_err)) (u32 0)))
+            (call t_slice (call t_read (call t_err)) (u32 0) (u32 1024))
+            message))))))))
+
+(fn workflow_source (export)
+  (contract (in (name (array u8 8192)) (src (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (if (call cli_eq name (bytes 8192 "digit"))
+      (call cli_copy (call source_name (bytes 8192 "author")) src)
+    (if (call cli_eq name (bytes 8192 "space"))
+      (and (call io_mkdir (call io_cwd) src (u32 448))
+      (and
+        (call cli_copy
+          (bytes 8192 "verification/core.apace")
+          (call cli_join src (bytes 8192 "core.apace")))
+        (call cli_copy
+          (bytes 8192 "verification/check.apace")
+          (call cli_join src (bytes 8192 "check.apace")))))
+      (call call_ok (bytes 8192 "assemble") (call inspect_source) src)))))
+
+(fn original_id (export)
+  (contract (in (src (array u8 8192)) (divided bool)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if divided
+      (call cli_cat
+        (call snapshot (call cli_join src (bytes 8192 "core.apace")))
+        (call snapshot (call cli_join src (bytes 8192 "check.apace"))))
+      (call snapshot src))))
+
+(fn focus_handle (export)
+  (contract (in (name (array u8 8192)) (src (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let outline (call cli_eq name (bytes 8192 "digit"))
+    (let opt (if outline (bytes 8192 "--outline") (bytes 8192 "--body"))
+    (let focus_args (call cli_add (call cli_add (call t_author (bytes 8192 "focus")) src) name)
+    (let ok (call call_ok (bytes 8192 "focus") (call cli_add focus_args opt) (call t_out))
+    (let text (call t_read (call t_out))
+    (let line (view text (u32 0) (call cli_len text))
+    (let end (call find_byte line (u32 0) 10)
+    (let handle (call range_text line (u32 7) end)
+    (let expected
+      (and ok
+      (and (eq (call t_find text (bytes 8192 "(focus ")) (u32 0))
+      (and (gt (len line) end) (and (gt end (u32 7)) (not (call t_contains handle (bytes 8192 " ")))))))
+    (let valid
+      (and expected
+        (if outline
+          (and (call t_contains text (bytes 8192 "0.0"))
+          (and
+            (call call_ok
+              (bytes 8192 "focus")
+              (call cli_add (call cli_add focus_args (bytes 8192 "--expression")) (bytes 8192 "0.0"))
+              (call t_out))
+            (let detail (call t_read (call t_out))
+              (and (call t_contains detail handle) (call t_contains detail (bytes 8192 "(le 48 ch)"))))))
+          (and (call t_contains text name) (call t_contains text (bytes 8192 "(body")))))
+      (if valid handle (bytes 8192 ""))))))))))))))
+
+(fn candidate (export)
+  (contract (in
+      (name (array u8 8192))
+      (src (array u8 8192))
+      (handle (array u8 8192))
+      (draft (array u8 8192))
+      (expression (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let proposal_path (call t_path (bytes 8192 "proposal"))
+    (let text
+      (call proposal
+        handle
+        name
+        (call cli_cat (bytes 8192 "(body ") (call cli_cat expression (bytes 8192 ")"))))
+    (let cmd (call cli_add (call t_author (bytes 8192 "change")) src)
+      (if (call cli_eq name (bytes 8192 "digit"))
+        (and (call t_write proposal_path (bytes 8192 "(gt ch 47)\n"))
+          (eq
+            (call workflow_call
+              (bytes 8192 "replace")
+              (call cli_add
+                (call cli_add
+                  (call cli_add (call cli_add (call t_author (bytes 8192 "replace")) src) name)
+                  (bytes 8192 "0.0"))
+                handle)
+              proposal_path
+              draft)
+            (u32 0)))
+        (and (call t_write proposal_path text)
+          (if (call cli_eq name (bytes 8192 "space"))
+            (let tree (call t_path (bytes 8192 "candidate"))
+              (and
+                (eq
+                  (call workflow_call
+                    (bytes 8192 "change")
+                    (call cli_add (call cli_add cmd (bytes 8192 "--out")) tree)
+                    proposal_path
+                    (call t_out))
+                  (u32 0))
+              (and (call split_dir_ok tree)
+              (and
+                (call cli_eq
+                  (call snapshot (call cli_join src (bytes 8192 "check.apace")))
+                  (call snapshot (call cli_join tree (bytes 8192 "check.apace"))))
+                (call call_ok
+                  (bytes 8192 "canon")
+                  (call cli_add (call t_author (bytes 8192 "canon")) tree)
+                  draft)))))
+            (eq (call workflow_call (bytes 8192 "change") cmd proposal_path draft) (u32 0))))))))))
+
+(fn try_edit (export)
+  (contract (in
+      (name (array u8 8192))
+      (src (array u8 8192))
+      (handle (array u8 8192))
+      (originals (array u8 8192))
+      (base (array u8 8192))
+      (retry bool))
+    (out $attempt) (require true) (ensure true))
+  (body
+    (let expr (call body_for name retry)
+    (let expected
+      (if (and (call cli_eq name (bytes 8192 "fits")) (not retry))
+        (bytes 8192 "body_fault")
+        (bytes 8192 "accept"))
+    (let canonical (call t_path (bytes 8192 "base.apace"))
+    (let draft (call t_path (bytes 8192 "draft.apace"))
+    (let valid (call candidate name src handle draft expr)
+      (if (not valid)
+        (call attempt_error
+          expected
+          (call flow_error (bytes 8192 "Proposal failed or changed the file layout"))
+          (bytes 8192 "null"))
+      (if (not (call cli_eq originals (call original_id src (call cli_eq name (bytes 8192 "space")))))
+        (call attempt_error expected (bytes 8192 "Original files changed") (bytes 8192 "null"))
+      (if (not (call review_files canonical draft name expr))
+        (call attempt_error
+          expected
+          (bytes 8192 "The reviewed change differs from the requested body")
+          (bytes 8192 "null"))
+        (let code
+          (call workflow_call
+            (bytes 8192 "check")
+            (call cli_add (call t_author (bytes 8192 "check")) draft)
+            (bytes 8192 "/dev/null")
+            (call t_out))
+          (if (not (eq code (u32 0)))
+            (call attempt_error
+              expected
+              (call flow_error (bytes 8192 "Compile failed"))
+              (if (gt code (u32 255)) (bytes 8192 "null") (bytes 8192 "false")))
+            (let rc
+              (call workflow_call
+                (bytes 8192 "impact")
+                (call impact_args canonical draft)
+                (bytes 8192 "/dev/null")
+                (call t_out))
+            (let id (call snapshot draft)
+              (if (gt rc (u32 1))
+                (call attempt_error
+                  expected
+                  (call flow_error (bytes 8192 "Impact failed"))
+                  (bytes 8192 "true"))
+                (call checked_attempt expected id (call report_result (call t_out) rc name base id)))))))))))))))))
+
+(fn should_retry (export)
+  (contract (in (name (array u8 8192)) (first_try $attempt)) (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_eq name (bytes 8192 "fits"))
+    (and (call cli_eq (field first_try compiled) (bytes 8192 "true"))
+      (call cli_eq (field first_try actual) (bytes 8192 "body_fault"))))))
+
+(fn workflow (export)
+  (contract (in (name (array u8 8192))) (out $trial) (require true) (ensure true))
+  (body
+    (let src (call t_path name)
+    (let divided (call cli_eq name (bytes 8192 "space"))
+    (let canonical (call t_path (bytes 8192 "base.apace"))
+      (if (not (call workflow_source name src))
+        (call failed_trial name (call flow_error (bytes 8192 "Could not prepare original source")))
+        (let originals (call original_id src divided)
+        (let handle (call focus_handle name src)
+          (if (eq (at handle 0) 0)
+            (call failed_trial
+              name
+              (call flow_error (bytes 8192 "Expected a focus snapshot and requested expression")))
+          (if
+            (not
+              (call call_ok
+                (bytes 8192 "canon")
+                (call cli_add (call t_author (bytes 8192 "canon")) src)
+                canonical))
+            (call failed_trial name (call flow_error (bytes 8192 "Cannot read canonical source")))
+            (let base (call snapshot canonical)
+            (let first_try (call try_edit name src handle originals base false)
+            (let retry
+              (if (call should_retry name first_try)
+                (call try_edit name src handle originals base true)
+                (call empty_attempt))
+              (make $trial
+                (name name)
+                (handle handle)
+                (base base)
+                (bytes (call t_size canonical))
+                (first_try first_try)
+                (retry retry)
+                (detail
+                  (if (eq (at (field first_try detail) 0) 0)
+                    (field retry detail)
+                    (field first_try detail)))))))))))))))))
+
+(fn first_preserved (export)
+  (contract (in (attempt $attempt)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call cli_eq (field attempt actual) (bytes 8192 "error"))
+      (bytes 8192 "null")
+      (call bool_text (call cli_eq (field attempt actual) (bytes 8192 "accept"))))))
+
+(fn print_attempt (export)
+  (contract (in (a $attempt)) (out bool) (require true) (ensure true))
+  (body
+    (and (call say (bytes 8192 "{\"expected\":"))
+    (and (call say (call quoted (field a expected)))
+    (and (call say (bytes 8192 ",\"compiled\":"))
+    (and (call say (field a compiled))
+    (and (call say (bytes 8192 ",\"actual\":"))
+    (and (call say (call quoted (field a actual)))
+    (and (call say (bytes 8192 ",\"draft\":"))
+    (and (call say (call json_id (field a draft))) (call say (bytes 8192 "}"))))))))))))
+
+(fn print_trace (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (call calls)))
+      (if
+        (and (or (eq i (u32 0)) (call say (bytes 8192 ",")))
+          (call say (first (call io_fetch (u32 3) (add i (u32 1))))))
+        (next ok)
+        (stop false))
+      (finish ok))))
+
+(fn show_trial (export)
+  (contract (in (row $trial) (delta (pair u32 u32)) (json bool)) (out bool) (require true) (ensure true))
+  (body
+    (let correct (eq (at (field row detail) 0) 0)
+    (let attempted (not (eq (at (field (field row first_try) expected) 0) 0))
+    (let retry (not (eq (at (field (field row retry) expected) 0) 0))
+    (let context (call cli_num (call context_bytes))
+      (if json
+        (and
+          (and (call say (bytes 8192 "{\"task\":"))
+          (and (call say (call quoted (field row name)))
+          (and (call say (bytes 8192 ",\"correct\":"))
+          (and (call say (call bool_text correct))
+          (and (call say (bytes 8192 ",\"context_bytes\":"))
+          (and (call say context) (call say (bytes 8192 ",\"attempts\":["))))))))
+        (and (or (not attempted) (call print_attempt (field row first_try)))
+        (and (or (not retry) (and (call say (bytes 8192 ",")) (call print_attempt (field row retry))))
+        (and (call say (bytes 8192 "],\"calls\":["))
+        (and (call print_trace)
+        (and
+          (and (call say (bytes 8192 "],\"base\":"))
+          (and (call say (call json_id (field row base)))
+          (and (call say (bytes 8192 ",\"focus_snapshot\":"))
+          (and (call say (call json_id (field row handle)))
+          (and (call say (bytes 8192 ",\"source_bytes\":"))
+          (and (call say (call cli_num (field row bytes)))
+          (and (call say (bytes 8192 ",\"total_ns\":"))
+          (and (call say (call ns delta))
+          (and (call say (bytes 8192 ",\"first_attempt_compiled\":"))
+          (and (call say (field (field row first_try) compiled))
+          (and (call say (bytes 8192 ",\"first_attempt_preserved\":"))
+          (and (call say (call first_preserved (field row first_try)))
+          (and (call say (bytes 8192 ",\"retries\":"))
+            (call say (if retry (bytes 8192 "1") (bytes 8192 "0"))))))))))))))))
+        (and
+          (or correct
+            (and (call say (bytes 8192 ",\"detail\":")) (call say (call quoted (field row detail)))))
+          (call say (bytes 8192 "}")))))))))
+        (and (call say (call padded (u32 6) (field row name)))
+        (and (call say (bytes 8192 " "))
+        (and (call say (call padded (u32 6) context))
+        (and (call say (bytes 8192 " context bytes  "))
+        (and (call say (call padded (u32 2) (call cli_num (call calls))))
+        (and (call say (bytes 8192 " calls  "))
+        (and (call say (call padded (u32 8) (call ms delta)))
+        (and (call say (bytes 8192 " ms  "))
+        (and (call say (if attempted (field (field row first_try) actual) (bytes 8192 "")))
+        (and
+          (call say
+            (if retry
+              (call cli_cat (bytes 8192 " -> ") (field (field row retry) actual))
+              (bytes 8192 "")))
+        (and (call say (if correct (bytes 8192 "") (call cli_cat (bytes 8192 " ") (field row detail))))
+          (call say (bytes 8192 "\n"))))))))))))))))))))
+
+(fn run_trial (export)
+  (contract (in (name (array u8 8192)) (json bool)) (out bool) (require true) (ensure true))
+  (body
+    (let ready (call t_check (call reset_trace) (bytes 8192 "Cannot initialize trial."))
+    (let start (call clock)
+    (let res (call workflow name)
+      (and (call show_trial res (call elapsed start) json) (eq (at (field res detail) 0) 0)))))))
+
+(fn run_trials (export)
+  (contract (in (json bool) (machine (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let header
+      (if json
+        (and (call say (bytes 8192 "{\"mode\":\"scripted\",\"machine\":"))
+        (and (call say (call quoted machine)) (call say (bytes 8192 ",\"tasks\":["))))
+        (and (call say (bytes 8192 "Scripted workflows on "))
+        (and (call say machine) (call say (bytes 8192 "\n")))))
+    (let digit (call run_trial (bytes 8192 "digit") json)
+    (let sep (or (not json) (call say (bytes 8192 ",")))
+    (let space (call run_trial (bytes 8192 "space") json)
+    (let comma (or (not json) (call say (bytes 8192 ",")))
+    (let fits (call run_trial (bytes 8192 "fits") json)
+      (and (or (not json) (call say (bytes 8192 "]}\n")))
+      (and header (and digit (and sep (and space (and comma fits))))))))))))))

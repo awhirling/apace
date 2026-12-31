@@ -1,0 +1,167 @@
+(fn tables_init (export)
+  (contract (in) (out u32) (require true) (ensure (le result (u32 1))))
+  (body
+    (if (and (call io_resize (u32 6) (u32 0))
+        (and (call io_resize (u32 7) (u32 0))
+        (and (call io_resize (u32 7) (u32 640))
+             (call io_resize (u32 6) (u32 8193)))))
+      (u32 1) (u32 0))))
+
+(fn tables_ok (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (le (call io_peek (u32 6) (u32 0) (u32 0)) (u32 134217728))))
+
+(fn table_fault (export)
+  (contract (in) (out u32) (require true) (ensure (eq result (u32 0))))
+  (body
+    (let failed (call io_poke (u32 6) (u32 0) (u32 0) (u32 4294967295))
+      (u32 0))))
+
+(fn table_hash (export)
+  (contract (in (tag u32) (a u32) (b u32)) (out u32) (require true)
+    (ensure (le result (u32 1048575))))
+  (body
+    (let group (mul (band (bxor tag (shr tag 16)) (u32 65535)) (u32 52811))
+    (let left (bxor (mul (band a (u32 65535)) (u32 40503)) (mul (shr a 16) (u32 63817)))
+    (let right (bxor (mul (band b (u32 65535)) (u32 46817)) (mul (shr b 16) (u32 53821)))
+    (let mixed (bxor group (bxor left right))
+      (band (bxor mixed (shr mixed 13)) (u32 1048575))))))))
+
+(fn table_word (export)
+  (contract (in (pos u32) (buf (array u8 8192))) (out u32) (require true) (ensure true))
+  (body (call io_peek_with (u32 7) (shr pos 7) (band pos (u32 127)) buf)))
+
+(fn table_store (export)
+  (contract (in (pos u32) (value u32) (buf (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body (call io_poke_with (u32 7) (shr pos 7) (band pos (u32 127)) value buf)))
+
+(fn table_find (export)
+  (contract (in (start u32) (tag u32) (a u32) (b u32) (buf (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (loop (link start) (i (range start))
+      (if (eq link (u32 0)) (stop (u32 0))
+        (let pos (mul (sub link (u32 1)) (u32 5))
+        (let key (band (call table_word pos buf) (u32 2147483647))
+          (if (and (eq key tag)
+              (and (eq (call table_word (add pos (u32 1)) buf) a)
+                   (eq (call table_word (add pos (u32 2)) buf) b)))
+            (stop link)
+            (next (call table_word (add pos (u32 4)) buf))))))
+      (finish (u32 0)))))
+
+(fn table_room (export)
+  (contract (in (count u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (gt (u32 134217728) count)
+      (or (gt (u32 16384) count)
+      (or (gt (band count (sub count (u32 1))) (u32 0))
+          (call io_resize (u32 7) (mul (shr count 6) (u32 5))))))))
+
+(fn table_insert (export)
+  (contract
+    (in (bucket u32) (start u32) (tag u32) (a u32) (b u32) (value u32) (buf (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let count (call io_peek_with (u32 6) (u32 0) (u32 0) buf)
+      (and (call table_room count)
+        (let pos (mul count (u32 5))
+        (let link (add count (u32 1))
+          (and (call table_store pos tag buf)
+          (and (call table_store (add pos (u32 1)) a buf)
+          (and (call table_store (add pos (u32 2)) b buf)
+          (and (call table_store (add pos (u32 3)) value buf)
+          (and (call table_store (add pos (u32 4)) start buf)
+          (and (call io_poke_with (u32 6) (u32 0) (u32 0) link buf)
+            (call io_poke_with (u32 6) (add (u32 1) (shr bucket 7)) (band bucket (u32 127)) link buf)))))))))))))
+
+(fn table_access (export)
+  (contract
+    (in (tag u32) (a u32) (b u32) (write bool) (increment bool) (remove bool) (value u32))
+    (out (pair bool u32)) (require (le tag (u32 2147483647))) (ensure true))
+  (body
+    (let buf (fill u8 8192 0)
+    (let bucket (call table_hash tag a b)
+    (let start (call io_peek_with (u32 6) (add (u32 1) (shr bucket 7)) (band bucket (u32 127)) buf)
+    (let link (if (le start (u32 134217728)) (call table_find start tag a b buf) (u32 0))
+    (let found (gt link (u32 0))
+    (let pos (if found (mul (sub link (u32 1)) (u32 5)) (u32 0))
+    (let live (and found (eq (call table_word pos buf) tag))
+    (let old (if live (call table_word (add pos (u32 3)) buf) (u32 0))
+      (if (not write) (pair live old)
+      (if remove
+        (if (or (not live) (call table_store pos (bor tag (u32 2147483648)) buf))
+          (pair false (u32 0)) (pair false (call table_fault)))
+      (if (and increment (eq old (u32 4294967295))) (pair false (call table_fault))
+        (let x (if increment (add old (u32 1)) value)
+        (let stored
+          (if found
+            (and (or live (call table_store pos tag buf))
+              (call table_store (add pos (u32 3)) x buf))
+            (call table_insert bucket start tag a b x buf))
+          (if stored (pair true x) (pair false (call table_fault))))))))))))))))))
+
+(fn get (export)
+  (contract (in (t u32) (key u32)) (out u32) (require true) (ensure true))
+  (body (second (call table_access t key (u32 0) false false false (u32 0)))))
+
+(fn get2 (export)
+  (contract (in (t u32) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (second (call table_access (bor t (u32 1073741824)) a b false false false (u32 0)))))
+
+(fn has (export)
+  (contract (in (t u32) (key u32)) (out bool) (require true) (ensure true))
+  (body (first (call table_access t key (u32 0) false false false (u32 0)))))
+
+(fn has2 (export)
+  (contract (in (t u32) (a u32) (b u32)) (out bool) (require true) (ensure true))
+  (body (first (call table_access (bor t (u32 1073741824)) a b false false false (u32 0)))))
+
+(fn set (export)
+  (contract (in (t u32) (key u32) (value u32)) (out u32) (require true) (ensure true))
+  (body (second (call table_access t key (u32 0) true false false value))))
+
+(fn set2 (export)
+  (contract (in (t u32) (a u32) (b u32) (value u32)) (out u32) (require true) (ensure true))
+  (body (second (call table_access (bor t (u32 1073741824)) a b true false false value))))
+
+(fn inc (export)
+  (contract (in (t u32) (key u32)) (out u32) (require true) (ensure true))
+  (body (second (call table_access t key (u32 0) true true false (u32 0)))))
+
+(fn erase (export)
+  (contract (in (t u32) (key u32)) (out u32) (require true) (ensure true))
+  (body (second (call table_access t key (u32 0) true false true (u32 0)))))
+
+(fn g (export)
+  (contract (in (t u32)) (out u32) (require true) (ensure true))
+  (body (call get t (u32 0))))
+
+(fn assign (export)
+  (contract (in (t u32) (value u32)) (out u32) (require true) (ensure true))
+  (body (call set t (u32 0) value)))
+
+(fn seq2 (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure (eq result b)))
+  (body b))
+
+(fn seq3 (export)
+  (contract (in (a u32) (b u32) (c u32)) (out u32) (require true) (ensure (eq result c)))
+  (body c))
+
+(fn seq4 (export)
+  (contract (in (a u32) (b u32) (c u32) (d u32)) (out u32) (require true) (ensure (eq result d)))
+  (body d))
+
+(fn seq5 (export)
+  (contract (in (a u32) (b u32) (c u32) (d u32) (e u32)) (out u32) (require true) (ensure (eq result e)))
+  (body e))
+
+(fn seq6 (export)
+  (contract (in (a u32) (b u32) (c u32) (d u32) (e u32) (f u32)) (out u32) (require true) (ensure (eq result f)))
+  (body f))
+
+(fn seq8 (export)
+  (contract (in (a u32) (b u32) (c u32) (d u32) (e u32) (f u32) (g u32) (h u32)) (out u32) (require true) (ensure (eq result h)))
+  (body h))

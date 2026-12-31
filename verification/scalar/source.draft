@@ -1,0 +1,46 @@
+(fn open_file (export)
+  (contract (in (path (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (call io_open (call io_cwd) path (u32 0))))
+
+(fn until (export)
+  (contract (in (data (view u8)) (start u32) (delimiter u8))
+    (out u32) (require (le start (len data)))
+    (ensure (and (le start result) (le result (len data)))))
+  (body
+    (loop (pos start) (i (range (sub (len data) start)))
+      (if (eq (at data pos) delimiter) (stop pos) (next (add pos (u32 1))))
+      (finish pos))))
+
+(fn matches (export)
+  (contract (in (data (view u8)) (offset u32) (pattern (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (le offset (len data))
+    (and (le (len pattern) (sub (len data) offset))
+      (loop (ok true) (i (range (len pattern)))
+        (if (eq (at data (add offset i)) (at pattern i)) (next ok) (stop false))
+        (finish ok))))))
+
+(fn read_program (export)
+  (contract (in (path (array u8 8192)))
+    (out (pair (array u8 1048576) u32))
+    (require true) (ensure (le (second result) (u32 1048576))))
+  (body
+    (let fd (call open_file path)
+    (let info (call io_stat fd)
+    (let n (field info size_lo)
+    (let valid (and (field info valid) (and (eq (field info size_hi) (u32 0)) (le n (u32 1048576))))
+    (let size (if valid n (u32 0))
+    (let data
+      (loop (dst (fill u8 1048576 0)) (i (range (div (add size (u32 8191)) (u32 8192))))
+        (let pos (mul i (u32 8192))
+        (let rest (sub size pos)
+        (let needed (if (gt rest (u32 8192)) (u32 8192) rest)
+        (let chunk (call io_read fd needed)
+          (if (eq (second chunk) needed)
+            (next (copy dst pos (view (first chunk) 0 needed)))
+            (stop (fill u8 1048576 0)))))))
+        (finish dst))
+      (pair data (if (and (call io_close fd) (eq (at data 0) 40)) size (u32 0)))))))))))

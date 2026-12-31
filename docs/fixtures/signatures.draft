@@ -1,0 +1,135 @@
+(fn sig_cat (export)
+  (contract (in (a (array u8 8192)) (b (array u8 8192)) (c (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_cat a (call cli_cat b c))))
+
+(fn sig_text (export)
+  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let data (call t_read path)
+    (let n (call cli_len data)
+    (let ok (call t_check (and (gt (len data) n) (eq (call t_size path) n)) path)
+      data)))))
+
+(fn sig_hash (export)
+  (contract (in (data (array u8 8192)) (n u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let path (call t_path (bytes 8192 "subject"))
+    (let saved (call t_bytes path data n)
+    (let digest (call cli_digest path)
+    (let ok (call t_check (eq (call cli_len digest) (u32 64)) (bytes 8192 "Missing digest"))
+      (call cli_cat (bytes 8192 "h") digest)))))))
+
+(fn sig_digest (export)
+  (contract (in (text (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call sig_hash text (call cli_len text))))
+
+(fn sig_object (export)
+  (contract (in (n u32) (digest (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call sig_cat (call cli_num n) (bytes 8192 " ") digest)))
+
+(fn sig_ref (export)
+  (contract (in (text (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call sig_object (call cli_len text) (call sig_digest text))))
+
+(fn sig_first_line (export)
+  (contract (in (text (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let end (call t_find text (bytes 8192 "\n"))
+    (let ok (call t_check (gt (len text) end) (bytes 8192 "Missing first line"))
+      (call t_slice text (u32 0) (add end (u32 1)))))))
+
+(fn sig_has_line (export)
+  (contract (in (text (array u8 8192)) (line (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let lf (bytes 8192 "\n")
+      (call t_contains (call cli_cat lf text) (call sig_cat lf line lf)))))
+
+(fn sig_lower_hex (export)
+  (contract (in (text (array u8 8192)) (start u32) (n u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (valid true) (i (range n))
+      (let ch (at text (add start i))
+        (if (or (and (le 48 ch) (le ch 57)) (and (le 97 ch) (le ch 102))) (next valid) (stop false)))
+      (finish valid))))
+
+(fn sig_ordered (export)
+  (contract (in (prev (array u8 8192)) (key (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (loop (ordered false) (i (range (u32 65)))
+      (if (eq (at prev i) (at key i)) (next ordered)
+        (stop (gt (at key i) (at prev i))))
+      (finish false))))
+
+(fn sig_openssl (export)
+  (contract (in (key (array u8 8192)) (signature (array u8 8192)) (status u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let der (call cli_cat (bytes 8192 "302a300506032b6570032100") (call t_slice key (u32 1) (u32 64)))
+    (let public (call t_path (bytes 8192 "public.der"))
+    (let sig (call t_path (bytes 8192 "signature"))
+    (let msg (call t_path (bytes 8192 "message"))
+    (let cmd (pair (bytes 8192 "openssl\x00pkeyutl\x00-verify\x00-rawin\x00-pubin\x00-keyform\x00DER\x00-inkey") (u32 8))
+    (let input (call cli_add (call cli_add (call cli_add cmd public) (bytes 8192 "-in")) msg)
+      (and (call t_bytes public (first (call fixture_unhex der)) (u32 44))
+      (and (call t_bytes sig (first (call fixture_unhex signature)) (u32 64))
+           (call t_run (call cli_add (call cli_add input (bytes 8192 "-sigfile")) sig) status)))))))))))
+
+(fn sig_key (export)
+  (contract (in (data (array u8 8192)) (start u32) (prev (array u8 8192)) (status u32))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let key (call t_slice data (add start (u32 9)) (u32 65))
+    (let sig (call t_slice data (add start (u32 76)) (u32 128))
+    (let line (call sig_cat (bytes 8192 "(ed25519 ") key (call sig_cat (bytes 8192 " s") sig (bytes 8192 ")\n")))
+    (let format (call t_check (and (eq (at key 0) 107) (call t_match_bytes data start line (u32 206)))
+                   (bytes 8192 "Malformed signature line"))
+    (let digits (call t_check (and (call sig_lower_hex key (u32 1) (u32 64))
+                                 (call sig_lower_hex sig (u32 0) (u32 128)))
+                   (bytes 8192 "Invalid hexadecimal signature or key"))
+    (let ordered (call t_check (call sig_ordered prev key) (bytes 8192 "Signers must be distinct and sorted"))
+    (let checked (call sig_openssl key sig status)
+      key)))))))))
+
+(fn sig_message (export)
+  (contract (in (text (array u8 8192)) (policy bool) (v1 bool)) (out bool) (require true) (ensure true))
+  (body
+    (let media (if policy (bytes 8192 "application/vnd.apace.trust.v0")
+                   (if v1 (bytes 8192 "application/vnd.apace.apa.v1") (bytes 8192 "application/vnd.apace.apa.v0")))
+    (let space (bytes 8192 " ")
+    (let prefix (call sig_cat (bytes 8192 "DSSEv1 ") (call cli_num (call cli_len media)) space)
+    (let size (call sig_cat space (call cli_num (call cli_len text)) space)
+      (call t_write (call t_path (bytes 8192 "message"))
+        (call sig_cat prefix media (call cli_cat size text)))))))))
+
+(fn sig_verify (export)
+  (contract (in (data (array u8 8192)) (policy bool) (v1 bool) (status u32))
+    (out (pair (array u8 8192) (array u8 8192))) (require true) (ensure true))
+  (body
+    (let cut (call t_find data (bytes 8192 "\n(ed25519 "))
+    (let found (call t_check (and (gt cut (u32 0)) (gt (len data) cut))
+                  (bytes 8192 "Missing signed body or signatures"))
+    (let offset (add cut (u32 1))
+    (let text (call t_slice data (u32 0) offset)
+    (let n (sub (call cli_len data) offset)
+    (let count (call t_check (and (eq (rem n (u32 206)) (u32 0))
+                   (or policy (and (eq n (u32 206)) (eq cut (call t_find text (bytes 8192 "\n"))))))
+                 (bytes 8192 "Wrong number of signatures or body lines"))
+    (let ready (call sig_message text policy v1)
+    (let keys
+      (loop (state (pair (fill u8 8192 0) (fill u8 8192 0))) (i (range (div n (u32 206))))
+        (let key (call sig_key data (add offset (mul i (u32 206))) (first state) status)
+          (next (pair key (if (eq i (u32 0)) key
+                     (call sig_cat (second state) (bytes 8192 " ") key)))))
+        (finish (second state)))
+      (pair text keys)))))))))))
+
+(fn sig_claim_text (export)
+  (contract (in (v1 bool) (project (array u8 8192)) (issuer (array u8 8192))
+    (event (array u8 8192)) (statement (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let prefix (if v1 (bytes 8192 "(apa 1 (project ") (bytes 8192 "(apa 0 (project "))
+    (let head (call sig_cat prefix project (bytes 8192 ") (issuer "))
+    (let next_part (call sig_cat issuer (bytes 8192 ") (event ") event)
+      (call sig_cat head next_part (call sig_cat (bytes 8192 ") (time none) ") statement (bytes 8192 ")\n"))))))))

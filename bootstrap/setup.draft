@@ -1,0 +1,61 @@
+(apace 0)
+
+(fn setup_object (export)
+  (contract (in (file (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let cwd (call io_cwd)
+    (let fd (call io_open cwd file (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let line (call io_read fd (u32 8192))
+        (let n (second line)
+        (let path (first line)
+          (and (call io_close fd)
+          (and (and (gt n (u32 2)) (eq n (call cli_len path)))
+          (and (and (eq (at path 0) 47) (eq (at path (sub n (u32 1))) 10))
+            (let dir (put path (sub n (u32 1)) 0)
+              (call io_move cwd (call cli_temp_path dir (bytes 8192 "c0.o"))
+                cwd (bytes 8192 ".build/c0.o") (u32 1))))))))))))))
+
+(fn setup_cross (export)
+  (contract (in (folder (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let empty (fill u8 8192 0)
+    (let manifest (bytes 8192 "bootstrap/commands")
+      (if (or (call io_darwin) (not (call cli_exists (bytes 8192 ".build/b1"))))
+        (call build_error (bytes 8192 "Run .build/start without arguments on Linux x86-64 first."))
+        (and (call build_manifest folder manifest empty (bytes 8192 "c"))
+        (and (call build_manifest folder manifest empty (bytes 8192 "storage"))
+          (let work (call cli_temp folder)
+            (if (eq (at work 0) 0) false
+              (let path (call cli_join work (bytes 8192 "directory"))
+              (let cmd (pair (bytes 8192 ".build/c\x00cross\x00.build/b1") (u32 3))
+              (let built
+                (and (call io_setenv (bytes 8192 "TMPDIR") work)
+                (and (call build_run cmd (bytes 8192 "/dev/null") path)
+                     (call setup_object path)))
+                (and (call build_invoke (call cli_add (pair (bytes 8192 "/bin/rm\x00-rf") (u32 2)) work))
+                     built)))))))))))))
+
+(fn setup_commands (export)
+  (contract (in (folder (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let target (call cli_arg (u32 1))
+    (let seed (call cli_eq target (bytes 8192 "bootstrap"))
+    (let every (eq (call io_argc) (u32 1))
+    (let empty (fill u8 8192 0)
+      (and (le (call io_argc) (u32 2))
+      (and (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+      (if (call cli_eq target (bytes 8192 "cross")) (call setup_cross folder)
+      (and (call build_manifest folder (bytes 8192 "bootstrap/commands")
+               (if seed (bytes 8192 "seed") empty) (if (or every seed) empty target))
+        (if (or every (call cli_eq target (bytes 8192 "build-tools")))
+          (and (call build_invoke (pair (bytes 8192 "ln\x00-sfn\x00build-tools\x00.build/build-process") (u32 4)))
+               (call build_invoke (pair (bytes 8192 "ln\x00-sfn\x00build-tools\x00.build/build-author") (u32 4))))
+          (or seed (call cli_exists (call cli_join folder target))))))))))))))
+
+(fn setup (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let ok (call setup_commands (call cli_join (first (call io_getcwd)) (bytes 8192 ".build")))
+      (pair (if ok 0 1) (pair input (u32 0))))))

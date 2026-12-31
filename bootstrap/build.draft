@@ -1,0 +1,139 @@
+(fn build_error (export)
+  (contract (in (message (array u8 8192))) (out bool) (require true) (ensure (not result)))
+  (body
+    (let logged (call cli_print (u32 2) (call cli_cat message (bytes 8192 "\n")))
+      false)))
+
+(fn build_run (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (src (array u8 8192)) (dst (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (eq (call cli_run cmd src dst (bytes 8192 "-")) (u32 0))
+      (call build_error (call cli_cat (bytes 8192 "Failed to run ") (first cmd))))))
+
+(fn build_invoke (export)
+  (contract (in (cmd (pair (array u8 8192) u32))) (out bool) (require true) (ensure true))
+  (body (call build_run cmd (bytes 8192 "/dev/null") (bytes 8192 "-"))))
+
+(fn build_exec_mode (export)
+  (contract (in (file (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) file (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let changed (call io_chmod fd (u32 448))
+          (and (call io_close fd) changed))))))
+
+(fn build_link (export)
+  (contract (in (obj (array u8 8192)) (host (array u8 8192)) (dest (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cc (if (call io_darwin)
+          (pair (bytes 8192 "cc\x00-arch\x00arm64\x00-mmacosx-version-min=11.0\x00-Wl,-adhoc_codesign") (u32 5))
+          (pair (bytes 8192 "cc\x00-no-pie") (u32 2)))
+    (let link (call cli_add cc obj)
+    (let inputs (if (eq (at host 0) 0) link (call cli_add link host))
+      (and (call build_invoke (call cli_add (call cli_add inputs (bytes 8192 "-o")) dest))
+        (and (call build_exec_mode dest)
+          (or (not (call io_darwin))
+            (call build_invoke (call cli_add
+              (pair (bytes 8192 "codesign\x00--verify\x00--strict") (u32 3)) dest))))))))))
+
+(fn build_pipe (export)
+  (contract (in (tool (array u8 8192)) (src (array u8 8192)) (dst (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body (call build_run (call cli_cmd tool) src dst)))
+
+(fn build_request (export)
+  (contract (in (lib (array u8 8192)) (dir (array u8 8192)) (source (array u8 8192))
+      (request (array u8 8192)) (dest (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let tool (bytes 8192 ".build/request")
+      (if (call cli_eq dest (call cli_join lib (bytes 8192 "lower-forms")))
+        (let prepare (call cli_cmd (call cli_join lib (bytes 8192 "apace-declarations")))
+        (let declarations (call cli_join dir (bytes 8192 "declarations"))
+        (let resolved (call cli_join dir (bytes 8192 "resolved"))
+          (and (call build_run (call cli_add (call cli_add prepare (bytes 8192 "prepare")) source)
+                 (bytes 8192 "/dev/null") declarations)
+          (and (call build_pipe (call cli_join lib (bytes 8192 "specialize")) declarations resolved)
+               (call build_pipe tool resolved request))))))
+        (call build_pipe tool source request)))))
+
+(fn build_driver (export)
+  (contract (in (lib (array u8 8192)) (files (pair (array u8 8192) u32))
+      (dir (array u8 8192)) (dest (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let source (call cli_join dir (bytes 8192 "draft"))
+    (let expanded (call cli_join dir (bytes 8192 "expanded"))
+    (let request (call cli_join dir (bytes 8192 "request"))
+    (let program (call cli_join dir (bytes 8192 "program"))
+    (let obj (call cli_join dir (bytes 8192 "program.o"))
+    (let image (call cli_join dir (bytes 8192 "image"))
+    (let inputs (call cli_add (call cli_add files (bytes 8192 "apps/cli.draft"))
+                             (call cli_join lib (bytes 8192 "library.apace")))
+      (and (call build_run inputs (bytes 8192 "/dev/null") source)
+      (and (call build_pipe (call cli_join lib (bytes 8192 "byte-expand")) source expanded)
+      (and (call build_request lib dir expanded request dest)
+      (and (call build_pipe (call cli_join lib (bytes 8192 "author")) request program)
+      (and (call build_pipe (call cli_join lib (bytes 8192 "process")) program obj)
+      (and (call build_link obj (call cli_join lib (bytes 8192 "host.o")) image)
+           (call io_move (call io_cwd) image (call io_cwd) dest (u32 1)))))))))))))))))
+
+(fn build_word (export)
+  (contract (in (line (array u8 8192)) (pos u32))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body
+    (let end
+      (loop (j pos) (offset (range (sub (len line) pos)))
+        (if (le (at line j) 32) (stop j) (next (add j (u32 1)))) (finish j))
+      (pair (let a (fill u8 8192 0) (copy a 0 (view line pos (sub end pos))))
+        (if (eq (at line end) 32) (add end (u32 1)) end)))))
+
+(fn build_line (export)
+  (contract (in (lib (array u8 8192)) (line (array u8 8192))
+      (group (array u8 8192)) (only (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let kind (call build_word line (u32 0))
+    (let name (call build_word line (second kind))
+      (if (not (and (or (eq (at group 0) 0) (call cli_eq group (first kind)))
+                    (or (eq (at only 0) 0) (call cli_eq only (first name))))) true
+        (let inputs
+          (loop (s (pair (call cli_cmd (bytes 8192 "cat")) (second name))) (i (range (len line)))
+            (let file (call build_word line (second s))
+              (if (eq (at (first file) 0) 0) (stop (first s))
+                (next (pair (call cli_add (first s) (first file)) (second file)))))
+            (finish (first s)))
+        (let dir (call cli_temp lib)
+          (if (eq (at dir 0) 0) false
+            (let dest (call cli_join lib (first name))
+            (let ok (call build_driver lib inputs dir dest)
+              (or (and (call cli_remove dir) ok)
+                (call build_error (call cli_cat (bytes 8192 "Could not build ") dest)))))))))))))
+
+(fn build_manifest (export)
+  (contract (in (lib (array u8 8192)) (path (array u8 8192))
+      (group (array u8 8192)) (only (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+      (if (eq fd (u32 4294967295)) (call build_error path)
+        (let ok
+          (loop (state (pair (fill u8 8192 0) (u32 0))) (block (range (u32 65536)))
+            (let chunk (call io_read fd (u32 8192))
+              (if (eq (second chunk) (u32 0)) (stop (eq (second state) (u32 0)))
+              (if (gt (second chunk) (u32 8192)) (stop false)
+                (let row
+                  (loop (s state) (i (range (second chunk)))
+                    (let c (at (first chunk) i)
+                      (if (eq c 10)
+                        (if (call build_line lib (first s) group only)
+                          (next (pair (fill u8 8192 0) (u32 0)))
+                          (stop (pair (first s) (u32 8192))))
+                        (if (eq (second s) (u32 8191)) (stop (pair (first s) (u32 8192)))
+                          (next (pair (put (first s) (second s) c) (add (second s) (u32 1)))))))
+                    (finish s))
+                  (if (eq (second row) (u32 8192)) (stop false) (next row))))))
+            (finish false))
+          (and (call io_close fd) ok))))))

@@ -1,0 +1,476 @@
+(apace 0)
+
+(type snapshot
+  (shape (record
+    (number u32)
+    (source (array u8 32767))
+    (used u32)
+    (decision (array u8 8192))
+    (index (array u8 14336)))))
+
+(type response
+  (shape (record
+    (line (array u8 8192))
+    (indexed bool)
+    (index (array u8 14336)))))
+
+(fn empty_snapshot (export)
+  (contract (in) (out $snapshot) (require true) (ensure true))
+  (body (make $snapshot
+    (number (u32 0)) (source (fill u8 32767 0)) (used (u32 0))
+    (decision (fill u8 8192 0)) (index (fill u8 14336 0)))))
+
+(fn read_file (export)
+  (contract (in (path (array u8 8192))) (out (pair (array u8 32767) u32))
+    (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let bad (pair (fill u8 32767 0) (u32 4294967295))
+      (if (eq fd (u32 4294967295)) bad
+        (let data
+          (loop (state (pair (fill u8 32767 0) (u32 0))) (i (range (u32 32768)))
+            (let buf (first state)
+            (let n (second state)
+            (let free (sub (len buf) n)
+            (let count (if (gt free (u32 8192)) (u32 8192) free)
+            (let chunk (call io_read fd count)
+            (let got (second chunk)
+              (if (eq got (u32 0)) (stop state)
+                (if (gt got count) (stop bad)
+                  (next (pair (copy buf n (view (first chunk) 0 got)) (add n got)))))))))))
+            (finish bad))
+          (if (call io_close fd) data bad)))))))
+
+(fn write_bytes (export)
+  (contract (in (fd u32) (data (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (loop (pos (u32 0)) (i (range (len data)))
+      (let left (sub (len data) pos)
+      (let n (if (gt left (u32 8192)) (u32 8192) left)
+      (let zero (fill u8 8192 0)
+      (let block (copy zero 0 (view data pos n))
+        (if (not (call io_write fd block n)) (stop false)
+          (if (eq left n) (stop true) (next (add pos n))))))))
+      (finish true))))
+
+(fn clear_file (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (or (not (call cli_exists path)) (call io_unlink (call io_cwd) path false))))
+
+(fn save_index (export)
+  (contract (in (path (array u8 8192)) (index (array u8 14336)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call clear_file path)
+      (let fd (call io_open (call io_cwd) path (u32 2))
+        (and (not (eq fd (u32 4294967295)))
+          (let ok (call write_bytes fd (view index 0 (len index)))
+            (and (call io_close fd) ok)))))))
+
+(fn write_request (export)
+  (contract (in (path (array u8 8192)) (head $snapshot) (edit (view u8)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 2))
+      (if (eq fd (u32 4294967295)) false
+        (let nul (fill u8 8192 0)
+        (let ok
+          (and (call io_write fd nul (u32 1))
+          (and (call write_bytes fd (view (field head source) 0 (field head used)))
+          (and (call io_write fd nul (u32 1))
+          (and (or (eq (field head number) (u32 0))
+                   (call write_bytes fd (view (field head index) 0 (u32 14336))))
+               (call write_bytes fd edit)))))
+          (and (call io_close fd) ok)))))))
+
+(fn read_response (export)
+  (contract (in (path (array u8 8192))) (out (option $response)) (require true) (ensure true))
+  (body
+    (let data (call read_file path)
+    (let n (second data)
+    (let buf (first data)
+    (let zero (fill u8 8192 0)
+    (let empty (fill u8 14336 0)
+    (let end
+      (loop (pos (u32 8192)) (i (range (u32 8192)))
+        (let c (at buf i)
+          (if (eq c 10) (stop i)
+            (if (or (gt 32 c) (gt c 126)) (stop pos) (next pos))))
+        (finish pos))
+    (let start (add end (u32 1))
+    (let indexed (eq n (add start (u32 14336)))
+      (if (and (gt (u32 8192) end) (or indexed (eq n start)))
+        (some (make $response
+          (line (copy zero 0 (view buf 0 end)))
+          (indexed indexed)
+          (index (if indexed (copy empty 0 (view buf start (u32 14336))) empty))))
+        none)))))))))))
+
+(fn check_request (export)
+  (contract (in (work (array u8 8192)) (head $snapshot) (edit (view u8)))
+    (out (option $response)) (require true) (ensure true))
+  (body
+    (let checker (call cli_cmd (call cli_join work (bytes 8192 "check")))
+    (let src (call cli_join work (bytes 8192 "request"))
+    (let dst (call cli_join work (bytes 8192 "response"))
+      (if (and (call write_request src head edit)
+               (eq (call cli_run checker src dst (bytes 8192 "-")) (u32 0)))
+        (let result_line (call read_response dst)
+          (if (and (call clear_file src) (call clear_file dst)) result_line none))
+        none))))))
+
+(fn trace (export)
+  (contract (in (request u32) (prior u32) (message (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let start (call cli_cat (bytes 8192 "request=") (call cli_num request))
+    (let middle (call cli_cat (bytes 8192 " head=") (call cli_num prior))
+    (let tail (call cli_cat (bytes 8192 " ") (call cli_cat message (bytes 8192 "\n")))
+      (call cli_print (u32 2) (call cli_cat (call cli_cat start middle) tail)))))))
+
+(fn current_index (export)
+  (contract (in (path (array u8 8192)) (head $snapshot)) (out bool)
+    (require true) (ensure true))
+  (body
+    (let data (call read_file path)
+      (and (eq (second data) (u32 14336))
+        (loop (ok true) (i (range (u32 14336)))
+          (if (eq (at (first data) i) (at (field head index) i)) (next ok) (stop false))
+          (finish ok))))))
+
+(fn restore_head (export)
+  (contract (in (work (array u8 8192)) (request u32) (head $snapshot))
+    (out (option $snapshot)) (require true) (ensure true))
+  (body
+    (let path (call cli_join work (bytes 8192 "index"))
+      (if (or (eq (field head number) (u32 0)) (call current_index path head)) (some head)
+        (if (not (call trace request (field head number) (bytes 8192 "index=rebuild"))) none
+          (match (call check_request work (call empty_snapshot)
+                   (view (field head source) 0 (field head used)))
+            (none none)
+            ((some r)
+              (if (and (field r indexed)
+                    (and (call cli_eq (field r line) (field head decision))
+                         (call save_index path (field r index))))
+                (some (make $snapshot
+                  (number (field head number)) (source (field head source)) (used (field head used))
+                  (decision (field head decision)) (index (field r index))))
+                none))))))))
+
+(fn public_action (export)
+  (contract (in (code u8)) (out (array u8 8192)) (require (le code 6)) (ensure true))
+  (body
+    (if (eq code 0) (bytes 8192 "reuse")
+    (if (eq code 1) (bytes 8192 "reuse-helper-contract")
+    (if (eq code 2) (bytes 8192 "check-body")
+    (if (eq code 3) (bytes 8192 "check-helper-dependency")
+    (if (eq code 4) (bytes 8192 "compare-contract")
+    (if (eq code 5) (bytes 8192 "compare-answers")
+                    (bytes 8192 "check-failed-helper")))))))))
+
+(fn helper_action (export)
+  (contract (in (code u8)) (out (array u8 8192)) (require (le code 7)) (ensure true))
+  (body
+    (if (eq code 0) (bytes 8192 "absent")
+    (if (eq code 1) (bytes 8192 "reuse")
+    (if (eq code 2) (bytes 8192 "check-new")
+    (if (eq code 3) (bytes 8192 "check-contract")
+    (if (eq code 4) (bytes 8192 "check-body")
+    (if (eq code 5) (bytes 8192 "derive-from-contract")
+    (if (eq code 6) (bytes 8192 "check-helper-dependency")
+                    (bytes 8192 "multiple"))))))))))
+
+(fn reused (export)
+  (contract (in (code u8)) (out (array u8 8192)) (require (le code 3)) (ensure true))
+  (body
+    (if (eq code 0) (bytes 8192 "none")
+    (if (eq code 1) (bytes 8192 "contract")
+    (if (eq code 2) (bytes 8192 "body") (bytes 8192 "both"))))))
+
+(fn number_at (export)
+  (contract (in (row (view u8)) (offset u32) (width u32)) (out u32)
+    (require (and (le width (u32 4)) (le (add offset width) (len row)))) (ensure true))
+  (body
+    (loop (value (u32 0)) (i (range width))
+      (let c (at row (add offset i))
+        (next (bor value (shl (convert u32 c) (convert u8 (mul i (u32 8)))))))
+      (finish value))))
+
+(fn node_id (export)
+  (contract (in (graph (view u8)) (id u32))
+    (out (array u8 8192)) (require (and (eq (len graph) (u32 2048)) (le id (u32 31)))) (ensure true))
+  (body
+    (let pos (add (mul id (u32 64)) (u32 8))
+    (let prefix (bytes 8192 "@")
+      (copy prefix 1 (view graph pos 32))))))
+
+(fn members (export)
+  (contract (in (graph (view u8)) (mask u32)) (out (array u8 8192))
+    (require (and (eq (len graph) (u32 2048)) (le (at graph 0) 31))) (ensure true))
+  (body
+    (loop (names (fill u8 8192 0)) (i (range (convert u32 (at graph 0))))
+      (let id (add i (u32 1))
+        (if (eq (band mask (shl (u32 1) (convert u8 id))) (u32 0)) (next names)
+          (let prefix (if (eq (at names 0) 0) names (call cli_cat names (bytes 8192 ",")))
+            (next (call cli_cat prefix (call node_id graph id))))))
+      (finish (if (eq (at names 0) 0) (bytes 8192 "-") names)))))
+
+(fn graph_row (export)
+  (contract (in (graph (view u8)) (request u32) (id u32)) (out bool)
+    (require (and (eq (len graph) (u32 2048)) (le id (u32 31)))) (ensure true))
+  (body
+    (let row (view graph (mul id (u32 64)) 64)
+    (let public (eq id (convert u32 (at graph 1)))
+    (let code (at row 53)
+      (and (and (le (at row 52) 3) (le code (if public 6 7)))
+        (let start (call cli_cat (bytes 8192 "graph request=") (call cli_num request))
+        (let who (call cli_cat (bytes 8192 " id=") (call node_id graph id))
+        (let offset (call cli_cat (bytes 8192 " at=") (call cli_num (call number_at row (u32 40) (u32 2))))
+        (let spec (call cli_cat (bytes 8192 " contract=") (call cli_num (call number_at row (u32 42) (u32 2))))
+        (let body_at (call cli_cat (bytes 8192 " body=") (call cli_num (call number_at row (u32 44) (u32 2))))
+        (let binds (call cli_cat (bytes 8192 " binds=") (call members graph (call number_at row (u32 46) (u32 4))))
+        (let callers (call cli_cat (bytes 8192 " callers=") (call members graph (call number_at row (u32 0) (u32 4))))
+        (let reuse (call cli_cat (bytes 8192 " reused=") (call reused (at row 52)))
+        (let action (if public (call public_action code) (call helper_action code))
+        (let check (call cli_cat (bytes 8192 " check=") action)
+        (let count (call cli_cat (bytes 8192 " admitted=") (call cli_num (call number_at row (u32 4) (u32 4))))
+          (call cli_print (u32 2)
+            (call cli_cat
+              (call cli_cat (call cli_cat start who) (call cli_cat offset (call cli_cat spec body_at)))
+              (call cli_cat (call cli_cat binds callers)
+                (call cli_cat (call cli_cat reuse check) (call cli_cat count (bytes 8192 "\n")))))))))))))))))))))))
+
+(fn describe_graph (export)
+  (contract (in (index (array u8 14336)) (request u32)) (out bool) (require true) (ensure true))
+  (body
+    (let graph (view index (u32 2048) (u32 2048))
+    (let count (at graph 0)
+    (let public (at graph 1)
+      (and (and (le 1 public) (and (le public count) (le count 31)))
+        (loop (ok true) (i (range (convert u32 count)))
+          (if (call graph_row graph request (add i (u32 1))) (next ok) (stop false))
+          (finish ok))))))))
+
+(fn begins (export)
+  (contract (in (line (array u8 8192)) (prefix (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (call cli_len prefix)))
+      (if (eq (at line i) (at prefix i)) (next ok) (stop false))
+      (finish ok))))
+
+(fn drop_prefix (export)
+  (contract (in (line (array u8 8192)) (offset u32)) (out (array u8 8192))
+    (require (le offset (len line))) (ensure true))
+  (body
+    (let zero (fill u8 8192 0)
+      (copy zero 0 (view line offset (sub (call cli_len line) offset))))))
+
+(fn counts_valid (export)
+  (contract (in (counts (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len counts)
+      (and (and (le 49 (at counts 0)) (le (at counts 0) 57))
+        (loop (second_number false) (i (range n))
+          (let c (at counts i)
+            (if (and (le 48 c) (le c 57)) (next second_number)
+              (if (and (eq c 32) (and (not second_number) (gt n (add i (u32 1)))))
+                (next true) (stop false))))
+          (finish second_number))))))
+
+(fn send_reply (export)
+  (contract (in (line (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len line)
+      (and (gt (len line) n) (call io_write (u32 1) (put line n 10) (add n (u32 1)))))))
+
+(fn accept (export)
+  (contract
+    (in (work (array u8 8192)) (graph bool) (request u32) (edit (pair (array u8 32767) u32))
+        (answer (array u8 8192)) (counts (array u8 8192)) (index (array u8 14336)))
+    (out (option $snapshot)) (require true) (ensure true))
+  (body
+    (if (and (call counts_valid counts)
+        (and (call save_index (call cli_join work (bytes 8192 "index")) index)
+        (and (or (not graph) (call describe_graph index request))
+             (call send_reply answer))))
+      (some (make $snapshot
+        (number request) (source (first edit)) (used (second edit))
+        (decision (call cli_cat (bytes 8192 "established ") counts)) (index index)))
+      none)))
+
+(fn comparison_codes (export)
+  (contract (in (line (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (and (and (eq (at line 4) 32) (eq (at line 6) 32))
+      (and (and (le 48 (at line 3)) (le (at line 3) 54))
+           (and (le 48 (at line 5)) (le (at line 5) 55))))))
+
+(fn decision (export)
+  (contract
+    (in (work (array u8 8192)) (graph bool) (request u32) (head $snapshot)
+        (edit (pair (array u8 32767) u32)) (r $response))
+    (out (option $snapshot)) (require true) (ensure true))
+  (body
+    (let line (field r line)
+    (let prior (field head number)
+    (let cold (eq prior (u32 0))
+    (let conditional (call begins line (bytes 8192 "if "))
+      (if (and conditional (or cold (not (call comparison_codes line)))) none
+        (let answer (if conditional (call drop_prefix line (u32 7)) line)
+        (let detail
+          (if conditional
+            (call cli_cat
+              (call cli_cat (bytes 8192 "public=") (call public_action (sub (at line 3) 48)))
+              (call cli_cat (bytes 8192 " helper=") (call helper_action (sub (at line 5) 48))))
+            (if cold (bytes 8192 "cold") (bytes 8192 "validation")))
+        (let accepted
+          (if cold (call begins answer (bytes 8192 "established "))
+            (and (and conditional (not (eq (at line 3) 54)))
+                 (call begins answer (bytes 8192 "established exact "))))
+        (let rejected
+          (or (and (not conditional) (call begins answer (bytes 8192 "invalid ")))
+              (or (call begins answer (bytes 8192 "refuted ")) (call begins answer (bytes 8192 "unknown "))))
+          (if (not (call trace request prior detail)) none
+            (if (and accepted (field r indexed))
+              (call accept work graph request edit answer
+                (call drop_prefix answer (if cold (u32 12) (u32 18))) (field r index))
+              (if (and rejected (and (not (field r indexed)) (call send_reply answer))) (some head) none))))))))))))))
+
+(fn consider (export)
+  (contract
+    (in (work (array u8 8192)) (graph bool) (request u32) (previous $snapshot)
+        (path (array u8 8192)))
+    (out (option $snapshot)) (require true) (ensure true))
+  (body
+    (let edit (call read_file path)
+      (if (eq (second edit) (u32 4294967295)) none
+        (match (call restore_head work request previous)
+          (none none)
+          ((some head)
+            (if (gt (add (field head used) (second edit)) (u32 32766))
+              (if (and (call trace request (field head number) (bytes 8192 "input=too-large"))
+                       (call send_reply (bytes 8192 "unknown input_limit 32766")))
+                (some head) none)
+              (match (call check_request work head (view (first edit) 0 (second edit)))
+                (none none)
+                ((some r) (call decision work graph request head edit r))))))))))
+
+(fn next_path (export)
+  (contract (in) (out (pair (array u8 8192) bool)) (require true) (ensure true))
+  (body
+    (loop (path (fill u8 8192 0)) (i (range (u32 8192)))
+      (let part (call io_read (u32 0) (u32 1))
+      (let c (at (first part) 0)
+        (if (eq (second part) (u32 0)) (stop (pair path true))
+          (if (or (not (eq (second part) (u32 1))) (eq c 0)) (stop (pair path false))
+            (if (eq c 10) (stop (pair path (not (eq i (u32 0)))))
+              (next (put path i c)))))))
+      (finish (pair path false)))))
+
+(fn request_failed (export)
+  (contract (in (request u32)) (out bool) (require true) (ensure (not result)))
+  (body
+    (let message (call cli_cat (bytes 8192 "Request ") (call cli_num request))
+    (let sent (call cli_print (u32 2) (call cli_cat message (bytes 8192 " failed.\n")))
+      false))))
+
+(fn interactive (export)
+  (contract (in (work (array u8 8192)) (graph bool)) (out bool) (require true) (ensure true))
+  (body
+    (loop (head (call empty_snapshot)) (i (range (u32 4294967295)))
+      (let path (call next_path)
+      (let request (add i (u32 1))
+        (if (not (second path)) (stop (call request_failed request))
+          (if (eq (at (first path) 0) 0) (stop true)
+            (match (call consider work graph request head (first path))
+              (none (stop (call request_failed request)))
+              ((some saved) (next saved)))))))
+      (finish false))))
+
+(fn argument_paths (export)
+  (contract (in (work (array u8 8192)) (graph bool) (tool u32) (end_flags u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let argc (call io_argc)
+    (let n (sub (sub argc tool) (u32 1))
+    (let count
+      (loop (state (pair (call empty_snapshot) (u32 0))) (i (range n))
+        (let pos (add tool (add i (u32 1)))
+        (let path (call cli_arg pos)
+          (if (or (eq pos end_flags) (and (gt end_flags pos) (call cli_eq path (bytes 8192 "--graph"))))
+            (next state)
+            (let request (add (second state) (u32 1))
+              (match (call consider work graph request (first state) path)
+                (none (let fail (call request_failed request) (stop (u32 4294967295))))
+                ((some saved) (next (pair saved request))))))))
+        (finish (second state)))
+      (if (eq count (u32 0)) (call interactive work graph)
+          (not (eq count (u32 4294967295)))))))))
+
+(fn session_directory (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let base (call cli_env (bytes 8192 "TMPDIR"))
+    (let dir (if (eq (at base 0) 0) (bytes 8192 "/tmp")
+               (if (eq (at base 0) 47) base (call cli_temp_path (first (call io_getcwd)) base)))
+    (let random (call io_random (u32 16))
+    (let name
+      (loop (s (bytes 8192 "apace-session.")) (i (range (u32 16)))
+        (let c (rem (at (first random) i) 26)
+          (next (put s (add (u32 14) i) (add 97 c))))
+        (finish s))
+    (let work (call cli_temp_path dir name)
+      (if (and (eq (second random) (u32 16))
+               (and (eq (at work 0) 47) (call io_mkdir (call io_cwd) work (u32 448))))
+        work (fill u8 8192 0)))))))))
+
+(fn run_session (export)
+  (contract (in (graph bool) (tool u32) (end_flags u32)) (out u8) (require true) (ensure true))
+  (body
+    (let work (call session_directory)
+      (if (eq (at work 0) 0) 1
+        (let source (call cli_join (call cli_arg tool) (bytes 8192 "check"))
+        (let checker (call cli_join work (bytes 8192 "check"))
+        (let ready
+          (and (call cli_copy source checker)
+            (let fd (call io_open (call io_cwd) checker (u32 0))
+              (and (not (eq fd (u32 4294967295)))
+                (let executable (call io_chmod fd (u32 448)) (and (call io_close fd) executable)))))
+        (let ok
+          (if ready (call argument_paths work graph tool end_flags)
+            (let sent (call cli_print (u32 2) (bytes 8192 "Cannot prepare the checker.\n")) false))
+          (if (and (call cli_remove work) ok) 0 1)))))))))
+
+(fn usage (export)
+  (contract (in (help bool)) (out u8) (require true) (ensure true))
+  (body
+    (let sent (call cli_print (if help (u32 1) (u32 2))
+      (bytes 8192 "Usage: verification-session TOOLS [--graph] [FILE ...]\nOmit files to supply one path per line on stdin.\n"))
+      (if help 0 2))))
+
+(fn dispatch (export)
+  (contract (in (argc u32)) (out u8) (require (gt argc (u32 0))) (ensure true))
+  (body
+    (loop (opts (pair (u32 0) false)) (i (range (sub argc (u32 1))))
+      (let pos (add i (u32 1))
+      (let arg (call cli_arg pos)
+      (let tool (first opts)
+      (let graph (second opts)
+        (if (call cli_eq arg (bytes 8192 "--"))
+          (let first_tool (if (eq tool (u32 0)) (add pos (u32 1)) tool)
+            (stop (if (gt argc first_tool) (call run_session graph first_tool pos) (call usage false))))
+          (if (call cli_eq arg (bytes 8192 "--graph")) (next (pair tool true))
+            (if (or (call cli_eq arg (bytes 8192 "-h")) (call cli_eq arg (bytes 8192 "--help")))
+              (stop (call usage true))
+              (if (and (eq (at arg 0) 45) (not (eq (at arg 1) 0))) (stop (call usage false))
+                (next (pair (if (eq tool (u32 0)) pos tool) graph))))))))))
+      (finish
+        (if (eq (first opts) (u32 0)) (call usage false)
+          (call run_session (second opts) (first opts) argc))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (call dispatch (call io_argc)) (pair input (u32 0)))))

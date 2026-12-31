@@ -1,0 +1,127 @@
+(apace 0)
+
+(fn inspector_path (export)
+  (contract (in (name (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (call cli_join (bytes 8192 "apps/inspect") name)))
+
+(fn append_file (export)
+  (contract (in (out_fd u32) (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let copied (call cli_stream fd out_fd)
+          (and (call io_close fd) copied))))))
+
+(fn export_position (export)
+  (contract (in (src (view u8)) (pos u32)) (out u32) (require (le pos (len src))) (ensure true))
+  (body
+    (let marker (bytes 12 "(export run)")
+      (loop (end (len src)) (i (range (sub (len src) pos)))
+        (let p (add pos i)
+          (if (gt (len marker) (sub end p)) (stop end)
+            (if (and (eq (at src p) 40)
+                     (call span_equal (view src p (len marker)) (view marker 0 (len marker))))
+              (stop p) (next end))))
+        (finish end)))))
+
+(fn append_private (export)
+  (contract (in (fd u32) (path (array u8 8192)) (complete bool)) (out bool) (require true) (ensure true))
+  (body
+    (let data (call read_text path)
+    (let n (second data)
+    (let header (bytes 10 "(apace 0)\n")
+    (let start (if complete (len header) (u32 0))
+      (if (or (gt n (len (first data))) (gt start n)) false
+        (let src (view (first data) 0 n)
+        (let p (call export_position src start)
+        (let after (add p (u32 12))
+          (and (or (not complete) (call span_equal (view src 0 start) (view header 0 start)))
+          (and (le after n)
+          (and (eq (call export_position src after) n)
+          (and (call write_span fd src start p)
+          (and (call cli_print fd (bytes 8192 "(export)"))
+               (call write_span fd src after n))))))))))))))))
+
+(fn append_reader (export)
+  (contract (in (fd u32) (author (array u8 8192)) (work (array u8 8192)) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let path (call cli_join work name)
+    (let cmd (call cli_add (call cli_add (call cli_cmd author) (bytes 8192 "canon")) (call inspector_path name))
+    (let dash (bytes 8192 "-")
+      (and (eq (call cli_run cmd dash path dash) (u32 0))
+           (call append_private fd path true)))))))
+
+(fn assemble (export)
+  (contract (in (fd u32) (author (array u8 8192)) (work (array u8 8192)) (tools (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let stream (call inspector_path (bytes 8192 "entry.apace"))
+      (and (call cli_print fd (bytes 8192 "(apace 0)\n"))
+      (and (call append_reader fd author work (bytes 8192 "inspect.apace"))
+      (and (call append_reader fd author work (bytes 8192 "apx.apace"))
+      (and (call append_file fd (call inspector_path (bytes 8192 "macho.apace")))
+      (and (call append_file fd (call inspector_path (bytes 8192 "json.apace")))
+        (if (eq (at tools 0) 0) (call append_file fd stream)
+          (and (call append_private fd stream false)
+          (and (call append_file fd (call cli_join tools (bytes 8192 "lib/library.apace")))
+               (call append_file fd (call inspector_path (bytes 8192 "process.apace"))))))))))))))
+
+(fn build (export)
+  (contract (in (work (array u8 8192)) (author (array u8 8192)) (tools (array u8 8192)) (output (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let source (call cli_join work (bytes 8192 "program"))
+    (let fd (call io_open (call io_cwd) source (u32 2))
+    (let ok (and (not (eq fd (u32 4294967295))) (call assemble fd author work tools))
+      (if (and (call io_close fd) ok)
+        (let cmd
+          (if (call cli_eq output (bytes 8192 "--source"))
+            (call cli_add (call cli_add (call cli_cmd author) (bytes 8192 "canon")) source)
+            (let compiler
+              (if (eq (at tools 0) 0)
+                (call cli_add (call cli_cmd author) (bytes 8192 "build"))
+                (call cli_cmd (call cli_join tools (bytes 8192 "apace-process"))))
+              (call cli_add (call cli_add compiler source) output)))
+        (let code (call io_run (first cmd) (second cmd) (u32 0) (u32 1) (u32 2))
+          (if (gt code (u32 255)) 1 (convert u8 code))))
+        (let msg (call cli_print (u32 2) (bytes 8192 "Could not assemble the inspector.\n")) 1)))))))
+
+(fn dispatch (export)
+  (contract (in (tools (array u8 8192)) (output (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (let key (bytes 8192 "APACE_AUTHOR_BUILD")
+    (let env (call cli_env key)
+    (let dir
+      (if (eq (at tools 0) 0)
+        (if (eq (at env 0) 0) (bytes 8192 "apps/author/.build") env)
+        (call cli_join tools (bytes 8192 "lib")))
+    (let workers (if (eq (at dir 0) 47) dir (call cli_join (first (call io_getcwd)) dir))
+    (let local (call cli_join workers (bytes 8192 "apace-author"))
+    (let author
+      (if (or (not (eq (at tools 0) 0)) (call cli_exists local)) local (bytes 8192 "apps/author/apace-author"))
+      (if (not (and (call io_setenv key workers) (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C")))) 1
+        (let work (call cli_temp (fill u8 8192 0))
+          (if (eq (at work 0) 0) 1
+            (let code (call build work author tools output)
+              (if (call cli_remove work) code 1)))))))))))))
+
+(fn main (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let process (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "--process"))
+    (let tools (if process (call cli_arg (u32 2)) (fill u8 8192 0))
+    (let output (call cli_arg (if process (u32 3) (u32 1)))
+    (let valid
+      (and (eq (call io_argc) (if process (u32 4) (u32 2)))
+      (and (not (eq (at output 0) 0))
+        (or (not process)
+          (and (not (eq (at tools 0) 0))
+               (call cli_exists (call cli_join tools (bytes 8192 "apace-process")))))))
+      (if valid (call dispatch tools output)
+        (let usage (call cli_print (u32 2) (bytes 8192 "Usage: .build/build-inspect [--process PROCESS_TOOLS] OUTPUT | --source\n")) 2))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (call main) (pair input (u32 0)))))

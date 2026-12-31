@@ -1,0 +1,253 @@
+(fn init_values (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call reserve (u32 5) (mul (u32 4097) (u32 67)))
+      (and (call reserve (u32 6) (mul (u32 211) (u32 3)))
+        (and (call save (u32 200) (u32 0))
+          (and (call save (u32 201) (u32 0))
+            (and (call save (u32 202) (u32 0))
+              (and (call save (u32 203) (u32 1))
+                (call save (u32 204) (u32 0))))))))))
+
+(fn value_count (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call mem (u32 200))))
+
+(fn grow_text (export)
+  (contract (in (end u32)) (out bool) (require true) (ensure true))
+  (body
+    (let capacity (call mem (u32 204))
+      (if (le end capacity) true
+        (let more (mul (u32 2) end)
+          (and (call io_resize (u32 4) more) (call save (u32 204) more)))))))
+
+(fn keep_text (export)
+  (contract (in (s (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let n (call cli_len s)
+      (if (eq n (u32 0)) (u32 0)
+        (let start (call mem (u32 203))
+        (let count (add (u32 1) (shr n 9))
+        (let end (add start count)
+          (if (and (and (gt (len s) n) (call grow_text end))
+                (loop (ok true) (i (range count))
+                  (let chunk
+                    (if (eq i (u32 0)) s
+                      (let empty (fill u8 8192 0)
+                        (copy empty 0 (view s (shl i 9) (u32 512)))))
+                    (if (call io_store (u32 4) (add start i) chunk) (next ok) (stop false)))
+                  (finish (call save (u32 203) end))))
+            start
+            (call fail (bytes 8192 "Cannot store the projected expression."))))))))))
+
+(fn value_error (export)
+  (contract (in (message (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body (let code (call fail message) (fill u8 8192 0))))
+
+(fn load_text (export)
+  (contract (in (start u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq start (u32 0)) (fill u8 8192 0)
+      (loop (s (fill u8 8192 0)) (i (range (u32 16)))
+        (let chunk (call io_fetch (u32 4) (add start i))
+          (if (not (eq (second chunk) (u32 512)))
+            (stop (call value_error (bytes 8192 "Cannot read the projected expression.")))
+            (let data (first chunk)
+            (let merged (copy s (shl i 9) (view data 0 (u32 512)))
+              (if (gt (u32 512) (call cli_len data)) (stop merged) (next merged))))))
+        (finish (call value_error (bytes 8192 "Unterminated projected expression.")))))))
+
+(fn value_row (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (or (eq v (u32 0)) (gt v (call value_count)))
+      (call fail (bytes 8192 "Missing projected value."))
+      (mul v (u32 67)))))
+
+(fn new_value (export)
+  (contract
+    (in (k (array u8 8192)) (s (array u8 8192)))
+    (out u32) (require true) (ensure (le result (u32 4096))))
+  (body
+    (let v (add (call value_count) (u32 1))
+    (let row (mul v (u32 67))
+      (if (gt v (u32 4096)) (call fail (bytes 8192 "Too many values."))
+        (if (and (not (eq (at k 0) 0))
+              (and (call store_word (u32 5) row (call keep_text k))
+                (and (call store_word (u32 5) (add row (u32 1)) (call keep_text s))
+                  (and (call store_word (u32 5) (add row (u32 2)) (u32 0))
+                    (and (not (call failed)) (call save (u32 200) v))))))
+          v
+          (call fail (bytes 8192 "Cannot create a projected value."))))))))
+
+(fn kind (export)
+  (contract (in (v u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body (call load_text (call load_word (u32 5) (call value_row v)))))
+
+(fn term (export)
+  (contract (in (v u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body (call load_text (call load_word (u32 5) (add (call value_row v) (u32 1))))))
+
+(fn scalar (export)
+  (contract (in (v u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let s (call term v)
+      (if (eq (at s 0) 0) (call value_error (bytes 8192 "Expected a scalar.")) s))))
+
+(fn width (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body (call load_word (u32 5) (add (call value_row v) (u32 2)))))
+
+(fn add_part (export)
+  (contract (in (v u32) (x u32)) (out u32) (require true) (ensure true))
+  (body
+    (let counter (add (call value_row v) (u32 2))
+    (let size (add (call load_word (u32 5) counter) (u32 1))
+      (if (or (gt size (u32 64)) (eq (call value_row x) (u32 0)))
+        (call fail (bytes 8192 "Product is too large."))
+        (if (and (call store_word (u32 5) (add counter size) x)
+              (call store_word (u32 5) counter size))
+          v
+          (call fail (bytes 8192 "Cannot extend the projected value."))))))))
+
+(fn part (export)
+  (contract (in (v u32) (i u32)) (out u32) (require true) (ensure true))
+  (body
+    (let counter (add (call value_row v) (u32 2))
+      (if (or (eq i (u32 0)) (gt i (call load_word (u32 5) counter)))
+        (call fail (bytes 8192 "Missing component of a projected value."))
+        (call load_word (u32 5) (add counter i))))))
+
+(fn guarded_term (export)
+  (contract
+    (in (k (array u8 8192)) (s (array u8 8192)) (guard (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (call cli_eq guard (bytes 8192 "true")) s
+      (let end
+        (if (call cli_eq k (bytes 8192 "bool")) (bytes 8192 " false)")
+          (if (call cli_eq k (bytes 8192 "u32")) (bytes 8192 " (u32 0))") (bytes 8192 " 0)")))
+      (let size (add (call cli_len s) (call cli_len guard))
+        (if (gt (add size (add (u32 5) (call cli_len end))) (u32 8191))
+          (call value_error (bytes 8192 "Guarded expression is too large."))
+          (call cli_cat (call cli_cat (bytes 8192 "(if ") guard)
+            (call cli_cat (bytes 8192 " ") (call cli_cat s end)))))))))
+
+(fn bind (export)
+  (contract
+    (in (k (array u8 8192)) (s (array u8 8192)) (guard (array u8 8192)) (total bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (let count (add (call mem (u32 201)) (u32 1))
+      (if (gt count (u32 210)) (call fail (bytes 8192 "Too many scalar operations."))
+        (let serial (add (call mem (u32 202)) (u32 1))
+        (let name (call cli_cat (bytes 8192 "v") (call cli_num serial))
+        (let v (call new_value k name)
+        (let rhs (call keep_text (call guarded_term k s guard))
+        (let row (mul count (u32 3))
+          (if (and (and (gt v (u32 0)) (gt rhs (u32 0)))
+                (and (call store_word (u32 6) row v)
+                  (and (call store_word (u32 6) (add row (u32 1)) rhs)
+                    (and (call store_word (u32 6) (add row (u32 2)) (if total (u32 0) (u32 1)))
+                      (and (call save (u32 201) count) (call save (u32 202) serial))))))
+            v
+            (call fail (bytes 8192 "Cannot bind the projected expression."))))))))))))
+
+(fn demand (export)
+  (contract
+    (in (guard (array u8 8192)) (condition (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (or (call cli_eq condition (bytes 8192 "true"))
+      (let s
+        (call cli_cat (call cli_cat (bytes 8192 "(if ") condition) (bytes 8192 " 0 (div 1 0))"))
+        (gt (call bind (bytes 8192 "u8") s guard false) (u32 0))))))
+
+(fn projection_uses (export)
+  (contract (in (i u32)) (out bool) (require (le i (u32 8))) (ensure true))
+  (body (eq (band (shr (call mem (u32 205)) (convert u8 i)) (u32 1)) (u32 1))))
+
+(fn reference_number (export)
+  (contract
+    (in (s (array u8 8192)) (begin u32) (end u32))
+    (out u32) (require (and (le begin end) (le end (len s)))) (ensure true))
+  (body
+    (loop (n (u32 0)) (i (range (sub end begin)))
+      (let ch (at s (add begin i))
+        (if (or (eq ch 32) (eq ch 41))
+          (stop n)
+          (if (or (gt i (u32 3)) (or (gt 48 ch) (gt ch 57)))
+            (stop (u32 0))
+            (next (add (mul n (u32 10)) (convert u32 (sub ch 48)))))))
+      (finish n))))
+
+(fn mark_reference (export)
+  (contract
+    (in (prefix u8) (number u32) (base u32) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (eq prefix 112)
+      (and (and (gt number (u32 0)) (le number (u32 8)))
+        (call save (u32 205) (bor (call mem (u32 205)) (shl (u32 1) (convert u8 number)))))
+      (and (and (gt number base) (le (sub number base) count))
+        (call store_word (u32 6) (add (mul (sub number base) (u32 3)) (u32 2)) (u32 1))))))
+
+(fn mark_expression (export)
+  (contract
+    (in (s (array u8 8192)) (base u32) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let end (call cli_len s)
+      (loop (boundary true) (i (range end))
+        (let ch (at s i)
+          (if (and boundary (or (eq ch 118) (eq ch 112)))
+            (let number (call reference_number s (add i (u32 1)) end)
+              (if (call mark_reference ch number base count) (next false) (stop false)))
+            (next (or (eq ch 32) (eq ch 40)))))
+        (finish true)))))
+
+(fn live_bindings (export)
+  (contract
+    (in (s (array u8 8192)) (count u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let base (sub (call mem (u32 202)) count)
+      (and (and (call save (u32 205) (u32 0)) (call mark_expression s base count))
+        (loop (ok true) (i (range count))
+          (let index (sub count i)
+          (let row (mul index (u32 3))
+            (if (eq (call load_word (u32 6) (add row (u32 2))) (u32 0))
+              (next ok)
+              (let rhs (call load_text (call load_word (u32 6) (add row (u32 1))))
+                (if (call mark_expression rhs base (sub index (u32 1))) (next ok) (stop false))))))
+          (finish ok))))))
+
+(fn write_binding (export)
+  (contract (in (fd u32) (row u32)) (out bool) (require true) (ensure true))
+  (body
+    (let name (call scalar (call load_word (u32 6) row))
+    (let rhs (call load_text (call load_word (u32 6) (add row (u32 1))))
+    (let prefix (call cli_cat (bytes 8192 "(let ") (call cli_cat name (bytes 8192 " ")))
+      (and (call cli_print fd prefix)
+        (and (call cli_print fd rhs) (call cli_print fd (bytes 8192 " ")))))))))
+
+(fn close_lets_stream (export)
+  (contract
+    (in (s (array u8 8192)) (fd u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let count (call mem (u32 201))
+    (let ok
+      (and (and (not (call failed)) (call live_bindings s count))
+        (loop (depth (u32 0)) (i (range count))
+          (let row (mul (add i (u32 1)) (u32 3))
+            (if (eq (call load_word (u32 6) (add row (u32 2))) (u32 0))
+              (next depth)
+              (if (call write_binding fd row) (next (add depth (u32 1))) (stop false))))
+          (finish
+            (let empty (fill u8 8192 0)
+              (and (call cli_print fd s)
+                (call io_write fd (fill_at empty 0 depth 41) depth))))))
+      (if (and ok (and (not (call failed)) (call save (u32 201) (u32 0))))
+        true
+        (let code (call fail (bytes 8192 "Cannot close the projected expression.")) false))))))

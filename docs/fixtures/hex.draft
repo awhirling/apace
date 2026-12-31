@@ -1,0 +1,33 @@
+(fn fixture_digit (export)
+  (contract (in (c u8)) (out u8) (require true) (ensure true))
+  (body
+    (if (and (le 48 c) (le c 57)) (sub c 48)
+    (if (and (le 97 c) (le c 102)) (sub c 87)
+    (if (and (le 65 c) (le c 70)) (sub c 55) 255)))))
+
+(fn fixture_unhex (export)
+  (contract (in (text (array u8 8192))) (out (pair (array u8 8192) u32))
+    (require true) (ensure true))
+  (body
+    (let decoded
+      (loop (state (pair (pair (u32 0) 16) (fill u8 8192 0))) (i (range (call cli_len text)))
+        (let c (at text i)
+        (let n (first (first state))
+        (let high (second (first state))
+        (let digit (call fixture_digit c)
+          (if (and (eq high 16) (or (eq c 32) (and (le 9 c) (le c 13)))) (next state)
+          (if (eq digit 255) (stop (pair (pair n 255) (second state)))
+          (if (eq high 16) (next (pair (pair n digit) (second state)))
+            (next (pair (pair (add n (u32 1)) 16)
+                        (put (second state) n (add (mul high 16) digit)))))))))))
+        (finish state))
+    (let checked (call t_check (eq (second (first decoded)) 16) (bytes 8192 "Invalid hexadecimal bytes"))
+      (pair (second decoded) (first (first decoded)))))))
+
+(fn fixture_hex (export)
+  (contract (in (path (array u8 8192))) (out (pair (array u8 8192) u32))
+    (require true) (ensure true))
+  (body
+    (let text (call t_read path)
+    (let checked (call t_check (eq (call t_size path) (call cli_len text)) path)
+      (call fixture_unhex text)))))

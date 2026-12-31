@@ -154,44 +154,13 @@
             (let logged (call cli_print (u32 2) (call cli_cat failed (bytes 8192 ".\n")))
               false))))))))))))
 
-(fn awk_path (export)
-  (contract (in (path (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
-  (body
-    (loop (state (pair (fill u8 8192 0) (u32 0))) (i (range (call cli_len path)))
-      (let pos (second state)
-      (let ch (at path i)
-      (let end (if (eq ch 92) (add pos (u32 1)) pos)
-        (if (le (u32 8170) end) (stop (fill u8 8192 0))
-          (next (pair (put (put (first state) pos ch) end ch) (add end (u32 1))))))))
-      (finish (first state)))))
-
-(fn awk_variable (export)
-  (contract
-    (in (cmd (pair (array u8 8192) u32)) (name (array u8 8192)) (value (array u8 8192)))
-    (out (pair (array u8 8192) u32)) (require true) (ensure true))
-  (body (call cli_add (call cli_add cmd (bytes 8192 "-v")) (call cli_cat name value))))
-
-(fn awk_worker (export)
+(fn front_end (export)
   (contract
     (in (lib (array u8 8192)) (work (array u8 8192)) (budget (array u8 8192)))
     (out (pair (array u8 8192) u32)) (require true) (ensure true))
   (body
-    (let file (bytes 8192 "-f")
-    (let dir (call awk_path work)
-    (let cmd (call cli_cmd (bytes 8192 "awk"))
-    (let trace (call awk_variable cmd (bytes 8192 "trace=") (call cli_join dir (bytes 8192 "events")))
-    (let sites (call awk_variable trace (bytes 8192 "locations=") (call cli_join dir (bytes 8192 "sites")))
-    (let updates (call awk_variable sites (bytes 8192 "updates=") (call cli_join dir (bytes 8192 "updates")))
-    (let limit (call awk_variable updates (bytes 8192 "budget=") budget)
-    (let forms (call cli_add (call cli_add limit file) (call cli_join lib (bytes 8192 "forms.awk")))
-    (let records (call cli_add (call cli_add forms file) (call cli_join lib (bytes 8192 "records.awk")))
-    (let rows (call cli_add (call cli_add records file) (call cli_join lib (bytes 8192 "rows.awk")))
-    (let lower (call cli_add (call cli_add rows file) (call cli_join lib (bytes 8192 "lower.awk")))
-    (let library (call cli_add lower (call cli_join lib (bytes 8192 "library.apace")))
-    (let runtime (call cli_add library (call cli_join lib (bytes 8192 "runtime.apace")))
-    (let bounds (call cli_add runtime (call cli_join work (bytes 8192 "bounds")))
-      (if (eq (at dir 0) 0) (pair dir (u32 0))
-        (call cli_add bounds (call cli_join work (bytes 8192 "source"))))))))))))))))))))
+    (let cmd (call cli_cmd (call cli_join lib (bytes 8192 "lower-forms")))
+      (call cli_add (call cli_add cmd work) budget))))
 
 (fn refine (export)
   (contract
@@ -202,7 +171,6 @@
     (let definitions (call cli_join work (bytes 8192 "definitions"))
     (let inherit (bytes 8192 "-")
       (loop (ok true) (pass (range (u32 4294967295)))
-        (if (not (call io_close (call io_open (call io_cwd) updates (u32 2)))) (stop false)
         (if (not (eq (call cli_run worker inherit definitions inherit) (u32 0))) (stop false)
         (if (eq (call file_size updates) (u32 0)) (stop ok)
           (let fd (call io_open (call io_cwd) updates (u32 0))
@@ -211,7 +179,7 @@
                   (and (call io_unlink (call io_cwd) definitions false)
                        (call io_unlink (call io_cwd) updates false)))
               (next ok)
-              (stop false)))))))
+              (stop false))))))
         (finish false)))))))
 
 (fn elaborate (export)
@@ -225,21 +193,8 @@
       (and (eq (call cli_run canon inherit (call cli_join work (bytes 8192 "source")) inherit) (u32 0))
         (let bounds (call io_open (call io_cwd) (call cli_join work (bytes 8192 "bounds")) (u32 2))
           (and (not (eq bounds (u32 4294967295)))
-            (let ok (call refine (call awk_worker lib work budget) work bounds)
+            (let ok (call refine (call front_end lib work budget) work bounds)
               (and (call io_close bounds) ok))))))))))
-
-(fn emit_program (export)
-  (contract
-    (in (lib (array u8 8192)) (work (array u8 8192)))
-    (out bool) (require true) (ensure true))
-  (body
-    (let inherit (bytes 8192 "-")
-    (let sort (call cli_add (call cli_cmd (bytes 8192 "sort")) (bytes 8192 "-k2,2"))
-    (let library (call cli_add sort (call cli_join lib (bytes 8192 "library.apace")))
-    (let runtime (call cli_add library (call cli_join lib (bytes 8192 "runtime.apace")))
-    (let records (call cli_add runtime (call cli_join work (bytes 8192 "definitions")))
-      (and (call cli_print (u32 1) (bytes 8192 "(apace 0)\n"))
-        (eq (call cli_run records inherit inherit inherit) (u32 0))))))))))
 
 (fn lower (export)
   (contract (in (budget (array u8 8192))) (out u8) (require true) (ensure true))
@@ -252,7 +207,7 @@
           (and (call io_setenv (bytes 8192 "APACE_AUTHOR_BUILD") lib)
           (and (call elaborate lib work budget)
           (and (call check_trace lib work budget)
-               (call emit_program lib work)))))
+               (call cli_copy (call cli_join work (bytes 8192 "definitions")) (bytes 8192 "-"))))))
           (if (and (call cli_remove work) ok) 0 1)))))))
 
 (fn entry (export run)

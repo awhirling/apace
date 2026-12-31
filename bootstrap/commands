@@ -1,0 +1,70 @@
+seed compiler compiler/build.draft compiler/host_tools.draft
+dev linux compiler/linux/build.draft compiler/host_tools.draft
+seed macos compiler/macos/build.draft compiler/host_tools.draft
+seed bootstrap compiler/macos/bootstrap.draft compiler/host_tools.draft
+dev c compiler/c/build.draft compiler/c/bridge.draft compiler/host_tools.draft
+dev measure compiler/macos/measure.draft
+dev storage compiler/c/storage.draft
+seed diagnostics compiler/tests/diagnostics.draft tests/support.draft
+seed fixtures compiler/tests/fixtures.draft tests/support.draft
+dev linux-tests compiler/linux/tests/run.draft tests/support.draft
+seed macos-tests compiler/macos/tests/run.draft compiler/host_tools.draft
+dev c-tests compiler/c/tests/run.draft tests/support.draft compiler/host_tools.draft
+dev conformance compiler/conformance/run.draft tests/support.draft
+dev assemble compiler/process/assemble.draft
+dev build-apx compiler/apx/build.draft apps/author/spans.draft
+dev build-inspect apps/inspect/build.draft apps/author/spans.draft
+dev build-tools apps/build.draft apps/install.draft bootstrap/build.draft
+dev test tests/run.draft
+dev test-tools tests/tools.draft tests/json.draft tests/support.draft
+dev test-apx compiler/apx/tests/run.draft tests/support.draft
+dev test-apx-limits compiler/apx/tests/limits.draft tests/support.draft
+dev test-inspect apps/inspect/tests/run.draft apps/inspect/tests/fixtures.draft tests/support.draft
+dev test-inspect-process apps/inspect/tests/process.draft apps/inspect/tests/fixtures.draft tests/support.draft
+dev author-run apps/author/tests/run.draft apps/author/tests/helpers.draft tests/support.draft
+dev author-bytes apps/author/tests/bytes.draft apps/author/tests/helpers.draft tests/support.draft
+dev author-diagnose apps/author/tests/diagnose.draft apps/author/tests/helpers.draft tests/support.draft
+dev author-project apps/author/tests/project.draft apps/author/tests/helpers.draft tests/support.draft
+dev author-tasks apps/author/tests/tasks.draft apps/author/tests/helpers.draft tests/support.draft
+dev author-selection apps/author/tests/selection.draft apps/author/tests/helpers.draft tests/support.draft
+dev test-package apps/package/tests/run.draft apps/author/tests/helpers.draft tests/support.draft
+dev process-tests compiler/process/tests/run.draft tests/support.draft
+dev process-linux compiler/process/linux/tests/run.draft compiler/process/tests/raw.draft tests/support.draft
+dev process-macos compiler/process/macos/tests/run.draft compiler/process/tests/raw.draft tests/support.draft
+dev collections compiler/c/collections/tests/run.draft compiler/c/collections/tests/boundaries.draft compiler/c/collections/tests/cases.draft tests/support.draft
+dev collections-records compiler/c/collections/tests/records.draft compiler/c/collections/tests/cases.draft tests/support.draft
+dev collections-rows compiler/c/collections/tests/rows.draft compiler/c/collections/tests/cases.draft tests/support.draft
+dev collections-packed compiler/c/collections/tests/packed.draft compiler/c/collections/tests/cases.draft tests/support.draft
+dev collections-owned-rows compiler/c/collections/tests/owned-rows.draft compiler/c/collections/tests/cases.draft tests/support.draft
+dev verification-session verification/session.draft
+dev verification-tests verification/tests/run.draft tests/support.draft
+dev verification-translation verification/translation/run.draft
+dev verification-execution verification/execution/run.draft tests/support.draft
+dev adoption verification/adoption/tests.draft tests/json.draft tests/support.draft
+dev recovery verification/recovery/run.draft tests/support.draft
+dev accord-demo verification/accord/demo.draft verification/accord/bridge.draft
+dev accord-tests verification/accord/tests.draft verification/accord/refactor.draft verification/accord/concurrent.draft verification/accord/exercise.draft verification/accord/bridge.draft tests/json.draft tests/support.draft
+dev accord-probe verification/accord/probe.draft
+dev scalar-callers verification/scalar/tests/callers.draft
+dev scalar-probe verification/scalar/tests/probe.draft
+dev scalar-run verification/scalar/tests/run.draft tests/json.draft tests/support.draft
+dev scalar-application verification/scalar/tests/application.draft tests/json.draft tests/support.draft
+dev scalar-product verification/scalar/tests/product.draft tests/json.draft tests/support.draft
+dev scalar-batch verification/scalar/tests/batch.draft tests/json.draft tests/support.draft
+dev scalar-impact verification/scalar/tests/impact.draft tests/json.draft tests/support.draft
+dev scalar-reconcile verification/scalar/tests/reconcile.draft tests/json.draft tests/support.draft
+dev scalar-references verification/scalar/tests/references.draft tests/json.draft tests/support.draft
+dev fixture-adapter-evidence docs/fixtures/adapter-evidence/check.draft docs/fixtures/adapter-evidence/model.draft docs/fixtures/provider-evidence/source.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-host docs/fixtures/host/check.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-host-evidence docs/fixtures/host-evidence/check.draft docs/fixtures/host-evidence/subjects.draft docs/fixtures/host-evidence/model.draft docs/fixtures/adapter-evidence/model.draft docs/fixtures/provider-evidence/source.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-installer docs/fixtures/installer/check.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-provider docs/fixtures/provider/check.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-provider-evidence docs/fixtures/provider-evidence/check.draft docs/fixtures/provider-evidence/source.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-recovery docs/fixtures/recovery/check.draft docs/fixtures/host-evidence/subjects.draft docs/fixtures/host-evidence/model.draft docs/fixtures/adapter-evidence/model.draft docs/fixtures/provider-evidence/source.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-release docs/fixtures/release/check.draft docs/fixtures/signatures.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-service docs/fixtures/service/check.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-service-build docs/fixtures/service-build/check.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-service-evidence docs/fixtures/service-evidence/check.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-service-release docs/fixtures/service-release/check.draft docs/fixtures/signatures.draft docs/fixtures/hex.draft tests/support.draft
+dev fixture-trust docs/fixtures/trust/check.draft docs/fixtures/signatures.draft docs/fixtures/hex.draft tests/support.draft
+dev benchmark verification/benchmark/benchmark.draft verification/benchmark/impact.draft verification/benchmark/replay.draft verification/benchmark/score.draft verification/benchmark/authoring.draft verification/benchmark/tests.draft tests/json.draft tests/support.draft

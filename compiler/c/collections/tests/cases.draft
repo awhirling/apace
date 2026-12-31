@@ -1,0 +1,105 @@
+(fn cv_source (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body (call t_path (bytes 8192 "input.apace"))))
+
+(fn cv_cmd (export)
+  (contract (in) (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call cli_cmd (call cli_arg (u32 1)))))
+
+(fn cv_lib (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let dir (call cli_dir (call cli_arg (u32 1)))
+    (let direct (call cli_join dir (bytes 8192 "lib"))
+      (if (call cli_exists (call cli_join direct (bytes 8192 "lower"))) direct
+          (call cli_join dir (bytes 8192 "../lib/process/lib")))))))
+
+(fn cv_init (export)
+  (contract (in (draft (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cv_cmd) (bytes 8192 "--init"))
+      (and (call t_run (call cli_add cmd draft) (u32 0))
+        (call t_check
+          (call io_move (call io_cwd) (call t_out) (call io_cwd) (call cv_source) (u32 1))
+          (bytes 8192 "Could not save initialized program."))))))
+
+(fn cv_program (export)
+  (contract
+    (in (expr (array u8 8192)) (defs (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let draft (call t_path (bytes 8192 "case.draft"))
+    (let head (call cli_cat (bytes 8192 "(apace 0)\n") defs)
+    (let entry (bytes 8192 "\n(fn test (export run)\n  (contract (in (src (array u8 0)) (used u32))\n    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))\n  (body (pair (if ")
+    (let tail (call cli_cat expr (bytes 8192 " 0 1) (pair src used))))\n"))
+      (and (call t_write draft (call cli_cat (call cli_cat head entry) tail))
+           (call cv_init draft))))))))
+
+(fn cv_heap (export)
+  (contract
+    (in (cmd (pair (array u8 8192) u32)) (budget (array u8 8192)))
+    (out (pair (array u8 8192) u32)) (require true) (ensure true))
+  (body (call cli_add (call cli_add cmd (bytes 8192 "--heap-bytes")) budget)))
+
+(fn cv_check_budget (export)
+  (contract
+    (in (budget (array u8 8192)) (bound (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cv_heap (call cv_cmd) budget) (bytes 8192 "--check"))
+    (let text (call cli_cat (bytes 8192 "Vector storage bound: ") (call cli_cat bound (bytes 8192 " bytes")))
+      (and (call t_run (call cli_add cmd (call cv_source)) (u32 0))
+      (and (call t_is (call t_out) (bytes 8192 "Compiled successfully.\n"))
+           (call t_has (call t_err) text)))))))
+
+(fn cv_check (export)
+  (contract (in (bound u32)) (out bool) (require true) (ensure true))
+  (body (let value (call cli_num bound) (call cv_check_budget value value))))
+
+(fn cv_reject_budget (export)
+  (contract
+    (in (budget (array u8 8192)) (reason (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cv_heap (call cli_add (call cv_cmd) (bytes 8192 "--check")) budget)
+      (and (call t_run (call cli_add cmd (call cv_source)) (u32 1))
+      (and (call t_is (call t_out) (bytes 8192 ""))
+           (call t_has (call t_err) reason))))))
+
+(fn cv_reject (export)
+  (contract
+    (in (budget u32) (reason (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body (call cv_reject_budget (call cli_num budget) reason)))
+
+(fn cv_link (export)
+  (contract
+    (in (cmd (pair (array u8 8192) u32)) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (call t_run (call cli_add (call cli_add cmd (call cv_source)) (call t_path name)) (u32 0))))
+
+(fn cv_build (export)
+  (contract (in (budget u32) (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body (call cv_link (call cv_heap (call cv_cmd) (call cli_num budget)) name)))
+
+(fn cv_run (export)
+  (contract
+    (in (budget u32) (name (array u8 8192)) (expected (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let cmd (call cli_add (call cv_cmd) (bytes 8192 "--canonical"))
+      (and (call cv_link (call cv_heap cmd (call cli_num budget)) name)
+      (and (call t_run (call cli_cmd (call t_path name)) (u32 0))
+           (call t_is (call t_out) expected))))))
+
+(fn cv_fault (export)
+  (contract (in (budget u32) (status u32)) (out bool) (require true) (ensure true))
+  (body
+    (let name (bytes 8192 "fault")
+    (let path (call t_path name)
+      (and (call cv_build budget name)
+      (and (call t_run (call cli_cmd path) status)
+      (and (call t_is (call t_out) (bytes 8192 ""))
+      (and (call t_is (call t_err) (bytes 8192 ""))
+           (call io_unlink (call io_cwd) path false)))))))))

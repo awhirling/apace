@@ -1,0 +1,57 @@
+(apace 0)
+
+(fn expect (export)
+  (contract (in (events (array u8 8192)) (answer (array u8 8192))) (out bool)
+    (require true) (ensure true))
+  (body
+    (let program (call cli_cmd (call t_path (bytes 8192 "writer")))
+      (and (call t_context (call cli_cat (bytes 8192 "Events ") events))
+      (and (call t_input program events (u32 0))
+           (call t_is (call t_out) answer))))))
+
+(fn transfer (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call expect (bytes 8192 "") (bytes 8192 "1-R000"))
+    (and (call expect (bytes 8192 "PS") (bytes 8192 "1PR000"))
+    (and (call expect (bytes 8192 "S?S") (bytes 8192 "1-P006"))
+    (and (call expect (bytes 8192 "SPH") (bytes 8192 "1PP006"))
+    (and (call expect (bytes 8192 "SP3H") (bytes 8192 "1PA000ok="))
+    (and (call expect (bytes 8192 "SPH33HKH") (bytes 8192 "2-R030ok="))
+    (and (call expect (bytes 8192 "SPH33HKHSGT") (bytes 8192 "2-P033ok="))
+    (and (call expect (bytes 8192 "SPH33HKHSGTBBKNS3KS6K") (bytes 8192 "2-E200ok=12\nok=13\n"))
+         (call expect (bytes 8192 "S6KSP6KH") (bytes 8192 "2-E200ok=12\nok=13\n"))))))))))))
+
+(fn blocked (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call expect (bytes 8192 "S3KSBKPHgtS") (bytes 8192 "2-W030ok="))
+    (and (call expect (bytes 8192 "S3KSBKPHgtNS") (bytes 8192 "2-P033ok="))
+    (and (call expect (bytes 8192 "S3KSBNKS") (bytes 8192 "1-P033ok="))
+    (and (call expect (bytes 8192 "S3KS4K3KS") (bytes 8192 "1-Q033ok="))
+         (call expect (bytes 8192 "S0K") (bytes 8192 "1-Q006"))))))))
+
+(fn revocation (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call expect (bytes 8192 "S3KPU") (bytes 8192 "1PR030ok="))
+    (and (call expect (bytes 8192 "S3KPUOS") (bytes 8192 "1-P033ok="))
+    (and (call expect (bytes 8192 "VS") (bytes 8192 "1-D000"))
+    (and (call expect (bytes 8192 "VSK") (bytes 8192 "1-F000"))
+    (and (call expect (bytes 8192 "SC") (bytes 8192 "1-C000"))
+    (and (call expect (bytes 8192 "SCK") (bytes 8192 "1-F000"))
+    (and (call expect (bytes 8192 "SV3KS") (bytes 8192 "1-D030ok="))
+    (and (call expect (bytes 8192 "SV3KSK") (bytes 8192 "1-F030ok="))
+         (call expect (bytes 8192 "SPV3KHS") (bytes 8192 "1PR030ok="))))))))))))
+
+(fn suite (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let build (call cli_add (call t_author (bytes 8192 "build"))
+                 (bytes 8192 "docs/fixtures/host/writer.apace"))
+      (and (call t_run (call cli_add build (call t_path (bytes 8192 "writer"))) (u32 0))
+      (and (call transfer)
+      (and (call blocked)
+      (and (call revocation)
+      (and (call expect (bytes 8192 "*") (bytes 8192 "7168"))
+           (call cli_print (u32 1) (bytes 8192 "Host model passed 7,168 handover schedules and the focused cases.\n"))))))))))

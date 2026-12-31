@@ -1,0 +1,66 @@
+1 check_cycles
+-(out (pair u8 (pair u32 u8)))
++(out (pair (pair u8 (pair u32 u8)) (array u32 524424)))
+2 check_cycles
+-(first result)
++(first (first result))
+1 check_cycles
+-(stop (pair 0 (pair (u32 0) 0)))
++(stop (pair (pair 0 (pair (u32 0) 0)) next_edge))
+1 check_cycles
+-(stop (pair 2 (pair (at loc use_id) 0)))
++(stop (pair (pair 2 (pair (at loc use_id) 0)) next_edge))
+1 check_cycles
+-(finish (pair 2 (pair used 0)))
++(finish (pair (pair 2 (pair used 0)) (second (second (second graph)))))
+1 check_cycles
+-(put (first (second graph)) visiting 2) (pair (first (second (second graph))) (second (second (second graph))))
++(put (first (second graph)) visiting 2) (pair (put (first (second (second graph))) (u32 0) visiting) (put (put (second (second (second graph))) (at caller (u32 0)) visiting) visiting (u32 0)))
+1 compile
+-(first graphpass)
++(first (first graphpass))
+1 compile
+-(call failure graphpass)
++(call failure (first graphpass))
+1 compile
+-(call emit_program used
++(call emit_program (second graphpass) used
+2 frame_words
+-117440512
++67108864
+1 allocate_slots
+-(gt end_slot max_words)
++(gt end_slot (u32 134217728))
+2 allocate_slots
+-(gt limit max_words)
++(gt limit (u32 134217728))
+1 allocate_slots
+-(or (gt limit (u32 134217728))
++(or (or (gt limit (u32 134217728)) (gt (second source_path) max_words))
+1 allocate_slots
+-(gt dest max_words)
++(gt dest (u32 134217728))
+1 allocate_slots
+-(put (first (second (first slots))) i high)
++(put (first (second (first slots))) fn_now high)
+1 allocate_slots
+-(pair (first (second (second slots))) (pair (first (second (second (second slots)))) i))
++(pair (u32 0) (pair (u32 0) i))
+1 emit_program
+-(in (used u32)
++(in (order (array u32 524424)) (used u32)
+1 emit_program
+-(use failure @
++(use process_layout @a078f304ca4a4c2e3ed817056d990341) (use failure @
+1 emit_program
+-(if (eq (first (first slotspass)) 0) (let borrowed
++(if (eq (first (first slotspass)) 0) (let layout (call process_layout nodes defined roles ends link order (put (first (second (first (second slotspass)))) (second (second (second (second (second slotspass))))) (first (second (second (second slotspass)))))) (if (eq (first (second layout)) (u32 0)) (let borrowed
+1 emit_program
+-(let places (first (second (first (second slotspass))))
++(let places (first layout)
+1 emit_program
+-(let high (first (second (second (second slotspass))))
++(let high (second (second layout))
+1 emit_program
+-(call failure (first slotspass))
++(call failure (pair 4 (pair (at loc (first (second layout))) 8))))) (call failure (first slotspass))

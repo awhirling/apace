@@ -1,0 +1,101 @@
+(apace 0)
+
+(fn image_word (export)
+  (contract (in (data (array u8 8192)) (offset u32)) (out u32)
+    (require (le offset (u32 8188))) (ensure true))
+  (body
+    (loop (word (u32 0)) (i (range (u32 4)))
+      (let byte (convert u32 (at data (add offset i)))
+        (next (bor word (shl byte (convert u8 (mul i (u32 8)))))))
+      (finish word))))
+
+(fn header_matches (export)
+  (contract (in (data (array u8 8192)) (offset u32) (pattern (array u8 16)) (n u32))
+    (out bool) (require (and (le offset (u32 8176)) (le n (u32 16)))) (ensure true))
+  (body
+    (loop (matches true) (i (range n))
+      (if (eq (at data (add offset i)) (at pattern i)) (next matches) (stop false))
+      (finish matches))))
+
+(fn storage_bytes (export)
+  (contract (in (data (array u8 8192)) (n u32)) (out (option u32))
+    (require true) (ensure true))
+  (body
+    (let elf (and (le (u32 168) n)
+      (and (call header_matches data (u32 0) (bytes 16 "\x7fELF\x02\x01") (u32 6))
+        (and (eq (call image_word data (u32 120)) (u32 1))
+             (eq (call image_word data (u32 124)) (u32 6)))))
+    (let macho (and (le (u32 232) n)
+      (and (call header_matches data (u32 0)
+             (bytes 16 "\xcf\xfa\xed\xfe\x0c\x00\x00\x01\x00\x00\x00\x00\x01") (u32 16))
+        (and (call header_matches data (u32 184) (bytes 16 "__bss") (u32 6))
+             (call header_matches data (u32 200) (bytes 16 "__DATA") (u32 7)))))
+    (let offset (if elf (u32 160) (u32 224))
+      (if (and (or elf macho) (eq (call image_word data (add offset (u32 4))) (u32 0)))
+        (some (call image_word data offset))
+        none))))))
+
+(fn read_size (export)
+  (contract (in (path (array u8 8192))) (out (option u32)) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) path)
+      (if (and (field info valid) (eq (band (field info mode) (u32 61440)) (u32 32768)))
+        (let fd (call io_open (call io_cwd) path (u32 0))
+          (if (eq fd (u32 4294967295)) none
+            (let chunk (call io_read fd (u32 232))
+              (if (and (call io_close fd) (le (second chunk) (u32 232)))
+                (call storage_bytes (first chunk) (second chunk)) none))))
+        none))))
+
+(fn parse_limit (export)
+  (contract (in (text (array u8 8192))) (out (option u32)) (require true) (ensure true))
+  (body
+    (let n (call cli_len text)
+    (let maximum (u32 4294967295)
+      (if (eq n (u32 0)) none
+        (loop (value (u32 0)) (i (range n))
+          (let c (at text i)
+            (if (and (le 48 c) (le c 57))
+              (let digit (convert u32 (sub c 48))
+                (next (if (gt value (div (sub maximum digit) (u32 10)))
+                  maximum (add (mul value (u32 10)) digit))))
+              (stop none)))
+          (finish (some value))))))))
+
+(fn usage (export)
+  (contract (in) (out u8) (require true) (ensure (eq result 2)))
+  (body
+    (let sent (call cli_print (u32 2) (bytes 8192 "Usage: storage C_IMAGE [MAX_WRITABLE_BYTES]\n"))
+      2)))
+
+(fn check_limit (export)
+  (contract (in (size u32) (text (array u8 8192))) (out u8) (require true) (ensure true))
+  (body
+    (match (call parse_limit text)
+      (none (call usage))
+      ((some limit)
+        (if (gt size limit)
+          (let sent
+            (and (call cli_print (u32 2) (bytes 8192 "Needs "))
+            (and (call cli_print (u32 2) (call cli_num size))
+            (and (call cli_print (u32 2) (bytes 8192 " bytes of writable storage, above the "))
+            (and (call cli_print (u32 2) text)
+                 (call cli_print (u32 2) (bytes 8192 " byte budget.\n"))))))
+            1)
+          (if (call cli_print (u32 1) (call cli_cat (call cli_num size) (bytes 8192 "\n"))) 0 1))))))
+
+(fn dispatch (export)
+  (contract (in (argc u32)) (out u8) (require true) (ensure true))
+  (body
+    (if (or (eq argc (u32 2)) (eq argc (u32 3)))
+      (match (call read_size (call cli_arg (u32 1)))
+        (none (call usage))
+        ((some size)
+          (call check_limit size
+            (if (eq argc (u32 3)) (call cli_arg (u32 2)) (bytes 8192 "4294967295")))))
+      (call usage))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (call dispatch (call io_argc)) (pair input (u32 0)))))

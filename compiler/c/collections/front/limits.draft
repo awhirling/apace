@@ -1,0 +1,310 @@
+(fn sat_mul (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (and (gt a (u32 0)) (gt b (div (u32 4294967295) a)))
+      (u32 4294967295)
+      (mul a b))))
+
+(fn sat_add (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt b (sub (u32 4294967295) a)) (u32 4294967295) (add a b))))
+
+(fn least_bound (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure (and (le result a) (le result b))))
+  (body (if (le a b) a b)))
+
+(fn known_bound (export)
+  (contract (in (table u32) (key u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call has table key)
+      (call get table key)
+      (u32 4294967295))))
+
+(fn length_key (export)
+  (contract (in (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call is (call form b) (bytes 128 "slice"))
+      (bor (u32 2147483648) (call own b))
+      (bor (u32 1073741824) b))))
+
+(fn shape_base (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq (call arity p) (u32 0))
+      (let id (call atom p)
+        (if (call has (const t_declaration) id) p
+          (call get (const t_shape) (call get (const t_active) id))))
+      (let x (call child p (u32 2))
+        (if (or (call op_is p (bytes 128 "make")) (call op_is p (bytes 128 "as"))) x
+        (if (call op_is p (bytes 128 "call"))
+          (let callee (call get2 (const t_target) (call g (const t_fn)) (call atom x))
+            (call get (const t_output_type) callee))
+          p))))))
+
+(fn project_shape (export)
+  (contract (in (p u32) (shape u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call op_is p (bytes 128 "field"))
+      (call get2 (const t_member) (call atom shape) (call item p (u32 3)))
+    (if (call op_is shape (bytes 128 "pair"))
+      (call child shape (if (call op_is p (bytes 128 "first")) (u32 2) (u32 3)))
+      p))))
+
+(fn shape_of (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (let base
+      (loop (s (pair p (u32 0))) (i (range (u32 256)))
+        (let q (first s)
+        (let depth (second s)
+        (let op (call head q)
+          (if (or (call is op (bytes 128 "field"))
+                (or (call is op (bytes 128 "first")) (call is op (bytes 128 "second"))))
+            (let saved (call set (const t_shape_stack) depth q)
+              (next (pair (call child q (u32 2)) (add depth (u32 1)))))
+          (if (or (call is op (bytes 128 "put"))
+                (or (call is op (bytes 128 "copy")) (call is op (bytes 128 "fill_at"))))
+            (next (pair (call child q (u32 2)) depth))
+            (stop s))))))
+        (finish s))
+      (let count (second base)
+        (loop (shape (call shape_base (first base))) (i (range count))
+          (let index (sub (sub count i) (u32 1))
+            (next (call project_shape (call get (const t_shape_stack) index) shape)))
+          (finish shape))))))
+
+(fn track_base (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let binding (call get (const t_active) (call atom b))
+      (if (and (eq (call arity b) (u32 0)) (gt binding (u32 0)))
+        (let seq (call get (const t_sequence) binding)
+          (call seq3
+            (call set (const t_shape) a (call get (const t_shape) binding))
+            (if (eq seq (u32 0)) (u32 0) (call set (const t_sequence) a seq))
+            (if (call has (const t_extent) binding)
+              (call set (const t_extent) a (call get (const t_extent) binding))
+              (u32 0))))
+        (let shape (call shape_of b)
+        (let saved (call set (const t_shape) a shape)
+          (if (or (call op_is shape (bytes 128 "array"))
+                (or (call op_is shape (bytes 128 "fill")) (call op_is shape (bytes 128 "view"))))
+            (let n (call child shape (u32 3))
+              (call seq2
+                (call set (const t_sequence) a (call item shape (u32 2)))
+                (if (call numeric n)
+                  (call set (const t_extent) a (call number n))
+                  (u32 0))))
+            (u32 0))))))))
+
+(fn bounded_view (export)
+  (contract (in (p u32)) (out bool) (require true) (ensure true))
+  (body (and (eq (call arity p) (u32 4)) (call op_is p (bytes 128 "view")))))
+
+(fn bound_part (export)
+  (contract (in (depth u32) (p u32)) (out u32) (require true) (ensure true))
+  (body (call seq2 (call set (const t_bound_parts) depth p) (add depth (u32 1)))))
+
+(fn bound_sequence (export)
+  (contract (in (p u32) (depth u32)) (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let source (call child p (u32 2))
+    (let ref (call reference source)
+    (let computed (and (eq ref (u32 0)) (gt (call arity source) (u32 0)))
+    (let q (if computed source ref)
+    (let pending
+      (if computed
+        (loop (state (pair source depth)) (i (range (u32 256)))
+          (let x (first state)
+            (if (call bounded_view x)
+              (next (pair (call child x (u32 2))
+                (call bound_part (second state) (call child x (u32 4)))))
+              (let tracked (call track_base q x) (stop (second state)))))
+          (finish (second state)))
+        depth)
+    (let capacity
+      (if (gt (call form q) (u32 0))
+        (call known_bound (const t_capacity) (call own q))
+        (u32 4294967295))
+    (let extent (call known_bound (const t_extent) q)
+    (let length
+      (if (call op_is p (bytes 128 "len"))
+        (call known_bound (const t_upper) (call length_key q))
+        (u32 4294967295))
+      (pair pending (call least_bound capacity (call least_bound extent length)))))))))))))
+
+(fn bound_term (export)
+  (contract (in (p u32) (depth u32)) (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let n (call arity p)
+      (if (eq n (u32 0))
+        (pair depth
+          (if (call numeric p)
+            (call number p)
+            (call known_bound (const t_upper) (call get (const t_active) (call atom p)))))
+      (if (and (eq n (u32 3)) (call op_is p (bytes 128 "min")))
+        (let top (call bound_part depth (call child p (u32 3)))
+          (pair (call bound_part top (call child p (u32 2))) (u32 4294967295)))
+      (if (eq n (u32 2))
+        (if (or (call op_is p (bytes 128 "len")) (call op_is p (bytes 128 "limit")))
+          (call bound_sequence p depth)
+          (let a (call child p (u32 2))
+            (pair depth
+              (if (and (call op_is p (bytes 128 "u32")) (call numeric a))
+                (call number a) (u32 4294967295)))))
+        (pair depth (u32 4294967295))))))))
+
+(fn ceiling (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (state (call bound_term p (u32 0))) (i (range (u32 524288)))
+      (if (eq (first state) (u32 0)) (stop (second state))
+        (let top (sub (first state) (u32 1))
+        (let term (call bound_term (call get (const t_bound_parts) top) top)
+          (next (pair (first term) (call least_bound (second state) (second term)))))))
+      (finish (second state)))))
+
+(fn track_array (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (state (pair b (u32 4294967295))) (i (range (u32 257)))
+      (let p (first state)
+        (if (call bounded_view p)
+          (let n (call ceiling (call child p (u32 4)))
+            (next (pair (call child p (u32 2)) (call least_bound (second state) n))))
+          (let saved (call track_base a p)
+            (stop
+              (if (eq p b) saved
+                (call set (const t_extent) a
+                  (call least_bound (call known_bound (const t_extent) a) (second state))))))))
+      (finish (u32 0)))))
+
+(fn guard_key (export)
+  (contract (in (p u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (and (eq (call arity p) (u32 2)) (call op_is p (bytes 128 "len")))
+      (let b (call reference (call child p (u32 2)))
+      (let kind (call form b)
+        (if (or (gt (call get (const t_sequence) b) (u32 0))
+              (or (call is kind (bytes 128 "slice")) (call is kind (bytes 128 "loan"))))
+          (call length_key b)
+          (u32 0))))
+    (if (eq (call arity p) (u32 0))
+      (let b (call get (const t_active) (call atom p))
+        (if (eq (call form b) (u32 0)) b (u32 0)))
+      (u32 0)))))
+
+(fn narrow (export)
+  (contract (in (p u32) (rhs u32) (strict bool)) (out u32) (require true) (ensure true))
+  (body
+    (let key (call guard_key p)
+      (if (eq key (u32 0)) (u32 0)
+        (let old (call known_bound (const t_upper) key)
+        (let bound (call ceiling rhs)
+        (let n (if (and strict (gt bound (u32 0))) (sub bound (u32 1)) bound)
+          (if (le old n) old
+            (let depth (add (call g (const t_depth_bound)) (u32 1))
+              (call seq4
+                (call assign (const t_depth_bound) depth)
+                (call set (const t_saved_binding) depth key)
+                (call set (const t_saved_bound) depth old)
+                (call set (const t_upper) key n)))))))))))
+
+(fn guard_part (export)
+  (contract (in (depth u32) (p u32) (truth bool)) (out u32) (require true) (ensure true))
+  (body
+    (let word (if truth (bor (u32 2147483648) p) p)
+      (call seq2 (call set (const t_guard_parts) depth word) (add depth (u32 1))))))
+
+(fn apply_guard (export)
+  (contract (in (p u32) (truth bool) (depth u32)) (out u32) (require true) (ensure true))
+  (body
+    (let op (call head p)
+    (let n (call arity p)
+    (let a (call child p (u32 2))
+    (let b (call child p (u32 3))
+      (if (and (eq n (u32 2)) (call is op (bytes 128 "not")))
+        (call guard_part depth a (not truth))
+      (if (not (eq n (u32 3))) depth
+      (if (if truth (call is op (bytes 128 "and")) (call is op (bytes 128 "or")))
+        (call guard_part (call guard_part depth b truth) a truth)
+      (if (or (call is op (bytes 128 "le")) (call is op (bytes 128 "gt")))
+        (let updated
+          (if (eq (call is op (bytes 128 "le")) truth)
+            (call narrow a b false)
+            (call narrow b a true))
+          depth)
+      (if (and truth (call is op (bytes 128 "eq")))
+        (call seq3 (call narrow a b false) (call narrow b a false) depth)
+        depth)))))))))))
+
+(fn assume (export)
+  (contract (in (p u32) (truth bool)) (out u32) (require true) (ensure true))
+  (body
+    (loop (depth (call apply_guard p truth (u32 0))) (i (range (u32 524288)))
+      (if (eq depth (u32 0)) (stop depth)
+        (let top (sub depth (u32 1))
+        (let word (call get (const t_guard_parts) top)
+          (next (call apply_guard (band word (u32 2147483647)) (gt word (u32 2147483647)) top)))))
+      (finish depth))))
+
+(fn restore_bounds (export)
+  (contract (in (previous u32)) (out u32) (require true) (ensure true))
+  (body
+    (let depth (call g (const t_depth_bound))
+      (loop (index depth) (i (range depth))
+        (if (le index previous) (stop (call assign (const t_depth_bound) index))
+          (let key (call get (const t_saved_binding) index)
+          (let bound (call get (const t_saved_bound) index)
+          (let restored (call set (const t_upper) key bound)
+            (next (sub index (u32 1)))))))
+        (finish (call assign (const t_depth_bound) index))))))
+
+(fn charge (export)
+  (contract (in (o u32) (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (let birth (call get (const t_birth) o)
+    (let writes
+      (loop (s (pair (call g (const t_loop_id)) n)) (i (range (u32 256)))
+        (let parent (first s)
+        (let count (second s)
+          (if (or (eq parent (u32 0)) (or (eq parent birth) (eq count (u32 4294967295))))
+            (stop count)
+            (next (pair (call get (const t_parent_loop) parent)
+              (call sat_mul count (call get (const t_repeats) parent)))))))
+        (finish (second s)))
+      (call set (const t_written) o
+        (call sat_add (call get (const t_written) o) writes))))))
+
+(fn call_writes (export)
+  (contract (in (k u32) (o u32) (arg u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq (call get (const t_record_layout) k) (u32 0))
+      (call charge o (call get (const t_written) arg))
+      (loop (count (u32 0)) (i (range (call get (const t_owned_count) k)))
+        (let slot (add i (u32 1))
+        (let dest (call get2 (const t_component) o slot)
+        (let src (call get2 (const t_component) arg slot)
+          (next (call charge dest (call get (const t_written) src))))))
+        (finish count)))))
+
+(fn payload (export)
+  (contract (in (k u32) (n u32)) (out u32) (require true) (ensure true))
+  (body
+    (let stride (call get (const t_stride) k)
+      (if (gt stride (u32 0)) (call sat_mul n stride)
+      (if (call is k (bytes 128 "u32")) n
+      (if (eq n (u32 0)) (u32 0)
+        (add (shr (sub n (u32 1)) 2) (u32 1))))))))
+
+(fn live_payload (export)
+  (contract (in (o u32) (k u32)) (out u32) (require true) (ensure true))
+  (body
+    (let n (call get (const t_capacity) o)
+      (if (call has (const t_birth) o)
+        (let written (call get (const t_written) o)
+          (if (gt (call get (const t_row_id) k) (u32 0))
+            (call least_bound written (call payload k n))
+            (call payload k (call least_bound written n))))
+        (call payload k n)))))

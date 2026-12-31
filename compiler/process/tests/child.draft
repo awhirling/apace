@@ -21,7 +21,8 @@
       (and (call equal_block (call io_read (u32 0) (u32 8)) (bytes 8192 "a\x00b") (u32 3))
       (and (call io_write (u32 1) (bytes 8192 "out") (u32 3))
            (call io_write (u32 2) (bytes 8192 "err") (u32 3))))))))
-      79 1)))
+      (let ignored (call io_exit 79) 2)
+      1)))
 
 (fn run_child (export)
   (contract
@@ -61,6 +62,46 @@
       (and (eq (call io_run path (u32 1) (u32 0) (u32 1) (u32 2)) (u32 4294967295))
            (call io_unlink (call io_cwd) path false)))))))))
 
+(fn exchange (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let send (call io_pipe)
+    (let recv (call io_pipe)
+    (let pid (call io_spawn (bytes 8192 "cat") (u32 1) (first send) (second recv) (call io_closed))
+      (and (not (eq pid (u32 4294967295)))
+      (and (call io_close (first send))
+      (and (call io_close (second recv))
+      (and (call io_write (second send) (bytes 8192 "copy") (u32 4))
+      (and (call io_close (second send))
+      (and (call equal_block (call io_read (first recv) (u32 8192)) (bytes 8192 "copy") (u32 4))
+      (and (eq (second (call io_read (first recv) (u32 8192))) (u32 0))
+      (and (call io_close (first recv))
+           (eq (call io_wait pid) (u32 0)))))))))))))))
+
+(fn stop_child (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let send (call io_pipe)
+    (let pid (call io_spawn (bytes 8192 "cat") (u32 1) (first send) (u32 1) (u32 2))
+      (and (not (eq pid (u32 4294967295)))
+      (and (call io_close (first send))
+      (and (call io_kill pid (u32 9))
+      (and (eq (call io_wait pid) (u32 137))
+      (and (eq (call io_wait pid) (u32 4294967295))
+      (and (not (call io_kill pid (u32 9)))
+           (call io_close (second send))))))))))))
+
+(fn deadline (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let before (call io_clock)
+      (and (eq (call io_run_timeout (bytes 8192 "true") (u32 1) (u32 0) (u32 1) (u32 2) (u32 10)) (u32 0))
+      (and (eq (call io_run_timeout (bytes 8192 "sleep\x005") (u32 2) (u32 0) (u32 1) (u32 2) (u32 1)) (u32 4294967294))
+        (let after (call io_clock)
+          (and (gt (first after) (first before))
+          (and (gt (u32 1000000000) (second before))
+               (gt (u32 1000000000) (second after))))))))))
+
 (fn reject (export)
   (contract (in (bad u32)) (out bool) (require true) (ensure true))
   (body
@@ -91,11 +132,14 @@
       (and (call io_setenv (bytes 8192 "APACE_TEST_VALUE") (bytes 8192 "ok"))
       (and (call io_setenv (bytes 8192 "PATH") (bytes 8192 "/missing:/bin:/usr/bin"))
       (and (call reject (u32 4294967295))
+      (and (call exchange)
+      (and (call stop_child)
+      (and (call deadline)
       (and (call redirect src dst)
       (and (call io_unlink (call io_cwd) src false)
       (and (call io_unlink (call io_cwd) dst false)
       (and (call io_chdir (first saved))
-           (call io_unlink (call io_cwd) dir true)))))))))))))))))
+           (call io_unlink (call io_cwd) dir true))))))))))))))))))))
 
 (fn entry (export run)
   (contract
