@@ -39,6 +39,7 @@ A **block** is `(array u8 8192)`. Functions returning bytes give a pair of the b
 | `io_read(fd, limit)` | Up to one block. Zero means EOF for a positive request. Short reads are valid. |
 | `io_seek(fd, low, high)` | Set the absolute file position to `high × 2³² + low` bytes. Returns false for a high word above 2,147,483,647 or a failed seek. Seeking beyond EOF does not extend a regular file. |
 | `io_write(fd, block, count)` | Writes all requested bytes or returns false. Both stream helpers retry interrupted transfers. |
+| `io_file_fits(low, high)` | Check whether a proposed file length of `high × 2³² + low` bytes fits the process's current file size limit. Returns false if the query fails or the length exceeds the signed 64-bit range. |
 | `io_cwd()`, `io_open(dir, name, kind)` | Use the current directory or a directory descriptor. Kinds 0–3 select read, directory, exclusive creation or read/write with creation and no truncation. |
 | `io_stat(fd)`, `io_lookup(dir, name)` | Check `valid` first. See `io_info` for mode, owner, links, device, inode, size and times. Lookup reports a final symlink itself. |
 | `io_close(fd)`, `io_sync(fd)`, `io_chmod(fd, mode)` | Close, request filesystem synchronization or set permissions. Check each boolean independently. |
@@ -48,6 +49,8 @@ A **block** is `(array u8 8192)`. Functions returning bytes give a pair of the b
 | `io_names(fd)`, `io_next()`, `io_end()` | One directory stream. A successful start takes ownership of the descriptor. Zero length means end. Close the stream even after a failed read. |
 | `io_random(count)`, `io_uid()`, `io_pid()` | Up to 256 bytes from the OS, effective user ID and process ID. |
 | `io_errno()` | Read the platform error number immediately after a failed system operation. |
+
+Writing past the process's file size limit can terminate the process. Check the final size with `io_file_fits` before starting an optional write that could exceed the limit. This check reserves no space. Check each write and close for errors.
 
 Open uses no-follow on the last component. For untrusted relative paths, validate all components and open each directory separately. When publishing a file, create a private staging file exclusively, finish writing, sync and close it, publish with an exclusive link or rename, then sync changed directories. A failure after publication can leave a complete file in place. The filesystem determines durability.
 

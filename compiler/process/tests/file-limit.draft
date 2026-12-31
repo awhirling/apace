@@ -1,0 +1,18 @@
+(apace 0)
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let zero (u32 0)
+    (let limited (eq (call io_argc) (u32 2))
+    (let ok
+      (and (call io_file_fits zero zero)
+      (and (eq (call io_file_fits (u32 1) zero) limited)
+      (and (eq (call io_file_fits (u32 512) zero) limited)
+      (and (not (call io_file_fits (u32 1025) zero))
+      (and (not (call io_file_fits zero (u32 1)))
+           (not (call io_file_fits zero (u32 2147483648))))))))
+      (pair (if ok 0 1) (pair input zero)))))))

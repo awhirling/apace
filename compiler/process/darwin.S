@@ -22,7 +22,7 @@ _main:
 // Tail calls to libSystem preserve its errno for the next request.
 .globl _host
 _host:
-    cmp w0, #30
+    cmp w0, #31
     b.hi Linvalid
     adrp x9, Lstate@PAGE
     add x9, x9, Lstate@PAGEOFF
@@ -64,6 +64,7 @@ Ldispatch:
     b Lvector           // peek
     b Lvector           // poke
     b Lseek
+    b Lfilefits
 
 Largc:
     ldr w0, [x9]
@@ -106,6 +107,23 @@ Lwrite:
     b.hi Linvalid
     add x1, x5, w3, uxtw
     b _write
+Lfilefits:
+    // Compare the proposed final length with the soft RLIMIT_FSIZE.
+    enter
+    sub sp, sp, #32
+    mov w8, w0
+    orr x8, x8, x2, lsl #32
+    str x8, [sp, #16]
+    mov w0, #1
+    mov x1, sp
+    bl _getrlimit
+    ldr x8, [sp, #16]
+    ldr x9, [sp]
+    add sp, sp, #32
+    cbnz w0, Lfailed
+    cmp x8, x9
+    cset w0, ls
+    b Lreturn
 Lseek:
     tbnz w3, #31, Linvalid
     mov w1, w2

@@ -40,7 +40,7 @@ main:
     .long .Lfstat-.Lops, .Lfstatat-.Lops, .Lentropy-.Lops, .Luid-.Lops
     .long .Lpid-.Lops, .Lfdopendir-.Lops, .Lreaddir-.Lops, .Lclosedir-.Lops
     .long .Lplatform-.Lops, .Lvector-.Lops, .Lvector-.Lops, .Lvector-.Lops
-    .long .Lvector-.Lops, .Lvector-.Lops, .Lseek-.Lops
+    .long .Lvector-.Lops, .Lvector-.Lops, .Lseek-.Lops, .Lfilefits-.Lops
 .set op_count, (. - .Lops) / 4
 
 .text
@@ -91,6 +91,22 @@ host:
     call __errno_location@PLT
     addq $8, %rsp
     movl (%rax), %eax
+    ret
+.Lfilefits:
+    /* Compare the proposed final length with the soft RLIMIT_FSIZE. */
+    subq $24, %rsp
+    movl %esi, 16(%rsp)
+    movl %edx, 20(%rsp)
+    movl $1, %edi
+    movq %rsp, %rsi
+    call getrlimit@PLT
+    testl %eax, %eax
+    jne .Llimit_done
+    movq 16(%rsp), %rdx
+    cmpq (%rsp), %rdx
+    setbe %al
+.Llimit_done:
+    addq $24, %rsp
     ret
 .Lseek:
     testl %ecx, %ecx

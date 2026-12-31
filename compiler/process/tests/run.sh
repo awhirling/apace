@@ -136,6 +136,11 @@ printf AB > "$work/data"
 "$work/seek" < "$work/data"
 printf AB | cmp - "$work/data"
 printf AB | "$work/seek" pipe
+"$build" --init "$dir/tests/file-limit.draft" > "$work/file-limit.apace"
+"$build" "$work/file-limit.apace" "$work/file-limit"
+(ulimit -f 0 && "$work/file-limit")
+# Shells use either 512 or 1,024 bytes per block.
+(ulimit -f 1 && "$work/file-limit" limited)
 "$build" --init "$dir/show.draft" > "$work/show.apace"
 "$build" --canonical "$work/show.apace" "$work/show"
 "$work/show" "$work/test.apace" <&- > "$work/shown"
