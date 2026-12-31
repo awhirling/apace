@@ -71,3 +71,27 @@ run 66
 sed '/(label indirect)/s/(require true)/(require false)/' "$tmp/source" > "$tmp/changed"
 compile "$tmp/changed"
 run 68
+
+# An uncalled function reserves two arrays before the real entry. The
+# remaining 24,672 bytes belong to the import, application and helper.
+# Run both calls high in the frame without touching the reserved pages.
+{
+    printf '(apace 0)\n'
+    cat "$p/import.apace" "$p/linux/tests/reserve.apace" "$p/linux/tests/calls.apace"
+} > "$tmp/full"
+compile "$tmp/full"
+readelf -WS "$tmp/body.o" | grep -Eq '\.bss +NOBITS +[^ ]+ +[^ ]+ +20000000 '
+run 217
+
+# One extra byte takes another word. Independently, a single array over
+# 256 MiB must still fail even when the total fits the process budget.
+for edit in 's/268423120 9/268423121 9/' 's/268423120 7/268435457 7/;s/268423120 9/8192 9/'; do
+    sed "$edit" "$tmp/full" > "$tmp/changed"
+    status=0
+    "$compiler" < "$tmp/changed" > "$tmp/product" 2> "$tmp/error" || status=$?
+    test "$status" -eq 1 && test ! -s "$tmp/product" || exit 1
+    od -An -tu1 "$tmp/error" | awk '
+        { ok = NF == 9 && $1 == 4 && $6 == 8 && !$7 && !$8 && !$9 }
+        END { exit !(NR == 1 && ok) }
+    '
+done

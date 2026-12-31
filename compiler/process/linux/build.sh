@@ -35,7 +35,7 @@ sort "$tmp/base" "$tmp/object" > "$tmp/process.apace"
 (
     cd "$tmp"
     sha256sum --quiet -c - >&2 <<'CHECK'
-af5e6387be71e5a71f51b82e9fd1644d63cbb756f166346f748ca09c6ec69676  process.apace
+071c884998c8d09ce8c3ff84ae6c563effc09c7d639e6b1f1c88d03d3ad8d994  process.apace
 CHECK
     if ! "$compiler" < process.apace > compiler 2> diagnostic || [ -s diagnostic ]; then
         echo 'Could not compile the Linux process target.' >&2
@@ -43,7 +43,7 @@ CHECK
         exit 1
     fi
     sha256sum --quiet -c - >&2 <<'CHECK'
-5314de8f216a4a8ae6d360fd1a7b326ab5f3f28c473f74fa04ae9f10b761fda7  compiler
+f90979ba3cd92dcee2f0e241e1baf69abadbb7bd159814d1465abfc0cc7d445e  compiler
 CHECK
 )
 chmod 700 "$tmp/compiler"

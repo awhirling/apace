@@ -29,6 +29,8 @@ test "$status" -eq 217
 
 The example checks the argument count twice, directly and through a helper, then returns 217. Closing stdin exercises startup without a stream read. Run only trusted programs. The process has the authority of its host.
 
+The Linux process compiler allows up to 512 MiB across all private frames. Each individual value still has B’s 256 MiB limit. The compiler reserves only the space required by the program. The [boundary test](tests/run.sh) places the entry and helper at the top of a 512 MiB frame area and checks both limits independently.
+
 ## Object layout
 
 [Assembly of the compiler source](assemble.sed) adds a check for the entire 216-byte header and import, including both line endings. It also requires zero input and output capacities on `run`. Changing the imported ID, label or dummy body makes compilation fail. The build checks both the assembled source and the native compiler against pinned digests.

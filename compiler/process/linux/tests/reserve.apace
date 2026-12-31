@@ -1,0 +1,1 @@
+(fn @07e2d60a3d733bb53099ced1cbe05196 (label reserve) (export) (contract (in) (out u8) (require true) (ensure true)) (body (let a (fill u8 268423120 7) (let b (fill u8 268423120 9) (add (at a 1) (at b 1))))))
