@@ -35,10 +35,10 @@ A vector has one owner. Moving it, even into a call or an unsuccessful append, e
 | Expression | Effect |
 |---|---|
 | `(vector T n)` | Start empty. Choose `u8`, `u32` or `bool` and an unsigned limit. Zero is valid. |
-| `(edit xs n)` | Copy a fixed array, slice or loan into a fresh vector. Its length must fit. For a computed array whose type cannot be inferred, supply the exact array type with `as`. |
+| `(edit xs n)` | Copy a fixed array, view, slice or loan into a fresh vector. Its length must fit. For a computed array whose type cannot be inferred, supply the exact array type with `as`. |
 | `(len v)`, `(limit v)` | Read the initialized length or the logical limit without moving the owner. |
 | `(load v i)`, `(store v i x)` | Read or replace an initialized element. A store returns the successor. |
-| `(push v x)`, `(extend v xs)` | Append an element or a whole fixed array, slice or loan. Use `unpack` to bind the successor and a boolean. A refusal preserves the old contents. |
+| `(push v x)`, `(extend v xs)` | Append an element or a whole fixed array, view, slice or loan. Use `unpack` to bind the successor and a boolean. A refusal preserves the old contents. |
 | `(truncate v k)` | Return the same owner with its first `k` elements. This cannot increase length. |
 | `(borrow (r v start count) body)` | Run the body with a read-only view of an initialized subrange. The owner stays read-only until the body ends. |
 | `(freeze v)` | Consume the owner and transfer its storage to an immutable slice. Bind it with `let` or return it directly from a private helper. |
@@ -46,6 +46,20 @@ A vector has one owner. Moving it, even into a call or an unsuccessful append, e
 | `(discard v result)` | Release the backing storage before evaluating the result. |
 
 Out-of-range reads, stores, loans, edits and truncations fail a precondition. Append returns false only for a logical limit refusal. If the host cannot provide admitted storage, the program faults. It cannot silently treat a host failure as a full vector.
+
+## Move data between arrays and vectors
+
+A [native view](../readme.md#borrowed-views) borrows part of a fixed array. A loan borrows part of a vector. A frozen slice owns the allocation transferred by `freeze`. Both kinds of borrow are read-only and must stay within their source’s lifetime.
+
+| Operation | What happens |
+|---|---|
+| `(edit (view data start count) limit)` | Copy the selected elements to a new owner. The source stays usable. |
+| `(extend v part)` | Append a native view, array, loan or frozen slice. The element type must match. Bind the successor and success flag with `unpack`. |
+| `(copy dst offset part)` | Return an updated fixed array, reading from a native view, loan or frozen slice. Borrow or freeze an owned vector first. |
+
+Use matching `u8` or `u32` elements for fixed-array transfers. The destination range must fit even for an empty transfer. An invalid destination range exits with status 71. Copying a loan or frozen slice into a fixed array needs no extra vector allocation. Neither a view nor an owner can be stored inside a record.
+
+The [packet example](packet.draft) borrows two subranges of the same record field, appends through a helper that also owns a word vector, then copies the resulting offsets and text into arrays. Its [build instructions](../../process/readme.md#dynamic-collections) use a 1,024-byte heap budget.
 
 ## Functions and control flow
 
@@ -78,7 +92,7 @@ The bound covers **live vector and slice payload allocations**, including unused
 - A byte or boolean uses one byte. A word uses four. A block holds 512 bytes. Empty vectors allocate lazily. The static check allows for the full declared limit rounded up to blocks.
 - Growth doubles capacity or fits a larger append, capped by the rounded limit. The old allocation remains live until copying finishes. With a maximum of `B` blocks, the old allocation can occupy at most `B − 1` blocks during a replacement. A zero limit costs zero.
 - For each live set, sum the rounded maxima and add the largest possible old allocation. A 513-byte vector therefore costs up to three blocks. The reverse example has a limit of at most 16 blocks, so the compiler allows for 16 + 15 blocks. Storage released before the next allocation can be reused. Branches contribute their maximum. At a call, the checker adds the callee's peak for its own allocations while retaining the caller's live set.
-- The checker uses literals, fixed array lengths, known sequence bounds, simple bindings and either side of `min`. A checked precondition or branch guard can tighten a scalar limit or a read-only slice length. In the reverse example, `(require (le n (len data)))` proves that `(vector u8 n)` has at most 8,192 elements. The checker leaves the requested length unchanged.
+- The checker uses literals, fixed array lengths, known sequence bounds, simple bindings and either side of `min`. A checked precondition or branch guard can tighten a scalar limit, a native view length or a read-only slice length. A view is also bounded by its source capacity and its requested count. In the reverse example, `(require (le (len data) (const block_size)))` proves that the input view, and therefore the new vector, has at most 8,192 elements. The checker leaves the requested length unchanged.
 - Comparisons using `le`, `gt` and `eq` contribute only where the comparison is guaranteed. This includes both sides of a true conjunction and the right operand of a short-circuit expression under its guard. Bounds expire on leaving the branch. An unproved limit still uses the full `u32` range.
 - The current check tracks up to 16 simultaneous owners per function, including empty ones, and 16 backed slots across calls. It reserves the `cv_` namespace and the runtime IDs. Raw scratch operations and manual buffer handles are unavailable in this mode.
 

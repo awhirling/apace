@@ -106,6 +106,78 @@ check 2048 2048
 reject 2047 '2048 bytes'
 run 2048 mixed
 
+# One process using record projections, native views, distinct owners and
+# both directions of the fixed-array / collection transfer.
+case_name=packet
+"$p" --init "$dir/../packet.draft" > "$work/input"
+check 1024 1024
+reject 1023 '1024 bytes'
+"$p" --canonical --heap-bytes 1024 "$work/input" "$work/packet"
+printf 'hello world\n' > "$work/expected"
+"$work/packet" > "$work/actual"
+cmp "$work/expected" "$work/actual"
+
+# A guarded native view parameter can fund an edit. A word view that
+# reaches the next block must include the old allocation during growth.
+program '(let words (fill u32 130 (u32 44)) (call check_range (view words 1 129)))' \
+    '(fn check_range (export)
+       (contract (in (items (view u32))) (out bool)
+         (require (le (len items) (u32 129))) (ensure true))
+       (body
+         (let data (edit items (len items))
+           (let value (load data 128) (discard data (eq value (u32 44)))))))'
+check 1536 1536
+reject 1535 '1536 bytes'
+run 1536 word_view
+program '(let base (fill u8 8192 1)
+    (let xs (fill_at base 2 5 42)
+    (let part (view xs 2 5)
+    (let v (edit part (len part))
+    (let ok (eq (load v 4) 42) (discard v ok))))))'
+check 512 512
+run 512 bounded_view
+
+# Use the array returned by the process library directly, without an as
+# annotation. The length of the view bounds the new vector.
+program '(let arg (call io_arg (u32 0))
+    (let path (view (first arg) 0 (min (second arg) (u32 512)))
+    (let bytes (edit path (len path))
+    (let ok (eq (load bytes 0) (at path 0)) (discard bytes ok)))))'
+check 512 512
+run 512 argument_view
+
+# No heap mode is necessary for the fixed-storage operations. They must
+# give identical results with the collection checker enabled at zero bytes.
+program '(let x (bytes 4 "abcd")
+    (let v (view x 1 2)
+    (let y (copy x 0 v)
+    (let z (fill_at y 3 1 33)
+       (and (eq (at z 0) 98) (eq (at z 3) 33))))))'
+"$p" "$work/input" "$work/ordinary"
+"$work/ordinary"
+check 0 0
+run 0 fixed
+
+program '(let x (fill u8 2 0) (let v (vector u8 1)
+    (let y (copy x 0 v) (discard v true))))'
+reject 512 'Borrow or freeze'
+program '(let x (fill u8 3 0) (let v (edit (view x 1 2) 2)
+    (borrow (r v 0 2) (let y (copy x 0 r) (discard v true)))))'
+reject 512 'borrowed vector'
+
+# Check the full destination range, including an empty one past the end.
+bad_range() {
+    program "(let x (fill u8 2 0) (let s (freeze (edit (view x 0 $2) 2))
+        (let y (copy x $1 s) true)))"
+    "$p" --heap-bytes 512 "$work/input" "$work/bad-copy"
+    status=0
+    "$work/bad-copy" > "$work/out" 2> "$work/err" || status=$?
+    test "$status" = 71 && test ! -s "$work/out" && test ! -s "$work/err" || exit 1
+    rm "$work/bad-copy"
+}
+bad_range 1 2
+bad_range 3 0
+
 case_name=reverse
 "$p" --init "$dir/../reverse.draft" > "$work/input"
 reject 15871 '15872 bytes'

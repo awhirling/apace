@@ -4,6 +4,12 @@
 # the native checker has accepted the complete trace.
 FILENAME==ARGV[1] {
     trusted[$2]=$0
+    # Keep the result types of I/O helpers, e.g. the array in (first arg).
+    # Exclude the trusted forms from the user's ownership trace.
+    parse($0)
+    if (head(roots[forms])=="fn") output_type[$2]=child[child[child[roots[forms],5],3],2]
+    forms--
+    library_nodes=nodes
     name=substr($4,1,length($4)-1)
     if (name ~ /^(system|io_request|io_resize|io_store|io_fetch|io_peek|io_poke)$/ ||
         name ~ /^io_(buffer_|peek_with|poke_with)/) raw[$2]=name
@@ -90,7 +96,7 @@ function encode(s,k) {
 function read_binding(p,    b) {
     b=active[atom[p]]
     if (!form[b]) error_at(p,"Expected a collection binding.")
-    if (form[b]!="view") event(5,owner[b],b,p)
+    if (form[b]!="loan") event(5,owner[b],b,p)
     return b
 }
 function consume(p,    s) {
@@ -113,9 +119,12 @@ function ceiling(p,    q,a,b) {
     if (head(p)=="u32" && arity[p]==2 && item(p,2) ~ /^(0|[1-9][0-9]*)$/ && item(p,2)+0<=4294967295)
         return item(p,2)+0
     if ((head(p)=="len" || head(p)=="limit") && arity[p]==2) {
-        q=active[item(p,2)]
-        if (q in extent) return extent[q]
+        if (arity[child[p,2]]) {
+            q=child[p,2]
+            track_array(q,q)
+        } else q=active[item(p,2)]
         a=(form[q] && (owner[q] in capacity))?capacity[owner[q]]:4294967295
+        if ((q in extent) && extent[q]<a) a=extent[q]
         if (head(p)=="len" && (("len:" q) in upper) && upper["len:" q]<a) a=upper["len:" q]
         return a
     }
@@ -126,7 +135,7 @@ function ceiling(p,    q,a,b) {
 function narrow(p,rhs,strict,    b,n) {
     if (head(p)=="len" && arity[p]==2) {
         b=active[item(p,2)]
-        if (form[b]!="slice" && form[b]!="view") return
+        if (!sequence[b] && form[b]!="slice" && form[b]!="loan") return
         b="len:" b
     } else if (arity[p] || !(b=active[atom[p]]) || form[b]) return
     n=ceiling(rhs)
@@ -167,7 +176,7 @@ function construct(p,    n,k,s,b,init,a,src) {
         if (form[b]) k=type_of[b]
         else {
             track_array(a,a)
-            if (!sequence[a]) error_at(p,"Expected a slice, loan or array. Use as to specify a computed array's type.")
+            if (!sequence[a]) error_at(p,"Expected an array, view, slice or loan. Use as to specify a computed array's type.")
             k=element(sequence[a])
             src=scalar(a)
         }
@@ -210,9 +219,9 @@ function inspect(p,op,    a,b,k,s) {
     }
     expect(p,3)
     if ((op=="load")!=(form[b]=="vector")) error_at(p,"Use load on a vector and at on a read-only sequence.")
-    if (form[b]!="view") event(15,owner[b],b,a)
+    if (form[b]!="loan") event(15,owner[b],b,a)
     s=index_arg(child[p,3])
-    if (form[b]!="view") event(16,owner[b],b,a)
+    if (form[b]!="loan") event(16,owner[b],b,a)
     s=invoke("cv_load",atom[a] " " s " " wide(k))
     return k=="bool"?"(gt " s " (u32 0))":(k=="u8"?"(convert u8 " s ")":s)
 }
@@ -236,17 +245,59 @@ function mutation(p,op,    a,b,v,k,s,t) {
     if (op=="push") return invoke("cv_push",v " " encode(scalar(b),k) " " wide(k))
     return append_sequence(p,v,b,k)
 }
-function track_array(a,b,    x) {
-    if (head(b)=="as") b=child[b,2]
-    if (head(b)=="array" || head(b)=="fill") {
-        sequence[a]=item(b,2)
-        if (item(b,3) ~ /^[0-9]+$/ && item(b,3)+0<=4294967295) extent[a]=item(b,3)+0
-    } else if (head(b)=="put") track_array(a,child[b,2])
-    else if (!arity[b]) {
-        x=active[atom[b]]
+# Track only shapes that help select a vector element type or bound a
+# length. Compiler C still checks the declared shape and every projection.
+function shape_of(p,    op,x) {
+    if (!arity[p]) return atom[p] ~ /^@/ ? p : shape[active[atom[p]]]
+    op=head(p); x=child[p,2]
+    if (op=="make" || op=="as") return x
+    if (op=="call") return output_type[target[fn,atom[x]]]
+    if (op=="field") return member[atom[shape_of(x)],item(p,3)]
+    if (op=="first" || op=="second") {
+        x=shape_of(x)
+        if (head(x)=="pair") return child[x,op=="first"?2:3]
+    }
+    if (op=="put" || op=="copy" || op=="fill_at") return shape_of(x)
+    return p
+}
+function track_array(a,b,    x,n,op) {
+    if (!arity[b] && (x=active[atom[b]])) {
+        shape[a]=shape[x]
         if (sequence[x]) sequence[a]=sequence[x]
         if (x in extent) extent[a]=extent[x]
+        return
     }
+    op=head(b)
+    if (op=="view" && arity[b]==4) {
+        track_array(a,child[b,2])
+        n=ceiling(child[b,4])
+        if (!(a in extent) || n<extent[a]) extent[a]=n
+        return
+    }
+    x=shape_of(b)
+    shape[a]=x
+    if (head(x)=="array" || head(x)=="fill" || head(x)=="view") {
+        sequence[a]=item(x,2)
+        if (item(x,3) ~ /^[0-9]+$/ && item(x,3)+0<=4294967295) extent[a]=item(x,3)+0
+    }
+}
+# Copy a frozen slice or a live loan back to fixed storage. Constructing
+# the destination view checks the full range before the first read. A
+# loop carries the fixed result, so no temporary vector is needed.
+function copy_slice(p,    dst,start,src,b,k,pos,span,j,x,load) {
+    expect(p,4)
+    dst=child[p,2]; src=child[p,4]
+    if (arity[dst] || form[active[atom[dst]]]) error_at(dst,"Copy into a named fixed array.")
+    start=index_arg(child[p,3])
+    b=read_binding(src); k=type_of[b]
+    if (form[b]=="vector") error_at(src,"Borrow or freeze the vector before copying.")
+    if (k=="bool") error_at(src,"Fixed arrays hold bytes or words.")
+    pos="cv_pos" p; span="cv_span" p; j="cv_i" p; x="cv_out" p
+    load=invoke("cv_load",atom[src] " " j " " wide(k))
+    if (k=="u8") load="(convert u8 " load ")"
+    return "(let " pos " " start " (let " span " (view " atom[dst] " " pos " (field " atom[src] " size)) " \
+        "(loop (" x " " atom[dst] ") (" j " (range (len " span "))) " \
+        "(next (put " x " (add " pos " " j ") " load ")) (finish " x "))))"
 }
 function let_expr(p,    a,b,c,s,t,k,tmp) {
     expect(p,4)
@@ -298,7 +349,7 @@ function loan(p,    args,a,b,src,s,count,c,t) {
     if (form[src]!="vector") error_at(b,"Borrow from an owned vector.")
     event(15,owner[src],src,b)
     s=index_arg(child[args,3]); count=index_arg(child[args,4])
-    bind(a,"view",type_of[src],owner[src])
+    bind(a,"loan",type_of[src],owner[src])
     c=child[p,3]; t=expression(c); inherit(p,c)
     leave(a); event(16,owner[src],src,b)
     return "(let " atom[a] " " invoke("cv_borrow",atom[b] " " s " " count) " " t ")"
@@ -416,13 +467,14 @@ function expression(p,    op,a,b,s,t,i,q,d) {
     if (!arity[p]) {
         d=active[atom[p]]
         if (form[d]) {
-            if (form[d]=="view") error_at(p,"Read-only sequence cannot escape its scope.")
+            if (form[d]=="loan") error_at(p,"Read-only sequence cannot escape its scope.")
             event(4,owner[d],d,p); inherit(p,d)
         }
         return atom[p]
     }
     op=head(p); a=child[p,2]; b=child[p,3]
     if (op=="vector" || op=="edit") return construct(p)
+    if (op=="copy" && form[active[item(p,4)]]) return copy_slice(p)
     if (op=="load" || op=="limit" || ((op=="len" || op=="at") && form[active[atom[a]]]))
         return inspect(p,op)
     if (op=="push" || op=="store" || op=="truncate" || op=="discard" || op=="freeze" || op=="extend")
@@ -500,7 +552,7 @@ function contract_expr(p,    i,s,op,name,x) {
     op=head(p)
     if (op=="len" || op=="limit") {
         x=child[p,2]; name=atom[x]
-        if (op=="limit" && (form[active[name]]=="view" || (name=="result" && returns[fn]=="slice")))
+        if (op=="limit" && (form[active[name]]=="loan" || (name=="result" && returns[fn]=="slice")))
             error_at(p,"Only a vector has a limit.")
         if (form[active[name]] || (name=="result" && (returns[fn]=="vector" || returns[fn]=="slice")) ||
                 (returns[fn]=="owners" && owner_result(x,inputs[fn])) ||
@@ -525,6 +577,7 @@ function signature(id,    p,c,ins,out,i,d,x,k,v,name,ret,use,body,alias,part) {
     if (head(c)!="contract" || head(ins)!="in" || head(out)!="out") error_at(c,"Expected a contract.")
     expect(out,2)
     arguments[id]=arity[ins]-1
+    output_type[id]=ret
     for (i=2;i<=arity[ins];i++) {
         d=child[ins,i]; expect(d,2); x=child[d,2]
         if (head(x)=="vector") {
@@ -590,7 +643,7 @@ function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b) {
     for (i=2;i<=arity[ins];i++) {
         d=child[ins,i]; b=child[d,1]; x=child[d,2]
         if (reader[id,i-1] || param[id,i-1]) {
-            if (reader[id,i-1]) bind(b,"view",reader[id,i-1],b)
+            if (reader[id,i-1]) bind(b,"loan",reader[id,i-1],b)
             else { event(2,b,0,b); bind(b,"vector",param[id,i-1],b) }
             intext=intext " (" atom[b] " " runtime["cv_owner"] ")"
         } else {
@@ -635,11 +688,19 @@ function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b) {
 END {
     if (failed) exit 1
     if (!forms || render(roots[1])!="(apace 0)") fail("Expected one Apace program.")
-    for (i=1;i<=nodes;i++)
+    for (i=library_nodes+1;i<=nodes;i++)
         if (atom[i] ~ /^cv_/ || (atom[i] in hidden)) fail("The cv_ namespace and collection runtime IDs are private.")
     for (i=2;i<=forms;i++) {
         p=roots[i]; id=item(p,2)
-        if (head(p)=="type") { print render(p); continue }
+        if (head(p)=="type") {
+            record=child[child[p,4],2]
+            for (j=2;j<=arity[record];j++) {
+                field=child[record,j]
+                member[id,head(field)]=child[field,2]
+            }
+            print render(p)
+            continue
+        }
         if (head(p)!="fn" || id in functions) fail("Expected unique function IDs.")
         functions[id]=p; number[id]=++count; label[id]=item(child[p,3],2)
     }

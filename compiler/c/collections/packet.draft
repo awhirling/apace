@@ -1,0 +1,42 @@
+(apace 0)
+
+(type packet
+  (shape (record (separator u8) (payload (array u8 16)) (bounds (pair u32 u32)))))
+
+(fn append_word (export)
+  (contract
+    (in (data (vector u8)) (piece (view u8)) (offsets (vector u32)))
+    (out (pair (same data) (same offsets)))
+    (require
+      (and (le (u32 2) (len piece))
+        (and (gt (limit offsets) (len offsets))
+             (le (sub (len piece) (u32 2)) (sub (limit data) (len data))))))
+    (ensure (eq (limit (first result)) (limit data))))
+  (body
+    (unpack (marks marked) (push offsets (len data))
+    (unpack (next_data added) (extend data (view piece 1 (sub (len piece) (u32 2))))
+      (pair next_data marks)))))
+
+(fn entry (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let pkt (make $packet
+               (separator 32)
+               (payload (bytes 16 "[hello] [world]!"))
+               (bounds (pair (u32 5) (u32 8))))
+    (let prefix (view (field pkt payload) 1 (first (field pkt bounds)))
+    (let suffix (view (field pkt payload) (second (field pkt bounds)) 7)
+    (let data (edit prefix 10)
+    (let offsets (vector u32 1)
+      (unpack (out_data marks) (call append_word data suffix offsets)
+      (let text (freeze out_data)
+      (let words (fill u32 1 (u32 0))
+      (let positions (borrow (r marks 0 1) (copy words 0 r))
+      (let boundary (at positions 0)
+      (let block (fill u8 8192 0)
+      (let copied (copy block 0 text)
+      (let shifted (copy copied (add boundary (u32 1)) (view copied boundary 5))
+      (let spaced (fill_at shifted boundary 1 (field pkt separator))
+      (let ok (call io_write (u32 1) (put spaced 11 10) (u32 12))
+        (discard marks (pair (if ok 0 1) (pair src used))))))))))))))))))))

@@ -25,6 +25,8 @@ Use `--init` once on a new draft. It adds the [import](import.apace), [I/O funct
 
 For generated canonical streams that already have sorted IDs and all definitions, `apace-process --canonical --check SOURCE` skips the authoring reader. Use `apace-process --canonical SOURCE NEW_EXECUTABLE` to build the executable.
 
+Process programs support [composite records, borrowed array views and bulk updates](../c/readme.md#records-views-and-bulk-updates) with or without a heap budget.
+
 Each value can occupy up to 256 MiB. Both process compilers reserve up to 512 MiB for the largest sum of frame sizes along any chain of `use` bindings. Sibling functions can share storage. Every binding counts, including unused bindings and functions outside the entry’s call tree. The ordinary compiler behind `apace-author check` can reject the same source at its smaller aggregate limit.
 
 ## Dynamic collections
@@ -40,7 +42,17 @@ Use [vectors and immutable slices](../c/collections/readme.md) for a growing seq
 
 The result is `olleh`. Use the same budget for checking and building. It covers vector backing storage, including the old allocation during growth. Fixed frames and other process memory are separate. Budgeted builds always run the collection reader, even with `--canonical`. Use ordinary process mode for programs that manage their own scratch slots.
 
-Private helpers can update [several independent vectors](../c/collections/readme.md#functions-and-control-flow) in one call. Return each owner in parameter order and use `unpack` for the successors. The process target uses its own `slice` and `borrow` operations. Composite record fields, fixed-array `view`, `copy` and `fill_at` currently require the native C stream target.
+Private helpers can update [several independent vectors](../c/collections/readme.md#functions-and-control-flow) in one call. Return each owner in parameter order and use `unpack` for the successors. Use `edit` or `extend` to bring a fixed-array view into a vector. Use `copy` to write a loan or frozen slice back into a fixed I/O block.
+
+The [packet example](../c/collections/packet.draft) reads two views of a record field, builds text and word offsets in separate vectors and prints `hello world`. Its two allocations each use one 512-byte block.
+
+```sh
+"$p" --init compiler/c/collections/packet.draft > "$work/packet.apace"
+"$p" --heap-bytes 1024 "$work/packet.apace" "$work/packet"
+"$work/packet"
+```
+
+See [array and vector transfers](../c/collections/readme.md#move-data-between-arrays-and-vectors) for the lifetime and bounds rules.
 
 ## Entry and calls
 
@@ -118,7 +130,9 @@ Indices start at zero and must be below the current record count. Check that a r
 
 ## Implementation and tests
 
-The [Mac](macos/readme.md) and [Linux](linux/readme.md) Apace compilers both check the exact first definition and entry shape. They generate relocatable objects and bind that one declaration to a platform call. The small [Darwin](darwin.S) and [Linux](linux.S) assembly files handle native pointers, bounded transfers and the system library calling conventions. They implement no application commands. Only one thread and one shared result buffer are supported.
+The [process build](assemble.sh) starts from the verified [Compiler C](../c/readme.md) source for the selected target. To inspect the combined program, run `compiler/process/assemble.sh macos` or `compiler/process/assemble.sh linux`. Both the assembled source and the compiler image are pinned.
+
+The [Mac](macos/readme.md) and [Linux](linux/readme.md) compilers both check the exact first definition and entry shape. They generate relocatable objects and bind that one declaration to a platform call. The small [Darwin](darwin.S) and [Linux](linux.S) assembly files handle native pointers, bounded transfers and the system library calling conventions. They implement no application commands. Only one thread and one shared result buffer are supported.
 
 The [shared assembly rules](frames.sed) save the order in which the cycle check finishes functions and count slots from zero within each frame. The [layout pass](frames.apace) visits callees first. It places each function immediately above the highest end of any function it uses, then translates local slots to that base. The import is a leaf at offset zero. A caller keeps its argument temporaries and results in its own frame, which stays disjoint from all its callees until return. The [frame fixture](tests/frames.draft) exercises overlapping siblings, nested array borrows, zero initialization and a result kept across later calls.
 

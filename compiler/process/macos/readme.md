@@ -1,6 +1,6 @@
 # Process objects for Apple silicon
 
-Use a trusted [native B compiler](../../macos/readme.md) as `b`. From the repository root, build the process compiler and try the [bridge fixture](tests/bridge.apace).
+Set `b` to a trusted [mac2](../../macos/readme.md) or [C2](../../c/readme.md) executable. From the repository root, build the process compiler and try the [bridge fixture](tests/bridge.apace).
 
 ```sh
 set -eu
@@ -23,7 +23,7 @@ The [shared layout](../readme.md) allows up to 512 MiB along any chain of `use` 
 
 ## What changes
 
-The [build](build.sh) starts with the pinned Mac compiler source. It [connects](assemble.sed) four [Apace helpers](process.apace) and the [shared layout pass](../frames.apace), checks the assembled source and the resulting compiler object, then links a new executable. The standard build stays independent.
+The [build](build.sh) starts with the pinned Apple silicon source for Compiler C. It [connects](assemble.sed) four [Apace helpers](process.apace) and the [shared layout pass](../frames.apace), checks the assembled source and the resulting compiler object, then links a new executable. The standard build stays independent.
 
 The shared layout replaces the ordinary compiler’s size-based frame order. It preserves tagged register slots. A sibling call may overwrite a helper’s frame as soon as it returns, so the process compiler copies large results into the caller’s frame and emits zero fills in helpers. Only `run` can rely on fresh zeroed storage at entry.
 

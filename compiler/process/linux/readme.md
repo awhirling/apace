@@ -1,10 +1,10 @@
 # Linux x86-64 process objects
 
-This opt-in target extends [compiler B](../../readme.md) with one process import. It emits a relocatable ELF object directly from Apace. The ordinary compiler, development seed and stream ABI stay unchanged.
+This opt-in target extends [Compiler C](../../c/readme.md) with one process import. It emits a relocatable ELF object directly from Apace. The ordinary compiler, development seed and stream ABI stay unchanged.
 
 ## Build and test
 
-Start at the repository root with the [verified Linux compiler](../../readme.md#rebuild-from-source) in `$b/b2`. The tests use GNU `readelf` and a native `cc` with glibc for assembly and linking.
+Start at the repository root with a verified [Linux B2](../../readme.md#rebuild-from-source) in `$b/b2`. When given B2, the build first reproduces the [same capacity increase](../../c/bridge.sh) as the stream bootstrap. You can also supply a verified C2 executable directly. The tests use GNU `readelf` and a native `cc` with glibc for assembly and linking.
 
 ```sh
 set -eu
@@ -29,18 +29,18 @@ test "$status" -eq 217
 
 The example checks the argument count twice, directly and through a helper, then returns 217. Closing stdin exercises startup without a stream read. Run only trusted programs. The process has the authority of its host.
 
-The [shared layout](../readme.md) allows up to 512 MiB along any chain of `use` bindings. Each individual value still has B’s 256 MiB limit. The compiler reserves only the space required by the program. The [boundary test](tests/run.sh) places the entry and helper at the top of a 512 MiB frame area and checks both limits independently.
+The [shared layout](../readme.md) allows up to 512 MiB along any chain of `use` bindings. The limit for an individual value is 256 MiB. The compiler reserves only the space required by the program. The [boundary test](tests/run.sh) places the entry and helper at the top of a 512 MiB frame area and checks both limits independently.
 
 ## Object layout
 
 [Assembly of the compiler source](assemble.sed) adds a check for the entire 216-byte header and import, including both line endings. It also requires zero input and output capacities on `run`. Changing the imported ID, label or dummy body makes compilation fail. The build checks both the assembled source and the native compiler against pinned digests.
 
-The [Apace object writer](object.apace) keeps B's private calls and fault branches at their original relative positions. Positions below are byte offsets in the object. Let `A` be the old stream adapter's start and `H` the next multiple of eight at or after `A + 43`.
+The [Apace object writer](object.apace) keeps C's private calls and fault branches at their original relative positions. Positions below are byte offsets in the object. Let `A` be the old stream adapter's start and `H` the next multiple of eight at or after `A + 43`.
 
 | Range | Contents |
 |---|---|
 | 0–231 | ELF64 header, two relocations, four symbols and their names |
-| 232–320 | B's original exit and fault routines |
+| 232–320 | Stream exit and fault routines |
 | 321–379 | System V bridge in the first private function's 59-byte slot |
 | 380 to `A` (exclusive) | Remaining functions, including `run` |
 | `A` through `A + 42` | Public `body` entry, followed by alignment padding |

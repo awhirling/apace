@@ -18,7 +18,7 @@ A feature becomes available to tool authors one build after a compiler learns to
 
 The [first working C](../compiler/c/readme.md) shares one front end between Linux and macOS. It extends the B language profile with typed constants, array-length templates, [composite records, borrowed views and bulk updates](../compiler/c/readme.md#records-views-and-bulk-updates). The general language in the table remains a goal. A [capacity-only intermediate](../compiler/c/bridge.sed) lets the Linux build exceed B's original writable storage limit without changing the seed.
 
-The separate [process target](../compiler/c/collections/readme.md) runs C's collection checker before object emission. It adds vectors and frozen slices under an explicit storage budget. The stream bootstrap can reproduce the compiler without dynamic allocation.
+The [process target](../compiler/process/readme.md) shares C’s front end and lowering passes. When given a heap budget, it runs the [collection checker](../compiler/c/collections/readme.md) before object emission. Programs can then mix fixed-array views with vectors and frozen slices. The stream bootstrap can reproduce the compiler without dynamic allocation.
 
 ## The first compiler revision
 

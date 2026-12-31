@@ -83,7 +83,7 @@ Scanner errors retain their ordinary codes. Errors found by later passes, such a
 
 ## Records, views and bulk updates
 
-Use these forms with the native stream compiler on either host. The examples use [named drafts](../../apps/author/readme.md). The [process compiler](../process/readme.md) has its own language profile and [collection operations](collections/readme.md).
+Both stream and [process programs](../process/readme.md) support these forms on Apple silicon and Linux x86-64. The examples use [named drafts](../../apps/author/readme.md). Process programs can also [transfer data between arrays and vectors](collections/readme.md#move-data-between-arrays-and-vectors).
 
 ### Records
 
@@ -161,7 +161,7 @@ The target supplies one implementation of `emit_program`. Both have the same ID 
 
 C allows up to 448 MiB of writable storage per stream image. The Linux compiler uses 374,826,212 bytes, the Linux-hosted Mac cross compiler 454,381,460 and the native Mac compiler 226,033,984. The limit leaves ordinary byte offsets below bit 29, which the Mac backend uses to identify local base registers. The page tables include the one-past-end page. The source and image limits remain 1 MiB and 16 MiB.
 
-For applications that allocate as input arrives, build the [process tools](../process/readme.md#dynamic-collections) with C2. The [collection front end and native checker](collections/readme.md) support typed vectors, borrowing, frozen slices and a build-time byte budget on both hosts. The budget includes old storage during growth. Stream C2 still consumes the fixed-storage profile. [Dynamic ownership](../../docs/dynamic-ownership.md) describes the broader design.
+For applications that allocate as input arrives, build the [process tools](../process/readme.md#dynamic-collections) with C2. The [collection front end and native checker](collections/readme.md) support typed vectors, borrowing, frozen slices and a build-time byte budget on both hosts. The budget includes old storage during growth. The [packet example](collections/packet.draft) combines a record, views, bulk updates and two independently owned vectors. The stream target uses only fixed storage. [Dynamic ownership](../../docs/dynamic-ownership.md) describes the broader design.
 
 ## Reproduce the build
 
@@ -181,4 +181,4 @@ work=$(compiler/c/build.sh bootstrap "$cross")
 compiler/macos/tests/run.sh "$work/c2"
 ```
 
-Only the checked C0 object is linked from the transfer. The cross build checks it and the 16 reference objects against the earlier Mac cross compiler. Native builds compare all three generations, [diagnostics](../tests/diagnostics.sh), [front-end and storage boundaries](tests/run.sh) and [backend conformance](../conformance/readme.md). For the separate process target, run `tests/run.sh "$work/c2" process`. These are development checks. They provide no independent proof of compiler correctness.
+Only the checked C0 object is linked from the transfer. The cross build checks it and the 16 reference objects against the earlier Mac cross compiler. Native builds compare all three generations, [diagnostics](../tests/diagnostics.sh), [front-end and storage boundaries](tests/run.sh) and [backend conformance](../conformance/readme.md). For the process target, run `tests/run.sh "$work/c2" process`. These are development checks. They provide no independent proof of compiler correctness.
