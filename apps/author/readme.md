@@ -1,10 +1,12 @@
 # apace-author
 
-Write a program with short names, inspect one function and its dependencies, or propose a change against a saved file. The tool reads one complete program at a time and leaves the input file alone. Redirect drafts to **a different file**.
+Inspect one function, [replace an expression](select.md) or [edit a split program](#edit-a-split-program). The tool leaves the original sources untouched. Redirect file drafts to **a different file**.
 
 ## Build
 
 From the repository root, use the native compiler for your host. On [Apple silicon](../../compiler/macos/readme.md#rebuild-from-linux-b2) run `apps/author/build.sh "$work/mac0"`. On [Linux x86-64](../../compiler/readme.md#rebuild-from-source) run `apps/author/build.sh "$b/b2"`. This places the tool, both checkers and a copy of that compiler in the ignored `apps/author/.build` directory. Set `APACE_AUTHOR_BUILD` to an absolute directory for both build and use to keep them elsewhere.
+
+The first compilation runs the supplied executable at its original path. The build checks that the staged copy still matches before using it for the remaining steps. For [failed-build tests](../../tests/tools.sh), use a test-owned script. macOS can reject a copy of a system executable launched from a temporary directory.
 
 ## Try an edit
 
@@ -39,6 +41,35 @@ EOF
 
 If the original file has changed, even just its whitespace, `change` fails. Read the new focus and reconsider the edit. For a task with a saved base, you can [recheck concurrent edits](#recheck-concurrent-edits). Neither command publishes a result.
 
+## Edit a split program
+
+Pass a directory when its top-level `*.apace` files form one program. Each source holds complete definitions with permanent IDs. Any file can start with `(apace 0)`. The tool ignores subdirectories, hidden files and other extensions. Use regular files with names free of control characters.
+
+This example changes one expression in a two-file project. The outline lists the root and its three operands. The replacement keeps the same behavior.
+
+```sh
+set -eu
+a=apps/author/apace-author
+dir=$(mktemp -d)
+mkdir "$dir/src"
+sed -n '1,2p' docs/fixtures/reverse.apace > "$dir/src/helper.apace"
+tail -n 1 docs/fixtures/reverse.apace > "$dir/src/main.apace"
+"$a" focus "$dir/src" exchange --outline
+"$a" focus "$dir/src" exchange --expression 0.2 > "$dir/view"
+cat "$dir/view"
+base=$(awk 'NR==1 {print $2}' "$dir/view")
+echo '(let left (at src 0) left)' |
+    "$a" replace "$dir/src" exchange 0.2 "$base" --out "$dir/draft"
+cmp "$dir/src/main.apace" "$dir/draft/main.apace"
+diff -ru "$dir/src" "$dir/draft" || test "$?" = 1
+```
+
+For several edits, send the usual proposal to `change DIR --out NEW_DIR`. Use `--into NAME.apace` to put all additions in a named existing or new file. For a program with generated or library definitions, add `--context FILE` immediately after the directory on every command. Context is available for resolution and checking and remains read-only.
+
+The snapshot covers file names, original bytes and context. A rename or whitespace edit invalidates an earlier proposal. The [project reader](project.apace) tracks boundaries through nested forms and quoted text. The [adapter](project.awk) places each changed part by ID, keeps unrelated text unchanged and checks that reassembly produces the exact proposed program. Directory edits also compile before writing a new directory containing only the managed sources. Run the component's behavior tests before adopting the draft.
+
+`list`, `focus`, `callers`, `canon` and `check` also accept directories. The combined input, including separators, must fit 4 MiB before expansion. Ordinary authoring and compiler limits still apply. For independent assignments from one Accord revision, use [scoped tasks and rebase](../../verification/accord/readme.md#share-a-base-revision).
+
 ## Commands
 
 | Command | Result |
@@ -48,6 +79,9 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `list FILE` | Show the snapshot and every definition's kind, label and ID. |
 | `callers FILE TARGET` | List direct and transitive callers of a function and identify unused aliases. |
 | `focus FILE TARGET [TASK]` | Show one definition, its dependencies' contracts and relevant record shapes. Include the task's grants and preservation rule when supplied. |
+| `focus FILE TARGET ... --shared` | Show several targets with one copy of each dependency. Use `--contract` or `--body` to request just those parts. |
+| `focus FILE TARGET --outline [PATH]` | List immediate operands and paths. Use `--expression PATH` to see a subtree. |
+| `replace FILE TARGET PATH SNAPSHOT` | Read a single replacement expression and print the canonical draft. |
 | `change FILE` | Read an unscoped edit from stdin and print a canonical draft. |
 | `scalar FILE TARGET [DRAFT] [--json]` | Check a scalar function on all inputs, optionally comparing it with the same ID in a second program. |
 | `prove FILE TARGET [DRAFT] [--json]` | [Check a function with structured values](../../verification/scalar/readme.md#check-structured-values) or compare two versions. |
@@ -69,6 +103,7 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `impact --project STORE PROJECT BASE_REVISION [--json]` | Check the affected definitions between that revision and the current head. |
 | `reconcile --project STORE PROJECT BASE_REVISION DRAFT` | [Check a refactor against the current head](../../verification/accord/readme.md#work-from-an-earlier-revision) and print the parent revision, current snapshot and candidate snapshot. |
 | `rebase BASE HEAD TASK` | Read the original scoped change, reconcile its writes with the current program, and check the combined draft. |
+| `rebase --project STORE PROJECT BASE_REVISION TASK` | Check a scoped change against the current head and print its parent revision, head snapshot and candidate snapshot. |
 | `format FILE` | Print indented source. |
 | `compact FILE` | Print indented source with short byte arrays written as quoted text. |
 | `canon FILE` | Print the single ID-sorted stream that compiler B reads. |
@@ -76,6 +111,8 @@ If the original file has changed, even just its whitespace, `change` fails. Read
 | `build FILE OUTPUT` | Compile and save a native executable without running it. Fails if the output already exists. |
 
 Use `-` for one file when the command doesn't already read a task or change from stdin. A target can be a unique label or a full `@ID`. When two definitions share a label, use `list` to find the right ID. The name after `use` is local to that body. For example, `(use flip exchange)` binds `(call flip input)` to the definition whose handle is `exchange`.
+
+On a compiler syntax rejection, the author reports reserved names together and points to their original positions. A missing parenthesis includes the last edit or open form when available. A malformed proposal or unresolved call can stop processing before compilation.
 
 ## Prepare a short byte array
 
@@ -338,7 +375,7 @@ This version covers functions and record types in one `(apace 0)` stream. Packag
 
 ## Development
 
-Run `apps/author/tests/run.sh` after building. It checks round trips through the compiler sources, runs a generated byte inverter, reproduces the planner proposals and exercises rejected edits.
+Run `apps/author/tests/run.sh` after building. It checks round trips through the compiler sources, runs a generated byte inverter, reproduces the planner proposals and exercises rejected edits. Run [the authoring workflows](../../verification/benchmark/readme.md#from-checkout-to-a-reviewed-draft) to measure complete edits and recovery from a failed preservation check.
 
 The [Apace program](author.apace) reads and indexes expressions, resolves edits and call bindings, orders definitions, and renders source. The [expander](expand.apace) and [compact printer](compact.apace) handle quoted arrays. A second entry on the expander maps diagnostic positions back to the original file. The [shell driver](apace-author) handles files, snapshot and ID generation, compiler invocation and displaying diagnostics. The build joins indented lines once to bootstrap the reader, then requires its own `canon` output to match. Keep the source in the tool's `format` layout.
 

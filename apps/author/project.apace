@@ -1,0 +1,69 @@
+(apace 0)
+
+(type @1f00b9a54eb965e254fb87a7f9a1db3c
+  (label position)
+  (shape (record (depth u32) (quoted bool) (escape bool) (written u32))))
+
+(fn @be0f0ca90da5e262186bd233084c1bee
+  (label delimit)
+  (export run)
+  (contract
+    (in (data (array u8 4194304)) (used u32))
+    (out (pair u8 (pair (array u8 4259840) u32)))
+    (require (le used (len data)))
+    (ensure (le (second (second result)) (u32 4259840))))
+  (body
+    (let framed
+      (loop
+        (state
+          (pair
+            (fill u8 4259840 0)
+            (make @1f00b9a54eb965e254fb87a7f9a1db3c
+              (depth (u32 0))
+              (quoted false)
+              (escape false)
+              (written (u32 0)))))
+        (i (range used))
+        (let c (at data i)
+        (let pos (second state)
+        (let depth (field pos depth)
+        (let quoted (field pos quoted)
+        (let escape (field pos escape)
+        (let p (field pos written)
+        (let opening (and (not quoted) (eq c 40))
+        (let closing (and (not quoted) (eq c 41))
+        (let boundary (eq c 30)
+        (let invalid
+          (or
+            (and (le c 31) (not (or (eq c 9) (or (eq c 10) (or (eq c 13) boundary)))))
+          (or
+            (and closing (eq depth (u32 0)))
+            (and boundary (or quoted (not (eq depth (u32 0)))))))
+          (if (or invalid (gt p (u32 4259837)))
+            (stop
+              (pair
+                (first state)
+                (make @1f00b9a54eb965e254fb87a7f9a1db3c
+                  (depth (u32 1))
+                  (quoted false)
+                  (escape false)
+                  (written p))))
+            (let level (if closing (sub depth (u32 1)) depth)
+            (let mark (if (eq level (u32 0)) 28 29)
+            (let before (or boundary (and opening (le level (u32 1))))
+            (let after (or boundary (and closing (le level (u32 1))))
+            (let at_byte (if before (add p (u32 1)) p)
+            (let end_at (add at_byte (u32 1))
+              (next
+                (pair
+                  (put (put (put (first state) p mark) at_byte c) end_at mark)
+                  (make @1f00b9a54eb965e254fb87a7f9a1db3c
+                    (depth (if opening (add level (u32 1)) level))
+                    (quoted (if (and (not escape) (eq c 34)) (not quoted) quoted))
+                    (escape (and quoted (and (not escape) (eq c 92))))
+                    (written (if after (add end_at (u32 1)) end_at))))))))))))))))))))))
+        (finish state))
+    (let pos (second framed)
+      (if (or (field pos quoted) (not (eq (field pos depth) (u32 0))))
+        (pair 1 (pair (first framed) (u32 0)))
+        (pair 0 (pair (first framed) (field pos written))))))))

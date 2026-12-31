@@ -22,7 +22,9 @@ mkdir "$out/lib"
 "$here/$target/build.sh" "$1" "$out/lib/compiler"
 APACE_AUTHOR_BUILD="$work" "$here/../../apps/author/build.sh" "$1" >&2
 cp "$work/author" "$work/byte-expand" "$work/byte-compact" "$work/byte-origin" \
-    "$here/../../apps/author/apace-author" "$out/lib/"
+    "$work/project" "$here/../../apps/author/apace-author" "$here/../../apps/author/diagnose.awk" \
+    "$here/../../apps/author/select.sh" "$here/../../apps/author/select.awk" \
+    "$here/../../apps/author/project.sh" "$here/../../apps/author/project.awk" "$out/lib/"
 cat "$here/import.apace" "$here/io.apace" "$here/stat.apace" > "$out/lib/library.apace"
 # Make the same byte-array reader available to programs that consume
 # editable Apace source. Keep it separate from the default process library.

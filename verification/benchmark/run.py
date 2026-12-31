@@ -84,6 +84,20 @@ def decision(report, code, name, base, draft):
     raise ValueError("Inconsistent impact result")
 
 
+def invoke(argv, stdin=b""):
+    # A timed-out command must not leave compilers or checkers measuring
+    # work in the next case.
+    pipe = subprocess.PIPE
+    with subprocess.Popen(argv, stdin=pipe, stdout=pipe, stderr=pipe,
+                          start_new_session=True) as process:
+        try:
+            stdout, stderr = process.communicate(stdin, timeout=30)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            os.killpg(process.pid, signal.SIGKILL)
+            raise
+    return stdout, stderr, process.returncode
+
+
 def replay(number, edit, source, work):
     program, label, expected, part = edit
     path, base = source
@@ -94,21 +108,12 @@ def replay(number, edit, source, work):
         row["tool_calls"] += 1
         start = perf_counter_ns()
         try:
-            # The shell driver starts compilers and checkers. A timed-out
-            # command must not leave them measuring work in the next case.
-            pipe = subprocess.PIPE
-            with subprocess.Popen([AUTHOR, command, *args], stdin=pipe, stdout=pipe,
-                                  stderr=pipe, start_new_session=True) as process:
-                try:
-                    stdout, stderr = process.communicate(proposal, timeout=30)
-                except (subprocess.TimeoutExpired, KeyboardInterrupt):
-                    os.killpg(process.pid, signal.SIGKILL)
-                    raise
+            stdout, stderr, code = invoke([AUTHOR, command, *args], proposal)
         finally:
             row[command + "_ns"] = perf_counter_ns() - start
-        if process.returncode and not (command == "impact" and process.returncode == 1):
+        if code and not (command == "impact" and code == 1):
             raise ValueError(stderr.decode(errors="replace").strip() or f"{command} failed")
-        return stdout, process.returncode
+        return stdout, code
 
     start = perf_counter_ns()
     try:

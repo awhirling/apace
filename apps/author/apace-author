@@ -23,6 +23,7 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   list     Show the snapshot, labels and IDs
   callers  List direct and transitive callers of TARGET and unused aliases
   focus    Show TARGET and its dependencies, optionally under TASK
+  replace  Replace one body expression at a path from focus --outline
   change   Read a change from stdin and print the proposed source
   issue    Read a task from stdin and print its version. Optional --request PATH
   propose  Check a change from stdin against TASK and print a draft
@@ -39,6 +40,11 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
 
 Usage: apace-author bytes LENGTH < INPUT
        apace-author package [--lock] ROOT [DEPENDENCY ...]
+       apace-author focus FILE TARGET [TARGET ...] --body|--contract|--shared
+       apace-author focus FILE TARGET --outline [PATH] | --expression PATH
+       apace-author replace FILE TARGET PATH SNAPSHOT < EXPRESSION
+       apace-author change DIR --out NEW_DIR [--into FILE.apace] < CHANGE
+       apace-author replace DIR TARGET PATH SNAPSHOT --out NEW_DIR < EXPRESSION
        apace-author diff FILE DRAFT [--json]
        apace-author diff FILE --task TASK [--json] < CHANGE
        apace-author adopt FILE REVIEWED TASK REPORT
@@ -48,6 +54,7 @@ Usage: apace-author bytes LENGTH < INPUT
        apace-author reconcile [--preserve] --project STORE PROJECT BASE_REVISION DRAFT
        apace-author rebase BASE HEAD TASK < CHANGE
        apace-author rebase --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT TASK < CHANGE
+       apace-author rebase --project STORE PROJECT BASE_REVISION TASK < CHANGE
        apace-author scalar FILE TARGET [DRAFT] [--json]
        apace-author prove FILE TARGET [DRAFT] [--json]
        apace-author scalar FILE --all [--json]
@@ -60,7 +67,10 @@ Usage: apace-author bytes LENGTH < INPUT
        apace-author build FILE OUTPUT
 
 Use - for one input file when stdin is free.
-For focus, issue, propose, verify and diff --task, FILE may be --accord STORE SNAPSHOT.
+For list, focus, callers, canon, check, change and replace, use a file or a
+directory of *.apace sources. Follow DIR with --context FILE for read-only definitions.
+For focus, issue, propose, verify and diff --task, FILE may be --accord STORE SNAPSHOT
+or --project STORE PROJECT BASE_REVISION.
 TARGET is a label or @ID. TASK is the version returned by issue.
 All commands leave the original file untouched.
 EOF
@@ -70,12 +80,28 @@ target=_
 json=0
 command=${1:-}
 case $command:${2:-} in
-    focus:--accord|issue:--accord|propose:--accord|verify:--accord|diff:--accord|rebase:--accord)
+    focus:--accord|issue:--accord|propose:--accord|verify:--accord|diff:--accord|rebase:--accord|\
+    focus:--project|issue:--project|propose:--project|verify:--project|diff:--project|rebase:--project)
         exec "$here/../../verification/accord/snapshots.sh" "$@" ;;
     impact:--preserve|reconcile:--preserve)
         case ${3:-} in
             --accord|--project) exec "$here/../../verification/accord/snapshots.sh" "$@" ;;
         esac ;;
+esac
+case $command in
+    list|focus|callers|canon|check|change|replace)
+        if [ -d "${2:-}" ]; then exec "$here/project.sh" "$@"; fi ;;
+esac
+case $command in
+    replace) exec "$here/select.sh" "$@" ;;
+    focus)
+        if [ "$#" -ge 4 ]; then
+            for option do
+                case $option in --body|--contract|--shared|--outline|--expression)
+                    exec "$here/select.sh" "$@" ;;
+                esac
+            done
+        fi ;;
 esac
 case ${1:-} in
     -h|--help|help) usage; exit 0 ;;
@@ -229,7 +255,15 @@ case $mode in
 esac
 # Hash and parse the very same bytes, even if the file changes during focus.
 if [ "$2" = - ]; then cat > "$work/source"; else cat < "$2" > "$work/source"; fi
-if [ "$mode" != raw ]; then snapshot=s$(fingerprint "$work/source"); fi
+if [ "$mode" != raw ]; then
+    if [ -n "${APACE_AUTHOR_LAYOUT:-}" ]; then
+        # File ownership and presentation are part of the reviewed project.
+        cat "$APACE_AUTHOR_LAYOUT" "$work/source" > "$work/identity"
+        snapshot=s$(fingerprint "$work/identity")
+    else
+        snapshot=s$(fingerprint "$work/source")
+    fi
+fi
 if [ "$command" = rebase ]; then
     # Use the same author and checker for the entire comparison.
     cp "$bin/author" "$bin/check" "$work"
@@ -275,6 +309,13 @@ report_at() {
         raw_offset=$(source_offset "$2" "$4.quoted")
         set -- "$1" "$raw_offset" "$3" "$4.quoted"
     fi
+    case $3 in
+        'Unmatched parenthesis.'|'Malformed expression, spelling or literal.')
+            if [ -f "$here/diagnose.awk" ] &&
+               APACE_LABEL=$1 awk -v reason="$3" -v pos="$2" -f "$here/diagnose.awk" < "$4" >&2; then
+                return
+            fi ;;
+    esac
     printf '%s' "$1" >&2
     awk -v p="$2" -v msg="$3" '
         p <= length($0) {
@@ -697,47 +738,6 @@ case $command in
     *) cat "$work/output"; exit 0 ;;
 esac
 
-# Refine a syntax error only at a known name or literal position. Work on
-# the compiler's canonical record before mapping back to the original file.
-syntax_message() {
-    awk -v pos="$1" '
-        function name_slot(prefix,    i,c,depth) {
-            if (prefix ~ /\((label|use|let|call) $/) return 1
-            if (substr(prefix, length(prefix)) != "(") return 0
-            # Skip earlier parameter or loop bindings to find the parent.
-            for (i = length(prefix)-1; i > 0; --i) {
-                c = substr(prefix, i, 1)
-                if (c == ")") depth++
-                if (c != "(") continue
-                if (!depth) return substr(prefix, i) ~ /^\((in|loop|record) /
-                depth--
-            }
-            return 0
-        }
-        BEGIN {
-            message = "Malformed expression, spelling or literal."
-            words = " apace fn label export contract in out require ensure body use bool u8 u32 array pair result true false let if call not and or add sub mul eq le gt first second fill at put loop range next stop finish "
-            words = words "option none some match par fold ge between sum product all buffer view region len load store borrow split join unpack same effects quiet requested reply issue resume done forward "
-        }
-        pos > length($0) { pos -= length($0)+1; next }
-        {
-            prefix = substr($0, 1, pos)
-            token = substr($0, pos+1)
-            sub(/[ ()].*/, "", token)
-            if (token ~ /^[a-z_][a-z0-9_]*$/ && index(words, " " token " ") && name_slot(prefix))
-                message = "\"" token "\" is reserved. Choose a different name."
-            if (token ~ /^[0-9]+$/) {
-                if (token ~ /^0[0-9]/) message = "Remove leading zeros from this number."
-                else if (token+0 > 255 && prefix ~ /\(u8 $/) message = "A u8 literal cannot exceed 255."
-                else if (token+0 > 4294967295) message = "A u32 literal cannot exceed 4294967295."
-                else if (token+0 > 255 && prefix ~ /\(body $/)
-                    message = "A bare byte cannot exceed 255. Write (u32 " token ") for a word."
-            }
-            exit
-        }
-        END { print message }
-    ' < "$work/output"
-}
 "$bin/compiler" < "$work/output" > "$product" 2> "$work/error" || {
     status=$?
     [ "$status" = 1 ] || fail_native "$status"
@@ -746,7 +746,7 @@ syntax_message() {
     [ "$#" = 9 ] || fail_native "$status"
     at=$(( $2 + 256 * $3 + 65536 * $4 + 16777216 * $5 ))
     case $1 in
-        1) msg=$(syntax_message "$at") ;;
+        1) msg='Malformed expression, spelling or literal.' ;;
         2) msg='Check bindings, types, call cycles and the run signature.' ;;
         3) msg='Unsupported by compiler B.' ;;
         4) case $6 in

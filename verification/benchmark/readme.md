@@ -51,3 +51,38 @@ python3 -B verification/benchmark/growth.py
 ```
 
 This separate probe prints focus, change and impact times and checks that the number of affected definitions stays at four. Its six observations stay outside the 100-edit score.
+
+## From checkout to a reviewed draft
+
+Run three [scripted workflows](authoring.py) separately from the 100 verification cases.
+
+```sh
+python3 -B verification/benchmark/authoring.py
+python3 -B verification/benchmark/authoring.py --machine 'Apple silicon, macOS, idle' --json
+```
+
+| Task | Work measured |
+| --- | --- |
+| `digit` | Find a nested comparison in the authoring tool with an outline, inspect the expression and replace it. |
+| `space` | Edit one helper in the two-file checker, keep the other file byte-identical and reopen the result as a project. |
+| `fits` | Assemble the inspector, expose an overflowing range check with a counterexample and submit a corrected body. |
+
+Each workflow starts with checkout files in a private directory. The driver uses the public authoring commands for all edits. It compares canonical records to check that exactly the expected body changed, compiles each draft and runs `impact --preserve`. An incomplete result, unintended edit, incorrect diagnosis or timeout fails the run. The inspector's first draft **deliberately** compiles and then fails verification. Its single retry exercises recovery and says nothing about an agent's failure rate.
+
+The JSON records per-command and total wall time in nanoseconds, context bytes, first compilation and preservation outcomes, retries and each attempted draft's decision. Each command has an exit code or a separate launch failure or timeout. Untested outcomes are `null`. Total time includes copying or assembling source, inspecting it, editing, reviewing, compiling and verifying. Context counts the focus, compiler and impact reports plus diagnostics. Source streams redirected to files stay out of this count.
+
+## Run an agent trial
+
+Print the prompts with `python3 -B verification/benchmark/authoring.py --prompts`. Give each prompt to a fresh agent with the same checkout, tools and instructions. Keep scripted solutions and other trials out of the agent's context. Use an isolated working copy for each task. Retain the command history and the submitted drafts so another reviewer can check them.
+
+Record one row per trial, including failures, using these fields.
+
+| Field | How to measure |
+| --- | --- |
+| Task, checkout, machine, model and settings | Record these before starting. Repeat the same set when comparing tool versions. |
+| First compilation and preservation | Record pass, fail or untested for the first submitted change. A rejected proposal counts as a failed first attempt. |
+| Retries and custom editing helpers | Count submissions after the first and note any code the agent wrote to extract, modify or distribute source. |
+| Context and elapsed time | Sum bytes of tool output shown to the agent, including errors. Time from prompt delivery through the final response, including reasoning and retries. |
+| Review and outcome | Check the original files and draft scope, recompile and confirm preservation. Record success, incorrect result, unresolved result or timeout, with the first blocking command. |
+
+Report agent outcomes separately. A correct trial must implement the requested edit and preserve behavior and file boundaries. Accept equivalent implementations. A draft that simply leaves the source unchanged fails review.

@@ -1,12 +1,54 @@
 """Exercise scorekeeping without depending on host performance."""
 
+from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
+import authoring
 import run
 
 
 class Benchmark(unittest.TestCase):
+    def test_launch_failure_does_not_count_as_a_rejected_edit(self):
+        for error, why in [(subprocess.TimeoutExpired("assemble", 30), "timeout"),
+                           (FileNotFoundError("assemble"), "launch")]:
+            with tempfile.TemporaryDirectory() as tmp, patch("run.invoke", side_effect=error):
+                row = authoring.workflow("fits", Path(tmp))
+            self.assertFalse(row["correct"])
+            self.assertEqual(why, row["calls"][0]["failure"])
+            self.assertIsNone(row["first_attempt_compiled"])
+            self.assertIsNone(row["first_attempt_preserved"])
+
+    def test_authoring_review_rejects_scope_creep(self):
+        base = b"(apace 0)\n(fn @1 (label digit) (export) (body x))\n(fn @2 (label other) (body y))\n"
+        draft = base.replace(b"body x", b"body z")
+        authoring.review(base, draft, "digit", "z")
+        for other in (base, draft + b"(fn @3)\n", draft.replace(b"@1", b"@3"),
+                      draft.replace(b"body y", b"body x"), draft.replace(b"body z", b"body v")):
+            with self.assertRaises(ValueError):
+                authoring.review(base, other, "digit", "z")
+
+    def test_recovery_requires_a_witness_then_a_valid_draft(self):
+        def record(expr):
+            return f"(apace 0)\n(fn @1 (label fits) (export) (body {expr}))\n".encode()
+
+        base = record("true")
+        bad = record("(le (add offset size) used)")
+        good = record("(and (le size used) (le offset (sub used size)))")
+        focus = b"(focus s0\n  (fn fits (body true)))\n"
+        responses = [(out, b"", 0) for out in (base, focus, base, bad, b"", b"{}", good, b"", b"{}")]
+        for first in ("unknown", "body_fault"):
+            with tempfile.TemporaryDirectory() as tmp, patch("run.invoke", side_effect=responses), \
+                    patch("run.decision", side_effect=[first, "accept"]):
+                row = authoring.workflow("fits", Path(tmp))
+            self.assertEqual(first == "body_fault", row["correct"])
+            self.assertEqual(int(first == "body_fault"), row["retries"])
+            self.assertTrue(row["first_attempt_compiled"])
+            self.assertFalse(row["first_attempt_preserved"])
+            self.assertEqual(len(focus) + 2 * len(row["attempts"]), row["context_bytes"])
+
     def test_corpus(self):
         edits = run.cases()
         self.assertEqual(set(run.SOURCES), {p for p, *_ in edits})

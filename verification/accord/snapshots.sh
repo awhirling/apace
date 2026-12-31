@@ -1,6 +1,6 @@
 #!/bin/sh
-# Recover complete programs before invoking the file-based checker. Only
-# reconciliation prepares a candidate. No operation publishes a checkpoint.
+# Recover complete programs before invoking the file-based checker.
+# Preparing a snapshot never publishes a checkpoint.
 set -eu
 umask 077
 export LC_ALL=C
@@ -13,7 +13,9 @@ usage() {
     echo '       apace-author impact --project STORE PROJECT BASE_REVISION [--json]' >&2
     echo '       apace-author reconcile --project STORE PROJECT BASE_REVISION DRAFT' >&2
     echo '       apace-author rebase --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT TASK < CHANGE' >&2
+    echo '       apace-author rebase --project STORE PROJECT BASE_REVISION TASK < CHANGE' >&2
     echo '       apace-author COMMAND --accord STORE SNAPSHOT [ARGUMENTS]' >&2
+    echo '       apace-author COMMAND --project STORE PROJECT BASE_REVISION [ARGUMENTS]' >&2
     exit 2
 }
 [ "$#" -ge 2 ] || usage
@@ -26,10 +28,10 @@ case $mode in --accord|--project) ;; *) usage ;; esac
 shift
 json=
 case $action:$# in
-    focus:3|focus:4|issue:2|issue:4|verify:3|propose:3|diff:4|diff:5|rebase:4)
-        [ "$mode" = --accord ] || usage
-        if [ "$action" = diff ] && [ "$3" != --task ]; then usage; fi ;;
-    reconcile:4|impact:3) ;;
+    focus:*|issue:*|verify:*|propose:*|diff:*)
+        [ "$#" -ge 2 ] || usage
+        if [ "$mode" = --project ] && [ "$#" -lt 3 ]; then usage; fi ;;
+    reconcile:4|rebase:4|impact:3) ;;
     scalar:4)
         if [ "$mode" = --accord ] && [ "$4" = --json ]; then json=--json; fi ;;
     impact:4) [ "$4" = --json ] || usage; json=--json ;;
@@ -50,7 +52,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/apace-accord.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 store=$1
-# Leave stdin available for a reconciliation draft.
+# Leave stdin available for the task, proposal or draft.
 recover() { "$ac" program "$store" "$1" < /dev/null > "$work/$2"; }
 if [ "$mode" = --project ]; then
     # Both snapshots and the parent come from the same catalog. A later
@@ -69,7 +71,8 @@ if [ "$mode" = --project ]; then
     case $action in
         scalar) set -- "$store" "$base" "$4" "$head" ${json:+"$json"} ;;
         impact) set -- "$store" "$base" "$head" ${json:+"$json"} ;;
-        reconcile) set -- "$store" "$base" "$head" "$4" ;;
+        reconcile|rebase) set -- "$store" "$base" "$head" "$4" ;;
+        *) shift 3; set -- "$store" "$base" "$@" ;;
     esac
 fi
 base_key=$2
@@ -81,16 +84,19 @@ second_input() {
         recover "$1" "$2"
     fi
 }
+author=$here/../../apps/author/apace-author
 case $action in
-    focus|issue|verify|propose|diff|rebase)
-        # Authoring against stored bytes has the same stdout as against
-        # a file. It never imports the candidate or advances a project.
+    focus|issue|verify|propose|diff)
+        # Only the base program determines the task and its scope, even
+        # when another writer has already advanced the project.
         shift 2
-        if [ "$action" = rebase ]; then
-            second_input "$1" head
-            set -- "$work/head" "$2"
-        fi
-        "$here/../../apps/author/apace-author" "$action" "$work/base" "$@"
+        case $action:$# in
+            focus:0) usage ;;
+            focus:*|issue:0|issue:2|verify:1|propose:1) ;;
+            diff:2|diff:3) [ "$1" = --task ] || usage ;;
+            *) usage ;;
+        esac
+        "$author" "$action" "$work/base" "$@"
         exit ;;
     scalar)
         if [ "$#" = 5 ] || { [ "$#" = 4 ] && [ -z "$json" ]; }; then
@@ -109,7 +115,15 @@ case $action in
 esac
 head=$3
 second_input "$head" head
-"$here/../scalar/reconcile.sh" ${preserve:+"$preserve"} "$work/base" "$work/head" "$4" > "$work/verified"
+if [ "$action" = rebase ]; then
+    "$author" rebase "$work/base" "$work/head" "$4" > "$work/verified"
+    if [ "$mode" = --accord ]; then
+        cat "$work/verified"
+        exit 0
+    fi
+else
+    "$here/../scalar/reconcile.sh" ${preserve:+"$preserve"} "$work/base" "$work/head" "$4" > "$work/verified"
+fi
 result=$("$ac" apply-program "$store" "$head" "$work/verified")
 # Independently read back the candidate even when its key is unchanged.
 recover "$result" recovered

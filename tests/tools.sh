@@ -19,7 +19,18 @@ export APACE_AUTHOR_BUILD="$work/unrelated" APACE_TASK_DIR="$work/issuer records
 mkdir "my project"
 if "$root/apps/build.sh" "$b" "my project" > out 2> err; then exit 1; fi
 test -d "my project"
-if "$root/apps/build.sh" /usr/bin/false broken > out 2> err; then exit 1; fi
+# Use our own failing tool. A relocated macOS system executable can be
+# rejected at launch, before it has a chance to report a build failure.
+cat > failing-compiler <<'EOF'
+#!/bin/sh
+set -eu
+printf '%s\n' "$0" > "$attempt"
+exit 1
+EOF
+chmod 700 failing-compiler
+if attempt="$work/attempt" "$root/apps/build.sh" "$work/failing-compiler" broken > out 2> err; then exit 1; fi
+grep -Fxq "$work/failing-compiler" "$work/attempt"
+grep -Fq 'Could not compile the authoring tool.' err
 test ! -e broken
 test "$("$root/apps/build.sh" "$b" original)" = "$work/original"
 mv original "moved tools"
@@ -33,6 +44,14 @@ cp "$root/verification/tests/changed.apace" bug
 cp "$root/verification/fixtures/a.apace" fixed
 
 apace-author check reverse
+mkdir split
+sed -n '1,2p' reverse > split/left.apace
+tail -n 1 reverse > split/right.apace
+apace-author focus split exchange --outline > view
+base=$(awk 'NR==1 {print $2}' view)
+echo '(at src 0)' | apace-author replace split exchange 0.2 "$base" --out "fresh tree"
+apace-author canon "fresh tree" > recovered
+cmp reverse recovered
 apace-author prove reverse reverse_input
 apace-author package "$root/apps/package/example" +std_bounds +std_sequence +std_binary > linked
 apace-author prove linked encode_u32_le

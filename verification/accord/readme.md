@@ -32,7 +32,38 @@ apace-author verify --accord "$store" "$base" "$task" < "$out/change" > "$out/dr
 apace-author rebase --accord "$store" "$base" "$head" "$task" < "$out/change" > "$out/combined"
 ```
 
-`rebase` prints canonical source. It leaves the store and project head unchanged. For an unscoped comparison or merge, `impact` and `reconcile` also accept `--preserve` before `--accord` or `--project`.
+`rebase --accord` prints canonical source. It leaves the store and project head unchanged. For an unscoped comparison or merge, `impact` and `reconcile` also accept `--preserve` before `--accord` or `--project`.
+
+## Share a base revision
+
+Give each agent the same Accord project and checkpoint revision, plus a separate issued task. Use `--project STORE PROJECT BASE_REVISION` in place of the source file for `focus`, `issue`, `propose`, `verify` and `diff --task`. These commands always read the original revision, even after another agent saves a checkpoint. Keep the issued tasks available in the same `APACE_TASK_DIR`.
+
+For example, one agent can rename `low_bits` while another rewrites its body. The second agent continues to use the name from the original focus.
+
+```sh
+set -eu
+out=$(mktemp -d)
+apace-author focus --project "$store" "$project" "$base_revision" low_bits > "$out/focus"
+cat "$out/focus"
+rev=$(awk 'NR==1 {print $2}' "$out/focus")
+task=$(apace-author issue --project "$store" "$project" "$base_revision" <<EOF
+(task rewrite (base $rev) (mode develop) (write low_bits body) (preserve exports))
+EOF
+)
+echo "(change $rev (task $task) (set low_bits (body (rem n 16))))" > "$out/change"
+apace-author rebase --project "$store" "$project" "$base_revision" "$task" \
+    < "$out/change" > "$out/keys"
+{
+    IFS= read -r parent
+    IFS= read -r current
+    IFS= read -r candidate
+} < "$out/keys"
+"${ACCORD:-accord}" diff "$store" "$current" "$candidate"
+```
+
+`rebase --project` checks the issued scope and verifies the combined program against the current head. It keeps the newer source layout and attachments, imports the candidate and reads it back before printing the three keys. Conflicting writes and failed checks produce no candidate. **The project head stays unchanged.** After review, use the returned parent for the [checkpoint](#work-from-an-earlier-revision). If another writer wins, repeat the rebase and review.
+
+The task identifies the original program and permitted writes. Keep the store, project and revision with the assignment. Different revisions or projects can contain the same program.
 
 ## Prepare a refactor
 
@@ -80,7 +111,7 @@ Start at the Apace repository root with [apace-author built](../../apps/author/r
 verification/accord/tests.sh ../accord
 ```
 
-The [tests](tests.sh) exercise the concurrent helper rename, the [conflicting edits](../../docs/change-examples.md#acceptance-under-concurrent-edits), an exact-fit repair, a stale parent after a restore, altered replay records and a retry after another save.
+The [tests](tests.sh) exercise the concurrent helper rename, the [conflicting edits](../../docs/change-examples.md#acceptance-under-concurrent-edits), an exact-fit repair, a stale parent after a restore, altered replay records and a retry after another save. The [shared revision test](concurrent.sh) checks two issued tasks on a split program. Run it separately with `ACCORD=../accord/.build/accord verification/accord/concurrent.sh` if Accord is already built.
 
 The [scalar exercise](refactor.sh) combines a helper rename with an equivalent body edit using [`apace-author reconcile`](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program). It checks the draft against a project revision and against the same snapshots directly. Comparing the complete snapshot key checks that the binary attachment and executable mode survived. A concurrent save then blocks the stale checkpoint. On the latest program, a separate proposal to inline the old helper fails with a concrete input where the answer changes.
 

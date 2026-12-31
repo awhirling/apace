@@ -9,6 +9,7 @@ if [ "$#" -ne 1 ] || [ ! -x "$1" ] || [ ! -f "$1" ]; then
     echo "Usage: $0 PATH_TO_COMPILER_B" >&2
     exit 2
 fi
+case $1 in /*) ;; *) set -- "$PWD/$1" ;; esac
 mkdir -p "$out"
 tmp=$(mktemp -d "$out/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -23,9 +24,15 @@ awk '
     NF { $1 = $1; record = record (length(record) ? " " : "") $0 }
     END { print record }
 ' "$here/author.apace" > "$tmp/source"
-if ! "$tmp/compiler" < "$tmp/source" > "$tmp/product" 2> "$tmp/error"; then
+# Try the supplied compiler in place. Never launch a relocated copy of a
+# failed input. macOS can restrict where a system tool may be launched.
+if ! "$1" < "$tmp/source" > "$tmp/product" 2> "$tmp/error"; then
     echo "Could not compile the authoring tool. Compiler diagnostic bytes follow." >&2
     od -An -tu1 "$tmp/error" >&2
+    exit 1
+fi
+if ! cmp -s "$1" "$tmp/compiler"; then
+    echo 'The compiler changed during bootstrap. Retry with a stable build.' >&2
     exit 1
 fi
 link_tool() {
@@ -53,12 +60,12 @@ link_tool author-small
 # The new reader must agree with the whitespace-only bootstrap.
 APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$here/author.apace" > "$tmp/rebuilt"
 cmp "$tmp/source" "$tmp/rebuilt"
-# Both transformations are ordinary Apace stream programs. A second
-# entry on the expander maps diagnostics back to the original input.
-for unit in expand compact; do
+# The byte transforms and project framer are Apace stream programs.
+# A second entry on the expander maps diagnostics to the original input.
+for unit in expand compact project; do
     APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$here/$unit.apace" > "$tmp/$unit.source"
     "$tmp/compiler" < "$tmp/$unit.source" > "$tmp/product"
-    link_tool "byte-$unit"
+    if [ "$unit" = project ]; then link_tool project; else link_tool "byte-$unit"; fi
 done
 sed '
     /(label expand_literals)/s/(export run)/(export)/
@@ -73,7 +80,7 @@ link_tool check
 APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$verify/scalar/checker.apace" > "$tmp/scalar.apace"
 "$tmp/compiler" < "$tmp/scalar.apace" > "$tmp/product"
 link_tool scalar
-mv "$tmp/byte-expand" "$tmp/byte-compact" "$tmp/byte-origin" "$out/"
+mv "$tmp/byte-expand" "$tmp/byte-compact" "$tmp/byte-origin" "$tmp/project" "$out/"
 mv "$tmp/compiler" "$out/compiler"
 mv "$tmp/check" "$out/check"
 mv "$tmp/scalar" "$out/scalar"
