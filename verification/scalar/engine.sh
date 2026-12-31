@@ -43,6 +43,13 @@ fingerprint() {
 # Read by ID in the draft so a rename cannot select a different function.
 check_program() {
     if [ "$1" = - ]; then cat > "$work/$2"; else cat < "$1" > "$work/$2"; fi
+    # Only the private, already checked copy qualifies. A file path or a
+    # matching label alone says nothing about what was actually compiled.
+    if [ "$2" = draft ] && cmp -s "$work/base" "$work/draft"; then
+        cp "$work/base.canon" "$work/draft.canon"
+        draft=$base
+        return
+    fi
     "$author" canon "$work/$2" > "$work/$2.canon" ||
         unknown invalid_program "Cannot read the $2 program."
     if [ -f "$work/import.apace" ]; then

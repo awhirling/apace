@@ -64,12 +64,20 @@ if [ "$mode" = --project ]; then
         reconcile) set -- "$store" "$base" "$head" "$4" ;;
     esac
 fi
-recover "$2" base
+base_key=$2
+recover "$base_key" base
+second_input() {
+    if [ "$1" = "$base_key" ]; then
+        cp "$work/base" "$work/$2"
+    else
+        recover "$1" "$2"
+    fi
+}
 case $action in
     scalar)
         if [ "$#" = 5 ] || { [ "$#" = 4 ] && [ -z "$json" ]; }; then
             [ "$3" != --all ] || usage
-            recover "$4" draft
+            second_input "$4" draft
             set -- "$work/base" "$3" "$work/draft"
         else
             set -- "$work/base" "$3"
@@ -77,14 +85,15 @@ case $action in
         "$here/../scalar/check.sh" "$@" ${json:+"$json"}
         exit ;;
     impact)
-        recover "$3" draft
+        second_input "$3" draft
         "$here/../scalar/impact.sh" "$work/base" "$work/draft" ${json:+"$json"}
         exit ;;
 esac
 head=$3
-recover "$head" head
+second_input "$head" head
 "$here/../scalar/reconcile.sh" "$work/base" "$work/head" "$4" > "$work/verified"
 result=$("$ac" apply-program "$store" "$head" "$work/verified")
+# Independently read back the candidate even when its key is unchanged.
 recover "$result" recovered
 if ! cmp -s "$work/verified" "$work/recovered"; then
     echo 'The recovered program differs from the verified result.' >&2

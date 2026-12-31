@@ -79,4 +79,35 @@ reject bad proposed 'Cannot compile'
 "$a" canon "$src" | sed '/ (label odd) /d' > "$work/removed"
 make_draft simple '(set odd (label last_bit))'
 reject removed simple 'The target was removed'
+# Count native compilations, including the no-op and a new caller.
+# The shim runs the real compiler with exactly the bytes it was given.
+(
+    bin=${APACE_AUTHOR_BUILD:-apps/author/.build}
+    mkdir "$work/probe"
+    cp "$bin/compiler" "$work/compiler"
+    cp "$bin/author" "$bin/scalar" "$work/probe/"
+    cat > "$work/probe/compiler" <<'PROBE'
+#!/bin/sh
+set -eu
+echo check >> "$probe/count"
+exec "$probe/compiler"
+PROBE
+    chmod 700 "$work/probe/compiler"
+    export APACE_AUTHOR_BUILD="$work/probe" probe="$work"
+    count() {
+        : > "$work/count"
+        "$a" reconcile "$src" "$2" "$3" > "$work/out" 2> "$work/err"
+        test "$(wc -l < "$work/count")" -eq "$1"
+        has 'Original proposal.'
+        has 'Combined draft.'
+    }
+    # Identical inputs can be reused after reading. Names alone never qualify.
+    cp "$src" "$work/head"
+    count 1 "$work/head" "$src"
+    count 2 "$work/head" "$work/proposed"
+    cmp "$work/proposed" "$work/out"
+    cp "$work/more" "$work/head"
+    count 4 "$work/head" "$work/proposed"
+    has 'Combined draft.  5 established'
+)
 echo 'Scalar refactors covered new callers, semantic conflicts and all-or-nothing output.'

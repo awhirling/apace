@@ -73,6 +73,13 @@ printf '(q _ _ label use body focus index ())\n' > "$work/header"
     esac
     exit 1
 }
-# Compare with the actual head. This includes callers absent from the base.
-compare head result 'Combined draft.'
+# Reuse only the successful comparison of this exact pair. Always run
+# the merge above. A different head can introduce a new caller.
+if cmp -s "$work/base.canon" "$work/head.canon" &&
+   cmp -s "$work/draft.canon" "$work/result.canon"; then
+    printf 'Combined draft.  ' >&2
+    head -n 1 "$work/report" >&2
+else
+    compare head result 'Combined draft.'
+fi
 cat "$work/result.canon"

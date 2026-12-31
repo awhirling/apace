@@ -136,6 +136,23 @@ compare_report 1 "$a" scalar --project "$store" "$project" "$first" low_bits --j
 compare_report 0 "$a" scalar --project "$store" "$project" "$latest" nibble
 "$a" impact "$work/later" "$work/later" --json > "$work/direct"
 compare_report 0 "$a" impact --project "$store" "$project" "$latest" --json
+# One immutable snapshot needs one input recovery. Even a no-op candidate
+# must be recovered again after apply-program.
+(
+    cat > "$work/probe" <<'PROBE'
+#!/bin/sh
+set -eu
+if [ "$1" = program ]; then echo read >> "$calls"; fi
+exec "$real" "$@"
+PROBE
+    chmod 700 "$work/probe"
+    export real="$ac" calls="$work/reads" ACCORD="$work/probe"
+    compare_report 0 "$a" impact --project "$store" "$project" "$latest" --json
+    test "$(wc -l < "$calls")" -eq 1
+    : > "$calls"
+    test "$("$a" reconcile --accord "$store" "$original" "$original" "$work/original" 2> "$work/err")" = "$original"
+    test "$(wc -l < "$calls")" -eq 2
+)
 reject() {
     if "$a" "$@" > "$work/out" 2> "$work/err"; then exit 1; fi
     test ! -s "$work/out"

@@ -12,7 +12,7 @@ apace-author scalar --accord "$store" "$base" low_bits "$draft" --json
 apace-author impact --accord "$store" "$base" "$draft" --json
 ```
 
-Use `--all` in place of the helper for a single snapshot. Accord verifies each complete snapshot before Apace checks its combined program. These checks leave the project head alone. Report identifiers describe the recovered programs and can be the same for two different file layouts. Use `accord diff` to inspect changes to the layout, ordinary files or executable flags.
+Use `--all` in place of the helper for a single snapshot. Accord verifies each complete snapshot before Apace checks its combined program. If both inputs name the same snapshot, the command reads it once and uses that verified copy for both inputs. After a refactor it always reads back the saved candidate, even if the key is unchanged. These checks leave the project head alone. Report identifiers describe the recovered programs and can be the same for two different file layouts. Use `accord diff` to inspect changes to the layout, ordinary files or executable flags.
 
 ## Prepare a refactor
 
