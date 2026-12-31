@@ -58,3 +58,8 @@ The [fixture](fixtures/recovery/restart.awk) reuses the [APV 4 transitions](fixt
 The hypothetical lookup resolves eight pending cases. For each of the six published outcomes, also restart after settlement and after commit. All **20 recovery cases** must finish the affected line once, charge exactly six bytes for it and leave no hold. The checker observes byte origins separately from the recovery decision.
 
 These are simulated restarts with a fully drained queue. The experiment assumes intact host checkpoints, stable message and code identities and a single recovery owner. It exercises no disk, native provider or live stream. It leaves unread data, blocked operations, concurrent replacements, repeated crashes and end-to-end delivery open.
+
+
+## Try automatic recovery on a local file
+
+The [native recovery example](../verification/recovery/readme.md) keeps the destination bytes and the exact receipt in one file. An interrupted writer can finish the original operation after checking that file against its saved intent. Its tests stop the process on both sides of each rename and repeat recovery after another interruption. This guarantee applies to the example's local destination. The volatile queue above still has no durable record of acceptance.

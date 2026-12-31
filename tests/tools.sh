@@ -81,5 +81,6 @@ apace-author verify bug "$task" --adopt "$decision" > verdict <<EOF
       (ensure (eq result (if (le (sum sent count) size) (some (add sent count)) none)))))
   (set plan_write (body (call step size sent count))))
 EOF
+"$root/verification/recovery/run.sh" "$work/moved tools"
 test ! -e "$APACE_AUTHOR_BUILD"
 echo 'Relocated author, verification, process, APX and inspector tools passed.'

@@ -1,0 +1,489 @@
+(apace 0)
+
+(fn @063ccedc0ddc541d3da4a1e6c9751d3e
+  (label bind_word)
+  (export)
+  (contract
+    (in (image (array u8 8192)) (offset u8) (value u32))
+    (out (array u8 8192))
+    (require (le offset 24))
+    (ensure true))
+  (body
+    (loop
+      (result_bytes image)
+      (i (range 4))
+      (next
+        (put result_bytes (add offset i) (convert u8 (band (shr value (mul i 8)) (u32 255)))))
+      (finish result_bytes))))
+
+(fn @fe3aec5ac9484c4df9934e91cc8bc66c
+  (label empty_destination)
+  (export)
+  (contract
+    (in (dir @173f4488784b64614ef2d6f811ae263b))
+    (out (array u8 8192))
+    (require (field dir valid))
+    (ensure (eq (at result 42) 0)))
+  (body
+    (use bind_word @063ccedc0ddc541d3da4a1e6c9751d3e)
+    (let work
+      (bytes 12 "ok=12\nok=13\n")
+    (let base
+      (loop
+        (image (fill u8 8192 0))
+        (i (range 12))
+        (next (put image (add 30 i) (at work i)))
+        (finish (put (put image 28 80) 29 1)))
+      (call bind_word
+        (call bind_word
+          (call bind_word
+            (call bind_word base 12 (field dir device_lo))
+            16
+            (field dir device_hi))
+          20
+          (field dir inode_lo))
+        24
+        (field dir inode_hi))))))
+
+(fn @1ba18fde1410f51c274bbfa504b37757
+  (label remaining)
+  (export)
+  (contract
+    (in (cursor u8))
+    (out u8)
+    (require (gt 12 cursor))
+    (ensure (and (gt result 0) (le result 6))))
+  (body (sub 6 (rem cursor 6))))
+
+(fn @05aa864bb477fc640ab3877bc58f735b
+  (label accepted)
+  (export)
+  (contract
+    (in (provider (array u8 8192)) (cursor u8))
+    (out u8)
+    (require (le cursor 12))
+    (ensure true))
+  (body (if (eq cursor 12) 0 (at provider (add 48 cursor)))))
+
+(fn @b7bfcfee41e2b6a48980725b0693e543
+  (label publish)
+  (export)
+  (contract
+    (in (provider (array u8 8192)) (count u8))
+    (out (array u8 8192))
+    (require
+      (and
+        (gt 12 (at provider 42))
+      (and (and (gt count 0) (le count 3)) (le count (sub 12 (at provider 42))))))
+    (ensure (eq (at result 42) (add (at provider 42) count))))
+  (body
+    (let cursor (at provider 42)
+    (let stream
+      (loop
+        (image provider)
+        (i (range count))
+        (let pos (add cursor i) (next (put image pos (at provider (add 30 pos)))))
+        (finish image))
+      (put (put (put stream 42 (add cursor count)) (add 48 cursor) count) (add 60 cursor) 1)))))
+
+(fn @e5d2a8d2d4aa3f90d0d598fe47e90035
+  (label replay)
+  (export)
+  (contract
+    (in (base (array u8 8192)) (provider (array u8 8192)) (limit u8))
+    (out (array u8 8192))
+    (require (and (le limit 12) (eq (at base 42) 0)))
+    (ensure (le (at result 42) limit)))
+  (body
+    (use accepted @05aa864bb477fc640ab3877bc58f735b)
+    (use remaining @1ba18fde1410f51c274bbfa504b37757)
+    (use publish @b7bfcfee41e2b6a48980725b0693e543)
+    (loop
+      (prefix base)
+      (i (range limit))
+      (let cursor (at prefix 42)
+        (if (le limit cursor)
+          (stop prefix)
+          (let count (call accepted provider cursor)
+            (if
+              (and
+                (and (gt count 0) (le count 3))
+              (and (le count (sub limit cursor)) (le count (call remaining cursor))))
+              (next (call publish prefix count))
+              (stop prefix)))))
+      (finish prefix))))
+
+(fn @19aa1a1a29c0a7b9d779624eb156b3f8
+  (label checkpoint)
+  (export)
+  (contract
+    (in (prefix (array u8 8192)) (phase u8) (answer u8))
+    (out (array u8 8192))
+    (require
+      (and (le (at prefix 42) 12) (and (or (eq phase 0) (gt 12 (at prefix 42))) (le answer 3))))
+    (ensure (eq (at result 42) (at prefix 42))))
+  (body
+    (use remaining @1ba18fde1410f51c274bbfa504b37757)
+    (let cursor (at prefix 42)
+    (let host (put (put prefix 28 72) 43 phase)
+    (let held (if (eq phase 1) (call remaining cursor) 0)
+    (let id (if (eq phase 0) 0 (add 97 cursor))
+      (put (put (put (put host 44 (add cursor answer)) 45 held) 46 answer) 47 id)))))))
+
+(fn @8d2d6b9ca9a3d9769be6110bc044406c
+  (label equal_bytes)
+  (export)
+  (contract
+    (in (left (array u8 8192)) (right (array u8 8192)))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (loop
+      (ok true)
+      (i (range 72))
+      (if (eq (at left i) (at right i)) (next ok) (stop false))
+      (finish ok))))
+
+(fn @2ae93fa691d5215c4e908e08a04e9cfc
+  (label consistent)
+  (export)
+  (contract
+    (in (base (array u8 8192)) (host (array u8 8192)) (provider (array u8 8192)))
+    (out bool)
+    (require (eq (at base 42) 0))
+    (ensure true))
+  (body
+    (use equal_bytes @8d2d6b9ca9a3d9769be6110bc044406c)
+    (use replay @e5d2a8d2d4aa3f90d0d598fe47e90035)
+    (use accepted @05aa864bb477fc640ab3877bc58f735b)
+    (use checkpoint @19aa1a1a29c0a7b9d779624eb156b3f8)
+    (let cursor (at host 42)
+    (let phase (at host 43)
+      (and
+        (and (le cursor 12) (le phase 2))
+      (and
+        (or (eq phase 0) (gt 12 cursor))
+      (and
+        (call equal_bytes provider (call replay base provider 12))
+        (let prefix (call replay base provider cursor)
+        (let progress (if (eq phase 0) 0 (call accepted provider cursor))
+        (let answer (if (eq phase 2) progress 0)
+          (and
+            (eq cursor (at prefix 42))
+          (and
+            (eq (at provider 42) (add cursor progress))
+          (and
+            (or (not (eq phase 2)) (gt answer 0))
+            (call equal_bytes host (call checkpoint prefix phase answer)))))))))))))))
+
+(fn @0509ea65744a99557ac5b1902ebf8b31
+  (label load_image)
+  (export)
+  (contract
+    (in (dir u32) (name (array u8 8192)))
+    (out (array u8 8192))
+    (require true)
+    (ensure true))
+  (body
+    (use io_open @8f8cc1f0a53e920baad2d8ed8a5d9f34)
+    (use io_stat @fdc0f635b7d28e170853aee9c9f48c63)
+    (use io_uid @45033897bb7637ec0e087b5f0934d767)
+    (use io_read @d0ba587be94f1bb5f90afd343b944b87)
+    (use io_close @83e2a299af2cb9c3ea00f0f1c56d6e02)
+    (let fd (call io_open dir name (u32 0))
+    (let invalid (fill u8 8192 0)
+      (if (eq fd (u32 4294967295))
+        invalid
+        (let info (call io_stat fd)
+        (let regular
+          (and
+            (field info valid)
+          (and
+            (eq (field info mode) (u32 33152))
+          (and
+            (eq (field info uid) (call io_uid))
+          (and
+            (eq (field info links) (u32 1))
+          (and (eq (field info size_hi) (u32 0)) (eq (field info size_lo) (u32 72)))))))
+        (let image
+          (if regular
+            (let block (call io_read fd (u32 73))
+              (if (eq (second block) (u32 72)) (first block) invalid))
+            invalid)
+          (if (call io_close fd) image invalid)))))))))
+
+(fn @600d9360ae210ed5a430f57c2963d6a9
+  (label install)
+  (export)
+  (contract (in (dir u32) (name (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (use io_move @b36c58e9ee313ecafe07c0304edbf784)
+    (use io_sync @4e2b1f59fb27d63b438815066561f1e4)
+    (and
+      (call io_move dir
+        (bytes 8192 "next")
+        dir name
+        (u32 1))
+      (call io_sync dir))))
+
+(fn @d6abc1777dca9d466841dd28900f7318
+  (label save)
+  (export)
+  (contract
+    (in (dir u32) (image (array u8 8192)))
+    (out bool)
+    (require (or (eq (at image 28) 72) (eq (at image 28) 80)))
+    (ensure true))
+  (body
+    (use io_unlink @820f1c2b15c67c341ae28f61cc44ed4b)
+    (use io_errno @7a0a4d818283f54694ab29a233c6ae1e)
+    (use io_open @8f8cc1f0a53e920baad2d8ed8a5d9f34)
+    (use io_write @d6e8d024efe18688765e0d8fb2bbbfc2)
+    (use io_sync @4e2b1f59fb27d63b438815066561f1e4)
+    (use io_close @83e2a299af2cb9c3ea00f0f1c56d6e02)
+    (use install @600d9360ae210ed5a430f57c2963d6a9)
+    (let name
+      (if (eq (at image 28) 72)
+        (bytes 8192 "host")
+        (bytes 8192 "provider"))
+    (let stage (bytes 8192 "next")
+      (and
+        (or (call io_unlink dir stage false) (eq (call io_errno) (u32 2)))
+        (let fd (call io_open dir stage (u32 2))
+          (and
+            (not (eq fd (u32 4294967295)))
+            (let ok (and (call io_write fd image (u32 72)) (call io_sync fd))
+              (and (and (call io_close fd) ok) (call install dir name))))))))))
+
+(fn @1b961ed28b5d8c3f8ddcacbc2fe61836
+  (label receipt)
+  (export)
+  (contract (in (count u8)) (out u8) (require (and (gt count 0) (le count 3))) (ensure true))
+  (body
+    (use io_write @d6e8d024efe18688765e0d8fb2bbbfc2)
+    (if
+      (call io_write
+        (u32 1)
+        (put (put (put (fill u8 8192 0) 0 48) 1 10) 0 (add 48 count))
+        (u32 2))
+      0 74)))
+
+(fn @1abec10865d5c073faca6fe8f1a7f738
+  (label complete)
+  (export)
+  (contract
+    (in
+      (dir u32)
+      (base (array u8 8192))
+      (host (array u8 8192))
+      (provider (array u8 8192))
+      (room u8))
+    (out u8)
+    (require (and (and (gt room 0) (le room 3)) (gt 12 (at host 42))))
+    (ensure true))
+  (body
+    (use replay @e5d2a8d2d4aa3f90d0d598fe47e90035)
+    (use remaining @1ba18fde1410f51c274bbfa504b37757)
+    (use accepted @05aa864bb477fc640ab3877bc58f735b)
+    (use publish @b7bfcfee41e2b6a48980725b0693e543)
+    (use save @d6abc1777dca9d466841dd28900f7318)
+    (use checkpoint @19aa1a1a29c0a7b9d779624eb156b3f8)
+    (use receipt @1b961ed28b5d8c3f8ddcacbc2fe61836)
+    (let phase (at host 43)
+    (let cursor (at host 42)
+    (let prefix (call replay base provider cursor)
+    (let never (eq (at provider 42) cursor)
+    (let left (call remaining cursor)
+    (let count (if never (if (le room left) room left) (call accepted provider cursor))
+    (let applied (if never (call publish provider count) provider)
+    (let saved
+      (and
+        (or (not (eq phase 0)) (call save dir (call checkpoint prefix 1 0)))
+      (and
+        (or (not never) (call save dir applied))
+      (and
+        (or (eq phase 2) (call save dir (call checkpoint prefix 2 count)))
+        (call save dir (call checkpoint applied 0 0)))))
+      (if saved (call receipt count) 74)))))))))))
+
+(fn @a6181dd6fbabaf1d0b23f43d71729add
+  (label exact_request)
+  (export)
+  (contract
+    (in (provider (array u8 8192)) (cursor u8))
+    (out bool)
+    (require (gt 12 cursor))
+    (ensure true))
+  (body
+    (use io_arg @f4959dbe862690799e492d24ddb84d77)
+    (use remaining @1ba18fde1410f51c274bbfa504b37757)
+    (let arg (call io_arg (u32 2))
+    (let size (sub (call remaining cursor) 1)
+      (and
+        (eq (second arg) (convert u32 size))
+        (loop
+          (ok true)
+          (i (range size))
+          (if (eq (at (first arg) i) (at provider (add 30 (add cursor i))))
+            (next ok)
+            (stop false))
+          (finish ok)))))))
+
+(fn @b3ea8812ef2fa49d5381dfe6076fa44e
+  (label submit)
+  (export)
+  (contract
+    (in
+      (dir u32)
+      (base (array u8 8192))
+      (host (array u8 8192))
+      (provider (array u8 8192))
+      (id u8))
+    (out u8)
+    (require (and (le 97 id) (le id 108)))
+    (ensure true))
+  (body
+    (use io_arg @f4959dbe862690799e492d24ddb84d77)
+    (use exact_request @a6181dd6fbabaf1d0b23f43d71729add)
+    (use complete @1abec10865d5c073faca6fe8f1a7f738)
+    (use accepted @05aa864bb477fc640ab3877bc58f735b)
+    (use receipt @1b961ed28b5d8c3f8ddcacbc2fe61836)
+    (let cursor (sub id 97)
+    (let arg (call io_arg (u32 3))
+    (let room (at (first arg) 0)
+      (if (not (and (eq (second arg) (u32 1)) (and (le 49 room) (le room 51))))
+        64
+      (if (not (call exact_request provider cursor))
+        65
+      (if (eq cursor (at host 42))
+        (call complete dir base host provider (sub room 48))
+        (let count (call accepted provider cursor)
+          (if (and (eq (at host 43) 0) (gt count 0)) (call receipt count) 65))))))))))
+
+(fn @7d25bc32d1bca8c790b321616455096d
+  (label restore)
+  (export)
+  (contract
+    (in (dir u32) (base (array u8 8192)) (command u8))
+    (out u8)
+    (require true)
+    (ensure true))
+  (body
+    (use load_image @0509ea65744a99557ac5b1902ebf8b31)
+    (use consistent @2ae93fa691d5215c4e908e08a04e9cfc)
+    (use io_write @d6e8d024efe18688765e0d8fb2bbbfc2)
+    (use complete @1abec10865d5c073faca6fe8f1a7f738)
+    (use submit @b3ea8812ef2fa49d5381dfe6076fa44e)
+    (let host
+      (call load_image dir (bytes 8192 "host"))
+    (let provider
+      (call load_image dir
+        (bytes 8192 "provider"))
+      (if (not (call consistent base host provider))
+        65
+      (if (eq command 2)
+        (if (call io_write (u32 1) provider (convert u32 (at provider 42))) 0 74)
+      (if (eq command 3)
+        (if (eq (at host 43) 0) 0 (call complete dir base host provider 3))
+        (call submit dir base host provider command))))))))
+
+(fn @babc91a02bf9377617a21c57468f42ea
+  (label locked)
+  (export)
+  (contract (in (dir u32) (command u8)) (out u8) (require true) (ensure true))
+  (body
+    (use restore @7d25bc32d1bca8c790b321616455096d)
+    (use io_stat @fdc0f635b7d28e170853aee9c9f48c63)
+    (use io_uid @45033897bb7637ec0e087b5f0934d767)
+    (use io_sync @4e2b1f59fb27d63b438815066561f1e4)
+    (use empty_destination @fe3aec5ac9484c4df9934e91cc8bc66c)
+    (use save @d6abc1777dca9d466841dd28900f7318)
+    (use checkpoint @19aa1a1a29c0a7b9d779624eb156b3f8)
+    (let info (call io_stat dir)
+      (if
+        (not
+          (and
+            (field info valid)
+          (and (eq (field info mode) (u32 16832)) (eq (field info uid) (call io_uid)))))
+        65
+      (if (not (call io_sync dir))
+        74
+        (let base (call empty_destination info)
+          (if (eq command 1)
+            (if (and (call save dir base) (call save dir (call checkpoint base 0 0))) 0 74)
+            (call restore dir base command))))))))
+
+(fn @529f4a6f83835b72d68f5e39ff110486
+  (label run_command)
+  (export)
+  (contract (in (command u8)) (out u8) (require true) (ensure true))
+  (body
+    (use io_open @8f8cc1f0a53e920baad2d8ed8a5d9f34)
+    (use io_cwd @85788beb5c5886e4e8c148c22133308d)
+    (use io_mkdir @eb2a5f4be99c165127fd5aa90c7976ac)
+    (use io_sync @4e2b1f59fb27d63b438815066561f1e4)
+    (use io_lock @8ff928813a189f8e285a1528c37fe063)
+    (use locked @babc91a02bf9377617a21c57468f42ea)
+    (use io_close @83e2a299af2cb9c3ea00f0f1c56d6e02)
+    (let parent (call io_open (call io_cwd) (bytes 8192 ".") (u32 1))
+    (let state (bytes 8192 "state")
+      (if (eq parent (u32 4294967295))
+        74
+        (let status
+          (if
+            (and
+              (eq command 1)
+              (not (and (call io_mkdir parent state (u32 448)) (call io_sync parent))))
+            74
+            (let dir (call io_open parent state (u32 1))
+              (if (eq dir (u32 4294967295))
+                65
+                (let code (if (call io_lock dir (u32 6)) (call locked dir command) 75)
+                  (if (call io_close dir) code 74)))))
+          (if (call io_close parent) status 74)))))))
+
+(fn @ab8c4a4e1480a528d9663c22306f35bf
+  (label parse)
+  (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (use equal_bytes @8d2d6b9ca9a3d9769be6110bc044406c)
+    (use io_argc @81c81d065365ea955a4a48b2085ec960)
+    (use io_arg @f4959dbe862690799e492d24ddb84d77)
+    (let argc (call io_argc)
+      (if (not (or (eq argc (u32 2)) (eq argc (u32 4))))
+        0
+        (let arg (call io_arg (u32 1))
+        (let word (first arg)
+        (let id (at word 0)
+          (if (eq argc (u32 4))
+            (if (and (eq (second arg) (u32 1)) (and (le 97 id) (le id 108))) id 0)
+          (if (gt (second arg) (u32 7))
+            0
+          (if
+            (call equal_bytes word
+              (bytes 8192 "init"))
+            1
+          (if
+            (call equal_bytes word
+              (bytes 8192 "show"))
+            2
+          (if
+            (call equal_bytes word
+              (bytes 8192 "recover"))
+            3 0))))))))))))
+
+(fn @ae312f7e562892872ff0cd851739311a
+  (label entry)
+  (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use parse @ab8c4a4e1480a528d9663c22306f35bf)
+    (use run_command @529f4a6f83835b72d68f5e39ff110486)
+    (let command (call parse)
+      (pair (if (eq command 0) 64 (call run_command command)) (pair input (u32 0))))))
