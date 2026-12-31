@@ -168,11 +168,13 @@ The checker restores the previous tokens and declarations, scans the candidate a
 
 The index stores a set of incoming callers for each function. An unchanged body carries its call membership to the new slots for both IDs. A new or changed body supplies fresh edges. Deleting a caller removes its edges. The checker resolves each call site against the current bindings, even when it reuses the expression's type.
 
+After resolving the candidate, the checker compares the operations in each changed requirement, guarantee and body with the same function in the head. It checks tree structure, operation, type, argument position, literal value and the target ID of each call. Renaming a parameter can produce `reused=none check=reuse`. The checker recomputed the types and found the same operations. Swapping two call targets changes those operations even if the set of callees stays the same. Changes in the callees still propagate through the updated graph.
+
 The checker plans work from callees to callers. It follows every affected path until it reaches a checked function whose unchanged contract fixes the answer. In the diamond, changing the answer of `advance` under `ensure true` would require checking both `probe` and `commit`, then `plan_write`. With the example's actual contract, an equivalent replacement of `advance` can keep all three caller checks.
 
 | Change | Work for an exact comparison |
 |---|---|
-| Only layout or labels | Reuse every implementation check and its domain count. |
+| Only layout, labels, consistent parameter or alias renames, or valid unused bindings | Reuse every implementation check and its domain count. |
 | New helper ID or changed helper contract | Check the helper and revisit every dependent caller. An unused helper still needs its own check. |
 | Different helper body, same contract determining one answer | Check the replacement. Once it passes, an unchanged caller can rely on the same domain and answer. If the new body is the exact result expression already proved defined on that domain, derive its correctness directly. |
 | Different helper body with `ensure true` | Recheck calls since the same guarantee permits different answers. |
@@ -180,6 +182,8 @@ The checker plans work from callees to callers. It follows every affected path u
 | Changed public contract, or potentially changed answers under `ensure true` | Compare both executions, including domains and permitted answers. |
 
 If a helper check fails, the checker replays the callers that relied on its guarantee, including indirect callers. Public failures still take precedence. A helper fault outside the caller's reach still blocks the candidate.
+
+One Apple silicon measurement alternated the `open` and `renamed` diamond snapshots from the [call tests](tests/calls.sh). The edit changes every input name, renames aliases, moves declarations and adds an unused binding. Across 12 warm requests after four initial requests, median time from sending a path to receiving a decision fell from 502 ms to 31 ms. Both versions used a single live session per checker and returned identical decisions. This measurement covers name and binding edits only.
 
 ### Session lifetime and limits
 

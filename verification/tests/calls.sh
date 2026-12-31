@@ -146,4 +146,46 @@ row 4 "$probe" 'reused=both check=check-helper-dependency '
 row 4 "$commit" 'reused=both check=check-helper-dependency '
 row 4 "$root" 'reused=both check=compare-answers '
 replay 3 "$tmp/moved" "$tmp/different"
+
+# Rename every input and local alias, reverse declaration order, reorder
+# the root bindings and add a third, unused target. New expression types
+# and incoming edges must be computed before reusing implementation checks.
+sed -e "2s/(use test $probe) (use write $commit)/(use save $commit) (use unused $leaf) (use ask $probe)/" \
+    -e '2s/call test/call ask/; 2s/call write/call save/; s/step/move/g' \
+    -e 's/size/max_bytes/g; s/sent/cursor/g; s/count/length/g' "$tmp/open" |
+    awk 'NR == 1 {print; next} {a[NR]=$0} END {for (i=NR; i>1; i--) print a[i]}' \
+    > "$tmp/renamed"
+session "$tmp/open" "$tmp/renamed" "$tmp/different" "$tmp/open" <<'EOF'
+established 8421376 25264128
+established exact 8421376 25264128
+refuted result 0 0 0 1426 0 2829056
+established exact 8421376 25264128
+EOF
+row 2 "$root" "binds=$commit,$probe,$leaf callers=- reused=none check=reuse "
+row 2 "$leaf" "callers=$commit,$probe reused=none check=reuse "
+row 2 "$commit" "binds=$leaf callers=$root reused=none check=reuse "
+row 2 "$probe" "binds=$leaf callers=$root reused=none check=reuse "
+row 4 "$root" "binds=$probe,$commit callers=- reused=none check=reuse "
+replay 2 "$tmp/open" "$tmp/renamed"
+replay 3 "$tmp/renamed" "$tmp/different"
+
+# The same set of callees can behave differently when individual call
+# sites swap targets. The other edits change just one literal or input.
+sed '2s/(if (eq (call test .*/(if (eq (call test size sent count) (some 0)) (call write size sent count) none)))/
+     3d
+     4s/(body .*/(body (some 0)))/
+     5s/(body .*/(body (some sent)))/' "$tmp/open" > "$tmp/choice"
+sed '2s/use test/use write_once/; 2s/use write /use test /; 2s/use write_once/use write/' \
+    "$tmp/choice" > "$tmp/exchange"
+sed '2s/(some 0)/(some 1)/' "$tmp/choice" > "$tmp/one"
+sed '4s/(some sent)/(some count)/' "$tmp/choice" > "$tmp/another"
+session "$tmp/choice" "$tmp/exchange" "$tmp/one" "$tmp/another" <<'EOF'
+established 8421376 16842752
+refuted result 1 1 0 923 0 8355840
+refuted result 0 0 0 923 0 8421376
+refuted result 0 0 1 923 0 8388480
+EOF
+replay 2 "$tmp/choice" "$tmp/exchange"
+replay 3 "$tmp/choice" "$tmp/one"
+replay 4 "$tmp/choice" "$tmp/another"
 printf 'Acyclic call checks passed.\n'
