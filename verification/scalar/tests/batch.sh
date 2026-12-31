@@ -133,5 +133,66 @@ chmod 700 "$work/probe/scalar"
     check "$work/leaves" 1 2 128 2 1
     cmp "$work/proper" "$work/report"
     test "$(wc -l < "$work/sizes")" -eq 133
+
+    # A direct helper and then its caller must pass separately before
+    # the group containing their callers can appear in the final batch.
+    rm "$work/short"
+    : > "$work/sizes"
+    check "$src" 0 1 5 0 0
+    printf '1\n1\n5\n' > "$work/expected"
+    cmp "$work/expected" "$work/sizes"
+    cp "$work/report" "$work/proper"
+    : > "$work/sizes"
+    : > "$work/short"
+    check "$src" 0 1 5 0 0
+    cmp "$work/proper" "$work/report"
+    rm "$work/short"
+
+    # Crossing a chunk boundary must not repeat the shared proof.
+    "$cases/callers.sh" 128 > "$work/many"
+    "$cases/callers.sh" 128 fault > "$work/many-broken"
+    : > "$work/sizes"
+    check "$work/many" 0 2 128 0 0
+    printf '1\n64\n64\n' > "$work/expected"
+    cmp "$work/expected" "$work/sizes"
+    : > "$work/sizes"
+    check "$work/many-broken" 1 2 0 1 127
+    printf '1\n1\n' > "$work/expected"
+    cmp "$work/expected" "$work/sizes"
+    match "$work/many-broken" id128 1
+
+    # The same definition ID on two sides needs two independent proofs.
+    sed 's/(band n 15)/(band 15 n)/' "$src" > "$work/equivalent"
+    : > "$work/sizes"
+    "$a" impact "$src" "$work/equivalent" --json > "$work/report"
+    printf '2\n2\n4\n' > "$work/expected"
+    cmp "$work/expected" "$work/sizes"
+    grep -Fq '"established":4,"refuted":0,"unknown":0,' "$work/report"
+    # Once the first helper fails, skip every remaining dependent proof.
+    : > "$work/sizes"
+    check "$work/shared" 1 1 1 1 3
+    printf '1\n2\n' > "$work/expected"
+    cmp "$work/expected" "$work/sizes"
+    for side in base draft; do
+        : > "$work/sizes"
+        if [ "$side" = base ]; then
+            set -- "$work/shared" "$src"
+        else
+            set -- "$src" "$work/shared"
+        fi
+        rc=0
+        "$a" impact "$1" "$2" --json > "$work/report" || rc=$?
+        test "$rc" = 1
+        grep -Fq '"established":0,"refuted":1,"unknown":3,' "$work/report"
+        printf '2\n1\n1\n' > "$work/expected"
+        cmp "$work/expected" "$work/sizes"
+        for caller in selected enabled odd; do
+            rc=0
+            "$a" scalar "$1" "$caller" "$2" --json > "$work/single" || rc=$?
+            test "$rc" = 1
+            grep -Fq "\"reason\":\"helper\",\"side\":\"$side\"" "$work/single"
+            grep -Fq "\"result\":$(cat "$work/single")}" "$work/report"
+        done
+    done
 )
 echo 'Scalar batches matched individual checks, including helper failures, duplicate labels and empty selections.'

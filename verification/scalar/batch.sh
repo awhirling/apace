@@ -1,24 +1,43 @@
 batch=1
-# Commands that need full call groups still take the ordinary path below.
-# The worker and renderer see the same order within a chunk. Publish the
-# new selection only after checking every reply, otherwise run individually.
+# A helper verdict is useful only on the exact side it was checked on.
+# Finish each layer before starting the next. A failed helper supplies its
+# evidence to every blocked caller. Oversized groups still run individually.
+chunks() {
+    while read -r i n; do
+        ./scalar < "request.$i" > answers || return 1
+        [ "$(wc -c < answers)" -eq "$((n * 452))" ] || return 1
+        od -An -v -tu4 answers > words || return 1
+        awk -v json="$json" -v base="$base" -v draft="$2" -v checker="$checker" \
+            -v keys="keys.$i" -v proofs="$1" -v annotate=1 -f "$here/report.awk" words || return 1
+    done < chunks
+}
 prepare() (
     CDPATH='' cd "$work" || exit 2
-    : > chunks
-    : > ready
+    : > blocked || exit 2
+    : > states || exit 2
+    : > plans || exit 2
     set -- base.canon
     if [ "$both" = 1 ]; then set -- "$@" draft.canon; fi
-    awk -v both="$both" -v keywords="$keywords" -f "$here/groups.awk" "$@" ordered > mixed || exit 2
-    while read -r i n; do
-        ./scalar < "request.$i" > answers || exit 1
-        [ "$(wc -c < answers)" -eq "$((n * 452))" ] || exit 1
-        od -An -v -tu4 answers > words || exit 1
-        awk -v json="$json" -v base="$base" -v draft="$draft" -v checker="$checker" \
-            -v keys="keys.$i" -v annotate=1 -f "$here/report.awk" words >> ready || exit 1
-    done < chunks
+    for file do
+        awk -v batch=1 -v plan="${file%.canon}" -f "$here/dependencies.awk" \
+            -f "$here/closure.awk" ordered "$file" >> plans || exit 2
+    done
+    while :; do
+        : > chunks || exit 2
+        awk -v proofs=1 -v keywords="$keywords" -f "$here/groups.awk" states plans "$@" || exit 2
+        [ -s chunks ] || break
+        chunks 1 '' >> states || exit 1
+    done
+    awk -v both="$both" -v keywords="$keywords" -f "$here/groups.awk" states plans "$@" ordered > mixed || exit 2
+    chunks 0 "$draft" > ready || exit 1
+    awk -v blocked=1 -v json="$json" -v left_snapshot="$base" -v right_snapshot="$draft" \
+        -v checker="$checker" -v annotate=1 -f "$here/report.awk" blocked > rejected || exit 1
     mv mixed ordered
 )
-prepare || : > "$work/ready"
+prepare || {
+    : > "$work/ready"
+    : > "$work/rejected"
+}
 
 # Both batch commands select known IDs. Index each immutable program once.
 index_groups() (
@@ -33,27 +52,28 @@ print_detail() {
     while IFS= read -r line; do printf '  %s\n' "$line"; done < "$work/detail"
 }
 
-# A helper can fail before comparison. Keep its result with the owning
-# function and keep checking the rest, including unrelated changed roots.
+# Every text report ends with a blank line. JSON occupies exactly one line.
+read_result() {
+    IFS= read -r seen
+    test "$seen" = "$1"
+    read -r verdict
+    if [ "$json" = 1 ]; then
+        IFS= read -r detail
+        test -n "$detail"
+    else
+        while IFS= read -r line; do
+            [ -n "$line" ] || break
+            printf '%s\n' "$line"
+        done > "$work/detail"
+        test -s "$work/detail"
+    fi
+}
 check_one() {
     if [ "$4" = ready ]; then
-        # Read one complete result from the chunk stream. Every human
-        # report ends with a blank line and JSON occupies exactly one line.
-        {
-            IFS= read -r seen
-            test "$seen" = "$1"
-            read -r verdict
-            if [ "$json" = 1 ]; then
-                IFS= read -r detail
-                test -n "$detail"
-            else
-                while IFS= read -r line; do
-                    [ -n "$line" ] || break
-                    printf '%s\n' "$line"
-                done > "$work/detail"
-                test -s "$work/detail"
-            fi
-        } <&3
+        read_result "$1" <&3
+    elif [ "$4" = blocked ]; then
+        read_result "$1" <&4
+        test "$verdict" = unknown
     elif [ "$4" = compare ]; then
         set +e
         (set -e; compare_function "$1") > "$work/one"
@@ -115,7 +135,7 @@ while read -r id name role action; do
         unknown) unknown=$((unknown + 1)) ;;
         *) exit 2 ;;
     esac
-done < "$work/ordered" 3< "$work/ready" > "$work/rows"
+done < "$work/ordered" 3< "$work/ready" 4< "$work/rejected" > "$work/rows"
 if [ "$json" = 1 ]; then
     if [ "$both" = 1 ]; then
         printf '{"version":1,"base":"%s","draft":"%s","checker":"%s",' "$base" "$draft" "$checker"

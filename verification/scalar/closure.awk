@@ -1,7 +1,10 @@
 # The Apace worker resolves each call again by ID. A batch supplies the
 # ordered selection first, followed by one compiler-checked canonical file.
 batch && FILENAME == ARGV[1] {
-    if ($4 == "compare") selected[++requests] = $1
+    if ($4 == "compare") {
+        selected[++requests] = $1
+        queued[$1] = 1
+    }
     next
 }
 $1 == "(fn" { source[$2] = $0; label[$2] = $4 }
@@ -37,6 +40,21 @@ END {
         target = selected[r]
         if (!(target in source)) exit 2
         count = size = 0
+        # The same traversal supplies the batch worker with each root
+        # and the complete, ordered closure of every reachable helper.
+        if (plan) {
+            if (!visit(target)) continue
+            printf "%s %s %s", plan, target, substr(label[target], 1, length(label[target])-1)
+            for (i = 1; i < count; i++) {
+                printf " %s", order[i]
+                if (!queued[order[i]]) {
+                    queued[order[i]] = 1
+                    selected[++requests] = order[i]
+                }
+            }
+            print ""
+            continue
+        }
         file = target ".list"
         if (!visit(target)) print "limit" > file
         else {

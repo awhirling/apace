@@ -219,11 +219,11 @@ The same arithmetic works on 32-bit words within the diagram limit. For example,
 
 The [host adapter](check.sh) uses the authoring reader and the selected compiler to validate each complete canonical program. It [collects calls](closure.awk) by ID for each snapshot separately and validates helpers in dependency order. The private [Apace worker](checker.apace) assumes that validation and the keyword row from the adapter. It resolves each call again from the source. Its trust assumptions include the reader, compiler, adapter, decision procedure and [report renderer](report.awk).
 
-Within one `scalar --all` or `impact` invocation, the [batch adapter](batch.sh) indexes each snapshot once by ID. Callers on the same side can share a helper’s full-domain check. A failed helper still appears with its witness and the current caller’s ID in every affected result. The base and draft have separate indexes and checks, even for identical IDs. All temporary evidence expires with the command.
+Within one `scalar --all` or `impact` invocation, the [batch adapter](batch.sh) collects calls by ID for each snapshot. Callers on the same side can share a helper’s full-domain check. A failed helper still appears with its witness and the current caller’s ID in every affected result. The base and draft have separate indexes and checks, even for identical IDs. All temporary evidence expires with the command.
 
 On Apple silicon, `scalar FILE --all --json` on the [Accord process](https://github.com/awhirling/accord/tree/aed4e8d) took 5.35 seconds before this change and 1.65 seconds after. The worker ran 28 times, down from 78. For `impact FILE DRAFT --json` after renaming the `ac_size` label, the times were 7.49 and 1.21 seconds. These are medians of five alternating runs per version on the same 624,315-byte source. Both JSON reports matched their earlier versions byte for byte, including all unknowns.
 
-The [batch adapter](groups.awk) can also send up to 64 independent checks to the same worker. A function qualifies if neither version makes a call. Each request keeps its own keyword row, tokens, expressions, diagram and solver budget. An ASCII record separator divides requests within the 65,536-byte input. The worker returns one 452-byte reply per request in order. The adapter checks the byte count, associates each result with its original ID and checks that ID again when assembling the report. If the worker stops early or the reply count differs, the adapter repeats the checks individually.
+The [batch adapter](groups.awk) can also send up to 64 independent checks to the same worker. It checks helpers in dependency order, starting with those that make no calls. Each caller waits for every helper it needs on both sides. If several helpers fail, the report uses the first failure in the same order as an individual check, starting with the base. Each request keeps its own keyword row, tokens, expressions, diagram and solver budget. An ASCII record separator divides requests within the 65,536-byte input. The worker returns one 452-byte reply per request in order. The adapter checks the byte count, associates each result with its original ID and checks that ID again when assembling the report. If the worker stops early or the reply count differs, the adapter repeats the checks individually.
 
 On Apple silicon, `scalar --all` with JSON output for a 654,974-byte Accord program took a median of 1.28 seconds, down from 1.70 seconds with individual workers. The Mac compiler source went from 2.40 to 1.56 seconds. Each pair used five alternating runs after warm-up. A generated program with 1,022 independent functions applying byte masks went from 24.6 to 1.04 seconds. Swapping the operands of each mask and running `impact` went from 50.6 to 2.11 seconds. These last two figures use three alternating runs after warm-up while other tests were active. The largest gains are for many small functions. Every report matched apart from the checker fingerprint.
 
@@ -231,6 +231,21 @@ On Apple silicon, `scalar --all` with JSON output for a 654,974-byte Accord prog
 2. `claims` adds the predicates to test. `operation_at` produces a Boolean circuit for each expression. Each word has value bits and a separate fault flag. A conditional propagates only the selected arm's fault. Addition and subtraction propagate carry and borrow one bit at a time.
 3. `solve` computes a reduced ordered binary decision diagram for each circuit output. Input and result bits are interleaved from least significant to most significant. A node tests one bit. Equal children collapse. Identical rank and child triples share a node. The cache checks all three operands on every hit.
 4. `populations` counts satisfying assignments from children upward, accounting for every skipped rank. The worker allocates one variable for each bit of the arguments and prospective result. When a question counts inputs alone, `cardinality` divides out the result dimensions. Eleven base-100,000,000 digits hold counts through 2²⁸⁸ exactly. `witness` follows a satisfying path and assigns zero to skipped bits.
+
+In a separate comparison of the adapter with and without batching for callers, 127 functions called the same byte mask. On Apple silicon, median time for `scalar --all --json` fell from 3.49 to 0.30 seconds. For `impact` after swapping the operands of the mask, it fell from 5.32 to 0.39 seconds. Replacing the mask with `(add n 1)` refuted the helper for input 255 and left all 127 callers unknown. That comparison fell from 2.36 to 0.34 seconds. These are five alternating runs after warm-up with other tests active. All reports matched byte for byte.
+
+To reproduce the shared-helper workload, run these commands from the checkout. Use a count from 2 through 1,022. The last comparison returns status 1 and includes the failing input.
+
+```sh
+work=$(mktemp -d)
+for variant in mask equivalent fault; do
+    verification/scalar/tests/callers.sh 128 "$variant" > "$work/$variant"
+done
+a=apps/author/apace-author
+time "$a" scalar "$work/mask" --all --json > "$work/all.json"
+time "$a" impact "$work/mask" "$work/equivalent" --json > "$work/same.json"
+time "$a" impact "$work/mask" "$work/fault" --json > "$work/fault.json"
+```
 
 When checking a single definition with `(ensure true)`, only faults can disqualify the body. For example, `(eq (shl x 16) y)` cannot fault for two `u32` inputs. The checker can establish this across all 2⁶⁴ inputs without building the diagram for the comparison. Asking whether the comparison is always true or whether two versions give the same answer still requires that diagram and currently reaches the work limit.
 

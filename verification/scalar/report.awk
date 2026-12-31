@@ -1,7 +1,19 @@
 # 113 little-endian words: status, failure, signature, witness, nine counts.
 # Each count is eleven base-100,000,000 limbs. Never round-trip it through a float.
 {
-    for (i = 1; i <= NF; i++) {
+    if (blocked) {
+        # Keep the original proof and snapshot, attaching each caller by ID.
+        if (NF != 116 || split($2, parts, /[.]/) != 2 ||
+            (parts[1] != "base" && parts[1] != "draft") ||
+            ($4 == 0 && $5 == 0)) { broken = 1; exit 2 }
+        caller = $1
+        helper_side = parts[1]
+        target = parts[2]
+        label = $3
+        base = helper_side == "base" ? left_snapshot : right_snapshot
+        n = bad = 0
+    }
+    for (i = (blocked ? 4 : 1); i <= NF; i++) {
         if ($i !~ /^[0-9]+$/) bad = 1
         word[n++] = $i
         if (keys && n == 113) {
@@ -11,11 +23,16 @@
             }
             target = fields[1]
             label = fields[2]
-            print target
+            if (!proofs) print target
             render()
             if (!json) print ""
             n = bad = 0
         }
+    }
+    if (blocked) {
+        print caller
+        render()
+        if (!json) print ""
     }
 }
 function count(k,    i, part, s) {
@@ -139,6 +156,16 @@ function render(    i, kind, sig) {
     before = scalar(sig, word[12])
     after = scalar(sig, word[13])
     if (n != 113 || bad || error > 5 || failure > (both ? 15 : 5) || (!error && (!sig || sig > 3 || totals[0] == "0"))) error = 6
+    if (error == 6 && (blocked || keys)) { broken = 1; exit 2 }
+    if (proofs) {
+        if (!error && !failure) print target, "established"
+        else {
+            printf "%s blocked", target
+            for (i = 0; i < n; i++) printf " %s", word[i]
+            print ""
+        }
+        return
+    }
     if (helper_side && !error && !failure) exit 0
     # The batch adapter removes this private line before publishing a report.
     if (annotate) print (error || helper_side ? "unknown" : (failure ? "refuted" : "established"))
@@ -154,6 +181,7 @@ function render(    i, kind, sig) {
     return (error || failure) ? 1 : 0
 }
 END {
+    if (blocked) exit (broken ? 2 : 0)
     if (!keys) exit render()
     if (broken || n || (getline key < keys) != 0) exit 2
 }
