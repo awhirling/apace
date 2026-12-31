@@ -1,0 +1,20 @@
+(fn @ec6e0df6d085db5c92305a72eb57802a
+  (label frame_words)
+  (export)
+  (contract
+    (in)
+    (out u32)
+    (require true)
+    (ensure (and (gt result (u32 0)) (le result (u32 117440512)))))
+  (body (u32 117440512)))
+
+(fn @812cb4ff091f4596842f2d14dd290fcf
+  (label array_words)
+  (export)
+  (contract (in (n u32) (wide bool)) (out u32) (require true) (ensure true))
+  (body
+    (use frame_words @ec6e0df6d085db5c92305a72eb57802a)
+    (let limit (call frame_words)
+      (if wide
+        (if (gt n limit) (add limit (u32 1)) n)
+      (if (gt n (mul limit (u32 4))) (add limit (u32 1)) (shr (add n (u32 3)) 2))))))

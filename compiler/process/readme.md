@@ -4,7 +4,7 @@ Use the experimental process target for a command that needs arguments, ordinary
 
 ## Read a file
 
-Start at the repository root. Set `b` to a trusted, ordinary [Apple silicon](../macos/readme.md) or [Linux x86-64](../readme.md) compiler executable. The build uses Apple's command line tools on the Mac or a native assembler and linker through `cc` on Linux with glibc.
+Start at the repository root. Set `b` to a trusted [C2](../c/readme.md), [Apple silicon mac2](../macos/readme.md) or [Linux B2](../readme.md) executable. The build uses Apple's command line tools on the Mac or a native assembler and linker through `cc` on Linux with glibc.
 
 ```sh
 set -eu
@@ -21,11 +21,24 @@ cmp readme.md "$work/out"
 
 [The example](show.draft) checks for a regular file before reading. It streams blocks until EOF, rejects a final symlink and returns 64 for a missing argument. A late error can leave a prefix on stdout. Check the exit status.
 
-Use `--init` once on a new draft. It adds the [import](import.apace), [I/O functions](io.apace) and [file metadata](stat.apace) before resolving names and assigning IDs. Keep the resulting source, including the library IDs. Use [apace-author](../../apps/author/readme.md) for subsequent edits. Use `apace-process --check SOURCE` on the complete edited program. It compiles without linking or running, accepts quoted byte arrays and points to errors in your source. Use `-` to read from stdin.
+Use `--init` once on a new draft. It adds the [import](import.apace), [I/O functions](io.apace), [byte buffers](buffers.apace) and [file metadata](stat.apace) before resolving names and assigning IDs. Keep the resulting source, including the library IDs. Use [apace-author](../../apps/author/readme.md) for subsequent edits. Use `apace-process --check SOURCE` on the complete edited program. It compiles without linking or running, accepts quoted byte arrays and points to errors in your source. Use `-` to read from stdin.
 
 For generated canonical streams that already have sorted IDs and all definitions, `apace-process --canonical --check SOURCE` skips the authoring reader. Use `apace-process --canonical SOURCE NEW_EXECUTABLE` to build the executable.
 
 Each value can occupy up to 256 MiB. Both process compilers reserve up to 512 MiB for the largest sum of frame sizes along any chain of `use` bindings. Sibling functions can share storage. Every binding counts, including unused bindings and functions outside the entry’s call tree. The ordinary compiler behind `apace-author check` can reject the same source at its smaller aggregate limit.
+
+## Dynamic collections
+
+Use [vectors and immutable slices](../c/collections/readme.md) for a growing sequence of bytes, words or booleans. The compiler checks moves, loans and live storage on each path. With the tools built above, try reversing the bytes of an argument.
+
+```sh
+"$p" --init compiler/c/collections/reverse.draft > "$work/reverse.apace"
+"$p" --heap-bytes 15872 --check "$work/reverse.apace"
+"$p" --heap-bytes 15872 "$work/reverse.apace" "$work/reverse"
+"$work/reverse" hello
+```
+
+The result is `olleh`. Use the same budget for checking and building. It covers vector backing storage, including the old allocation during growth. Fixed frames and other process memory are separate. Budgeted builds always run the collection reader, even with `--canonical`. Use ordinary process mode for programs that manage their own scratch slots.
 
 ## Entry and calls
 
@@ -53,6 +66,37 @@ A **block** is `(array u8 8192)`. Functions returning bytes give a pair of the b
 Writing past the process's file size limit can terminate the process. Check the final size with `io_file_fits` before starting an optional write that could exceed the limit. This check reserves no space. Check each write and close for errors.
 
 Open uses no-follow on the last component. For untrusted relative paths, validate all components and open each directory separately. When publishing a file, create a private staging file exclusively, finish writing, sync and close it, publish with an exclusive link or rename, then sync changed directories. A failure after publication can leave a complete file in place. The filesystem determines durability.
+
+## Grow a byte buffer
+
+Use a [byte buffer](buffers.apace) when the amount of data depends on the input. For example, an editor can keep a window of text in a buffer, replace its contents when the reader scrolls and close it when the window goes away. Set a limit in bytes at runtime. Opening the buffer allocates only its header.
+
+```lisp
+(match (call io_buffer_open (u32 4096))
+  (none false)
+  ((some id)
+    (let appended (call io_buffer_push id 65)
+    (let closed (call io_buffer_close id)
+      (and appended closed)))))
+```
+
+| Call | Result |
+|---|---|
+| `io_buffer_open(limit)` | An optional handle. Zero is a valid limit. A full handle table or a failed allocation returns `none`. |
+| `io_buffer_push(id, byte)`, `io_buffer_extend(id, block, count)` | Append one byte or the first `count` bytes from an 8 KiB block. A bad count, exceeded limit or failed resize returns false and preserves the previous length and contents. |
+| `io_buffer_length(id)`, `io_buffer_at(id, index)` | Optional length or byte. Indices start at zero. An invalid handle or out-of-range index returns `none`. |
+| `io_buffer_truncate(id, length)` | Shorten the visible prefix and keep capacity for reuse. A larger length returns false. |
+| `io_buffer_close(id)` | Release storage. Stop using all copies of that handle immediately. A later open can reuse its number. |
+
+The [test program](tests/buffers.draft) runs with the tools built above.
+
+```sh
+"$p" --init compiler/process/tests/buffers.draft > "$work/buffers.apace"
+"$p" "$work/buffers.apace" "$work/buffers"
+"$work/buffers"
+```
+
+Buffers share the 16 scratch slots below. Leave a live buffer's slot to the buffer library. The process target does not check ownership. Each buffer uses a 512-byte header and adds data in 512-byte blocks. Growth normally doubles capacity and stops at the rounded-up limit. During a resize both allocations can be live, so budget for two copies including both headers, plus allocator overhead. The byte limit governs one buffer's contents. It gives no whole-process memory guarantee.
 
 ## Grow a working set
 

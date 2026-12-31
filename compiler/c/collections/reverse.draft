@@ -1,0 +1,42 @@
+(apace 0)
+
+(const block_size u32 8192)
+
+(fn reverse (export)
+  (contract
+    (in (data (array u8 (const block_size))) (n u32))
+    (out (slice u8))
+    (require (le n (len data)))
+    (ensure (eq (len result) n)))
+  (body
+    (loop (v (vector u8 n)) (i (range n))
+      (let byte (at data (sub (sub n i) (u32 1)))
+        (unpack (more ok) (push v byte)
+          (next more)))
+      (finish (freeze v)))))
+
+(fn write_bytes (export)
+  (contract (in (bytes (slice u8))) (out bool)
+    (require (le (len bytes) (const block_size))) (ensure true))
+  (body
+    (let block
+      (loop (output (fill u8 (const block_size) 0)) (i (range (len bytes)))
+        (next (put output i (at bytes i)))
+        (finish output))
+      (call io_write (u32 1) block (len bytes)))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let status
+      (if (eq (call io_argc) (u32 2))
+        (let arg (call io_arg (u32 1))
+          (if (le (second arg) (const block_size))
+            (let reversed (call reverse (first arg) (second arg))
+              (if (call write_bytes reversed) 0 1))
+            64))
+        64)
+      (pair status (pair input used)))))

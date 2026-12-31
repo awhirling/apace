@@ -128,6 +128,8 @@ require K1 == K2
 require R1 == R2
 ```
 
+The [current C build](../compiler/c/readme.md#reproduce-the-build) expands the Linux `C0 = B2(C)` step into two compilations. B2 builds a capacity-only revision of B, which reproduces itself and then builds C0. Keep the intermediate source and image for replay.
+
 The first build of each source may use a different backend. Require identical output bytes when running two builds of the **same compiler source** on identical inputs with the same settings. The images of successive compiler revisions can differ. Keep the bounded `run` interface throughout and canonical stream mode in every compiler. The [stage tests](bootstrap-stages.md#what-each-build-must-demonstrate) distinguish checks needed to continue the reconstruction from those needed for release.
 
 Each equality compares **all bytes**. Start with empty caches. Pin the compiler options, target, adapter, input lengths and source bytes before invoking each tool. A shortened file can still be a valid program. Run the stage's smoke tests before using its output. Stop on a mismatch, preserve both artifacts and report the first differing row or byte and its source mapping when available.

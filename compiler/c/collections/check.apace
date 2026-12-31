@@ -1,0 +1,344 @@
+(apace 0)
+
+(fn @00831763ba3e750a1edadafed2e02d81
+  (label read_number)
+  (export)
+  (contract
+    (in (data (array u8 1048576)) (used u32) (start u32) (end u8))
+    (out (pair u32 u32))
+    (require (and (le start used) (le used (len data))))
+    (ensure true))
+  (body
+    (loop
+      (number (u32 0))
+      (i (range (u32 10)))
+      (let pos (add start i)
+        (if (le used pos)
+          (stop (pair (u32 0) (u32 0)))
+          (let ch (at data pos)
+            (if (and (eq ch end) (gt i (u32 0)))
+              (stop (pair number (add pos (u32 1))))
+            (if (and (le 48 ch) (le ch 57))
+              (next (add (mul number (u32 10)) (convert u32 (sub ch 48))))
+              (stop (pair (u32 0) (u32 0))))))))
+      (finish (pair (u32 0) (u32 0))))))
+
+(fn @08ea67f5dff42b11f0bc054ba82cb4f7
+  (label owner_error)
+  (export)
+  (contract
+    (in (op u32) (binding u32) (found bool) (c @f6fdff848ad7b92e365f1f359e01b3d3))
+    (out u8)
+    (require true)
+    (ensure true))
+  (body
+    (if (eq op (u32 10))
+      (if (and found (eq binding (field c binding))) 4 0)
+    (if (not found)
+      3
+    (if (or (eq op (u32 3)) (eq op (u32 6)))
+      (if (eq (field c binding) (u32 0)) 0 3)
+    (if (not (eq binding (field c binding)))
+      3
+    (if (and (eq op (u32 4)) (gt (field c loans) (u32 0)))
+      6
+    (if (and (eq op (u32 16)) (eq (field c loans) (u32 0))) 1 0))))))))
+
+(fn @0f84b06fbca869fa9717e63553ad2496
+  (label read_event)
+  (export)
+  (contract
+    (in (data (array u8 1048576)) (used u32) (start u32))
+    (out (pair @3ad2a1bb2201cf9736a33388e49262f2 u32))
+    (require (and (le start used) (le used (len data))))
+    (ensure true))
+  (body
+    (use read_number @00831763ba3e750a1edadafed2e02d81)
+    (let op (call read_number data used start 32)
+    (let x (call read_number data used (second op) 32)
+    (let y (call read_number data used (second x) 10)
+      (pair
+        (make @3ad2a1bb2201cf9736a33388e49262f2 (op (first op)) (x (first x)) (y (first y)))
+        (if (or (eq (second op) (u32 0)) (eq (second x) (u32 0))) (u32 0) (second y))))))))
+
+(fn @28e2c2036e847837e9bc677d6f857bfc
+  (label report)
+  (export)
+  (contract
+    (in (code u8) (line u32) (blocks u32))
+    (out (pair u8 (pair (array u8 12) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (let bytes
+      (loop
+        (data (fill u8 12 0))
+        (i (range (u32 12)))
+        (let word (if (gt (u32 4) i) (convert u32 code) (if (gt (u32 8) i) line blocks))
+        (let shift (shl (convert u8 (rem i (u32 4))) 3)
+          (next (put data i (convert u8 (band (shr word shift) (u32 255)))))))
+        (finish data))
+      (pair (if (eq code 0) 0 1) (pair bytes (u32 12))))))
+
+(type @3ad2a1bb2201cf9736a33388e49262f2 (label event) (shape (record (op u32) (x u32) (y u32))))
+
+(type @44b53109eb848c5aebf86c20202683ea
+  (label tally)
+  (shape (record (index u32) (free u32) (blocks u32) (extra u32) (slots u32))))
+
+(fn @4f3a677c372888c3042d8544ff4992a7
+  (label same_live)
+  (export)
+  (contract
+    (in (states (array @f6fdff848ad7b92e365f1f359e01b3d3 8208)) (base u32))
+    (out bool)
+    (require (le base (u32 8192)))
+    (ensure true))
+  (body
+    (loop
+      (ok true)
+      (i (range (u32 16)))
+      (let a (at states i)
+      (let b (at states (add base i))
+        (if
+          (and
+            (eq (field a origin) (field b origin))
+          (and
+            (eq (field a binding) (field b binding))
+          (and (eq (field a blocks) (field b blocks)) (eq (field a loans) (field b loans)))))
+          (next ok)
+          (stop false))))
+      (finish ok))))
+
+(type @65cc6016cf4f3577198e119a48d7c75e
+  (label peak)
+  (shape (record (blocks u32) (slots u32) (complete bool))))
+
+(type @9babb0d9ab27825ae4e4c9558ec49fe1
+  (label progress)
+  (shape
+    (record
+      (cursor u32)
+      (depth u32)
+      (budget u32)
+      (function_id u32)
+      (peak u32)
+      (slots u32)
+      (maximum u32))))
+
+(fn @af19ae047391851b8791764cc10fea70
+  (label inventory)
+  (export)
+  (contract
+    (in (states (array @f6fdff848ad7b92e365f1f359e01b3d3 8208)) (origin u32))
+    (out @44b53109eb848c5aebf86c20202683ea)
+    (require true)
+    (ensure true))
+  (body
+    (loop
+      (running
+        (make @44b53109eb848c5aebf86c20202683ea
+          (index (u32 16))
+          (free (u32 16))
+          (blocks (u32 0))
+          (extra (u32 0))
+          (slots (u32 0))))
+      (i (range (u32 16)))
+      (let c (at states i)
+      (let n (field c blocks)
+      (let overlap (if (eq n (u32 0)) (u32 0) (sub n (u32 1)))
+        (next
+          (make @44b53109eb848c5aebf86c20202683ea
+            (index (if (eq (field c origin) origin) i (field running index)))
+            (free (if (eq (field c origin) (u32 0)) i (field running free)))
+            (blocks (add n (field running blocks)))
+            (extra (if (gt overlap (field running extra)) overlap (field running extra)))
+            (slots
+              (if (eq n (u32 0)) (field running slots) (add (field running slots) (u32 1)))))))))
+      (finish running))))
+
+(fn @c25e234350583ea075a0d8435a1b6d57
+  (label check)
+  (export run)
+  (contract
+    (in (data (array u8 1048576)) (used u32))
+    (out (pair u8 (pair (array u8 12) u32)))
+    (require (le used (len data)))
+    (ensure true))
+  (body
+    (use report @28e2c2036e847837e9bc677d6f857bfc)
+    (use read_event @0f84b06fbca869fa9717e63553ad2496)
+    (use inventory @af19ae047391851b8791764cc10fea70)
+    (use owner_error @08ea67f5dff42b11f0bc054ba82cb4f7)
+    (use same_live @4f3a677c372888c3042d8544ff4992a7)
+    (let vacant
+      (make @f6fdff848ad7b92e365f1f359e01b3d3
+        (origin (u32 0))
+        (binding (u32 0))
+        (blocks (u32 0))
+        (loans (u32 0)))
+    (let zero
+      (make @65cc6016cf4f3577198e119a48d7c75e (blocks (u32 0)) (slots (u32 0)) (complete false))
+    (let initial
+      (make @9babb0d9ab27825ae4e4c9558ec49fe1
+        (cursor (u32 0))
+        (depth (u32 0))
+        (budget (u32 0))
+        (function_id (u32 0))
+        (peak (u32 0))
+        (slots (u32 0))
+        (maximum (u32 0)))
+      (loop
+        (state
+          (pair
+            (fill @f6fdff848ad7b92e365f1f359e01b3d3 8208 vacant)
+            (pair (fill @65cc6016cf4f3577198e119a48d7c75e 1025 zero) initial)))
+        (line (range (add used (u32 1))))
+        (let live (first state)
+        (let costs (first (second state))
+        (let p (second (second state))
+        (let current (field p function_id)
+        (let depth (field p depth)
+        (let cursor (field p cursor)
+          (if (eq cursor used)
+            (stop
+              (call report
+                (if (and (gt line (u32 1)) (eq current (u32 0))) 0 1)
+                line
+                (field p maximum)))
+            (let decoded (call read_event data used cursor)
+            (let e (first decoded)
+            (let op (field e op)
+            (let x (field e x)
+            (let y (field e y)
+            (let begin (eq op (u32 1))
+            (let closing (eq op (u32 11))
+            (let create (eq op (u32 2))
+            (let enter (or (eq op (u32 7)) (eq op (u32 13)))
+            (let switch (eq op (u32 8))
+            (let join_arm (or (eq op (u32 9)) (eq op (u32 14)))
+            (let invoke (eq op (u32 12))
+            (let touches
+              (or (and (le (u32 3) op) (le op (u32 6))) (or (eq op (u32 10)) (le (u32 15) op)))
+              (if
+                (or
+                  (eq (second decoded) (u32 0))
+                (or
+                  (gt op (u32 16))
+                (or
+                  (not (eq (eq op (u32 0)) (eq line (u32 0))))
+                (or
+                  (and (or begin invoke) (or (eq x (u32 0)) (gt x (u32 1024))))
+                (or
+                  (and (or switch join_arm) (eq depth (u32 0)))
+                (or
+                  (and enter (eq depth (u32 256)))
+                (or
+                  (and (or create touches) (eq x (u32 0)))
+                (or
+                  (and create (gt y (u32 33554432)))
+                  (not (eq (eq current (u32 0)) (le op (u32 1))))))))))))
+                (stop (call report 1 line (u32 0)))
+                (let summary (call inventory live x)
+                (let found (gt (u32 16) (field summary index))
+                (let where (if create (field summary free) (field summary index))
+                (let c (if (and found (not create)) (at live where) vacant)
+                (let err (if touches (call owner_error op y found c) 0)
+                (let base
+                  (add
+                    (u32 16)
+                    (mul
+                      (if enter depth (if (eq depth (u32 0)) depth (sub depth (u32 1))))
+                      (u32 32)))
+                (let other (add base (u32 16))
+                (let called (if invoke (at costs x) zero)
+                (let charge (if create y (u32 0))
+                (let overlap
+                  (if (gt charge (field summary extra))
+                    (sub charge (u32 1))
+                    (field summary extra))
+                (let required
+                  (add (add (field summary blocks) charge) (add overlap (field called blocks)))
+                (let slots
+                  (add
+                    (field summary slots)
+                    (add (field called slots) (if (gt charge (u32 0)) (u32 1) (u32 0))))
+                (let peak (if (gt required (field p peak)) required (field p peak))
+                (let peak_slots (if (gt slots (field p slots)) slots (field p slots))
+                  (if (or (and invoke (not (field called complete))) (and create found))
+                    (stop (call report 1 line (u32 0)))
+                  (if (and closing (gt depth (u32 0)))
+                    (stop (call report 1 line (u32 0)))
+                  (if
+                    (and closing
+                      (loop
+                        (any false)
+                        (i (range (u32 16)))
+                        (if (gt (field (at live i) origin) (u32 0)) (stop true) (next any))
+                        (finish any)))
+                    (stop (call report 4 line (u32 0)))
+                  (if (or (and create (eq where (u32 16))) (gt slots (u32 16)))
+                    (stop (call report 7 line (u32 0)))
+                  (if (gt err 0)
+                    (stop (call report err line (u32 0)))
+                  (if (and join_arm (not (call same_live live (if (eq op (u32 9)) other base))))
+                    (stop (call report 5 line (u32 0)))
+                  (if (gt required (field p budget))
+                    (stop (call report 2 line required))
+                    (let updated
+                      (if (eq op (u32 6))
+                        vacant
+                        (make @f6fdff848ad7b92e365f1f359e01b3d3
+                          (origin x)
+                          (binding
+                            (if (eq op (u32 3))
+                              y
+                            (if (eq op (u32 4)) (u32 0) (field c binding))))
+                          (blocks (if create y (field c blocks)))
+                          (loans
+                            (if (eq op (u32 15))
+                              (add (field c loans) (u32 1))
+                            (if (eq op (u32 16)) (sub (field c loans) (u32 1)) (field c loans))))))
+                    (let next_progress
+                      (make @9babb0d9ab27825ae4e4c9558ec49fe1
+                        (cursor (second decoded))
+                        (depth
+                          (if enter (add depth (u32 1)) (if join_arm (sub depth (u32 1)) depth)))
+                        (budget (if (eq line (u32 0)) x (field p budget)))
+                        (function_id (if begin x (if closing (u32 0) current)))
+                        (peak (if closing (u32 0) peak))
+                        (slots (if closing (u32 0) peak_slots))
+                        (maximum (if (gt peak (field p maximum)) peak (field p maximum))))
+                    (let saved
+                      (if closing
+                        (make @65cc6016cf4f3577198e119a48d7c75e
+                          (blocks peak)
+                          (slots peak_slots)
+                          (complete true))
+                        (at costs current))
+                      (if (or enter switch)
+                        (let copy
+                          (loop
+                            (table live)
+                            (i (range (u32 16)))
+                            (next
+                              (put
+                                (put table (add (if switch other base) i) (at table i))
+                                i
+                                (if switch (at table (add base i)) (at table i))))
+                            (finish table))
+                          (next (pair copy (pair (first (second state)) next_progress))))
+                      (if (and (or touches create) (not (eq op (u32 10))))
+                        (next
+                          (pair
+                            (put (first state) where updated)
+                            (pair (first (second state)) next_progress)))
+                        (next
+                          (pair
+                            (first state)
+                            (pair (put (first (second state)) current saved) next_progress))))))))))))))))))))))))))))))))))))))))))))))))))
+        (finish (call report 1 used (u32 0)))))))))
+
+(type @f6fdff848ad7b92e365f1f359e01b3d3
+  (label claim)
+  (shape (record (origin u32) (binding u32) (blocks u32) (loans u32))))

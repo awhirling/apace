@@ -1,0 +1,22 @@
+(apace 0)
+
+(const count u32 4)
+(type index_info (shape (record (pos u32))))
+
+(template read_byte size
+  (contract
+    (in (data (array u8 (const size))) (info $index_info))
+    (out u8)
+    (require (gt (const size) (field info pos)))
+    (ensure true))
+  (body (at data (field info pos))))
+
+(fn read_header (export) (of read_byte (const count)))
+
+(fn entry (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 1) u32))) (require true) (ensure true))
+  (body
+    (let info (make $index_info (pos (u32 2)))
+    (let value (call read_header (bytes 4 "abXd") info)
+      (pair 0 (pair (put (fill u8 1 0) 0 value) (u32 1)))))))

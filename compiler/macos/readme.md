@@ -1,5 +1,7 @@
 # Apace B for Apple silicon
 
+Use the resulting `mac2` to [build compiler C](../c/readme.md) for ongoing compiler work.
+
 The [front end](frontend.apace), [little-endian word operations](words.apace), [memory passes](memory.apace), [layout passes](layout.apace), [optimizer](optimize.apace), [arm64 backend](arm64.apace) and [Mach-O writer](macho.apace) are Apace definitions for compiler B. The compiler reads one canonical Apace stream on stdin and emits a relocatable object on stdout. See the [target notes](../../docs/macos.md) for the calling convention and object layout.
 
 For the first build, use [a local Linux container](#first-build-with-docker) or [a separate Linux host](#rebuild-from-linux-b2). If you already have a trusted [native compiler](#rebuild-on-the-mac), you can rebuild entirely on Apple silicon. Run the commands from the repository root. The Mac steps use Apple's command line tools.

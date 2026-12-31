@@ -16,6 +16,10 @@ A feature becomes available to tool authors one build after a compiler learns to
 
 `B` is an early revision of the native compiler. Keep its source as a reconstruction input. The same implementation can grow into `C`. Neither the installation nor day-to-day edit checking needs a second maintained compiler in a host language.
 
+The [first working C](../compiler/c/readme.md) shares one front end between Linux and macOS. It still accepts the B language profile. The general language in the table remains a goal. A [capacity-only intermediate](../compiler/c/bridge.sed) lets the Linux build exceed B's original writable storage limit without changing the seed.
+
+The separate [process target](../compiler/c/collections/readme.md) runs C's collection checker before object emission. It adds vectors and frozen slices under an explicit storage budget. The stream bootstrap can reproduce the compiler without dynamic allocation.
+
 ## The first compiler revision
 
 The [B compiler and rebuild instructions](../compiler/readme.md) cover the profile below, including direct ELF output and read-only array parameters. The compiler builds from revision 0 and reproduces itself. The first [reference evaluator and checker](../verification/readme.md) use this profile to run the [planner cases](#first-agent-edit).

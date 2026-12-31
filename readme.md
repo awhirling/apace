@@ -12,10 +12,10 @@ The goal is to catch changes you didn’t ask for, even when the code and its co
 
 The compiler is written in Apace and can compile itself. It supports a subset of the proposed language.
 
-- Build on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source). For compiler work on Linux, [build D2](compiler/linux/readme.md) from B2.
+- Build on [Apple silicon](compiler/macos/readme.md) or [Linux x86-64](compiler/readme.md#rebuild-from-source). For compiler work, [build C2](compiler/c/readme.md) on either host.
 - [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
 - [Build a local package](apps/package/readme.md) with pinned dependencies and generic functions from the bundled libraries.
-- [Build a native CLI](compiler/process/readme.md) that reads arguments and files using the experimental process target.
+- [Build a native CLI](compiler/process/readme.md) that reads files and uses [dynamic collections with checked ownership and memory budgets](compiler/c/collections/readme.md).
 - [Check a function](verification/scalar/readme.md) on every input or [check all scalar functions](verification/scalar/readme.md#check-all-scalar-functions) in a program.
 - [Verify small arrays, records, pairs and options](verification/scalar/readme.md#check-structured-values) and [read a failing example](verification/scalar/structured.md).
 - [Assign a refactor in the full inspector](apps/author/readme.md#assign-a-refactor-in-the-inspector) and check the result against a concurrent edit.

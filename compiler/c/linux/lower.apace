@@ -1,0 +1,1076 @@
+(fn @4932f2c6b0176b8225a1ff355635dc3c
+  (label emit_program)
+  (export)
+  (contract
+    (in
+      (used u32)
+      (nodes u32)
+      (loc (array u32 524424))
+      (up (array u32 524424))
+      (kinds (array u8 524424))
+      (val (array u32 524424))
+      (ends (array u32 524424))
+      (ordinal (array u32 524424))
+      (post (array u32 524424))
+      (rank (array u32 524424))
+      (roles (array u8 524424))
+      (defns (array u32 1025))
+      (defined u32)
+      (entry u32)
+      (link (array u32 524424))
+      (callers (array u32 524424))
+      (types (array u32 524424))
+      (lhs (array u32 524424))
+      (rhs (array u32 524424))
+      (families (array u8 524424))
+      (fields (array u32 524424))
+      (widths (array u32 524424))
+      (input_type u32)
+      (bytes_type u32))
+    (out (pair u8 (pair (array u8 16777216) u32)))
+    (require
+      (and
+        (le used (u32 1048576))
+      (and
+        (le nodes (u32 524422))
+      (and (le defined (u32 1024)) (and (gt entry (u32 0)) (le entry nodes))))))
+    (ensure
+      (if (eq (first result) 0)
+        (and (gt (second (second result)) (u32 0)) (le (second (second result)) (u32 16777216)))
+        (and (eq (first result) 1) (eq (second (second result)) (u32 9))))))
+  (body
+    (use linux_stage_updates @38831de3278ec28b920fa2c1e486156f)
+    (use linux_allocate_slots @17a4494e420df1844b7700ed27cfe0d9)
+    (use linux_lower_rows @97ca364740b2e2a527d57be53c59cebb)
+    (use linux_emit_elf @22ec60f0015c1640b390e5292e370c0f)
+    (use failure @7566c5e3fe63b105134770d8716197e7)
+    (let stagingpass (call linux_stage_updates nodes up kinds ordinal roles link types families)
+    (let update_of (first stagingpass)
+    (let parts (first (second stagingpass))
+    (let staged (second (second stagingpass))
+    (let slotspass
+      (call linux_allocate_slots nodes loc up kinds ends ordinal post rank roles
+        entry link types lhs families widths update_of parts staged)
+      (if (eq (first (first slotspass)) 0)
+        (let borrowed (first (first (first (second slotspass))))
+        (let places (first (second (first (second slotspass))))
+        (let emitflags (second (first (second (second slotspass))))
+        (let high (first (second (second (second slotspass))))
+        (let lowerpass
+          (call linux_lower_rows used nodes loc up kinds val ends ordinal post rank
+            roles entry link types lhs rhs fields widths update_of parts staged
+            borrowed places emitflags)
+          (if (eq (first (first lowerpass)) 0)
+            (let row_count (second (first (second (first (second lowerpass)))))
+            (let file_bytes (first (second (second (first (second lowerpass)))))
+            (let offsets (second (second (second (first (second lowerpass)))))
+            (let targets (first (first (first (second (second lowerpass)))))
+            (let codes (second (second (first (second (second lowerpass)))))
+            (let aa (first (first (second (second (second lowerpass)))))
+            (let bb (second (first (second (second (second lowerpass)))))
+            (let cc (first (second (second (second (second lowerpass)))))
+            (let dd (second (second (second (second (second lowerpass)))))
+              (call linux_emit_elf used entry rhs input_type bytes_type places high
+                file_bytes row_count offsets targets codes aa bb cc dd))))))))))
+            (call failure (first lowerpass))))))))
+        (call failure (first slotspass))))))))))
+
+(fn @38831de3278ec28b920fa2c1e486156f
+  (label linux_stage_updates)
+  (export)
+  (contract
+    (in
+      (nodes u32)
+      (up (array u32 524424))
+      (kinds (array u8 524424))
+      (ordinal (array u32 524424))
+      (roles (array u8 524424))
+      (link (array u32 524424))
+      (types (array u32 524424))
+      (families (array u8 524424)))
+    (out (pair (array u32 524424) (pair (array u8 524424) (array u8 524424))))
+    (require (le nodes (u32 524422)))
+    (ensure true))
+  (body
+    (loop
+      (staging (pair (fill u32 524424 (u32 0)) (pair (fill u8 524424 0) (fill u8 524424 0))))
+      (visit (range nodes))
+      (let update_of (first staging)
+      (let parts (first (second staging))
+      (let staged (second (second staging))
+      (let i (add visit (u32 1))
+      (let parent (at up i)
+      (let role (at roles i)
+      (let op (if (eq (at kinds i) 0) (at kinds (add i (u32 1))) (at kinds i))
+      (let parent_tag (at parts parent)
+      (let update
+        (if (and (eq (at roles parent) 96) (eq (at kinds (add parent (u32 1))) 44))
+          parent
+        (if (or (eq parent_tag 1) (eq parent_tag 2)) (at update_of parent) (u32 0)))
+        (if (and (eq role 82) (and (gt update (u32 0)) (not (eq (at staged update) 2))))
+          (let ty (at types i)
+          (let tag
+            (if (and (eq parent_tag 2) (gt (at ordinal i) (u32 1)))
+              (if (eq (at ordinal i) (u32 2)) 5 6)
+            (if (and (not (eq (at families ty) 2)) (not (eq (at families ty) 1)))
+              4
+            (if (eq (at families ty) 2) (if (eq op 20) 1 0) (if (eq op 32) 2 3))))
+          (let mode
+            (if (eq tag 0)
+              2
+            (if (eq tag 3)
+              (if
+                (loop
+                  (match_path (pair i i))
+                  (hop (range (u32 256)))
+                  (let part_node (first match_path)
+                  (let term (second match_path)
+                  (let outer (at up part_node)
+                    (if (eq outer update)
+                      (stop (eq (at link term) (add (at link update) (u32 4))))
+                    (if (eq (at parts outer) 2)
+                      (next (pair outer term))
+                    (if
+                      (not
+                        (eq
+                          (if (eq (at kinds term) 0)
+                            (at kinds (add term (u32 1)))
+                            (at kinds term))
+                          (if (eq (at ordinal part_node) (u32 1)) 28 29)))
+                      (stop false)
+                      (next (pair outer (add term (u32 2))))))))))
+                  (finish false))
+                1 2)
+              (at staged update)))
+            (next
+              (pair
+                (put (first staging) i update)
+                (pair
+                  (put (first (second staging)) i tag)
+                  (put (second (second staging)) update mode)))))))
+          (next
+            (pair (first staging) (pair (first (second staging)) (second (second staging)))))))))))))))
+      (finish staging))))
+
+(fn @17a4494e420df1844b7700ed27cfe0d9
+  (label linux_allocate_slots)
+  (export)
+  (contract
+    (in
+      (nodes u32)
+      (loc (array u32 524424))
+      (up (array u32 524424))
+      (kinds (array u8 524424))
+      (ends (array u32 524424))
+      (ordinal (array u32 524424))
+      (post (array u32 524424))
+      (rank (array u32 524424))
+      (roles (array u8 524424))
+      (entry u32)
+      (link (array u32 524424))
+      (types (array u32 524424))
+      (lhs (array u32 524424))
+      (families (array u8 524424))
+      (widths (array u32 524424))
+      (update_of (array u32 524424))
+      (parts (array u8 524424))
+      (staged (array u8 524424)))
+    (out
+      (pair
+        (pair u8 (pair u32 u8))
+        (pair
+          (pair
+            (pair (array u8 524424) (array u32 524424))
+            (pair (array u32 524424) (array u32 524424)))
+          (pair (pair (array u32 524424) (array u8 524424)) (pair u32 (pair u32 u32))))))
+    (require (and (le nodes (u32 524422)) (and (gt entry (u32 0)) (le entry nodes))))
+    (ensure (or (eq (first (first result)) 0) (eq (first (first result)) 4))))
+  (body
+    (use frame_words @ec6e0df6d085db5c92305a72eb57802a)
+    (let max_words (call frame_words)
+      (loop
+        (slots
+          (pair
+            (pair
+              (pair (fill u8 524424 0) (fill u32 524424 (u32 0)))
+              (pair (fill u32 524424 (u32 0)) (fill u32 524424 (u32 0))))
+            (pair
+              (pair (fill u32 524424 (u32 0)) (fill u8 524424 0))
+              (pair (u32 0) (pair (u32 0) (u32 0))))))
+        (which (range nodes))
+        (let borrowed (first (first (first slots)))
+        (let progress (second (first (first slots)))
+        (let places (first (second (first slots)))
+        (let tails (second (second (first slots)))
+        (let starts (first (first (second slots)))
+        (let emitflags (second (first (second slots)))
+        (let high (first (second (second slots)))
+        (let bottom (first (second (second (second slots))))
+        (let fn_now (second (second (second (second slots))))
+        (let i (add which (u32 1))
+        (let role (at roles i)
+          (if (eq role 6)
+            (next
+              (pair
+                (pair
+                  (pair (first (first (first slots))) (second (first (first slots))))
+                  (pair
+                    (put (first (second (first slots))) i high)
+                    (second (second (first slots)))))
+                (pair
+                  (pair (first (first (second slots))) (second (first (second slots))))
+                  (pair
+                    (first (second (second slots)))
+                    (pair (first (second (second (second slots)))) i)))))
+          (if (or (eq role 80) (eq role 11))
+            (let type_node (add i (u32 2))
+            (let indirect
+              (and
+                (eq role 80)
+              (and (not (eq fn_now entry)) (eq (at families (at types type_node)) 1)))
+            (let width
+              (if (le (at types type_node) (u32 4)) (u32 1) (at widths (at types type_node)))
+            (let words (if indirect (u32 1) width)
+            (let end_slot (add high words)
+              (if (or (gt width max_words) (gt end_slot max_words))
+                (stop (pair (pair 4 (pair (at loc i) 8)) slots))
+                (next
+                  (pair
+                    (pair
+                      (pair
+                        (put (first (first (first slots))) type_node (if indirect 1 0))
+                        (second (first (first slots))))
+                      (pair
+                        (put (first (second (first slots))) type_node high)
+                        (second (second (first slots)))))
+                    (pair
+                      (pair (first (first (second slots))) (second (first (second slots))))
+                      (pair end_slot (pair end_slot (second (second (second (second slots)))))))))))))))
+          (if (or (eq role 106) (or (eq role 109) (eq role 110)))
+            (let parent (at up i)
+            (let subject (add parent (u32 2))
+            (let member (eq role 106)
+              (next
+                (pair
+                  (pair
+                    (pair (first (first (first slots))) (second (first (first slots))))
+                    (pair
+                      (put
+                        (first (second (first slots)))
+                        i
+                        (if member
+                          (add (at places parent) (sub (at ordinal i) (u32 2)))
+                          (at places parent)))
+                      (put
+                        (second (second (first slots)))
+                        i
+                        (if member (at tails parent) (at tails subject)))))
+                  (pair
+                    (pair (first (first (second slots))) (second (first (second slots))))
+                    (pair
+                      (first (second (second slots)))
+                      (pair
+                        (first (second (second (second slots))))
+                        (second (second (second (second slots))))))))))))
+          (if (eq role 112)
+            (next
+              (pair
+                (pair
+                  (pair (first (first (first slots))) (second (first (first slots))))
+                  (pair
+                    (put
+                      (first (second (first slots)))
+                      i
+                      (add (at places (add (at up (at up (at up i))) (u32 2))) (u32 1)))
+                    (second (second (first slots)))))
+                (pair
+                  (pair (first (first (second slots))) (second (first (second slots))))
+                  (pair
+                    (first (second (second slots)))
+                    (pair
+                      (first (second (second (second slots))))
+                      (second (second (second (second slots)))))))))
+          (if (or (eq role 94) (or (eq role 42) (or (eq role 43) (eq role 96))))
+            (let parent (at up i)
+            (let op (if (eq (at kinds i) 0) (at kinds (add i (u32 1))) (at kinds i))
+            (let loop_id (if (eq role 96) (at link i) (if (eq role 42) (at up parent) parent))
+            (let base (at tails loop_id)
+            (let words
+              (if (le (at types (add loop_id (u32 4))) (u32 4))
+                (u32 1)
+                (at widths (at types (add loop_id (u32 4)))))
+            (let after_state (add base words)
+            (let space
+              (if (eq (at roles parent) 110)
+                (at tails parent)
+              (if (eq (at roles parent) 96)
+                (if (eq (at kinds (add parent (u32 1))) 24)
+                  (at tails (add parent (u32 3)))
+                  (at tails parent))
+                (add after_state (u32 2))))
+            (let copy_state (and (eq op 44) (not (eq (at staged i) 1)))
+            (let limit (if copy_state (add space words) space)
+            (let dest
+              (if (eq role 42)
+                (add after_state (u32 1))
+              (if copy_state space (if (or (eq role 94) (eq op 44)) base (at places loop_id))))
+              (if (gt limit max_words)
+                (stop (pair (pair 4 (pair (at loc (if (eq role 94) loop_id i)) 8)) slots))
+                (next
+                  (pair
+                    (pair
+                      (pair
+                        (first (first (first slots)))
+                        (put (second (first (first slots))) i space))
+                      (pair
+                        (put (first (second (first slots))) i dest)
+                        (put (second (second (first slots))) i limit)))
+                    (pair
+                      (pair (first (first (second slots))) (second (first (second slots))))
+                      (pair
+                        (if (gt limit high) limit high)
+                        (pair
+                          (first (second (second (second slots))))
+                          (second (second (second (second slots))))))))))))))))))))
+          (if (eq role 82)
+            (let parent (at up i)
+            (let owner (at roles parent)
+            (let operator (at kinds (add parent (u32 1)))
+            (let col (at ordinal i)
+            (let prev (at post (sub (at rank i) (sub (at ends i) i)))
+            (let update (at update_of i)
+            (let tag (if (eq (at staged update) 1) (at parts i) 0)
+            (let saved (at progress update)
+            (let item_words (if (le (at types i) (u32 4)) (u32 1) (at widths (at types i)))
+            (let held
+              (add saved
+                (if (eq tag 4)
+                  item_words
+                (if (eq tag 5)
+                  (add
+                    (u32 1)
+                    (if (le (at lhs (at types parent)) (u32 4))
+                      (u32 1)
+                      (at widths (at lhs (at types parent)))))
+                  (u32 0))))
+            (let inside_expr (eq owner 82)
+            (let write_here
+              (or
+                (gt tag 0)
+              (or
+                (or
+                  (eq owner 106)
+                (or (eq owner 109) (or (eq owner 94) (or (eq owner 42) (eq owner 43)))))
+              (or
+                (and (eq owner 96) (or (eq operator 44) (eq operator 45)))
+              (or
+                (eq owner 14)
+                (and inside_expr
+                  (or
+                    (or
+                      (eq operator 20)
+                    (or
+                      (eq operator 33)
+                    (or (eq operator 34) (or (eq operator 48) (eq operator 91)))))
+                  (or
+                    (and (eq operator 25) (gt col (u32 1)))
+                    (and (eq operator 24) (eq col (u32 3))))))))))
+            (let start
+              (if (gt tag 0)
+                held
+              (if
+                (or
+                  (eq owner 106)
+                (or
+                  (eq owner 109)
+                (or (eq owner 94) (or (eq owner 42) (or (eq owner 43) (eq owner 96))))))
+                (at tails parent)
+              (if (not inside_expr)
+                bottom
+              (if (or (eq operator 28) (eq operator 29))
+                (at starts parent)
+              (if (and (eq (at roles prev) 82) (not (eq operator 25)))
+                (at tails prev)
+                (at tails parent))))))
+            (let source_path
+              (if write_here
+                (pair i (u32 0))
+                (loop
+                  (origin (pair i (u32 0)))
+                  (hops (range (u32 256)))
+                  (let term (first origin)
+                  (let form
+                    (if (eq (at kinds term) 0) (at kinds (add term (u32 1))) (at kinds term))
+                    (if (or (eq form 28) (eq form 29))
+                      (let amount
+                        (if (eq form 29)
+                          (if (le (at lhs (at types (add term (u32 2)))) (u32 4))
+                            (u32 1)
+                            (at widths (at lhs (at types (add term (u32 2))))))
+                          (u32 0))
+                      (let distance (add amount (second origin))
+                        (if (gt distance max_words)
+                          (stop (pair term (add max_words (u32 1))))
+                          (next (pair (add term (u32 2)) distance)))))
+                      (stop origin))))
+                  (finish origin)))
+            (let source_node (first source_path)
+            (let alias_node (at link source_node)
+            (let limit
+              (if (or write_here (gt alias_node (u32 0)))
+                start
+                (add start
+                  (if (le (at types source_node) (u32 4))
+                    (u32 1)
+                    (at widths (at types source_node)))))
+            (let dest
+              (if (eq tag 6)
+                (sub saved item_words)
+              (if (or (eq tag 4) (eq tag 5))
+                saved
+              (if (eq owner 42)
+                (sub (at places parent) (u32 1))
+              (if (eq owner 14)
+                (at places (add (at ends (add (at ends (add fn_now (u32 6))) (u32 2))) (u32 2)))
+              (if (and inside_expr (eq operator 48))
+                (add (at places parent) (u32 1))
+              (if write_here
+                (if (and (eq operator 20) (eq col (u32 2)))
+                  (add
+                    (at places parent)
+                    (if (le (at types (add parent (u32 2))) (u32 4))
+                      (u32 1)
+                      (at widths (at types (add parent (u32 2))))))
+                  (at places parent))
+                (add
+                  (if (eq alias_node (u32 0)) start (at places alias_node))
+                  (second source_path))))))))
+              (if (or (gt limit max_words) (gt dest max_words))
+                (stop (pair (pair 4 (pair (at loc i) 8)) slots))
+                (next
+                  (pair
+                    (pair
+                      (pair
+                        (put
+                          (first (first (first slots)))
+                          i
+                          (if write_here 0 (at borrowed alias_node)))
+                        (put (second (first (first slots))) update held))
+                      (pair
+                        (put (first (second (first slots))) i dest)
+                        (put (second (second (first slots))) i limit)))
+                    (pair
+                      (pair
+                        (put (first (first (second slots))) i start)
+                        (put
+                          (second (first (second slots)))
+                          i
+                          (if (and write_here (not (eq tag 3))) 1 0)))
+                      (pair
+                        (if (gt limit high) limit high)
+                        (pair
+                          (first (second (second (second slots))))
+                          (second (second (second (second slots))))))))))))))))))))))))))))
+            (next
+              (pair
+                (pair
+                  (pair (first (first (first slots))) (second (first (first slots))))
+                  (pair (first (second (first slots))) (second (second (first slots)))))
+                (pair
+                  (pair (first (first (second slots))) (second (first (second slots))))
+                  (pair
+                    (first (second (second slots)))
+                    (pair
+                      (first (second (second (second slots))))
+                      (second (second (second (second slots))))))))))))))))))))))))))
+        (finish (pair (pair 0 (pair (u32 0) 0)) slots))))))
+
+(fn @97ca364740b2e2a527d57be53c59cebb
+  (label linux_lower_rows)
+  (export)
+  (contract
+    (in
+      (used u32)
+      (nodes u32)
+      (loc (array u32 524424))
+      (up (array u32 524424))
+      (kinds (array u8 524424))
+      (val (array u32 524424))
+      (ends (array u32 524424))
+      (ordinal (array u32 524424))
+      (post (array u32 524424))
+      (rank (array u32 524424))
+      (roles (array u8 524424))
+      (entry u32)
+      (link (array u32 524424))
+      (types (array u32 524424))
+      (lhs (array u32 524424))
+      (rhs (array u32 524424))
+      (fields (array u32 524424))
+      (widths (array u32 524424))
+      (update_of (array u32 524424))
+      (parts (array u8 524424))
+      (staged (array u8 524424))
+      (borrowed (array u8 524424))
+      (places (array u32 524424))
+      (emitflags (array u8 524424)))
+    (out
+      (pair
+        (pair u8 (pair u32 u8))
+        (pair
+          (pair (pair u32 (pair u8 u32)) (pair (pair u32 u32) (pair u32 (array u32 1048576))))
+          (pair
+            (pair
+              (pair (array u32 524424) (array u32 524424))
+              (pair (array u32 524424) (array u8 1048576)))
+            (pair
+              (pair (array u32 1048576) (array u32 1048576))
+              (pair (array u32 1048576) (array u32 1048576)))))))
+    (require
+      (and
+        (le used (u32 1048576))
+      (and (le nodes (u32 524422)) (and (gt entry (u32 0)) (le entry nodes)))))
+    (ensure (or (eq (first (first result)) 0) (eq (first (first result)) 4))))
+  (body
+    (use transfer @83b52b38921349efac76696c3e2c08ac)
+    (use native_width @81f7e0aa8bbd42b2afb017422ce3d88d)
+    (loop
+      (lower
+        (pair
+          (pair
+            (pair (u32 0) (pair 0 (u32 0)))
+            (pair (pair (u32 0) (u32 0)) (pair (u32 470) (fill u32 1048576 (u32 0)))))
+          (pair
+            (pair
+              (pair (fill u32 524424 (u32 0)) (fill u32 524424 (u32 0)))
+              (pair (fill u32 524424 (u32 0)) (fill u8 1048576 0)))
+            (pair
+              (pair (fill u32 1048576 (u32 0)) (fill u32 1048576 (u32 0)))
+              (pair (fill u32 1048576 (u32 0)) (fill u32 1048576 (u32 0)))))))
+      (budget (range (mul nodes (u32 5))))
+      (let event (first (first (first lower)))
+      (let phase (first (second (first (first lower))))
+      (let argument (second (second (first (first lower))))
+      (let parameter (first (first (second (first lower))))
+      (let row_count (second (first (second (first lower))))
+      (let file_bytes (first (second (second (first lower))))
+      (let offsets (second (second (second (first lower))))
+      (let targets (first (first (first (second lower))))
+      (let commits (second (first (first (second lower))))
+      (let last_task (first (second (first (second lower))))
+      (let codes (second (second (first (second lower))))
+      (let aa (first (first (second (second lower))))
+      (let bb (second (first (second (second lower))))
+      (let cc (first (second (second (second lower))))
+      (let dd (second (second (second (second lower))))
+        (if (eq event nodes)
+          (stop (pair (pair 0 (pair (u32 0) 0)) lower))
+          (let i (at post event)
+          (let role (at roles i)
+          (let op (if (eq (at kinds i) 0) (at kinds (add i (u32 1))) (at kinds i))
+          (let a (add i (u32 2))
+          (let b (at ends a)
+          (let c (at ends b)
+          (let ta (at types a)
+          (let words (if (le (at types i) (u32 4)) (u32 1) (at widths (at types i)))
+          (let sa (mul (at places a) (u32 4))
+          (let sb (mul (at places b) (u32 4))
+          (let sc (mul (at places c) (u32 4))
+          (let d (mul (at places i) (u32 4))
+          (let parent (at up i)
+          (let parent_op (at kinds (add parent (u32 1)))
+          (let col (at ordinal i)
+          (let sibling (at ends i)
+          (let emit_it (eq (at emitflags i) 1)
+          (let update (at update_of i)
+          (let tag (if (eq (at staged update) 1) (at parts i) 0)
+          (let append (and (eq phase 9) (or (eq tag 2) (eq tag 4)))
+          (let tail (at last_task update)
+          (let cmd
+            (if (and (eq role 109) (eq col (u32 2)))
+              (pair
+                (pair (pair (pair 3 sibling) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+                (pair (u32 0) (u32 0)))
+            (if (eq role 42)
+              (pair
+                (pair (pair (pair 5 d) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+                (pair (u32 0) (u32 0)))
+            (if (eq role 95)
+              (pair
+                (pair
+                  (pair
+                    (pair 16 sa)
+                    (pair (sub sa (u32 4)) (pair (add (at ends sibling) (u32 1)) (u32 0))))
+                  0)
+                (pair (u32 0) (u32 0)))
+            (if (eq role 96)
+              (let loop_id (at link i)
+                (if (eq op 45)
+                  (pair
+                    (pair
+                      (pair
+                        (pair 3
+                          (at ends (at ends (add (at ends (add loop_id (u32 4))) (u32 4)))))
+                        (pair (u32 0) (pair (u32 0) (u32 0))))
+                      0)
+                    (pair (u32 0) (u32 0)))
+                (if (not (eq op 44))
+                  (pair
+                    (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+                    (pair (u32 0) (u32 0)))
+                (if (eq (at staged i) 1)
+                  (let task (at commits (if (eq phase 0) i argument))
+                    (if (eq task (u32 0))
+                      (pair
+                        (pair
+                          (pair
+                            (pair 3 (at ends (add (at ends (add loop_id (u32 4))) (u32 4))))
+                            (pair (u32 0) (pair (u32 0) (u32 0))))
+                          0)
+                        (pair (u32 0) (u32 0)))
+                    (if (eq (at parts task) 4)
+                      (let container (at up task)
+                      (let dest
+                        (if (eq (at ordinal task) (u32 2))
+                          (add
+                            (at places container)
+                            (if (le (at types (add container (u32 2))) (u32 4))
+                              (u32 1)
+                              (at widths (at types (add container (u32 2))))))
+                          (at places container))
+                        (pair
+                          (pair
+                            (pair
+                              (pair 13 (mul (at places task) (u32 4)))
+                              (pair
+                                (mul dest (u32 4))
+                                (pair
+                                  (if (le (at types task) (u32 4))
+                                    (u32 1)
+                                    (at widths (at types task)))
+                                  (u32 0))))
+                            1)
+                          (pair task (u32 0)))))
+                      (let index_node (at ends (add task (u32 2)))
+                      (let value_node (at ends index_node)
+                        (pair
+                          (pair
+                            (pair
+                              (pair
+                                (if (eq (at lhs (at types task)) (u32 3))
+                                  11
+                                (if (eq (at lhs (at types task)) (u32 4)) 12 48))
+                                (mul (at places value_node) (u32 4)))
+                              (pair
+                                (mul (at places index_node) (u32 4))
+                                (pair
+                                  (mul (at places task) (u32 4))
+                                  (if (le (at lhs (at types task)) (u32 4))
+                                    (u32 1)
+                                    (at widths (at lhs (at types task)))))))
+                            1)
+                          (pair task (u32 0))))))))
+                (if (eq phase 0)
+                  (pair
+                    (pair
+                      (call transfer sa
+                        (mul (at places (add loop_id (u32 4))) (u32 4))
+                        (if (le ta (u32 4)) (u32 1) (at widths ta)))
+                      1)
+                    (pair (u32 0) (u32 0)))
+                  (pair
+                    (pair
+                      (pair
+                        (pair 3 (at ends (add (at ends (add loop_id (u32 4))) (u32 4))))
+                        (pair (u32 0) (pair (u32 0) (u32 0))))
+                      0)
+                    (pair (u32 0) (u32 0))))))))
+            (if (and (eq role 92) (eq op 43))
+              (let header (add (at ends (add (at up parent) (u32 4))) (u32 2))
+                (if (eq phase 0)
+                  (pair
+                    (pair
+                      (pair
+                        (pair 2 (mul (at places header) (u32 4)))
+                        (pair (u32 0) (pair (u32 0) (u32 0))))
+                      1)
+                    (pair (u32 0) (u32 0)))
+                  (pair
+                    (pair (pair (pair 3 header) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+                    (pair (u32 0) (u32 0)))))
+            (if (eq role 12)
+              (pair
+                (pair
+                  (pair
+                    (pair 6 (mul (at places a) (u32 4)))
+                    (pair
+                      (if (eq (at up parent) entry) (u32 67) (u32 68))
+                      (pair (u32 0) (u32 0))))
+                  0)
+                (pair (u32 0) (u32 0)))
+            (if (eq role 13)
+              (if (eq phase 0)
+                (pair
+                  (pair
+                    (pair
+                      (pair 6 (mul (at places a) (u32 4)))
+                      (pair (u32 69) (pair (u32 0) (u32 0))))
+                    1)
+                  (pair (u32 0) (u32 0)))
+                (pair
+                  (pair (pair (pair 1 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+                  (pair (u32 0) (u32 0))))
+            (if (eq role 82)
+              (if (eq phase 9)
+                (if (or (eq (at roles parent) 82) (eq (at roles parent) 96))
+                  (if (and (eq parent_op 49) (eq col (u32 1)))
+                    (pair
+                      (pair
+                        (pair
+                          (pair (if (eq (at kinds (add sibling (u32 1))) 47) 8 7) d)
+                          (pair sibling (pair (u32 0) (u32 0))))
+                        0)
+                      (pair (u32 0) (u32 0)))
+                  (if (and (eq parent_op 25) (eq col (u32 1)))
+                    (pair
+                      (pair (pair (pair 7 d) (pair sibling (pair (u32 0) (u32 0)))) 0)
+                      (pair (u32 0) (u32 0)))
+                  (if (and (eq parent_op 25) (eq col (u32 2)))
+                    (pair
+                      (pair (pair (pair 3 sibling) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+                      (pair (u32 0) (u32 0)))
+                  (if (and (or (eq parent_op 33) (eq parent_op 34)) (eq col (u32 1)))
+                    (pair
+                      (pair
+                        (pair
+                          (pair (if (eq parent_op 33) 7 8) d)
+                          (pair sibling (pair (u32 0) (u32 0))))
+                        0)
+                      (pair (u32 0) (u32 0)))
+                    (pair
+                      (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+                      (pair (u32 0) (u32 0)))))))
+                  (pair
+                    (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+                    (pair (u32 0) (u32 0))))
+              (if (gt (at link i) (u32 0))
+                (if emit_it
+                  (pair
+                    (pair
+                      (if (eq (at borrowed (at link i)) 1)
+                        (if (eq words (u32 0))
+                          (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0))))
+                          (pair
+                            (pair 29 (mul (at places (at link i)) (u32 4)))
+                            (pair d (pair words (u32 0)))))
+                        (call transfer (mul (at places (at link i)) (u32 4)) d words))
+                      9)
+                    (pair (u32 0) (u32 0)))
+                  (pair
+                    (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 9)
+                    (pair (u32 0) (u32 0))))
+              (if (eq op 2)
+                (pair
+                  (pair (pair (pair 5 d) (pair (at val i) (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (or (eq op 22) (eq op 23))
+                (pair
+                  (pair
+                    (pair
+                      (pair 5 d)
+                      (pair (if (eq op 22) (u32 1) (u32 0)) (pair (u32 0) (u32 0))))
+                    9)
+                  (pair (u32 0) (u32 0)))
+              (if (or (eq op 17) (eq op 18))
+                (pair
+                  (pair (pair (pair 5 d) (pair (at val a) (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq op 47)
+                (pair
+                  (pair (pair (pair 44 d) (pair words (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq op 48)
+                (pair
+                  (pair (pair (pair 5 d) (pair (u32 1) (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (or (eq op 49) (or (eq op 86) (eq op 91)))
+                (pair
+                  (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq op 87)
+                (pair
+                  (pair
+                    (call transfer (add sa (mul (sub (at fields i) (u32 1)) (u32 4))) d (u32 1))
+                    9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq op 60)
+                (pair
+                  (pair (pair (pair 5 d) (pair (at rhs ta) (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq op 76)
+                (if (and (eq (at kinds a) 17) (eq (at types b) (u32 4)))
+                  (pair
+                    (pair (pair (pair 32 sb) (pair d (pair (u32 0) (u32 0)))) 9)
+                    (pair (u32 0) (u32 0)))
+                  (pair (pair (call transfer sb d (u32 1)) 9) (pair (u32 0) (u32 0))))
+              (if (eq op 82)
+                (pair
+                  (pair
+                    (pair (pair (if (eq ta (u32 3)) 38 39) sa) (pair d (pair (u32 0) (u32 0))))
+                    9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq op 83)
+                (pair
+                  (pair
+                    (pair (pair (if (eq ta (u32 3)) 40 41) sa) (pair sb (pair d (u32 0))))
+                    9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq op 84)
+                (pair
+                  (pair
+                    (pair (pair (if (eq ta (u32 3)) 42 43) sa) (pair sb (pair d (u32 0))))
+                    9)
+                  (pair (u32 0) (u32 0)))
+              (if (le 77 op)
+                (pair
+                  (pair (pair (pair (sub op 44) sa) (pair sb (pair d (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (or (eq op 28) (eq op 29))
+                (if emit_it
+                  (pair
+                    (pair
+                      (call transfer
+                        (if (eq op 28)
+                          sa
+                          (add sa
+                            (mul
+                              (if (le (at lhs ta) (u32 4)) (u32 1) (at widths (at lhs ta)))
+                              (u32 4))))
+                        d words)
+                      9)
+                    (pair (u32 0) (u32 0)))
+                  (pair
+                    (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 9)
+                    (pair (u32 0) (u32 0))))
+              (if (eq op 26)
+                (let fn_target (at link a)
+                (let arg (if (eq phase 0) b argument)
+                (let param
+                  (if (eq phase 0)
+                    (add (add (at ends (add fn_target (u32 6))) (u32 2)) (u32 2))
+                    parameter)
+                  (if (eq phase 2)
+                    (pair
+                      (pair
+                        (call transfer
+                          (mul
+                            (at places
+                              (add
+                                (at ends (add (at ends (add fn_target (u32 6))) (u32 2)))
+                                (u32 2)))
+                            (u32 4))
+                          d words)
+                        9)
+                      (pair (u32 0) (u32 0)))
+                  (if (eq arg sibling)
+                    (pair
+                      (pair
+                        (pair
+                          (pair 4 (add fn_target (u32 1)))
+                          (pair (u32 0) (pair (u32 0) (u32 0))))
+                        2)
+                      (pair (u32 0) (u32 0)))
+                    (pair
+                      (pair
+                        (if (eq (at borrowed (add param (u32 2))) 1)
+                          (if (eq (at borrowed arg) 1)
+                            (call transfer
+                              (mul (at places arg) (u32 4))
+                              (mul (at places (add param (u32 2))) (u32 4))
+                              (u32 1))
+                            (pair
+                              (pair 28 (mul (at places arg) (u32 4)))
+                              (pair
+                                (mul (at places (add param (u32 2))) (u32 4))
+                                (pair (u32 0) (u32 0)))))
+                        (if (eq (at borrowed arg) 1)
+                          (if
+                            (eq
+                              (if (le (at types arg) (u32 4))
+                                (u32 1)
+                                (at widths (at types arg)))
+                              (u32 0))
+                            (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0))))
+                            (pair
+                              (pair 29 (mul (at places arg) (u32 4)))
+                              (pair
+                                (mul (at places (add param (u32 2))) (u32 4))
+                                (pair
+                                  (if (le (at types arg) (u32 4))
+                                    (u32 1)
+                                    (at widths (at types arg)))
+                                  (u32 0)))))
+                          (call transfer
+                            (mul (at places arg) (u32 4))
+                            (mul (at places (add param (u32 2))) (u32 4))
+                            (if (le (at types arg) (u32 4)) (u32 1) (at widths (at types arg))))))
+                        1)
+                      (pair (at ends arg) (at ends param))))))))
+              (if (eq op 27)
+                (pair
+                  (pair (pair (pair 9 sa) (pair d (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (and (eq op 30) (eq (at kinds a) 1))
+                (pair
+                  (pair
+                    (pair
+                      (pair 45 sc)
+                      (pair
+                        (at val b)
+                        (pair d (if (le (at types c) (u32 4)) (u32 1) (at widths (at types c))))))
+                    9)
+                  (pair (u32 0) (u32 0)))
+              (if (and (eq op 31) (gt (at lhs ta) (u32 4)))
+                (if (eq phase 0)
+                  (pair
+                    (pair (pair (pair 10 sb) (pair (at rhs ta) (pair (u32 0) (u32 0)))) 1)
+                    (pair (u32 0) (u32 0)))
+                  (pair
+                    (pair
+                      (pair
+                        (pair (if (eq (at borrowed a) 1) 47 46) sa)
+                        (pair sb (pair words d)))
+                      9)
+                    (pair (u32 0) (u32 0))))
+              (if (eq op 30)
+                (pair
+                  (pair
+                    (pair
+                      (pair (if (eq (at kinds a) 17) 14 15) sc)
+                      (pair (at val b) (pair d (u32 0))))
+                    9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq op 31)
+                (pair
+                  (pair
+                    (pair
+                      (pair
+                        (if (eq (at borrowed a) 1)
+                          (if (eq (at lhs ta) (u32 3)) 30 31)
+                        (if (eq (at lhs ta) (u32 3)) 26 27))
+                        sa)
+                      (pair sb (pair (at rhs ta) d)))
+                    9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq tag 2)
+                (pair
+                  (pair (pair (pair 10 sb) (pair (at rhs ta) (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (eq op 32)
+                (if (eq phase 0)
+                  (pair
+                    (pair (pair (pair 10 sb) (pair (at rhs ta) (pair (u32 0) (u32 0)))) 1)
+                    (pair (u32 0) (u32 0)))
+                (if (eq phase 1)
+                  (pair
+                    (pair
+                      (if (eq (at borrowed a) 1)
+                        (if (eq words (u32 0))
+                          (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0))))
+                          (pair
+                            (pair 29 (mul (at places a) (u32 4)))
+                            (pair d (pair words (u32 0)))))
+                        (call transfer (mul (at places a) (u32 4)) d words))
+                      2)
+                    (pair (u32 0) (u32 0)))
+                  (pair
+                    (pair
+                      (pair
+                        (pair
+                          (if (eq (at lhs ta) (u32 3)) 11 (if (eq (at lhs ta) (u32 4)) 12 48))
+                          sc)
+                        (pair sb
+                          (pair d (if (le (at lhs ta) (u32 4)) (u32 1) (at widths (at lhs ta))))))
+                      9)
+                    (pair (u32 0) (u32 0)))))
+              (if (eq op 41)
+                (pair
+                  (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))
+              (if (le 35 op)
+                (pair
+                  (pair
+                    (pair
+                      (pair
+                        (if (le 38 op) (sub op 21) (if (eq ta (u32 3)) (sub op 12) (sub op 15)))
+                        sa)
+                      (pair sb (pair d (u32 0))))
+                    9)
+                  (pair (u32 0) (u32 0)))
+                (pair
+                  (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 9)
+                  (pair (u32 0) (u32 0)))))))))))))))))))))))))))))
+              (pair
+                (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+                (pair (u32 0) (u32 0)))))))))))
+          (let item (first (first cmd))
+          (let more (second (first cmd))
+          (let code (first (first item))
+          (let ra (second (first item))
+          (let rb (first (second item))
+          (let rc (first (second (second item)))
+          (let rd (second (second (second item)))
+          (let bytes_needed (if (eq code 0) (u32 0) (call native_width code rb rc))
+          (let total (add file_bytes bytes_needed)
+          (let number (if (eq code 0) row_count (add row_count (u32 1)))
+            (if (gt total (u32 16777216))
+              (stop (pair (pair 4 (pair (at loc i) 2)) lower))
+            (if (le (u32 1048576) row_count)
+              (stop (pair (pair 4 (pair (at loc i) 2)) lower))
+              (next
+                (pair
+                  (pair
+                    (pair
+                      (if (eq more 0)
+                        (if (eq role 12)
+                          (add (at rank sibling) (u32 1))
+                        (if (eq role 14)
+                          (add
+                            (at rank
+                              (at ends
+                                (add
+                                  (at ends (add (at ends (add parent (u32 6))) (u32 2)))
+                                  (u32 2))))
+                            (u32 1))
+                        (if (eq role 13) (add (at rank sibling) (u32 1)) (add event (u32 1)))))
+                        event)
+                      (pair more (first (second cmd))))
+                    (pair
+                      (pair (second (second cmd)) number)
+                      (pair total
+                        (put
+                          (second (second (second (first lower))))
+                          row_count
+                          (sub file_bytes (u32 149))))))
+                  (pair
+                    (pair
+                      (pair
+                        (put (first (first (first (second lower)))) i number)
+                        (put
+                          (second (first (first (second lower))))
+                          (if append (if (eq tail (u32 0)) update tail) (u32 0))
+                          i))
+                      (pair
+                        (put
+                          (first (second (first (second lower))))
+                          (if append update (u32 0))
+                          i)
+                        (put (second (second (first (second lower)))) row_count code)))
+                    (pair
+                      (pair
+                        (put (first (first (second (second lower)))) row_count ra)
+                        (put (second (first (second (second lower)))) row_count rb))
+                      (pair
+                        (put (first (second (second (second lower)))) row_count rc)
+                        (put (second (second (second (second lower)))) row_count rd))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+      (finish (pair (pair 4 (pair used 2)) lower)))))

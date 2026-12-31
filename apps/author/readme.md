@@ -112,7 +112,39 @@ The snapshot covers file names, original bytes and context. A rename or whitespa
 
 Use `-` for one file when the command doesn't already read a task or change from stdin. A target can be a unique label or a full `@ID`. When two definitions share a label, use `list` to find the right ID. The name after `use` is local to that body. For example, `(use flip exchange)` binds `(call flip input)` to the definition whose handle is `exchange`.
 
+## Name constants and packet fields
+
+In a named draft, declare constants and fixed byte layouts alongside functions. Both `apace-author init` and `apace-process --init` resolve them before assigning IDs. Keep the draft if you want to revise the declarations. The initialized program contains the expanded literals and array operations, with no runtime getters.
+
+```lisp
+(const packet_size u32 488)
+(const retry_code u8 1)
+(layout event (const packet_size)
+  (event_id 301 32)
+  (action 485 1)
+  (unchanged 486 1)
+  (retry 487 1))
+(layout decision (const packet_size) (prior_request 301 32))
+```
+
+Use `(const retry_code)` in an expression or contract, and `(array u8 (const packet_size))` for a fixed array. Types are `u8`, `u32` and `bool`. Numeric constants can use `add`, `sub`, `mul` and other constants of the same type. The reader checks forward references, cycles and range errors, including unused declarations.
+
+Each layout field declares its byte offset and width. Gaps are allowed. Every field must have a unique name, a positive width and a disjoint range inside its layout. Two layouts can give the same byte different meanings. Read sizes and positions with `(size_of event)`, `(offset event action)` and `(width event event_id)`.
+
+Use `(byte_at event event_id packet 0)` to read the first byte of the ID or `(byte_put event retry packet 0 (const retry_code))` to update the retry flag. The field-relative index must be a compile-time unsigned constant within the field. The compiler checks the exact packet array type. See the [complete packet example](tests/layout.draft).
+
 On a compiler syntax rejection, the author reports reserved names together and points to their original positions. A missing parenthesis includes the last edit or open form when available. A malformed proposal or unresolved call can stop processing before compilation.
+
+## Reuse a function at several array lengths
+
+Use a [length template](../../compiler/c/readme.md#constants-and-array-lengths) and give each instance a name. Use `apace-author init` or `apace-process --init` on the draft. For a program that already has IDs, `canon`, `check` and `build` also accept declarations. The compiler checks the concrete functions. Keep the original declarations for future edits and use the expanded program with `focus` and `change`.
+
+```sh
+apps/author/apace-author init apps/author/tests/sizes.draft > "$work/sizes.apace"
+apps/author/apace-author focus "$work/sizes.apace" read_header
+```
+
+The [draft](tests/sizes.draft) uses an index record, a length parameter and a byte literal. Expansion happens before IDs are assigned. Reuse the ID-bearing form of each instance when references need to remain stable.
 
 ## Prepare a short byte array
 

@@ -1,0 +1,717 @@
+(fn @961ddd902ded6a1bc3ad74b3c6923051
+  (label type_schedule)
+  (export)
+  (contract
+    (in (nodes u32) (post (array u32 524424)) (roles (array u8 524424)))
+    (out (pair (pair u32 u32) (array u32 524424)))
+    (require (le nodes (u32 524424)))
+    (ensure
+      (and
+        (le (first (first result)) nodes)
+        (le (second (first result)) (sub nodes (first (first result)))))))
+  (body
+    (use typed_role @c68d978bd98d9b5b30701a1894eddc43)
+    (loop
+      (jobs (pair (pair (u32 0) (u32 0)) (fill u32 524424 (u32 0))))
+      (index (range nodes))
+      (let i (at post index)
+      (let role (at roles i)
+      (let front (first (first jobs))
+      (let back (second (first jobs))
+        (if (or (eq role 81) (eq role 108))
+          (next
+            (pair (pair (add front (u32 1)) (second (first jobs))) (put (second jobs) front i)))
+        (if (and (not (eq role 92)) (call typed_role role))
+          (next
+            (pair
+              (pair (first (first jobs)) (add back (u32 1)))
+              (put (second jobs) (sub (sub nodes (u32 1)) back) i)))
+          (next (pair (pair (first (first jobs)) (second (first jobs))) (second jobs)))))))))
+      (finish jobs))))
+
+(fn @c68d978bd98d9b5b30701a1894eddc43
+  (label typed_role)
+  (export)
+  (contract (in (role u8)) (out bool) (require true) (ensure true))
+  (body
+    (or
+      (eq role 82)
+    (or
+      (eq role 6)
+    (or
+      (and (le 12 role) (le role 14))
+    (or
+      (eq role 42)
+    (or
+      (eq role 43)
+    (or (eq role 96) (or (eq role 106) (or (or (eq role 109) (eq role 110)) (eq role 112)))))))))))
+
+(fn @0e1ce423e551d7ccd40d8f1f690f3f75
+  (label scheduled_node)
+  (export)
+  (contract
+    (in
+      (position u32)
+      (defined u32)
+      (signature_end u32)
+      (nodes u32)
+      (defns (array u32 1025))
+      (jobs (array u32 524424)))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (if (gt defined position)
+      (at defns (add position (u32 1)))
+      (at jobs
+        (if (gt signature_end position)
+          (sub position defined)
+          (sub (sub nodes (u32 1)) (sub position signature_end)))))))
+
+(fn @d8a56b0fe218bcffed04a004cdef0c93
+  (label infer_types)
+  (export)
+  (contract
+    (in
+      (input (array u8 1048576))
+      (used u32)
+      (nodes u32)
+      (loc (array u32 524424))
+      (up (array u32 524424))
+      (kinds (array u8 524424))
+      (val (array u32 524424))
+      (ends (array u32 524424))
+      (arity (array u32 524424))
+      (ordinal (array u32 524424))
+      (post (array u32 524424))
+      (rank (array u32 524424))
+      (roles (array u8 524424))
+      (defns (array u32 1025))
+      (defined u32)
+      (link (array u32 524424))
+      (signature_end u32)
+      (typed_end u32)
+      (jobs (array u32 524424)))
+    (out
+      (pair
+        (pair u8 (pair u32 u8))
+        (pair
+          (pair (array u32 524424) (pair (array u32 524424) (array u32 524424)))
+          (pair
+            (pair (array u8 524424) (array u32 524424))
+            (pair (array u32 524424) (array u8 524424))))))
+    (require
+      (and
+        (le used (u32 1048576))
+      (and
+        (le nodes (u32 524422))
+      (and
+        (le defined (u32 1024))
+      (and
+        (le defined signature_end)
+      (and (le signature_end typed_end) (le typed_end (add defined nodes))))))))
+    (ensure (le (first (first result)) 4)))
+  (body
+    (use scheduled_node @0e1ce423e551d7ccd40d8f1f690f3f75)
+    (loop
+      (infer
+        (pair
+          (pair
+            (pair
+              (fill u32 524424 (u32 0))
+              (pair (fill u32 524424 (u32 0)) (fill u32 524424 (u32 0))))
+            (pair
+              (pair (fill u8 524424 0) (fill u32 524424 (u32 0)))
+              (pair (fill u32 524424 (u32 0)) (fill u8 524424 0))))
+          (pair
+            (pair
+              (fill u32 524424 (u32 0))
+              (pair (fill u32 524424 (u32 0)) (fill u32 524424 (u32 0))))
+            (pair (pair (u32 0) (u32 0)) (pair (u32 0) (u32 0))))))
+      (inference (range (add (u32 1) (mul nodes (u32 7)))))
+      (let types (first (first (first infer)))
+      (let lhs (first (second (first (first infer))))
+      (let rhs (second (second (first (first infer))))
+      (let families (first (first (second (first infer))))
+      (let fields (second (first (second (first infer))))
+      (let redirects (first (second (second (first infer))))
+      (let heights (second (second (second (first infer))))
+      (let exits (first (first (second infer)))
+      (let pending_left (first (second (first (second infer))))
+      (let pending_right (second (second (first (second infer))))
+      (let pending (first (first (second (second infer))))
+      (let position (second (first (second (second infer))))
+      (let check_at (first (second (second (second infer))))
+      (let site (second (second (second (second infer))))
+        (if (gt pending (u32 0))
+          (let slot (sub pending (u32 1))
+          (let x
+            (loop
+              (rep (at pending_left slot))
+              (follow (range nodes))
+              (let redirect (at redirects rep)
+                (if (eq redirect (u32 0)) (stop rep) (next redirect)))
+              (finish rep))
+          (let y
+            (loop
+              (rep (at pending_right slot))
+              (follow (range nodes))
+              (let redirect (at redirects rep)
+                (if (eq redirect (u32 0)) (stop rep) (next redirect)))
+              (finish rep))
+          (let family (at families x)
+          (let lx (at lhs x)
+          (let ly (at lhs y)
+          (let rx (at rhs x)
+          (let ry (at rhs y)
+          (let hx (at heights x)
+          (let hy (at heights y)
+          (let root_x (le hy hx)
+          (let winner (if root_x x y)
+          (let loser (if root_x y x)
+            (if (eq x y)
+              (next
+                (pair
+                  (pair
+                    (pair
+                      (first (first (first infer)))
+                      (pair
+                        (first (second (first (first infer))))
+                        (second (second (first (first infer))))))
+                    (pair
+                      (pair
+                        (first (first (second (first infer))))
+                        (second (first (second (first infer)))))
+                      (pair
+                        (first (second (second (first infer))))
+                        (second (second (second (first infer)))))))
+                  (pair
+                    (pair
+                      (first (first (second infer)))
+                      (pair
+                        (first (second (first (second infer))))
+                        (second (second (first (second infer))))))
+                    (pair
+                      (pair slot (second (first (second (second infer)))))
+                      (pair
+                        (first (second (second (second infer))))
+                        (second (second (second (second infer)))))))))
+            (if (or (not (eq family (at families y))) (or (eq family 0) (eq family 4)))
+              (stop (pair (pair 2 (pair site 0)) (first infer)))
+            (if (eq family 1)
+              (if (and (eq lx ly) (eq rx ry))
+                (next
+                  (pair
+                    (pair
+                      (pair
+                        (first (first (first infer)))
+                        (pair
+                          (first (second (first (first infer))))
+                          (second (second (first (first infer))))))
+                      (pair
+                        (pair
+                          (first (first (second (first infer))))
+                          (second (first (second (first infer)))))
+                        (pair
+                          (first (second (second (first infer))))
+                          (second (second (second (first infer)))))))
+                    (pair
+                      (pair
+                        (first (first (second infer)))
+                        (pair
+                          (first (second (first (second infer))))
+                          (second (second (first (second infer))))))
+                      (pair
+                        (pair slot (second (first (second (second infer)))))
+                        (pair
+                          (first (second (second (second infer))))
+                          (second (second (second (second infer)))))))))
+                (stop (pair (pair 2 (pair site 0)) (first infer))))
+            (if (and (eq family 3) (and (gt lx (u32 0)) (and (gt ly (u32 0)) (not (eq lx ly)))))
+              (stop (pair (pair 2 (pair site 0)) (first infer)))
+              (next
+                (pair
+                  (pair
+                    (pair
+                      (first (first (first infer)))
+                      (pair
+                        (put
+                          (first (second (first (first infer))))
+                          winner
+                          (if (eq family 3) (if (gt lx (u32 0)) lx ly) (at lhs winner)))
+                        (second (second (first (first infer))))))
+                    (pair
+                      (pair
+                        (first (first (second (first infer))))
+                        (second (first (second (first infer)))))
+                      (pair
+                        (put (first (second (second (first infer)))) loser winner)
+                        (put
+                          (second (second (second (first infer))))
+                          winner
+                          (if (eq hx hy) (add hx 1) (if root_x hx hy))))))
+                  (pair
+                    (pair
+                      (first (first (second infer)))
+                      (pair
+                        (put (put (first (second (first (second infer)))) slot lx) pending rx)
+                        (put (put (second (second (first (second infer)))) slot ly) pending ry)))
+                    (pair
+                      (pair
+                        (if (eq family 2) (add pending (u32 1)) slot)
+                        (second (first (second (second infer)))))
+                      (pair
+                        (first (second (second (second infer))))
+                        (second (second (second (second infer))))))))))))))))))))))))))
+        (if (gt check_at (u32 0))
+          (let unclear
+            (loop
+              (ambiguous (u32 0))
+              (inspect (range (sub (at ends check_at) check_at)))
+              (let node (add check_at inspect)
+                (if
+                  (and
+                    (eq (at kinds node) 47)
+                  (and
+                    (eq (at roles node) 82)
+                    (eq
+                      (at lhs
+                        (loop
+                          (rep (at types node))
+                          (follow (range nodes))
+                          (let redirect (at redirects rep)
+                            (if (eq redirect (u32 0)) (stop rep) (next redirect)))
+                          (finish rep)))
+                      (u32 0))))
+                  (stop node)
+                  (next ambiguous)))
+              (finish ambiguous))
+            (if (eq unclear (u32 0))
+              (next
+                (pair
+                  (pair
+                    (pair
+                      (first (first (first infer)))
+                      (pair
+                        (first (second (first (first infer))))
+                        (second (second (first (first infer))))))
+                    (pair
+                      (pair
+                        (first (first (second (first infer))))
+                        (second (first (second (first infer)))))
+                      (pair
+                        (first (second (second (first infer))))
+                        (second (second (second (first infer)))))))
+                  (pair
+                    (pair
+                      (first (first (second infer)))
+                      (pair
+                        (first (second (first (second infer))))
+                        (second (second (first (second infer))))))
+                    (pair
+                      (pair
+                        (first (first (second (second infer))))
+                        (second (first (second (second infer)))))
+                      (pair (u32 0) (second (second (second (second infer)))))))))
+              (stop (pair (pair 2 (pair (at loc unclear) 0)) (first infer)))))
+        (if (eq position typed_end)
+          (stop (pair (pair 0 (pair (u32 0) 0)) (first infer)))
+          (let i (call scheduled_node position defined signature_end nodes defns jobs)
+          (let role (at roles i)
+          (let key (add i (u32 4))
+          (let following (add position (u32 1))
+            (if (gt defined position)
+              (next
+                (pair
+                  (pair
+                    (pair
+                      (first (first (first infer)))
+                      (pair
+                        (first (second (first (first infer))))
+                        (second (second (first (first infer))))))
+                    (pair
+                      (pair
+                        (put (first (first (second (first infer)))) key (if (eq role 100) 4 0))
+                        (second (first (second (first infer)))))
+                      (pair
+                        (first (second (second (first infer))))
+                        (second (second (second (first infer)))))))
+                  (pair
+                    (pair
+                      (first (first (second infer)))
+                      (pair
+                        (first (second (first (second infer))))
+                        (second (second (first (second infer))))))
+                    (pair
+                      (pair (first (first (second (second infer)))) following)
+                      (pair
+                        (first (second (second (second infer))))
+                        (second (second (second (second infer)))))))))
+              (let parent (at up i)
+              (let owner (at roles parent)
+              (let parent_op (at kinds (add parent (u32 1)))
+              (let col (at ordinal i)
+              (let op (if (eq (at kinds i) 0) (at kinds (add i (u32 1))) (at kinds i))
+              (let k (at kinds i)
+              (let a (add i (u32 2))
+              (let b (at ends a)
+              (let c (at ends b)
+              (let ta (at types a)
+              (let tb (at types b)
+              (let tc (at types c)
+              (let selected
+                (if (and (eq role 82) (and (eq k 0) (eq op 87)))
+                  (if (eq (at families ta) 4)
+                    (loop
+                      (index_of (u32 0))
+                      (offset (range (sub (at arity (add ta (u32 4))) (u32 1))))
+                      (if
+                        (and
+                          (eq (at val b) (at val (add (add ta (u32 7)) (mul offset (u32 3)))))
+                          (loop
+                            (equal_name true)
+                            (byte_of_name (range (at val b)))
+                            (if
+                              (eq
+                                (at input (add (at loc b) byte_of_name))
+                                (at input
+                                  (add
+                                    (at loc (add (add ta (u32 7)) (mul offset (u32 3))))
+                                    byte_of_name)))
+                              (next equal_name)
+                              (stop false))
+                            (finish equal_name)))
+                        (stop (add offset (u32 1)))
+                        (next index_of))
+                      (finish index_of))
+                    (u32 0))
+                  (u32 0))
+              (let family
+                (if (and (eq role 81) (eq op 19))
+                  1
+                (if (and (eq role 82) (eq op 30))
+                  1
+                (if (and (or (eq role 81) (eq role 82)) (eq op 20))
+                  2
+                (if (and (eq role 81) (eq op 46))
+                  3
+                (if (and (eq role 82) (or (eq op 47) (eq op 48))) 3 0)))))
+              (let payload_type (if (eq op 47) (u32 0) ta)
+              (let kind
+                (if (eq family 0)
+                  (if (or (eq role 81) (eq role 108))
+                    (if (eq k 1)
+                      (add (at link i) (u32 4))
+                    (if (eq k 16) (u32 2) (if (eq k 17) (u32 3) (u32 4))))
+                  (if (eq role 82)
+                    (if (not (eq k 0))
+                      (if (eq k 2)
+                        (u32 3)
+                      (if (or (eq k 22) (eq k 23)) (u32 2) (at types (at link i))))
+                    (if (eq op 86)
+                      (add (at link a) (u32 4))
+                    (if (eq op 87)
+                      (if (eq selected (u32 0))
+                        (u32 0)
+                      (if (eq (at kinds (add (add ta (u32 5)) (mul selected (u32 3)))) 16)
+                        (u32 2)
+                      (if (eq (at kinds (add (add ta (u32 5)) (mul selected (u32 3)))) 17)
+                        (u32 3)
+                        (u32 4))))
+                    (if (eq op 91)
+                      ta
+                    (if (eq op 49)
+                      (if (eq (at families ta) 3) tb (u32 0))
+                    (if (eq op 17)
+                      (u32 3)
+                    (if (eq op 60)
+                      (if (eq (at families ta) 1) (u32 4) (u32 0))
+                    (if (eq op 76)
+                      (if (or (eq tb (u32 3)) (eq tb (u32 4)))
+                        (if (eq (at kinds a) 17) (u32 3) (u32 4))
+                        (u32 0))
+                    (if (eq op 82)
+                      (if (or (eq ta (u32 3)) (eq ta (u32 4))) ta (u32 0))
+                    (if (or (eq op 83) (eq op 84))
+                      (if
+                        (and
+                          (or (eq ta (u32 3)) (eq ta (u32 4)))
+                          (or (eq tb (u32 3)) (eq tb (u32 4))))
+                        ta
+                        (u32 0))
+                    (if (le 77 op)
+                      (if (and (eq ta tb) (or (eq ta (u32 3)) (eq ta (u32 4)))) ta (u32 0))
+                    (if (eq op 41)
+                      (at types (at ends c))
+                    (if (eq op 18)
+                      (u32 4)
+                    (if (eq op 24)
+                      tc
+                    (if (eq op 25)
+                      (if (eq ta (u32 2)) tb (u32 0))
+                    (if (eq op 26)
+                      (let callee (at link a)
+                      (let ins (add (at ends (add callee (u32 6))) (u32 2))
+                        (if (eq (at arity i) (add (at arity ins) (u32 1)))
+                          (at types
+                            (add (at ends (add (at ends (add callee (u32 6))) (u32 2))) (u32 2)))
+                          (u32 0))))
+                    (if (eq op 27)
+                      (if (eq ta (u32 2)) (u32 2) (u32 0))
+                    (if (or (eq op 28) (eq op 29))
+                      (if (eq (at families ta) 2)
+                        (if (eq op 28) (at lhs ta) (at rhs ta))
+                        (u32 0))
+                    (if (eq op 31)
+                      (if (and (eq (at families ta) 1) (or (eq tb (u32 3)) (eq tb (u32 4))))
+                        (at lhs ta)
+                        (u32 0))
+                    (if (eq op 32)
+                      (if
+                        (and
+                          (eq (at families ta) 1)
+                        (and (or (eq tb (u32 3)) (eq tb (u32 4))) (eq tc (at lhs ta))))
+                        ta
+                        (u32 0))
+                    (if (or (eq op 33) (eq op 34))
+                      (if (and (eq ta (u32 2)) (eq tb (u32 2))) (u32 2) (u32 0))
+                    (if (eq op 38)
+                      (if (and (eq ta tb) (le ta (u32 4))) (u32 2) (u32 0))
+                    (if (and (eq ta tb) (or (eq ta (u32 3)) (eq ta (u32 4))))
+                      (if (le op 37) ta (u32 2))
+                      (u32 0))))))))))))))))))))))))
+                  (if (eq role 106)
+                    (let decl (at link (add parent (u32 2)))
+                    (let def_shape (add decl (u32 8))
+                    (let field_at (add (add decl (u32 11)) (mul (sub col (u32 2)) (u32 3)))
+                      (if
+                        (and
+                          (eq (at arity parent) (add (at arity def_shape) (u32 1)))
+                        (and
+                          (and
+                            (eq (at val (add i (u32 1))) (at val field_at))
+                            (loop
+                              (equal_name true)
+                              (byte_of_name (range (at val (add i (u32 1)))))
+                              (if
+                                (eq
+                                  (at input (add (at loc (add i (u32 1))) byte_of_name))
+                                  (at input (add (at loc field_at) byte_of_name)))
+                                (next equal_name)
+                                (stop false))
+                              (finish equal_name)))
+                          (eq ta
+                            (if (eq (at kinds (add field_at (u32 1))) 16)
+                              (u32 2)
+                            (if (eq (at kinds (add field_at (u32 1))) 17) (u32 3) (u32 4))))))
+                        ta
+                        (u32 0)))))
+                  (if (eq role 112)
+                    (let subject (add (at up (at up parent)) (u32 2))
+                    (let opt_type
+                      (loop
+                        (rep (at types subject))
+                        (follow (range nodes))
+                        (let redirect (at redirects rep)
+                          (if (eq redirect (u32 0)) (stop rep) (next redirect)))
+                        (finish rep))
+                      (if (eq (at families opt_type) 3) (at lhs opt_type) (u32 0))))
+                  (if (eq role 109)
+                    (at types (at ends (add i (u32 1))))
+                  (if (eq role 42)
+                    (if (or (eq ta (u32 3)) (eq ta (u32 4))) ta (u32 0))
+                  (if (eq role 43)
+                    ta
+                  (if (eq role 96)
+                    (if (eq op 49)
+                      (if (eq (at families ta) 3) tb (u32 0))
+                    (if (eq op 25) (if (eq ta (u32 2)) (u32 1) (u32 0)) (u32 1)))
+                  (if (or (eq role 12) (eq role 13))
+                    (if (eq ta (u32 2)) (u32 2) (u32 0))
+                  (if (eq role 14)
+                    (at types
+                      (add (at ends (add (at ends (add parent (u32 6))) (u32 2))) (u32 2)))
+                  (if (eq role 6)
+                    (at types (add (at ends (add (at ends (add i (u32 6))) (u32 2))) (u32 2)))
+                    (u32 1))))))))))))
+                  key)
+              (let clause (and (eq role 82) (eq k 0))
+              (let join_arms (and clause (or (eq op 25) (eq op 49)))
+              (let annotated (and clause (eq op 91))
+              (let other
+                (if (eq role 14)
+                  (at types (at post (sub (at rank i) (u32 1))))
+                (if (eq role 43)
+                  (at types (at exits parent))
+                (if (and (eq role 96) (eq op 44))
+                  (at types (add (at link i) (u32 4)))
+                (if (and (eq role 96) (eq op 45))
+                  (at types (at exits (at link i)))
+                (if
+                  (and
+                    (eq role 82)
+                  (and (eq owner 82) (and (eq parent_op 26) (gt col (u32 1)))))
+                  (let ins (add (at ends (add (at link (add parent (u32 2))) (u32 6))) (u32 2))
+                    (if (gt (at arity ins) (sub col (u32 1)))
+                      (let parameter_node
+                        (loop
+                          (param (add ins (u32 2)))
+                          (q (range (sub col (u32 2))))
+                          (next (at ends param))
+                          (finish param))
+                        (at types (add parameter_node (u32 2))))
+                      (u32 1)))
+                  (u32 0))))))
+              (let independent
+                (and
+                  (eq role 82)
+                  (or
+                    (eq owner 94)
+                    (and
+                      (or (eq owner 82) (eq owner 96))
+                      (or
+                        (and (eq parent_op 24) (eq col (u32 2)))
+                        (and (eq parent_op 49) (eq col (u32 1)))))))
+              (let at_return (and (eq role 96) (eq op 45))
+              (let where
+                (at loc
+                  (if (and (eq role 43) (gt other (u32 0)))
+                    (at exits parent)
+                  (if (eq role 14)
+                    (at post (sub (at rank i) (u32 1)))
+                  (if (and (eq role 96) (or (eq op 44) (eq op 45))) a i))))
+                (if
+                  (and clause
+                  (and (eq op 38) (and (gt ta (u32 4)) (eq (at families ta) (at families tb)))))
+                  (stop (pair (pair 3 (pair (at loc (add i (u32 1))) 0)) (first infer)))
+                (if (eq kind (u32 0))
+                  (stop (pair (pair 2 (pair where 0)) (first infer)))
+                (if
+                  (and
+                    (eq family 3)
+                  (and (gt payload_type (u32 4)) (not (eq (at families payload_type) 4))))
+                  (stop (pair (pair 3 (pair where 0)) (first infer)))
+                (if (and (eq family 1) (and (eq op 30) (not (eq tc ta))))
+                  (stop (pair (pair 2 (pair (at loc c) 0)) (first infer)))
+                  (next
+                    (pair
+                      (pair
+                        (pair
+                          (put (first (first (first infer))) i kind)
+                          (pair
+                            (put
+                              (first (second (first (first infer))))
+                              key
+                              (if (eq family 3) payload_type ta))
+                            (put
+                              (second (second (first (first infer))))
+                              key
+                              (if (eq family 1) (at val b) tb))))
+                        (pair
+                          (pair
+                            (put (first (first (second (first infer)))) key family)
+                            (put (second (first (second (first infer)))) i selected))
+                          (pair
+                            (first (second (second (first infer))))
+                            (second (second (second (first infer)))))))
+                      (pair
+                        (pair
+                          (put
+                            (first (first (second infer)))
+                            (if (and at_return (eq other (u32 0))) (at link i) (u32 0))
+                            a)
+                          (pair
+                            (put
+                              (put
+                                (first (second (first (second infer))))
+                                (u32 0)
+                                (if (eq role 96) ta kind))
+                              (if (gt other (u32 0)) (u32 1) (u32 0))
+                              (if (or join_arms annotated) tb (if (eq role 96) ta kind)))
+                            (put
+                              (put (second (second (first (second infer)))) (u32 0) other)
+                              (if (gt other (u32 0)) (u32 1) (u32 0))
+                              (if join_arms tc (if annotated ta other)))))
+                        (pair
+                          (pair
+                            (add
+                              (if (gt other (u32 0)) (u32 1) (u32 0))
+                              (if (or join_arms annotated) (u32 1) (u32 0)))
+                            following)
+                          (pair (if independent i (u32 0)) where))))))))))))))))))))))))))))))))))))))))))))))))))))))
+      (finish (pair (pair 4 (pair used 8)) (first infer))))))
+
+(fn @35b382b8b5af10871bd817aa2e33fe8d
+  (label measure_types)
+  (export)
+  (contract
+    (in
+      (nodes u32)
+      (loc (array u32 524424))
+      (arity (array u32 524424))
+      (defns (array u32 1025))
+      (defined u32)
+      (signature_end u32)
+      (typed_end u32)
+      (jobs (array u32 524424))
+      (lhs (array u32 524424))
+      (rhs (array u32 524424))
+      (families (array u8 524424))
+      (redirects (array u32 524424)))
+    (out (pair (pair u8 (pair u32 u8)) (array u32 524424)))
+    (require
+      (and
+        (le nodes (u32 524422))
+      (and
+        (le defined (u32 1024))
+      (and
+        (le defined signature_end)
+      (and (le signature_end typed_end) (le typed_end (add defined nodes)))))))
+    (ensure (le (first (first result)) 4)))
+  (body
+    (use frame_words @ec6e0df6d085db5c92305a72eb57802a)
+    (use scheduled_node @0e1ce423e551d7ccd40d8f1f690f3f75)
+    (use array_words @812cb4ff091f4596842f2d14dd290fcf)
+    (let max_words (call frame_words)
+      (loop
+        (measure (fill u32 524424 (u32 0)))
+        (turn_index (range typed_end))
+        (let widths measure
+        (let i (call scheduled_node turn_index defined signature_end nodes defns jobs)
+        (let key (add i (u32 4))
+        (let family (at families key)
+          (if (eq family 0)
+            (next measure)
+            (let x (at lhs key)
+            (let n (at rhs key)
+            (let payload_id
+              (if (eq family 3)
+                (at lhs
+                  (loop
+                    (rep key)
+                    (follow (range nodes))
+                    (let redirect (at redirects rep)
+                      (if (eq redirect (u32 0)) (stop rep) (next redirect)))
+                    (finish rep)))
+                (u32 0))
+            (let span
+              (if (eq family 4)
+                (sub (at arity (add key (u32 4))) (u32 1))
+              (if (eq family 2)
+                (add
+                  (if (le x (u32 4)) (u32 1) (at widths x))
+                  (if (le n (u32 4)) (u32 1) (at widths n)))
+              (if (eq family 3)
+                (add (u32 1) (if (le payload_id (u32 4)) (u32 1) (at widths payload_id)))
+              (if (gt x (u32 4))
+                (let stride (at widths x)
+                  (if (eq stride (u32 0))
+                    (u32 0)
+                  (if (gt n (div max_words stride)) (add max_words (u32 1)) (mul n stride))))
+                (call array_words n (eq x (u32 4)))))))
+              (if (and (eq family 3) (eq payload_id (u32 0)))
+                (stop (pair (pair 2 (pair (at loc i) 0)) measure))
+              (if (gt span max_words)
+                (stop (pair (pair 4 (pair (at loc i) 8)) measure))
+                (next (put measure key span)))))))))))))
+        (finish (pair (pair 0 (pair (u32 0) 0)) measure))))))

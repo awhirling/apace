@@ -21,7 +21,7 @@ cp "$root"/apps/package/package.sh "$root"/apps/package/package.awk "$lib/apps/p
 cp -R "$root/stdlib" "$lib/"
 cp "$root/license.md" "$out/"
 cp "$root/apps/author/apace-author" "$root/apps/author/diff.awk" "$root/apps/author/forms.awk" \
-    "$root/apps/author/diagnose.awk" \
+    "$root/apps/author/declarations.awk" "$root/apps/author/diagnose.awk" \
     "$root/apps/author/select.sh" "$root/apps/author/select.awk" \
     "$root/apps/author/project.sh" "$root/apps/author/project.awk" "$author/"
 cp "$root/verification/scalar/probe.apace" "$verify/scalar/"

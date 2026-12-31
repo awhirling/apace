@@ -1,0 +1,88 @@
+# Dynamic collections
+
+The [process compiler](../../process/readme.md) accepts growable vectors and immutable slices on Apple silicon and Linux x86-64. The application sets a logical length limit. The person building it sets a byte budget. The compiler checks ownership and a conservative bound on the storage before it emits an object.
+
+## Try it
+
+Set `c` to a [native C2](../readme.md#build-and-use-c2) executable. Start at the repository root.
+
+```sh
+set -eu
+work=$(mktemp -d)
+compiler/process/build.sh "$c" "$work/tools"
+p="$work/tools/apace-process"
+"$p" --init compiler/c/collections/reverse.draft > "$work/reverse.apace"
+"$p" --heap-bytes 15872 --check "$work/reverse.apace"
+"$p" --heap-bytes 15872 "$work/reverse.apace" "$work/reverse"
+"$work/reverse" hello
+```
+
+[The example](reverse.draft) prints `olleh`. It takes the length from its argument, builds the answer in a vector, then passes an immutable slice to the writer. Try a budget of 15,871 bytes. The compiler rejects that build even if you intend to run it only on short inputs.
+
+Use `apace-author` to format, inspect and edit the initialized program. Use `apace-process --heap-bytes N` for both checking and building. The standalone stream compiler and verification tools still use the fixed-storage profile.
+
+## Write a vector
+
+```lisp
+(let v (vector u8 (min requested (u32 512)))
+  (unpack (after ok) (push v 65)
+    (let answer (if ok (load after 0) 0)
+      (discard after answer))))
+```
+
+A vector has one owner. Moving it, even into a call or an unsuccessful append, ends the old binding. In this example only `after` can be used after the push. Read any data needed from `v` before moving it. The owner must be returned, frozen or discarded on every path.
+
+| Expression | Effect |
+|---|---|
+| `(vector T n)` | Start empty. Choose `u8`, `u32` or `bool` and an unsigned limit. Zero is valid. |
+| `(edit xs n)` | Copy a fixed array, slice or loan into a fresh vector. Its length must fit. For a computed array whose type cannot be inferred, supply the exact array type with `as`. |
+| `(len v)`, `(limit v)` | Read the initialized length or the logical limit without moving the owner. |
+| `(load v i)`, `(store v i x)` | Read or replace an initialized element. A store returns the successor. |
+| `(push v x)`, `(extend v xs)` | Append an element or a whole fixed array, slice or loan. Use `unpack` to bind the successor and a boolean. A refusal preserves the old contents. |
+| `(truncate v k)` | Return the same owner with its first `k` elements. This cannot increase length. |
+| `(borrow (r v start count) body)` | Run the body with a read-only view of an initialized subrange. The owner stays read-only until the body ends. |
+| `(freeze v)` | Consume the owner and transfer its storage to an immutable slice. Bind it with `let` or return it directly from a private helper. |
+| `(len xs)`, `(at xs i)` | Read a slice or loan. Use `edit` to obtain an independent writer. |
+| `(discard v result)` | Release the backing storage before evaluating the result. |
+
+Out-of-range reads, stores, loans, edits and truncations fail a precondition. Append returns false only for a logical limit refusal. If the host cannot provide admitted storage, the program faults. It cannot silently treat a host failure as a full vector.
+
+## Functions and control flow
+
+A private helper may accept one `(vector T)` and must return that owner as `(same name)` or `(pair (same name) bool)`. Returning a newly created owner of the same type is an error. Contracts can compare lengths and limits on entry and return, and inspect the returned boolean. See [append](tests/grow.draft).
+
+Use `(slice T)` parameters for nonescaping reads of a frozen binding or loan. A helper without a vector parameter can return a freshly frozen slice. A local frozen binding releases its storage when its body finishes. A loan cannot escape, even through a helper. See [the slice tests](tests/slices.draft).
+
+Both arms of a conditional must leave the same live owners in the same positions. A loop can carry one vector. Each `next` returns its successor. An early `stop` and the normal `finish` must agree on the returned owner and surrounding lifetimes. The checker considers an empty loop too.
+
+Collections cannot be put into records, options, fixed arrays or the exported signature. The full [dynamic ownership design](../../../docs/dynamic-ownership.md) also describes nested values, shared slices and richer contracts that this target does not yet implement.
+
+## What the budget counts
+
+The bound covers **live vector and slice payload allocations**, including unused capacity and replacement storage. Fixed arrays, compiled frames, host stack, allocator metadata, code and other process memory are outside this number. The process target checks its [frame limit](../../process/readme.md) separately.
+
+- A byte or boolean uses one byte. A word uses four. A block holds 512 bytes. Empty vectors allocate lazily. The static check allows for the full declared limit rounded up to blocks.
+- Growth doubles capacity or fits a larger append, capped by the rounded limit. The old allocation remains live until copying finishes. With a maximum of `B` blocks, the old allocation can occupy at most `B − 1` blocks during a replacement. A zero limit costs zero.
+- For each live set, sum the rounded maxima and add the largest possible old allocation. A 513-byte vector therefore costs up to three blocks. The reverse example has a limit of at most 16 blocks, so the compiler allows for 16 + 15 blocks. Storage released before the next allocation can be reused. Branches contribute their maximum. At a call, the checker adds the callee's peak for its own allocations while retaining the caller's live set.
+- The checker uses literals, fixed array lengths, known sequence bounds, simple bindings and either side of `min`. A checked precondition or branch guard can tighten a scalar limit or a read-only slice length. In the reverse example, `(require (le n (len data)))` proves that `(vector u8 n)` has at most 8,192 elements. The checker leaves the requested length unchanged.
+- Comparisons using `le`, `gt` and `eq` contribute only where the comparison is guaranteed. This includes both sides of a true conjunction and the right operand of a short-circuit expression under its guard. Bounds expire on leaving the branch. An unproved limit still uses the full `u32` range.
+- The current check tracks up to 16 simultaneous owners per function, including empty ones, and 16 backed slots across calls. It reserves the `cv_` namespace and the runtime IDs. Raw scratch operations and manual buffer handles are unavailable in this mode.
+
+## Compiler implementation
+
+[The front end](lower.awk) reads canonical forms, resolves typed calls and emits ordinary Apace plus ownership events in evaluation order. Each constructor and binding has a distinct identity. It processes callees before callers and checks all definitions, including unused ones. [The native checker](check.apace) verifies the transitions and computes the storage bound. [The driver](lower.sh) requires a successful report before passing the lowered code and [private runtime](runtime.apace) to the process compiler. The runtime uses the two hosts' existing record allocation operations. No compiler or shell runs alongside the application.
+
+Each internal event is a line of three decimal integers. The first integer selects the operation. The remaining two give identities, binding tokens or counts. Binding zero represents an owner in transit.
+
+| Code | Check |
+|---|---|
+| 0, 1, 11, 12 | Budget in blocks, function entry, exit and call |
+| 2, 3, 4, 5, 6 | Create, bind, move, read and release or transfer |
+| 7, 8, 9 | Save the incoming state, switch arms and compare exits |
+| 10 | Check that a binding can leave scope |
+| 13, 14 | Save and compare loop state |
+| 15, 16 | Open and close a read loan |
+
+The checker accepts up to 1 MiB of events. It returns three little-endian words giving status, event index and peak blocks. The driver reports the enclosing function and source operation for ownership errors.
+
+Run `compiler/c/collections/tests/run.sh "$p"` for the focused tests or `tests/run.sh "$c" process tools` for the process and relocated-tool suites.

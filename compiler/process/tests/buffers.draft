@@ -1,0 +1,82 @@
+(apace 0)
+
+(fn has_length (export)
+  (contract (in (id u32) (n u32)) (out bool) (require true) (ensure true))
+  (body
+    (match (call io_buffer_length id) (none false) ((some size) (eq size n)))))
+
+(fn has_byte (export)
+  (contract (in (id u32) (i u32) (want u8)) (out bool) (require true) (ensure true))
+  (body
+    (match (call io_buffer_at id i) (none false) ((some b) (eq b want)))))
+
+(fn check_growth (export)
+  (contract (in (id u32)) (out bool) (require true) (ensure true))
+  (body
+    (let block (put (put (fill u8 8192 255) (u32 510) 0) (u32 511) 81)
+      (and (call has_length id (u32 0))
+      (and (call io_buffer_extend id block (u32 512))
+      (and (call io_buffer_push id 82)
+      (and (call io_buffer_extend id block (u32 512))
+      (and (call has_length id (u32 1025))
+      (and (not (call io_buffer_push id 1))
+      (and (call io_buffer_extend id block (u32 0))
+      (and (call has_byte id (u32 0) 255)
+      (and (call has_byte id (u32 510) 0)
+      (and (call has_byte id (u32 511) 81)
+      (and (call has_byte id (u32 512) 82)
+      (and (call has_byte id (u32 1024) 81)
+      (and (not (call io_buffer_truncate id (u32 1026)))
+      (and (call io_buffer_truncate id (u32 513))
+      (and (match (call io_buffer_at id (u32 513)) (none true) ((some b) false))
+      (and (not (call io_buffer_extend id block (u32 513)))
+      (and (call has_length id (u32 513))
+      (and (call io_buffer_push id 0)
+      (and (call has_byte id (u32 512) 82)
+      (and (call has_byte id (u32 513) 0)
+           (call has_length id (u32 514)))))))))))))))))))))))))
+
+(fn check_large_limit (export)
+  (contract (in (id u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (call io_buffer_records (u32 4294967295)) (u32 8388608))
+    (and (eq (call io_peek id (u32 0) (u32 3)) (u32 0))
+    (and (call io_buffer_push id 42)
+    (and (eq (call io_peek id (u32 0) (u32 3)) (u32 1))
+    (and (not (call io_buffer_extend id (fill u8 8192 0) (u32 8193)))
+    (and (call has_length id (u32 1))
+         (call has_byte id (u32 0) 42)))))))))
+
+(fn check_handles (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (loop (ok true) (i (range (u32 16)))
+           (match (call io_buffer_open (u32 0))
+             (none (stop false))
+             ((some id)
+               (if (or (not (eq i id)) (call io_buffer_push id 0)) (stop false) (next ok))))
+           (finish ok))
+    (and (match (call io_buffer_open (u32 1)) (none true) ((some id) false))
+    (and (call io_buffer_close (u32 3))
+    (and (not (call io_buffer_close (u32 3)))
+    (and (not (call io_buffer_push (u32 3) 1))
+      (match (call io_buffer_open (u32 1)) (none false)
+        ((some id) (and (eq id (u32 3)) (call io_buffer_push id 1)))))))))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let status
+      (match (call io_buffer_open (u32 1025))
+        (none 1)
+        ((some a)
+          (match (call io_buffer_open (u32 4294967295))
+            (none 2)
+            ((some b)
+              (if (not (call check_large_limit b)) 3
+              (if (not (call check_growth a)) 4
+              (if (not (call has_byte b (u32 0) 42)) 5
+              (if (not (and (call io_buffer_close a) (call io_buffer_close b))) 6
+              (if (call check_handles) 0 7)))))))))
+      (pair status (pair input (u32 0))))))

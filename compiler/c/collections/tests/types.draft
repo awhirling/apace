@@ -1,0 +1,51 @@
+(apace 0)
+
+(fn check_words (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let words (fill u32 128 (u32 4294967295))
+    (let start (edit words (u32 129))
+    (let changed (store start 127 (u32 8388863))
+      (unpack (more ok) (push changed (u32 2147483648))
+        (unpack (same_words refused) (extend more words)
+          (let old (load same_words 127)
+          (let short (truncate same_words (u32 128))
+            (unpack (last fits) (push short (u32 5))
+              (let frozen (freeze last)
+                (and (and ok fits)
+                (and (not refused)
+                (and (eq old (u32 8388863))
+                (and (eq (at words 127) (u32 4294967295))
+                (and (eq (at frozen 126) (u32 4294967295))
+                     (eq (at frozen 128) (u32 5))))))))))))))))))
+
+(fn check_bits (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (unpack (first_bit ok) (push (vector bool (u32 3)) false)
+    (unpack (two good) (push first_bit false)
+    (unpack (flags added) (push two false)
+      (let changed (store flags 1 true)
+      (let copy (borrow (part changed 1 2) (edit part (u32 2)))
+      (let snapshot (freeze copy)
+      (let second_copy (edit snapshot (len snapshot))
+      (let b (load second_copy 0)
+        (discard second_copy
+          (discard changed
+            (and good (and added (and ok (and b (not (at snapshot 1))))))))))))))))))
+
+(fn check_empty (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (unpack (empty ok) (extend (vector u8 (u32 0)) (fill u8 0 1))
+      (unpack (v fits) (push empty 10)
+        (let n (len v)
+          (discard v (and ok (and (not fits) (eq n (u32 0))))))))))
+
+(fn run_bytes (export run)
+  (contract (in (src (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (pair
+      (if (call check_words) (if (call check_bits) (if (call check_empty) 0 3) 2) 1)
+      (pair src used))))

@@ -1,0 +1,146 @@
+(apace 0)
+
+(fn @c8b5df80606d43b4a4b4d1bd44198404
+  (label compile)
+  (export run)
+  (contract
+    (in (source (array u8 1048576)) (length u32))
+    (out (pair u8 (pair (array u8 16777216) u32)))
+    (require true)
+    (ensure
+      (if (eq (first result) 0)
+        (and (gt (second (second result)) (u32 0)) (le (second (second result)) (u32 16777216)))
+        (and (eq (first result) 1) (eq (second (second result)) (u32 9))))))
+  (body
+    (use failure @7566c5e3fe63b105134770d8716197e7)
+    (use scan_source @1e2f9d0f6dbe61c20cd7b855594187e7)
+    (use check_grammar @a39d1c1ce3a3bea5eb89aba70ac8e01e)
+    (use resolve_names @e03c445b2fcae80efcf1ab132f08f4b1)
+    (use check_cycles @fd7c9b0d94726f8fc279929c1fda376e)
+    (use type_schedule @961ddd902ded6a1bc3ad74b3c6923051)
+    (use infer_types @d8a56b0fe218bcffed04a004cdef0c93)
+    (use measure_types @35b382b8b5af10871bd817aa2e33fe8d)
+    (use emit_program @4932f2c6b0176b8225a1ff355635dc3c)
+    (use specialize @37b39eb8cb99c115ea416244472fa57c)
+    (if (gt length (u32 1048576))
+      (call failure (pair 4 (pair (u32 1048576) 1)))
+      (let prepared (call specialize source source length)
+        (if (gt (first (first prepared)) 0)
+          (call failure (first prepared))
+          (let input (first (second prepared))
+          (let used (second (second prepared))
+          (let scanpass (call scan_source input used)
+            (if (eq (first (first scanpass)) 0)
+              (let nodes (first (second (first (first (second scanpass)))))
+              (let loc (first (second (second (first (second scanpass)))))
+              (let up (second (second (second (first (second scanpass)))))
+              (let kinds (first (first (second (second scanpass))))
+              (let val (first (second (first (second (second scanpass)))))
+              (let ends (second (second (first (second (second scanpass)))))
+              (let arity (first (first (second (second (second scanpass)))))
+              (let ordinal (second (first (second (second (second scanpass)))))
+              (let post (first (second (second (second (second scanpass)))))
+              (let rank (second (second (second (second (second scanpass)))))
+              (let grammarpass
+                (call check_grammar input used nodes loc up kinds val arity ordinal)
+                (if (eq (first (first grammarpass)) 0)
+                  (let roles (first (first (second grammarpass)))
+                  (let defns (second (first (second grammarpass)))
+                  (let defined (first (second (second grammarpass)))
+                  (let entry (second (second (second grammarpass)))
+                  (let namespass
+                    (call resolve_names input nodes loc up kinds val ends ordinal
+                      roles defns defined)
+                    (if (eq (first (first namespass)) 0)
+                      (let link (first (second (second namespass)))
+                      (let callers (second (first (second namespass)))
+                      (let graphpass
+                        (call check_cycles used nodes loc ends roles defns defined link)
+                        (if (eq (first graphpass) 0)
+                          (let schedule (call type_schedule nodes post roles)
+                          (let signature_end (add defined (first (first schedule)))
+                          (let typed_end (add signature_end (second (first schedule)))
+                          (let inferpass
+                            (call infer_types input used nodes loc up kinds val
+                              ends arity ordinal post rank roles defns defined link
+                              signature_end typed_end
+                              (second schedule))
+                            (if (eq (first (first inferpass)) 0)
+                              (let types (first (first (second inferpass)))
+                              (let lhs (first (second (first (second inferpass))))
+                              (let rhs (second (second (first (second inferpass))))
+                              (let families (first (first (second (second inferpass))))
+                              (let fields (second (first (second (second inferpass))))
+                              (let redirects (first (second (second (second inferpass))))
+                              (let measurepass
+                                (call measure_types nodes loc arity defns defined
+                                  signature_end typed_end
+                                  (second schedule)
+                                  lhs rhs families redirects)
+                                (if (eq (first (first measurepass)) 0)
+                                  (let widths (second measurepass)
+                                    (if (eq entry (u32 0))
+                                      (call failure (pair 2 (pair used 0)))
+                                      (let inputs (add (at ends (add entry (u32 6))) (u32 2))
+                                      (let input_type (at types (add inputs (u32 4)))
+                                      (let out_type (at types entry)
+                                      (let inside (at rhs out_type)
+                                      (let bytes_type
+                                        (if (eq (at families out_type) 2)
+                                          (at lhs inside)
+                                          (u32 0))
+                                        (if
+                                          (and
+                                            (eq (at arity inputs) (u32 3))
+                                          (and
+                                            (eq (at families input_type) 1)
+                                          (and
+                                            (eq (at lhs input_type) (u32 3))
+                                          (and
+                                            (eq
+                                              (at types
+                                                (add (at ends (add inputs (u32 2))) (u32 2)))
+                                              (u32 4))
+                                          (and
+                                            (eq (at families out_type) 2)
+                                          (and
+                                            (eq (at lhs out_type) (u32 3))
+                                          (and
+                                            (eq (at families inside) 2)
+                                          (and
+                                            (eq (at families bytes_type) 1)
+                                          (and
+                                            (eq (at lhs bytes_type) (u32 3))
+                                            (eq (at rhs inside) (u32 4)))))))))))
+                                          (call emit_program used nodes loc up kinds
+                                            val ends ordinal post rank roles defns
+                                            defined entry link callers types lhs
+                                            rhs families fields widths input_type
+                                            bytes_type)
+                                          (call failure (pair 2 (pair (at loc entry) 0)))))))))))
+                                  (call failure (first measurepass))))))))))
+                              (call failure (first inferpass)))))))
+                          (call failure graphpass)))))
+                      (call failure (first namespass))))))))
+                  (call failure (first grammarpass))))))))))))))
+              (call failure (first scanpass)))))))))))
+
+(fn @7566c5e3fe63b105134770d8716197e7
+  (label failure)
+  (export)
+  (contract
+    (in (reason (pair u8 (pair u32 u8))))
+    (out (pair u8 (pair (array u8 16777216) u32)))
+    (require true)
+    (ensure (and (eq (first result) 1) (eq (second (second result)) (u32 9)))))
+  (body
+    (use diagnostic @4af41554bee24748b0b3677a6cd4dfa1)
+    (let message (call diagnostic reason)
+      (pair 1
+        (pair
+          (loop
+            (dst (fill u8 16777216 0))
+            (octet (range 9))
+            (next (put dst octet (at message octet)))
+            (finish dst))
+          (u32 9))))))

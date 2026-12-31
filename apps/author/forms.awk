@@ -25,7 +25,8 @@ function parse(line,    i,n,t,word,p) {
             if (++depth>256) fail("Too many nested lists.")
             stack[depth]=nodes
         } else {
-            if (word !~ /^([a-z_][a-z_0-9]*|[0-9]+|@[0-9a-f]+)$/) fail("Invalid source atom.")
+            if (word !~ /^([a-z_][a-z_0-9]*|[0-9]+|@[0-9a-f]+)$/ &&
+                !(draft_types && word ~ /^\$[a-z_][a-z_0-9]*$/)) fail("Invalid source atom.")
             atom[nodes]=word
         }
     }

@@ -4,7 +4,7 @@ set -eu
 umask 077
 export LC_ALL=C
 if [ "$#" != 2 ] || [ ! -f "$1" ] || [ ! -x "$1" ] || [ -z "$2" ]; then
-    echo "Usage: $0 COMPILER_B NEW_DIRECTORY" >&2
+    echo "Usage: $0 STREAM_COMPILER NEW_DIRECTORY" >&2
     exit 2
 fi
 here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
@@ -21,11 +21,16 @@ mkdir "$out"
 mkdir "$out/lib"
 "$here/$target/build.sh" "$1" "$out/lib/compiler"
 APACE_AUTHOR_BUILD="$work" "$here/../../apps/author/build.sh" "$1" >&2
-cp "$work/author" "$work/byte-expand" "$work/byte-compact" "$work/byte-origin" \
+collections="$here/../c/collections"
+APACE_AUTHOR_BUILD="$work" "$here/../../apps/author/apace-author" build \
+    "$collections/check.apace" "$out/lib/check-collections"
+cp "$collections/lower.sh" "$collections/lower.awk" "$collections/runtime.apace" \
+    "$here/../../apps/author/forms.awk" "$here/../../apps/author/declarations.awk" "$out/lib/"
+cp "$work/author" "$work/specialize" "$work/byte-expand" "$work/byte-compact" "$work/byte-origin" \
     "$work/project" "$here/../../apps/author/apace-author" "$here/../../apps/author/diagnose.awk" \
     "$here/../../apps/author/select.sh" "$here/../../apps/author/select.awk" \
     "$here/../../apps/author/project.sh" "$here/../../apps/author/project.awk" "$out/lib/"
-cat "$here/import.apace" "$here/io.apace" "$here/stat.apace" > "$out/lib/library.apace"
+cat "$here/import.apace" "$here/io.apace" "$here/stat.apace" "$here/buffers.apace" > "$out/lib/library.apace"
 # Make the same byte-array reader available to programs that consume
 # editable Apace source. Keep it separate from the default process library.
 cp "$here/import.apace" "$here/../../apps/author/expand.apace" "$out/lib/"

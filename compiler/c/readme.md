@@ -1,0 +1,140 @@
+# Compiler C
+
+C is the editable native compiler for Linux x86-64 and Apple silicon. It extends the [B language profile](../readme.md#whats-implemented) with [typed constants and array-length templates](#constants-and-array-lengths). It reads one canonical Apace program from stdin. Linux emits an executable and macOS emits an object to link. A rejected program produces the same [nine-byte diagnostic](../../docs/bootstrap-profile.md#limits-and-diagnostics) as B for the shared error cases.
+
+## Build and use C2
+
+Start with a trusted checkout and a [verified Linux B2](../readme.md#rebuild-from-source) or [Apple silicon mac2](../macos/readme.md). Follow the [seed precautions](../../bootstrap/seed/0/readme.md). Use a private executable temporary directory. From the repository root, set `b` to the executable on your host.
+
+```sh
+set -eu
+umask 077
+work=$(compiler/c/build.sh native "$b")
+c="$work/c2"
+"$c" < docs/fixtures/reverse.apace > "$work/reverse.image"
+compiler/c/storage.sh "$work/reverse.image" 1024
+```
+
+On Linux, make the image executable and run it.
+
+```sh
+chmod 700 "$work/reverse.image"
+printf ab | "$work/reverse.image"
+```
+
+On macOS, link with Apple's command line tools first.
+
+```sh
+mv "$work/reverse.image" "$work/reverse.o"
+xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign "$work/reverse.o" -o "$work/reverse"
+printf ab | "$work/reverse"
+```
+
+Both print `ba`. The [storage check](storage.sh) prints writable bytes for C's fixed ELF or pre-link Mach-O layout. An optional budget in bytes makes the command fail if the image exceeds that amount. This measures the space assigned to Apace values and temporaries. It excludes native code, the host stack, allocator overhead and dynamic data. Resident memory depends on the pages actually touched.
+
+## Constants and array lengths
+
+Declare one template for functions that differ only in array capacity. A [named draft](../../apps/author/tests/sizes.draft) can use ordinary names for the instances.
+
+```lisp
+(const small u32 8192)
+(const large u32 (mul (const small) 128))
+
+(template read_byte size
+  (contract
+    (in (data (array u8 (const size))) (pos u32))
+    (out u8)
+    (require (gt (const size) pos))
+    (ensure true))
+  (body (at data pos)))
+
+(fn read_header (export) (of read_byte (const small)))
+(fn read_payload (export) (of read_byte (const large)))
+```
+
+Call `read_header` with an 8 KiB array and `read_payload` with a 1 MiB array. Both use the same contract. For a three-byte read, use `(and (le (u32 3) (const size)) (le pos (sub (const size) (u32 3))))`. This also handles capacities below three without subtracting past zero.
+
+- A template has one `u32` parameter. Inside the contract and body, `(const size)` reads the supplied value, taking precedence over a global of the same name. Each template needs at least one instance.
+- An instance has its own label, export and ID. Supply a literal, a constant reference or checked arithmetic. Use `(of read_block 8192 (use reader read_header))` in a named draft to bind a call in the template to a specific helper. Put shared bindings in the template body. The ordinary checker verifies every expanded function, including private helpers and unreachable branches.
+- A named constant has type `u8`, `u32` or `bool`. Numeric initializers support `add`, `sub` and `mul`. All operands must have the declared type and every intermediate value must fit. Forward references are allowed. Cycles, duplicates and errors in unused constants fail the build. Use a `u32` constant for an `array` or `fill` length.
+
+For direct C2 input, put the declarations immediately after `(apace 0)`. Use one canonical line per form, then definitions in ID order. The [executable example](tests/sizes.apace) includes explicit IDs and separate helper bindings for three capacities. The compiler expands the requested instances before ordinary name resolution, type checking and storage measurement. Only concrete functions and literals reach the backend. Each concrete body still contributes to code size.
+
+C accepts up to 1,024 declarations and 1,024 ordinary definitions. The 1 MiB source limit applies before and after expansion. The [authoring tools](../../apps/author/readme.md#name-constants-and-packet-fields) use the same pass and lower packed byte layouts separately. Keep the draft to edit the templates after initialization.
+
+### Diagnostics
+
+Declaration failures use class 5 in the [nine-byte diagnostic](../../docs/bootstrap-profile.md#limits-and-diagnostics). The position is a zero-based input byte offset. The detail byte identifies the error.
+
+| Detail | Meaning |
+|---|---|
+| 1 | Malformed declaration, expression or instance |
+| 2 | Duplicate declaration |
+| 3 | Too many declarations or definitions |
+| 4 | Unknown constant |
+| 5, 11 | Arithmetic outside the range of `u8` or `u32`, respectively |
+| 6 | Wrong constant type |
+| 7 | Circular constant dependency |
+| 8 | Unknown template |
+| 9 | Expanded source exceeds 1 MiB |
+| 10 | Template without an instance |
+
+Scanner errors retain their ordinary codes. Errors found by later passes, such as binding a helper with the wrong array length, refer to the expanded source. Use `apace-author canon` on the ID-bearing input to inspect that source.
+
+## Edit the compiler
+
+Use [apace-author](../../apps/author/readme.md) to read the whole program for your target. The shared [driver](driver.apace) calls the same passes on both hosts.
+
+```sh
+target=linux                 # use macos on Apple silicon
+compiler/c/build.sh assemble "$target" --draft > "$work/edit.apace"
+apps/author/apace-author focus "$work/edit.apace" infer_types
+```
+
+After reviewing a change, put the edited definitions back in their source files. Use `format` and keep the first line of each definition in column one. Rebuild with your current C2.
+
+```sh
+next=$(compiler/c/build.sh develop "$c")
+```
+
+`develop` builds the current files without updating or requiring a new manifest. It requires C1 and C2 to agree and runs behavior tests. Use only trusted edits. The pinned build also checks C0, input digests, the assembled stream and fixture bytes. The ordinary B2 bootstrap never reads C. A B-backed authoring tool may reject C's Linux source for its size. Use the C2 executable to compile the assembled draft.
+
+| Source | Responsibility |
+|---|---|
+| [specialize](specialize.apace) | Check typed constants, plan the source ranges for each instance and emit a concrete stream. |
+| [scan](scan.apace), [grammar](grammar.apace) | Read tokens, retain byte locations and assign grammar roles. |
+| [names](names.apace) | Resolve forward references and reject cycles, including unused edges. |
+| [types](types.apace), [storage](storage.apace) | Schedule signatures before bodies, infer types and check sizes before multiplying. |
+| [driver](driver.apace), [rows](rows.apace) | Check the entry signature, pass the typed tables to `emit_program` and report errors. Both backends use the same transfer row. |
+| [Linux lowering](linux/lower.apace), [ELF](linux/elf.apace) | Stage updates, assign slots, lower to rows and emit x86-64 code. |
+| [Mac lowering](macos/lower.apace), [frames](macos/frames.apace) | Place frames and lower to ARM64 rows. Reuse the [Mac backend](../macos/readme.md) with C's page tables and output bound. |
+
+To follow specialization, start with `specialize`. Ordinary streams pass through without an extra scan. For an extended stream, `collect_bindings` indexes the declaration prefix, and `resolve_constants` evaluates pending constants until they are resolved or a pass makes no progress. `plan_instances` selects four ranges per instance — the function header, template contract and body opening, per-instance bindings, and template body. `render_instances` copies those ranges into a single bounded output, replacing constant references at token boundaries. Keep its byte loop eligible for staged writes when changing its state. Copying the 1 MiB output on every iteration makes large programs prohibitively slow.
+
+The target supplies one implementation of `emit_program`. Both have the same ID and contract. Fixed-array arguments borrow the tables read-only. Returning large values from separate passes still costs space, especially on Linux.
+
+## Storage and dynamic allocation
+
+C allows up to 448 MiB of writable storage per stream image. The Linux compiler uses 372,727,864 bytes, the Linux-hosted Mac cross compiler 452,283,104 and the native Mac compiler 223,935,612. The limit leaves ordinary byte offsets below bit 29, which the Mac backend uses to identify local base registers. The page tables include the one-past-end page. The source and image limits remain 1 MiB and 16 MiB.
+
+For applications that allocate as input arrives, build the [process tools](../process/readme.md#dynamic-collections) with C2. The [collection front end and native checker](collections/readme.md) support typed vectors, borrowing, frozen slices and a build-time byte budget on both hosts. The budget includes old storage during growth. Stream C2 still consumes the fixed-storage profile. [Dynamic ownership](../../docs/dynamic-ownership.md) describes the broader design.
+
+## Reproduce the build
+
+[build.sh](build.sh) checks [the inputs](sha256sums) and compares native images before linking. On Linux, B2 cannot assign enough storage for C. A [capacity-only change](bridge.sed) to a temporary copy of B provides a compiler that can. The script checks this source and image and requires the compiler to reproduce itself. It retains both next to C0. The Mac compiler already fits C's native frames within its original limit.
+
+To reproduce the Mac build from Linux, run these commands on Linux and transfer the resulting directory to the Mac.
+
+```sh
+cross=$(compiler/c/build.sh cross "$b")
+printf '%s\n' "$cross"
+```
+
+On Apple silicon, set `cross` to the transferred directory.
+
+```sh
+work=$(compiler/c/build.sh bootstrap "$cross")
+compiler/macos/tests/run.sh "$work/c2"
+```
+
+Only the checked C0 object is linked from the transfer. The cross build checks it and the 16 reference objects against the earlier Mac cross compiler. Native builds compare all three generations, [diagnostics](../tests/diagnostics.sh), [front-end and storage boundaries](tests/run.sh) and [backend conformance](../conformance/readme.md). For the separate process target, run `tests/run.sh "$work/c2" process`. These are development checks. They provide no independent proof of compiler correctness.

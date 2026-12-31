@@ -1,5 +1,7 @@
 # Apace 0 · Generics
 
+For fixed arrays, [Compiler C](../compiler/c/readme.md#constants-and-array-lengths) supports templates with one unsigned length and explicit instances. It checks the lengths actually requested.
+
 Design draft extending the [type system](types.md) and [program graph](graph.md). The [worked cases](generic-examples.md) use the same table operation for bytes and names stored as byte strings.
 
 **Give a generic definition one identity and one promise. Check that promise for every legal choice of types. Build the concrete versions a program uses.**

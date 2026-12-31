@@ -69,6 +69,11 @@ mv host.o "../moved tools/lib/process/lib/host.o"
 apace-process show.apace show
 ./show reverse > actual
 cmp reverse actual
+apace-author init "$root/apps/author/tests/layout.draft" > layout
+apace-author check layout
+apace-process --init "$root/compiler/c/collections/reverse.draft" > vector.apace
+apace-process --heap-bytes 15872 vector.apace "reverse argument"
+test "$("./reverse argument" hello)" = olleh
 apace-inspect show > inspection
 grep -Eq '^(Mach-O|ELF)' inspection
 apace-apx reverse image

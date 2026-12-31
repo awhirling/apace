@@ -1,0 +1,12 @@
+(fn @83b52b38921349efac76696c3e2c08ac
+  (label transfer)
+  (export)
+  (contract
+    (in (src u32) (dst u32) (words u32))
+    (out (pair (pair u8 u32) (pair u32 (pair u32 u32))))
+    (require true)
+    (ensure true))
+  (body
+    (if (or (eq src dst) (eq words (u32 0)))
+      (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0))))
+      (pair (pair 13 src) (pair dst (pair words (u32 0)))))))

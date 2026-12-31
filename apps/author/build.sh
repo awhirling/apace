@@ -73,6 +73,13 @@ sed '
 ' "$tmp/expand.source" > "$tmp/origin.source"
 "$tmp/compiler" < "$tmp/origin.source" > "$tmp/product"
 link_tool byte-origin
+# Use C's declaration pass for named drafts and ID-bearing programs.
+# The draft reader masks the $ prefix only while finding token boundaries.
+c="$here/../../compiler/c"
+cat "$here/specialize.apace" "$c/scan.apace" "$c/specialize.apace" "$c/diagnostic.apace" > "$tmp/definitions"
+APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$tmp/definitions" > "$tmp/declarations"
+"$tmp/compiler" < "$tmp/declarations" > "$tmp/product"
+link_tool specialize
 verify="$here/../../verification"
 cat "$verify/core.apace" "$verify/check.apace" > "$tmp/check.apace"
 "$tmp/compiler" < "$tmp/check.apace" > "$tmp/product"
@@ -80,7 +87,7 @@ link_tool check
 APACE_AUTHOR_BUILD="$tmp" "$here/apace-author" canon "$verify/scalar/checker.apace" > "$tmp/scalar.apace"
 "$tmp/compiler" < "$tmp/scalar.apace" > "$tmp/product"
 link_tool scalar
-mv "$tmp/byte-expand" "$tmp/byte-compact" "$tmp/byte-origin" "$tmp/project" "$out/"
+mv "$tmp/specialize" "$tmp/byte-expand" "$tmp/byte-compact" "$tmp/byte-origin" "$tmp/project" "$out/"
 mv "$tmp/compiler" "$out/compiler"
 mv "$tmp/check" "$out/check"
 mv "$tmp/scalar" "$out/scalar"

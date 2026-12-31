@@ -4,7 +4,7 @@
 
 This development compiler implements the [revision B profile](../docs/bootstrap-stages.md#the-first-compiler-revision). It inherits the [development seed's trust assumptions](../bootstrap/seed/0/readme.md). A repeatable self-build alone cannot qualify a compiler for release.
 
-The [Linux development compiler](linux/readme.md) builds from a reproduced B2. Use it to develop and test compiler changes while keeping this bootstrap reproducible.
+Use [compiler C](c/readme.md) for compiler development on Linux or Apple silicon. The earlier [Linux D2 experiment](linux/readme.md) demonstrates a single change to B. Both leave this bootstrap reproducible.
 
 ## Compiling a program
 

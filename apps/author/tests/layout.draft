@@ -1,0 +1,27 @@
+(apace 0)
+
+(const packet_size u32 (add (const last) 1))
+(const last u32 487)
+(const action_code u8 37)
+(const retry bool true)
+
+(layout event (const packet_size)
+  (event_id 301 32)
+  (action 485 1)
+  (unchanged 486 1)
+  (retry (const last) 1))
+(layout decision (const packet_size) (prior_request 301 32))
+
+(fn mark (export run)
+  (contract
+    (in (src (array u8 (size_of event))) (used u32))
+    (out (pair u8 (pair (array u8 (const packet_size)) u32)))
+    (require (le used (const packet_size)))
+    (ensure (eq (byte_at event action (first (second result)) 0) (const action_code))))
+  (body
+    (let output (byte_put event action src 0 (const action_code))
+    (let bytes (byte_put event retry output 0 (if (const retry) 1 0))
+      (pair
+        (if (and (eq (offset decision prior_request) (offset event event_id))
+                 (eq (width event event_id) (u32 32))) 0 1)
+        (pair bytes (size_of event)))))))

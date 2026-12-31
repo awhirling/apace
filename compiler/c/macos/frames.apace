@@ -1,0 +1,309 @@
+(fn @57fc6f88d8f8884b5953b9f7133ef8db
+  (label hot_pages)
+  (export)
+  (contract
+    (in
+      (count u32)
+      (storage u32)
+      (codes (array u8 1048576))
+      (aa (array u32 1048576))
+      (bb (array u32 1048576))
+      (cc (array u32 1048576))
+      (dd (array u32 1048576)))
+    (out (array u32 7))
+    (require (le storage (u32 469762048)))
+    (ensure true))
+  (body
+    (use slot_mask @656810b2951808df0f8e50c10730479e)
+    (if (le storage (u32 16384))
+      (fill u32 7 (u32 0))
+      (let hits
+        (loop
+          (freq (fill u32 28673 (u32 0)))
+          (row (range count))
+          (let mask (call slot_mask (at codes row) (at cc row))
+          (let p0 (if (gt (band mask 1) 0) (shr (band (at aa row) (u32 2147483647)) 14) (u32 0))
+          (let p1 (if (gt (band mask 2) 0) (shr (band (at bb row) (u32 2147483647)) 14) (u32 0))
+          (let p2 (if (gt (band mask 4) 0) (shr (band (at cc row) (u32 2147483647)) 14) (u32 0))
+          (let p3 (if (gt (band mask 8) 0) (shr (band (at dd row) (u32 2147483647)) 14) (u32 0))
+            (next
+              (put
+                (put
+                  (put (put freq p0 (add (at freq p0) (u32 1))) p1 (add (at freq p1) (u32 1)))
+                  p2
+                  (add (at freq p2) (u32 1)))
+                p3
+                (add (at freq p3) (u32 1)))))))))
+          (finish (put freq 0 (u32 3))))
+        (loop
+          (top (fill u32 7 (u32 0)))
+          (i (range (shr storage 14)))
+          (let page (add i (u32 1))
+            (if (le (at hits page) (at hits (at top 6)))
+              (next top)
+              (let ranked
+                (loop
+                  (state (pair top page))
+                  (j (range (u32 7)))
+                  (let old (at (first state) j)
+                  (let new_page (second state)
+                    (if (gt (at hits new_page) (at hits old))
+                      (next (pair (put (first state) j new_page) old))
+                      (next state))))
+                  (finish (first state)))
+                (next ranked))))
+          (finish top))))))
+
+(fn @8f8715c67620486074083a127852989f
+  (label page_map)
+  (export)
+  (contract (in (pages (array u32 7))) (out (array u8 28673)) (require true) (ensure true))
+  (body
+    (loop
+      (ids (fill u8 28673 0))
+      (i (range 7))
+      (if (eq (at pages i) (u32 0)) (stop ids) (next (put ids (at pages i) (add i 1))))
+      (finish ids))))
+
+(fn @62ff046ed67d5b7d4e20585c1a0c1ce4
+  (label page_flags)
+  (export)
+  (contract
+    (in (op u8) (a u32) (b u32) (c u32) (d u32) (pages (array u8 28673)))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (use slot_mask @656810b2951808df0f8e50c10730479e)
+    (if (le (bor (bor a b) (bor c d)) (u32 16383))
+      (u32 0)
+      (let mask (call slot_mask op c)
+        (bor
+          (bor
+            (bor
+              (if (gt (band mask 1) 0)
+                (shl (convert u32 (at pages (shr (band a (u32 2147483647)) 14))) 10)
+                (u32 0))
+              (if (gt (band mask 2) 0)
+                (shl (convert u32 (at pages (shr (band b (u32 2147483647)) 14))) 13)
+                (u32 0)))
+            (if (gt (band mask 4) 0)
+              (shl (convert u32 (at pages (shr (band c (u32 2147483647)) 14))) 16)
+              (u32 0)))
+          (if (gt (band mask 8) 0)
+            (shl (convert u32 (at pages (shr (band d (u32 2147483647)) 14))) 19)
+            (u32 0)))))))
+
+(fn @da640000000000000000000000000029
+  (label allocate)
+  (export)
+  (contract
+    (in
+      (count u32)
+      (offsets (array u32 1048576))
+      (targets (array u32 524424))
+      (codes (array u8 1048576))
+      (aa (array u32 1048576))
+      (bb (array u32 1048576))
+      (cc (array u32 1048576))
+      (dd (array u32 1048576))
+      (pages (array u8 28673)))
+    (out
+      (pair
+        (array u32 1048576)
+        (pair (array u32 1048576) (pair (array u32 8) (pair u32 (pair u32 (pair u32 u32)))))))
+    (require true)
+    (ensure true))
+  (body
+    (use branch_targets @da640000000000000000000000000024)
+    (use leaf_end @6466c87f29b2c6946ebbf04337f4f7da)
+    (use reads_left @da640000000000000000000000000028)
+    (use result_slot @da640000000000000000000000000027)
+    (use scalar @da64000000000000000000000000002a)
+    (use last_use @c62153a1c80d5b28130943340462873e)
+    (use argument_use @a1a898aca896e5210ccabedfd36408ce)
+    (use reads_right @a208ab6ee0aa586c739c8f8a149d8dc5)
+    (use frameless @e7a3ebfbff1675be2d60d7f8882f3040)
+    (use reserve @da64000000000000000000000000002b)
+    (use assign @da64000000000000000000000000002c)
+    (use cursor_flags @7eaf42548649ee5e15a59049c03cbed4)
+    (use page_flags @62ff046ed67d5b7d4e20585c1a0c1ce4)
+    (use short_form @59301f9bfd2e789022fc1527d9504e84)
+    (use compact_width @22253b86f041750677a434b3f191e981)
+    (use arm_width @da64000000000000000000000000001a)
+    (let joins (call branch_targets count codes aa bb cc targets)
+      (loop
+        (state
+          (pair
+            (fill u32 1048576 (u32 0))
+            (pair
+              (fill u32 1048576 (u32 0))
+              (pair
+                (fill u32 8 (u32 4294967295))
+                (pair (u32 0) (pair (u32 4294967295) (pair (u32 0) (u32 0))))))))
+        (row (range count))
+        (let op (at codes row)
+        (let a (at aa row)
+        (let b (at bb row)
+        (let c (at cc row)
+        (let d (at dd row)
+        (let saved (first (second (second (second state))))
+        (let last (second (second (second (second state))))
+        (let previous (first last)
+        (let end
+          (if (and (eq op 5) (eq b (u32 0)))
+            (call leaf_end row a count codes aa bb cc targets)
+            (u32 0))
+        (let active (if (gt end (u32 0)) (pair a end) (second last))
+        (let reuse (and (eq (at joins row) 0) (and (eq a previous) (call reads_left op b c)))
+        (let slot (call result_slot op a b c d)
+        (let fuse_test
+          (and
+            (le 17 op)
+          (and
+            (le op 19)
+          (and
+            (eq (band d (u32 1)) (u32 1))
+          (and
+            (gt count (add row (u32 1)))
+          (and
+            (eq (at joins (add row (u32 1))) 0)
+          (and
+            (eq (at aa (add row (u32 1))) c)
+            (or
+              (eq (at codes (add row (u32 1))) 6)
+            (or (eq (at codes (add row (u32 1))) 7) (eq (at codes (add row (u32 1))) 8)))))))))
+        (let following (add row (u32 1))
+        (let discard
+          (and
+            (or
+              (and (gt count following) (eq (at codes following) 1))
+              (eq (band d (u32 1073741824)) (u32 1073741824)))
+          (and
+            (or (le 56 op) (or (and (eq op 4) (eq c (u32 1))) (call scalar op c)))
+          (and
+            (not (and (eq op 13) reuse))
+          (and
+            (not fuse_test)
+          (and
+            (gt count following)
+          (and
+            (eq (at joins following) 0)
+            (or
+              (call last_use slot
+                (at codes following)
+                (at aa following)
+                (at bb following)
+                (at cc following)
+                (at dd following))
+              (and
+                (eq (at codes following) 54)
+                (call argument_use slot following count codes joins aa cc)))))))))
+        (let reuse_right
+          (and
+            (eq previous b)
+          (and
+            (not (eq previous (u32 4294967295)))
+          (and (eq (at joins row) 0) (call reads_right op d))))
+        (let start (or (eq row (u32 0)) (eq (at codes (sub row (u32 1))) 1))
+        (let leaf
+          (if start
+            (call frameless row count codes bb)
+            (gt (band (at (first (second state)) (sub row (u32 1))) (u32 16777216)) (u32 0)))
+        (let promote
+          (and
+            (and (not leaf) (not discard))
+          (and
+            (and (not fuse_test) (call scalar op c))
+            (call reserve row slot count joins codes aa bb cc)))
+        (let regular (call assign op a b c reuse promote (first (second (second state))))
+        (let local
+          (if (gt end (u32 0))
+            16
+          (if (gt (second active) row)
+            (bor regular (call cursor_flags op a b c d (first active)))
+            regular))
+        (let pc (at offsets row)
+        (let fusion
+          (if fuse_test
+            (shl (sub (convert u32 op) (u32 16)) 8)
+          (if (and (and (le 6 op) (le op 8)) (and reuse (gt row (u32 0))))
+            (band (at (first (second state)) (sub row (u32 1))) (u32 768))
+            (u32 0)))
+        (let flags
+          (bor
+            (if leaf (u32 16777216) (u32 0))
+            (bor
+              (bor
+                (bor
+                  (bor
+                    (if reuse_right (u32 8388608) (u32 0))
+                    (if discard (u32 4194304) (u32 0)))
+                  (bor fusion (convert u32 local)))
+                (call page_flags op a b c d pages))
+              (if (call short_form op b c pc targets offsets) (u32 128) (u32 0))))
+        (let delta
+          (if (eq flags (u32 0))
+            (u32 0)
+            (let prologue start
+            (let compact (call compact_width flags op a b c d prologue)
+              (sub
+                (if (eq following count)
+                  (call arm_width op a b c d prologue)
+                  (sub (at offsets following) pc))
+                compact))))
+          (next
+            (pair
+              (put (first state) row (sub pc saved))
+              (pair
+                (put (first (second state)) row flags)
+                (pair
+                  (put
+                    (first (second (second state)))
+                    (band (shr slot 2) (u32 7))
+                    (if promote slot (u32 4294967295)))
+                  (pair
+                    (add saved delta)
+                    (pair
+                      (if (and (eq op 54) (eq (at joins row) 0)) previous slot)
+                      (pair (first active) (second active)))))))))))))))))))))))))))))))))
+        (finish state)))))
+
+(fn @20f3136b89082ab135941f5e56582634
+  (label output_row)
+  (export)
+  (contract
+    (in (block (pair (array u32 24) u32)) (source u32) (dest u32) (capacity u32))
+    (out (pair (array u32 24) u32))
+    (require (and (le (second block) (u32 2)) (le capacity (u32 469762048))))
+    (ensure true))
+  (body
+    (use base_address @da640000000000000000000000000007)
+    (use immediate @da640000000000000000000000000004)
+    (use instruction @da640000000000000000000000000001)
+    (let count_offset (add (u32 4) (band (add capacity (u32 3)) (u32 4294967292)))
+    (let src (call base_address block (u32 13) source false)
+    (let dst (call base_address src (u32 14) dest false)
+    (let limit (call immediate dst (u32 10) capacity)
+    (let ready (call immediate limit (u32 12) count_offset)
+      (call instruction
+        (call instruction
+          (call instruction
+            (call instruction
+              (call instruction
+                (call instruction
+                  (call instruction
+                    (call instruction
+                      (call instruction
+                        (call instruction
+                          (call instruction ready (u32 3094112683))
+                          (u32 3089918411))
+                        (u32 3091219881))
+                      (u32 3087025609))
+                    (u32 1795817855))
+                  (u32 1409286344))
+                (u32 872415403))
+              (u32 943723945))
+            (u32 939529673))
+          (u32 1895826795))
+        (u32 1426063265)))))))))

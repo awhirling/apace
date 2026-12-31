@@ -442,6 +442,56 @@ source_offset() {
 case $mode in
     i|c|p|a|l|f|e|u|g|r) expand_bytes "$work/source" "$2" ;;
 esac
+specialize() {
+    awk -v prepare=1 -f "$here/forms.awk" -f "$here/declarations.awk" "$work/source" > "$work/extended"
+    # A local name or label such as "layout" is not a declaration.
+    if ! grep -Eq '^\((const|template|layout) ' "$work/extended"; then return; fi
+    if [ ! -x "$bin/specialize" ]; then
+        echo 'Rebuild the authoring tool to use declarations.' >&2
+        exit 1
+    fi
+    if [ "$(wc -c < "$work/extended")" -gt 1048576 ]; then
+        echo 'Declaration input exceeds 1 MiB.' >&2
+        exit 1
+    fi
+    if "$bin/specialize" < "$work/extended" > "$work/resolved" 2> "$work/error"; then
+        if grep -Eq '^\(layout ' "$work/resolved"; then
+            awk -f "$here/forms.awk" -f "$here/declarations.awk" "$work/resolved" > "$work/source"
+        else
+            mv "$work/resolved" "$work/source"
+        fi
+        rm -f "$work/source.quoted"
+        return
+    else
+        status=$?
+    fi
+    [ "$status" = 1 ] || fail_native "$status"
+    label=$1
+    set -- $(od -An -v -tu1 "$work/error")
+    [ "$#" = 9 ] || fail_native 1
+    case $1:$6 in
+        5:1) msg='Malformed declaration, constant or instance.' ;;
+        5:2) msg='Duplicate constant or template.' ;;
+        5:3) msg='Too many declarations or definitions.' ;;
+        5:4) msg='Unknown constant.' ;;
+        5:5) msg='Constant out of range for u8.' ;;
+        5:6) msg='Wrong constant type. Expected u32 for lengths.' ;;
+        5:7) msg='Circular constant dependency.' ;;
+        5:8) msg='Unknown template.' ;;
+        5:9) msg='Expanded program exceeds 1 MiB.' ;;
+        5:10) msg='Template has no instance.' ;;
+        5:11) msg='Constant out of range for u32.' ;;
+        *) msg='Invalid token, number or nesting in declaration input.' ;;
+    esac
+    report_at "$label (declarations)" "$(( $2 + 256 * $3 + 65536 * $4 ))" "$msg" "$work/extended"
+    exit 1
+}
+case $mode in
+    i|c)
+        if grep -Eq '(^|[^a-z_0-9])(const|template|layout|byte_at|byte_put|size_of)([^a-z_0-9]|$)' "$work/source"; then
+            specialize "$2"
+        fi ;;
+esac
 case $mode in d|raw) ;; *) append_source ;; esac
 if [ -f "$work/task" ]; then cat "$work/task" >> "$work/request"; fi
 if [ "$mode" = e ] || [ "$mode" = r ]; then
@@ -762,6 +812,9 @@ esac
            esac ;;
         *) fail_native "$status" ;;
     esac
+    if [ "$command" = process-object ] && grep -Eq '\(vector (u8|u32|bool) ' "$work/output"; then
+        echo 'Compile vectors with apace-process --heap-bytes N, where N is the storage budget in bytes.' >&2
+    fi
     if [ "$mode" = raw ]; then
         report_at "$source_label" "$at" "$msg" "$work/output"
         exit 1

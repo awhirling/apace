@@ -1,0 +1,32 @@
+(apace 0)
+
+(fn @40d4500086bce365142549fafc3ecbbc
+  (label expand_declarations)
+  (export run)
+  (contract
+    (in (input (array u8 1048576)) (used u32))
+    (out (pair u8 (pair (array u8 1048576) u32)))
+    (require (le used (len input)))
+    (ensure true))
+  (body
+    (use specialize @37b39eb8cb99c115ea416244472fa57c)
+    (use diagnostic @4af41554bee24748b0b3677a6cd4dfa1)
+    (let lexical
+      (loop
+        (data input)
+        (i (range used))
+        (next (put data i (if (eq (at input i) 36) 95 (at input i))))
+        (finish data))
+    (let expanded (call specialize input lexical used)
+    (let reason (first expanded)
+      (if (eq (first reason) 0)
+        (pair 0 (second expanded))
+        (let message (call diagnostic reason)
+          (pair 1
+            (pair
+              (loop
+                (data (fill u8 1048576 0))
+                (i (range 9))
+                (next (put data i (at message i)))
+                (finish data))
+              (u32 9))))))))))

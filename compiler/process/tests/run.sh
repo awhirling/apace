@@ -4,7 +4,7 @@ set -eu
 umask 077
 export LC_ALL=C
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ ! -x "$1" ]; then
-    echo "Usage: $0 COMPILER_B [PROCESS_TOOLS]" >&2
+    echo "Usage: $0 STREAM_COMPILER [PROCESS_TOOLS]" >&2
     exit 2
 fi
 case $1 in /*) compiler=$1 ;; *) compiler=$PWD/$1 ;; esac
@@ -33,6 +33,7 @@ fi
     cat "$dir/import.apace" "$dir/io.apace" "$dir/stat.apace" "$dir/tests/cases.apace"
 } > "$work/test.apace"
 build="$tools/apace-process"
+"$dir/../c/collections/tests/run.sh" "$build"
 app="$work/process cases"
 "$build" "$work/test.apace" "$app"
 
@@ -69,11 +70,11 @@ export APACE_AUTHOR_BUILD="$tools/lib"
 "$tools/lib/apace-author" canon "$work/bad.apace" > "$work/bad.canon"
 check_location "$work/bad.canon" --canonical
 
-# Two private arrays together exceed ordinary B's 256 MiB aggregate limit.
+# Two private arrays together exceed the aggregate limit of both B and C.
 # The process compiler can check them without linking or running anything.
 {
     cat "$work/count.apace"
-    sed 's/268423120/150000000/g' "$dir/linux/tests/reserve.apace"
+    sed 's/268423120/240000000/g' "$dir/linux/tests/reserve.apace"
 } > "$work/large.apace"
 "$tools/lib/apace-author" canon "$work/large.apace" > "$work/large.canon"
 if "$compiler" < "$work/large.canon" > /dev/null 2> "$work/err"; then exit 1; fi
@@ -127,6 +128,39 @@ check_frame_error "$work/huge" 4 8
 "$build" --init "$dir/tests/scratch.draft" > "$work/scratch.apace"
 "$build" "$work/scratch.apace" "$work/scratch"
 "$work/scratch"
+
+"$build" --init "$dir/tests/buffers.draft" > "$work/buffers.apace"
+"$build" "$work/buffers.apace" "$work/buffers"
+"$work/buffers"
+
+# Allow a header and one data record. Simulate a failed resize while
+# byte 513 would still fit the logical limit. Reuse the surviving block.
+author=$tools/lib/apace-author
+"$author" focus "$work/buffers.apace" io_resize > "$work/focus"
+base=$(awk 'NR == 1 { print $2 }' "$work/focus")
+"$author" change "$work/buffers.apace" > "$work/refused.apace" <<EOF
+(change $base
+  (set io_resize
+    (body (and (le count (u32 2)) (eq (call io_request (u32 25) id count) (u32 0)))))
+  (set entry
+    (body
+      (let ok
+        (match (call io_buffer_open (u32 513))
+          (none false)
+          ((some id)
+            (and (call io_buffer_extend id (fill u8 8192 65) (u32 512))
+            (and (not (call io_buffer_push id 66))
+            (and (call has_length id (u32 512))
+            (and (call has_byte id (u32 511) 65)
+            (and (call io_buffer_truncate id (u32 511))
+            (and (call io_buffer_push id 67)
+            (and (call has_byte id (u32 511) 67)
+                 (call io_buffer_close id))))))))))
+        (pair (if ok 0 1) (pair input (u32 0)))))))
+EOF
+"$build" "$work/refused.apace" "$work/refused"
+"$work/refused"
+
 # Seek to 4 GiB - 1 and 4 GiB without writing a large file. The first
 # position has a low word of UINT_MAX. Dropping the second's high word
 # would read A instead of EOF. Failed seeks must leave input untouched.
@@ -280,4 +314,4 @@ wait "$holder"
 holder=
 expect_status 0 l lock
 printf retained | cmp - lock
-echo "Process arguments, streams, scratch vectors, bounds, files, directories and locks passed."
+echo "Process arguments, streams, byte buffers, scratch vectors, bounds, files, directories and locks passed."

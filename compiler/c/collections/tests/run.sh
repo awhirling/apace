@@ -1,0 +1,189 @@
+#!/bin/sh
+# Exercise the public authoring, checking and linking path on either host.
+set -eu
+umask 077
+export LC_ALL=C
+dir=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+p=$1
+work=$(mktemp -d "${TMPDIR:-/tmp}/apace-vectors.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+
+check() {
+    "$p" --heap-bytes "$1" --check "$work/input" > "$work/log" 2> "$work/error" || {
+        cat "$work/error" >&2
+        exit 1
+    }
+    grep -Fxq 'Compiled successfully.' "$work/log"
+    grep -Fq "Vector storage bound: $2 bytes" "$work/error"
+}
+reject() {
+    rc=0
+    "$p" --check --heap-bytes "$1" "$work/input" > "$work/log" 2> "$work/error" || rc=$?
+    if [ "$rc" != 1 ] || [ -s "$work/log" ] || ! grep -Fq "$2" "$work/error"; then
+        echo "Expected '$2' from $case_name." >&2
+        cat "$work/error" >&2
+        exit 1
+    fi
+}
+program() {
+    case_name=$1
+    cat > "$work/draft" <<EOF
+(apace 0)
+${2:-}
+(fn test (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (if $1 0 1) (pair src used))))
+EOF
+    "$p" --init "$work/draft" > "$work/input"
+}
+run() {
+    "$p" --canonical --heap-bytes "$1" "$work/input" "$work/$2"
+    "$work/$2"
+}
+for case_name in grow types slices; do
+    case $case_name in
+        grow) file="$dir/grow.draft"; bound=1536 ;;
+        types) file="$dir/types.draft"; bound=1536 ;;
+        slices) file="$dir/slices.draft"; bound=1024 ;;
+    esac
+    "$p" --init "$file" > "$work/input"
+    check "$bound" "$bound"
+    reject "$((bound - 1))" 'above the'
+    run "$bound" "$case_name"
+done
+
+case_name=reverse
+"$p" --init "$dir/../reverse.draft" > "$work/input"
+reject 15871 '15872 bytes'
+"$p" --heap-bytes 15872 "$work/input" "$work/reverse"
+for n in 0 1 511 512 513 8191; do
+    arg=$(awk -v n="$n" 'BEGIN {for(i=0;i<n;i++) printf "%c",65+i%26}')
+    awk -v n="$n" 'BEGIN {for(i=n-1;i>=0;i--) printf "%c",65+i%26}' > "$work/expected"
+    "$work/reverse" "$arg" > "$work/actual"
+    cmp "$work/expected" "$work/actual"
+done
+
+# An empty collection claims no blocks. Sequential and alternative lifetimes
+# share a budget. A 513-byte limit charges the old block during replacement.
+program '(unpack (v ok) (push (vector u8 0) 42) (discard v (not ok)))'
+check 0 0
+run 0 empty
+program '(discard (vector u8 512) (if true (discard (vector u32 128) true) (discard (vector bool 512) false)))'
+check 512 512
+program '(let v (vector u8 513) (discard v true))'
+reject 1024 '1536 bytes'
+if "$p" --heap-bytes 1024 "$work/input" "$work/refused" 2> "$work/error"; then exit 1; fi
+test ! -e "$work/refused"
+if "$p" --check "$work/input" > "$work/log" 2> "$work/error"; then exit 1; fi
+grep -Fq -- '--heap-bytes' "$work/error"
+for bad in -1 1.5 01 512000000000; do
+    if "$p" --heap-bytes "$bad" --check "$work/input" > "$work/log" 2> "$work/error"; then exit 1; fi
+done
+program '(let v (vector u32 1) (let ok (call helper) (discard v ok)))' \
+    '(fn helper (export) (contract (in) (out bool) (require true) (ensure true))
+        (body (discard (vector u8 512) true)))'
+check 1024 1024
+reject 512 '1024 bytes'
+program '(discard (vector u32 (min used (u32 129))) true)'
+check 1536 1536
+program '(discard (vector u32 used) true)'
+reject 1536 'above the'
+# The guard must run before entering the body, even on a private call.
+program '(call guarded (u32 513))' \
+    '(fn guarded (export) (contract (in (n u32)) (out bool)
+        (require (le n (u32 512))) (ensure true))
+        (body (discard (vector u8 n) true)))'
+check 512 512
+"$p" --heap-bytes 512 "$work/input" "$work/guarded"
+rc=0
+"$work/guarded" || rc=$?
+test "$rc" = 68
+
+# The caller retains a block while a helper edits an immutable slice.
+program '(let rows (freeze (edit (bytes 3 "abc") 3)) (call copy_rows rows))' \
+    '(fn copy_rows (export) (contract (in (rows (slice u8))) (out bool)
+        (require (le (len rows) (u32 512))) (ensure true))
+        (body (discard (edit rows (len rows)) true)))'
+check 1024 1024
+reject 1023 '1024 bytes'
+run 1024 copy_rows
+
+# Only guaranteed facts may lower the admission bound.
+program '(if (le used (u32 512)) (discard (vector u8 used) true) false)'
+check 512 512
+program '(if (gt used (u32 512)) false (discard (vector u8 used) true))'
+check 512 512
+program '(and (gt (u32 513) used) (discard (vector u8 used) true))'
+check 512 512
+program '(if (and (le used (u32 513)) (le used (u32 512))) (discard (vector u8 used) true) true)'
+check 512 512
+program '(if (le used (u32 512)) true (discard (vector u8 used) true))'
+reject 512 'above the'
+program '(let ok (if (le used (u32 512)) true false) (discard (vector u8 used) ok))'
+reject 512 'above the'
+program '(if (or (le used (u32 512)) true) (discard (vector u8 used) true) false)'
+reject 512 'above the'
+program '(if (le used (u32 513)) (if (eq used (u32 1)) true (discard (vector u8 used) true)) true)'
+check 1536 1536
+program '(discard (vector u8 (min (u32 512) used)) true)'
+check 512 512
+program '(let v (vector u8 1) (discard v (eq (len v) (u32 0))))'
+reject 512 'already moved'
+program '(let v (vector u8 1) (unpack (x ok) (push v (load v 0)) (discard x ok)))'
+reject 512 'already moved'
+program '(let v (vector u8 1) (let copy v (discard copy (discard v true))))'
+reject 512 'already moved'
+program '(let v (vector u8 1) true)'
+reject 512 'Return or discard'
+program '(let v (vector u8 1) (if true (discard v true) false))'
+reject 512 'different owners'
+program '(let v (vector u8 1) (or true (discard v false)))'
+reject 512 'different owners'
+program '(let v (vector u8 1) (borrow (part v 0 0) (discard v true)))'
+reject 512 'borrowed vector'
+program '(let v (vector u8 1) (borrow (part v 0 0) (let escaped part (discard v true))))'
+reject 512 'cannot escape'
+program '(let v (vector u8 1) (loop (x true) (i (range (u32 1))) (stop x) (finish (discard v x))))'
+reject 512 'different owners'
+program '(let v (vector u8 1) (loop (x v) (i (range (u32 1))) (next (discard x (vector u8 1))) (finish (discard x true))))'
+reject 512 'original owner'
+program '(let v (vector u8 1) (eq (field v slot) (u32 0)))'
+reject 512 'cannot be copied'
+program '(let v (vector u8 1) (let x (first (push v 42)) (discard x true)))'
+reject 512 'cannot be copied'
+program '(let v (vector bool 1) (let x (call wrong v) (discard x true)))' \
+    '(fn wrong (export) (contract (in (v (vector bool))) (out (same v)) (require true) (ensure true))
+        (body (discard v (vector bool 1))))'
+reject 512 'original input owner'
+program '(call io_resize (u32 0) (u32 1))'
+reject 512 'Raw scratch'
+program '(call io_buffer_open (u32 0) (u32 1))'
+reject 512 'Raw scratch'
+program '(let cv_fake true cv_fake)'
+reject 512 'private'
+program '(discard (vector u8 1) true)'
+sed 's/(label io_fetch)/(label changed)/' "$work/input" > "$work/changed"
+mv "$work/changed" "$work/input"
+reject 512 'Modified or duplicated'
+many=$(awk 'BEGIN {
+    for(i=1;i<=17;i++) printf "(let v%d (vector u8 1) ",i
+    for(i=1;i<=17;i++) printf "(discard v%d ",i
+    printf "true"
+    for(i=1;i<=34;i++) printf ")"
+}')
+program "$many"
+reject 65536 '16'
+for body in '(let v (vector u8 1) (let b (load v 0) (discard v true)))' \
+    '(let data (fill u8 2 0) (discard (edit data 1) true))' \
+    '(discard (truncate (vector bool 1) 1) true)' \
+    '(let v (vector u8 1) (let b (borrow (r v 1 0) true) (discard v b)))'; do
+    program "$body"
+    "$p" --heap-bytes 512 "$work/input" "$work/fault"
+    rc=0
+    "$work/fault" || rc=$?
+    test "$rc" = 68
+    rm "$work/fault"
+done
+echo 'Dynamic collection ownership, execution and storage budgets passed.'

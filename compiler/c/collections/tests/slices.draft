@@ -1,0 +1,31 @@
+(apace 0)
+
+(fn build_rows (export)
+  (contract (in) (out (slice u8))
+    (require true) (ensure (eq (len result) (u32 3))))
+  (body
+    (let rows (freeze (edit (bytes 3 "abc") 3))
+      rows)))
+
+(fn read_rows (export)
+  (contract (in (rows (slice u8))) (out u8)
+    (require (gt (len rows) (u32 0))) (ensure true))
+  (body (at rows 0)))
+
+(fn restore_first (export)
+  (contract (in (v (vector u8)) (rows (slice u8))) (out (same v))
+    (require (and (gt (len v) (u32 0)) (gt (len rows) (u32 0))))
+    (ensure (eq (limit v) (limit result))))
+  (body (store v 0 (call read_rows rows))))
+
+(fn observe (export run)
+  (contract (in (src (array u8 0)) (used u32)) (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let rows (call build_rows)
+    (let draft (edit rows (u32 3))
+    (let first_byte (borrow (part draft 1 2) (call read_rows part))
+    (let changed (store draft 0 13)
+    (let after (call restore_first changed rows)
+    (let good (and (eq first_byte 98) (eq (load after 0) 97))
+      (discard after (pair (if good 0 1) (pair src used)))))))))))

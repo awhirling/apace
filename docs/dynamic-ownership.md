@@ -2,6 +2,8 @@
 
 Design draft extending [regions and loans](memory.md) for the general language. The [worked cases](environment-examples.md) use one growing sequence on two hosts. These forms are outside [revision B](bootstrap-stages.md#the-first-compiler-revision).
 
+The [process compiler implements a subset](../compiler/c/collections/readme.md) on both hosts. It checks scalar vectors, private calls, loans, frozen slices and a bound on live payload storage. The rest of this document describes the proposed general semantics.
+
 **Build with one writer. Publish an immutable value. Reclaim storage when nothing can observe it.**
 
 A request can produce a variable number of rows. The caller supplies a page limit at runtime. A function can collect rows up to that limit, freeze the page and return it with a cursor and an indication of whether more work remains. The row type and the function signature need no fixed maximum page size.

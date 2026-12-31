@@ -1,0 +1,49 @@
+(fn @4af41554bee24748b0b3677a6cd4dfa1
+  (label diagnostic)
+  (export)
+  (contract
+    (in (reason (pair u8 (pair u32 u8))))
+    (out (array u8 9))
+    (require true)
+    (ensure true))
+  (body
+    (use take_octet @438c90a94dfa4adb90b3a7c6b0ede628)
+    (let b3 (call take_octet (first (second reason)))
+    (let b2 (call take_octet (first b3))
+    (let b1 (call take_octet (first b2))
+    (let b0 (call take_octet (first b1))
+      (put
+        (put
+          (put
+            (put (put (put (fill u8 9 0) 0 (first reason)) 1 (second b0)) 2 (second b1))
+            3
+            (second b2))
+          4
+          (second b3))
+        5
+        (second (second reason)))))))))
+
+(fn @438c90a94dfa4adb90b3a7c6b0ede628
+  (label take_octet)
+  (export)
+  (contract (in (number u32)) (out (pair u32 u8)) (require true) (ensure true))
+  (body
+    (use shift_bit @04e54391d88f48668f6bb67af5f9802c)
+    (loop
+      (acc (pair number 0))
+      (i (range 8))
+      (let bit (call shift_bit (first acc))
+        (next (pair (first bit) (add (mul (second acc) 2) (if (second bit) 1 0)))))
+      (finish acc))))
+
+(fn @04e54391d88f48668f6bb67af5f9802c
+  (label shift_bit)
+  (export)
+  (contract
+    (in (number u32))
+    (out (pair u32 bool))
+    (require true)
+    (ensure (eq (second result) (gt number (u32 2147483647)))))
+  (body
+    (let high (gt number (u32 2147483647))
+      (pair (mul (if high (sub number (u32 2147483648)) number) (u32 2)) high))))

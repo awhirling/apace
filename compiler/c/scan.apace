@@ -1,0 +1,461 @@
+(fn @1e2f9d0f6dbe61c20cd7b855594187e7
+  (label scan_source)
+  (export)
+  (contract
+    (in (input (array u8 1048576)) (used u32))
+    (out
+      (pair
+        (pair u8 (pair u32 u8))
+        (pair
+          (pair
+            (pair u32 (pair u32 u32))
+            (pair (pair u32 u32) (pair (array u32 524424) (array u32 524424))))
+          (pair
+            (pair (array u8 524424) (pair (array u32 524424) (array u32 524424)))
+            (pair
+              (pair (array u32 524424) (array u32 524424))
+              (pair (array u32 524424) (array u32 524424)))))))
+    (require (le used (u32 1048576)))
+    (ensure
+      (or
+        (not (eq (first (first result)) 0))
+        (le (first (second (first (first (second result))))) (u32 524422)))))
+  (body
+    (use atom @6940a5efe5bf450d9ef2e514a34f38c9)
+    (loop
+      (scan
+        (pair
+          (pair
+            (pair (u32 0) (pair (u32 0) (u32 0)))
+            (pair
+              (pair (u32 0) (u32 0))
+              (pair (fill u32 524424 (u32 0)) (fill u32 524424 (u32 0)))))
+          (pair
+            (pair (fill u8 524424 0) (pair (fill u32 524424 (u32 0)) (fill u32 524424 (u32 0))))
+            (pair
+              (pair (fill u32 524424 (u32 0)) (fill u32 524424 (u32 0)))
+              (pair (fill u32 524424 (u32 0)) (fill u32 524424 (u32 0)))))))
+      (tick (range (add used (u32 1))))
+      (let cursor (first (first (first scan)))
+      (let nodes (first (second (first (first scan))))
+      (let popped (second (second (first (first scan))))
+      (let depth (first (first (second (first scan))))
+      (let top (second (first (second (first scan))))
+      (let loc (first (second (second (first scan))))
+      (let up (second (second (second (first scan))))
+      (let kinds (first (first (second scan)))
+      (let val (first (second (first (second scan))))
+      (let ends (second (second (first (second scan))))
+      (let arity (first (first (second (second scan))))
+      (let ordinal (second (first (second (second scan))))
+      (let post (first (second (second (second scan))))
+      (let rank (second (second (second (second scan))))
+        (if (eq cursor used)
+          (if (eq depth (u32 0))
+            (stop (pair (pair 0 (pair (u32 0) 0)) scan))
+            (stop (pair (pair 1 (pair used 0)) scan)))
+          (let head (at input cursor)
+          (let space (and (gt depth (u32 0)) (gt (at arity top) (u32 0)))
+            (if (eq head 41)
+              (let after (add cursor (u32 1))
+              (let root (eq depth (u32 1))
+                (if (or (eq depth (u32 0)) (eq (at arity top) (u32 0)))
+                  (stop (pair (pair 1 (pair cursor 0)) scan))
+                (if (and root (or (eq after used) (not (eq (at input after) 10))))
+                  (stop (pair (pair 1 (pair after 0)) scan))
+                  (next
+                    (pair
+                      (pair
+                        (pair
+                          (if root (add after (u32 1)) after)
+                          (pair (first (second (first (first scan)))) (add popped (u32 1))))
+                        (pair
+                          (pair (sub depth (u32 1)) (at up top))
+                          (pair
+                            (first (second (second (first scan))))
+                            (second (second (second (first scan)))))))
+                      (pair
+                        (pair
+                          (first (first (second scan)))
+                          (pair
+                            (first (second (first (second scan))))
+                            (put
+                              (second (second (first (second scan))))
+                              top
+                              (add nodes (u32 1)))))
+                        (pair
+                          (pair
+                            (first (first (second (second scan))))
+                            (second (first (second (second scan)))))
+                          (pair
+                            (put (first (second (second (second scan)))) popped top)
+                            (put (second (second (second (second scan)))) top popped))))))))))
+            (if (and space (not (eq head 32)))
+              (stop (pair (pair 1 (pair cursor 0)) scan))
+              (let pos (if space (add cursor (u32 1)) cursor)
+              (let idx (add nodes (u32 1))
+                (if (eq pos used)
+                  (stop (pair (pair 1 (pair used 0)) scan))
+                  (let c (at input pos)
+                    (if (eq c 40)
+                      (if (eq depth (u32 256))
+                        (stop (pair (pair 4 (pair pos 4)) scan))
+                        (next
+                          (pair
+                            (pair
+                              (pair
+                                (add pos (u32 1))
+                                (pair idx (second (second (first (first scan))))))
+                              (pair
+                                (pair (add depth (u32 1)) idx)
+                                (pair
+                                  (put (first (second (second (first scan)))) idx pos)
+                                  (put (second (second (second (first scan)))) idx top))))
+                            (pair
+                              (pair
+                                (first (first (second scan)))
+                                (pair
+                                  (first (second (first (second scan))))
+                                  (second (second (first (second scan))))))
+                              (pair
+                                (pair
+                                  (put
+                                    (first (first (second (second scan))))
+                                    top
+                                    (add (at arity top) (u32 1)))
+                                  (put
+                                    (second (first (second (second scan))))
+                                    idx
+                                    (at arity top)))
+                                (pair
+                                  (first (second (second (second scan))))
+                                  (second (second (second (second scan))))))))))
+                    (if (and space (eq c 41))
+                      (stop (pair (pair 1 (pair cursor 0)) scan))
+                    (if
+                      (or
+                        (eq depth (u32 0))
+                      (or
+                        (eq c 32)
+                      (or (eq c 40) (or (eq c 41) (or (eq c 10) (or (eq c 13) (eq c 9)))))))
+                      (stop (pair (pair 1 (pair pos 0)) scan))
+                      (let chunk (call atom input pos used c)
+                      (let len_token (second chunk)
+                      (let a (first chunk)
+                        (if (eq (first a) 0)
+                          (stop (pair (pair 1 (pair pos 0)) scan))
+                        (if (eq (first a) 255)
+                          (stop (pair (pair 4 (pair pos 7)) scan))
+                          (next
+                            (pair
+                              (pair
+                                (pair (add pos len_token) (pair idx (add popped (u32 1))))
+                                (pair
+                                  (pair
+                                    (first (first (second (first scan))))
+                                    (second (first (second (first scan)))))
+                                  (pair
+                                    (put (first (second (second (first scan)))) idx pos)
+                                    (put (second (second (second (first scan)))) idx top))))
+                              (pair
+                                (pair
+                                  (put (first (first (second scan))) idx (first a))
+                                  (pair
+                                    (put (first (second (first (second scan)))) idx (second a))
+                                    (put
+                                      (second (second (first (second scan))))
+                                      idx
+                                      (add idx (u32 1)))))
+                                (pair
+                                  (pair
+                                    (put
+                                      (first (first (second (second scan))))
+                                      top
+                                      (add (at arity top) (u32 1)))
+                                    (put
+                                      (second (first (second (second scan))))
+                                      idx
+                                      (at arity top)))
+                                  (pair
+                                    (put (first (second (second (second scan)))) popped idx)
+                                    (put (second (second (second (second scan)))) idx popped)))))))))))))))))))))))))))))))))))))
+      (finish (pair (pair 1 (pair used 0)) scan)))))
+
+(fn @6940a5efe5bf450d9ef2e514a34f38c9
+  (label atom)
+  (export)
+  (contract
+    (in (input (array u8 1048576)) (pos u32) (used u32) (lead u8))
+    (out (pair (pair u8 u32) u32))
+    (require (and (gt used pos) (le used (u32 1048576))))
+    (ensure true))
+  (body
+    (use keyword @62772bef9d814508a604878ae6478084)
+    (let remaining (sub used pos)
+      (if (and (le 48 lead) (le lead 57))
+        (loop
+          (value (sub (convert u32 lead) (u32 48)))
+          (j (range remaining))
+          (let size (add j (u32 1))
+          (let ch (if (eq size remaining) 32 (at input (add pos size)))
+            (if (and (le 48 ch) (le ch 57))
+              (if
+                (or
+                  (eq lead 48)
+                (or (gt value (u32 429496729)) (and (eq value (u32 429496729)) (gt ch 53))))
+                (stop (pair (pair 0 (u32 0)) (u32 0)))
+                (next (add (mul value (u32 10)) (sub (convert u32 ch) (u32 48)))))
+            (if
+              (or
+                (eq ch 32)
+              (or (eq ch 40) (or (eq ch 41) (or (eq ch 10) (or (eq ch 13) (eq ch 9))))))
+              (stop (pair (pair 2 value) size))
+              (stop (pair (pair 0 (u32 0)) (u32 0)))))))
+          (finish (pair (pair 0 (u32 0)) (u32 0))))
+      (if (eq lead 64)
+        (if
+          (and
+            (le (u32 33) remaining)
+            (loop
+              (valid true)
+              (digit (range (u32 33)))
+              (let size (add digit (u32 1))
+              (let ch (if (eq size remaining) 32 (at input (add pos size)))
+                (if (eq size (u32 33))
+                  (stop
+                    (or
+                      (eq ch 32)
+                    (or (eq ch 40) (or (eq ch 41) (or (eq ch 10) (or (eq ch 13) (eq ch 9)))))))
+                (if (or (and (le 48 ch) (le ch 57)) (and (le 97 ch) (le ch 102)))
+                  (next valid)
+                  (stop false)))))
+              (finish false)))
+          (pair (pair 1 (u32 33)) (u32 33))
+          (pair (pair 0 (u32 0)) (u32 0)))
+      (if (or (eq lead 95) (and (le 97 lead) (le lead 122)))
+        (loop
+          (packed (pair (u32 0) (convert u32 lead)))
+          (j (range (u32 128)))
+          (let size (add j (u32 1))
+          (let ch (if (eq size remaining) 32 (at input (add pos size)))
+            (if (or (and (le 97 ch) (le ch 122)) (or (eq ch 95) (and (le 48 ch) (le ch 57))))
+              (next
+                (pair
+                  (bor (shl (first packed) 8) (shr (second packed) 24))
+                  (bor (shl (second packed) 8) (convert u32 ch))))
+            (if
+              (or
+                (eq ch 32)
+              (or (eq ch 40) (or (eq ch 41) (or (eq ch 10) (or (eq ch 13) (eq ch 9))))))
+              (stop
+                (pair
+                  (pair
+                    (if (or (eq size (u32 1)) (gt size (u32 9)))
+                      3
+                      (call keyword (first packed) (second packed) size lead))
+                    size)
+                  size))
+              (stop
+                (if
+                  (and
+                    (gt remaining (u32 128))
+                    (loop
+                      (long_name true)
+                      (offset (range (sub (u32 128) size)))
+                      (let octet (at input (add pos (add (add size (u32 1)) offset)))
+                        (if
+                          (or
+                            (eq octet 32)
+                          (or
+                            (eq octet 40)
+                          (or (eq octet 41) (or (eq octet 10) (or (eq octet 13) (eq octet 9))))))
+                          (stop false)
+                          (next long_name)))
+                      (finish true)))
+                  (pair (pair 255 (u32 0)) (u32 129))
+                  (pair (pair 0 (u32 0)) (u32 0))))))))
+          (finish (pair (pair 255 (u32 0)) (u32 129))))
+        (pair (pair 0 (u32 0)) (u32 0))))))))
+
+(fn @62772bef9d814508a604878ae6478084
+  (label keyword)
+  (export)
+  (contract (in (high u32) (low u32) (n u32) (lead u8)) (out u8) (require true) (ensure true))
+  (body
+    (if (le n (u32 4))
+      (if (eq low (u32 7680818))
+        18
+      (if (eq low (u32 25969))
+        38
+      (if (eq low (u32 24948))
+        31
+      (if (eq low (u32 26982))
+        25
+      (if (eq low (u32 1885432178))
+        20
+      (if (eq low (u32 7103860))
+        24
+      (if (eq low (u32 6385252))
+        33
+      (if (eq low (u32 6382692))
+        35
+      (if (eq low (u32 1667329132))
+        26
+      (if (eq low (u32 28530))
+        34
+      (if (eq low (u32 7370100))
+        32
+      (if (eq low (u32 7697253))
+        15
+      (if (eq low (u32 27749))
+        39
+      (if (eq low (u32 1953658213))
+        22
+      (if (eq low (u32 30008))
+        17
+      (if (eq low (u32 26484))
+        40
+      (if (eq low (u32 26222))
+        6
+      (if (eq low (u32 26990))
+        10
+      (if (eq low (u32 7304564))
+        11
+      (if (eq low (u32 1651467385))
+        14
+      (if (eq low (u32 1650552420))
+        79
+      (if (eq low (u32 1852143732))
+        44
+      (if (eq low (u32 7566690))
+        36
+      (if (eq low (u32 1937010544))
+        45
+      (if (eq low (u32 6451058))
+        80
+      (if (eq low (u32 1718185068))
+        30
+      (if (eq low (u32 1819242352))
+        41
+      (if (eq low (u32 7173484))
+        37
+      (if (eq low (u32 7237492))
+        27
+      (if (eq low (u32 7563378))
+        84
+      (if (eq low (u32 1651470188))
+        16
+      (if (eq low (u32 7563372))
+        83
+      (if (eq low (u32 1651404660))
+        82
+      (if (eq low (u32 1652060018))
+        81
+      (if (eq low (u32 6580598))
+        77
+      (if (eq low (u32 7501166))
+        4
+      (if (eq low (u32 7103854))
+        60
+      (if (eq low (u32 1852796517))
+        47
+      (if (eq low (u32 1936682341))
+        48
+      (if (eq low (u32 7364978))
+        50
+      (if (eq low (u32 1718578276))
+        51
+      (if (eq low (u32 26469))
+        52
+      (if (eq low (u32 7566701))
+        54
+      (if (eq low (u32 6384748))
+        56
+      (if (eq low (u32 1986618743))
+        58
+      (if (eq low (u32 1819238756))
+        61
+      (if (eq low (u32 1785686382))
+        65
+      (if (eq low (u32 1935764837))
+        67
+      (if (eq low (u32 1685024357))
+        74
+      (if (eq low (u32 7497069))
+        78
+      (if (eq low (u32 1954115685))
+        85
+      (if (eq low (u32 1835101029)) 86 (if (eq low (u32 24947)) 91 3)))))))))))))))))))))))))))))))))))))))))))))))))))))
+    (if (le n (u32 8))
+      (if (eq low (u32 1668247140))
+        (if (eq high (u32 29541)) 29 3)
+      (if (eq low (u32 1769108340))
+        (if (eq high (u32 102)) 28 3)
+      (if (eq low (u32 1920098681))
+        (if (eq high (u32 97)) 19 3)
+      (if (eq low (u32 1633838444))
+        (if (eq high (u32 108)) 7 3)
+      (if (eq low (u32 1886351988))
+        (if (eq high (u32 25976)) 8 3)
+      (if (eq low (u32 1918985076))
+        (if (eq high (u32 1668247156)) 9 3)
+      (if (eq low (u32 1969844837))
+        (if (eq high (u32 7497073)) 12 3)
+      (if (eq low (u32 1937076837))
+        (if (eq high (u32 25966)) 13 3)
+      (if (eq low (u32 1634625381))
+        (if (eq high (u32 114)) 42 3)
+      (if (eq low (u32 1852404584))
+        (if (eq high (u32 26217)) 43 3)
+      (if (eq low (u32 1634497381))
+        (if (eq high (u32 102)) 23 3)
+      (if (eq low (u32 1986359924))
+        (if (eq high (u32 6516590)) 76 3)
+      (if (eq low (u32 1937075316))
+        (if (eq high (u32 29285)) 21 3)
+      (if (eq low (u32 1885430629))
+        (if (eq high (u32 97)) 5 3)
+      (if (eq low (u32 1953066862))
+        (if (eq high (u32 28528)) 46 3)
+      (if (eq low (u32 1635017576))
+        (if (eq high (u32 109)) 49 3)
+      (if (eq low (u32 2003133806))
+        (if (eq high (u32 6448500)) 53 3)
+      (if (eq low (u32 1685414772))
+        (if (eq high (u32 7369327)) 55 3)
+      (if (eq low (u32 1717986674))
+        (if (eq high (u32 25205)) 57 3)
+      (if (eq low (u32 1734963054))
+        (if (eq high (u32 29285)) 59 3)
+      (if (eq low (u32 1953460837))
+        (if (eq high (u32 115)) 62 3)
+      (if (eq low (u32 1920102263))
+        (if (eq high (u32 25199)) 63 3)
+      (if (eq low (u32 1886153076))
+        (if (eq high (u32 115)) 64 3)
+      (if (eq low (u32 1885430635))
+        (if (eq high (u32 30062)) 66 3)
+      (if (eq low (u32 1701016691))
+        (if (eq high (u32 6645350)) 68 3)
+      (if (eq low (u32 1969841524))
+        (if (eq high (u32 113)) 69 3)
+      (if (eq low (u32 1701866617))
+        (if (eq high (u32 114)) 71 3)
+      (if (eq low (u32 1936946533))
+        (if (eq high (u32 105)) 72 3)
+      (if (eq low (u32 1937075557))
+        (if (eq high (u32 29285)) 73 3)
+      (if (eq low (u32 2002874980))
+        (if (eq high (u32 6713202)) 75 3)
+      (if (eq low (u32 1768254564))
+        (if (eq high (u32 102)) 87 3)
+      (if (eq low (u32 1668248164))
+        (if (eq high (u32 29285)) 88 3)
+      (if (eq low (u32 1751216229))
+        (if (eq high (u32 115)) 89 3)
+      (if (eq low (u32 1767992948)) (if (eq high (u32 7758194)) 90 3) 3))))))))))))))))))))))))))))))))))
+    (if
+      (and
+        (eq n (u32 9))
+      (and (eq lead 114) (and (eq high (u32 1701934437)) (eq low (u32 1937007972)))))
+      70 3)))))

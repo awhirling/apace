@@ -576,6 +576,44 @@ HERE
 grep -Fq '(in (x $row))' "$work/focus"
 "$tool" callers "$work/draft" item1 > "$work/callers"
 grep -Fq '(direct item250 @' "$work/callers"
+# Declarations are shared with C. A named draft can mix a record reference,
+# a quoted byte literal and a length-dependent helper in the same program.
+sizes=apps/author/tests/sizes.draft
+"$tool" init "$sizes" > "$work/sizes.apace"
+if grep -Eq '\((const|template|of) ' "$work/sizes.apace"; then exit 1; fi
+"$tool" build "$work/sizes.apace" "$work/sizes"
+"$work/sizes" < /dev/null > "$work/actual"
+printf 'X' > "$work/expected"
+cmp "$work/expected" "$work/actual"
+sed 's/(of read_byte (const count))/(of missing (const count))/' "$sizes" | reject 'Unknown template' init -
+sed 's/const count u32/const count u8/' "$sizes" | reject 'Expected u32' init -
+sed 's/const count u32/const read_byte u32/' "$sizes" | reject 'Duplicate constant' init -
+"$tool" canon compiler/c/tests/sizes.apace > "$work/instances"
+"$tool" check "$work/instances"
+
+# Check a real packet size, two meanings for the same offset, and the
+# full native result. No declarations or getter functions survive init.
+layout=apps/author/tests/layout.draft
+"$tool" init "$layout" > "$work/layout.apace"
+test "$(wc -l < "$work/layout.apace")" -eq 2
+if grep -Eq '\((const|layout|call|use|byte_at|byte_put|offset|width|size_of) ' "$work/layout.apace"; then exit 1; fi
+"$tool" build "$work/layout.apace" "$work/layout"
+"$work/layout" < /dev/null > "$work/packet"
+awk 'BEGIN {for (i=0;i<488;i++) printf "%c",(i==485?37:(i==487?1:0))}' > "$work/expected"
+cmp "$work/expected" "$work/packet"
+sed 's/(action 485 1)/(action 486 1)/' "$layout" | reject 'overlap' init -
+sed 's/(retry (const last) 1)/(retry (const last) 2)/' "$layout" | reject 'outside its layout' init -
+sed 's/(event_id 301 32)/(event_id 301 0)/' "$layout" | reject 'empty' init -
+sed 's/byte_put event action src 0/byte_put event action src 1/' "$layout" | reject 'Byte outside field' init -
+sed 's/byte_put event action/byte_put event missing/' "$layout" | reject 'Unknown field' init -
+sed 's/action_code u8 37/action_code u8 256/' "$layout" | reject 'out of range for u8' init -
+sed 's/last u32 487/last u32 4294967295/' "$layout" | reject 'out of range for u32' init -
+sed 's/last u32 487/last u32 (const packet_size)/' "$layout" | reject 'Circular constant' init -
+sed 's/last u32 487/last u32 (const absent)/' "$layout" | reject 'Unknown constant' init -
+sed 's/array u8 (const packet_size)/array u8 (const action_code)/' "$layout" | reject 'Expected u32' init -
+sed 's/(src (array u8 (size_of event)))/(src (array u8 487))/' "$layout" > "$work/wrong.draft"
+"$tool" init "$work/wrong.draft" > "$work/wrong.apace"
+if "$tool" check "$work/wrong.apace" > /dev/null 2>&1; then exit 1; fi
 apps/author/tests/bytes.sh
 apps/author/tests/diagnose.sh
 apps/author/tests/select.sh
