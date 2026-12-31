@@ -22,7 +22,11 @@ FILENAME==ARGV[2] {
     next
 }
 # The source is canonical on each pass, so the field nodes are stable.
-FILENAME==ARGV[3] { field_limit[$1]=$2+0; next }
+FILENAME==ARGV[3] {
+    if ($1 ~ /^t/) table_bound[substr($1,2)+0]=$2+0
+    else field_limit[$1]=$2+0
+    next
+}
 {
     if ($2 in trusted) {
         if (trusted[$2]!=$0 || seen[$2]++) fail("Modified or duplicated process library definition.")
@@ -54,7 +58,8 @@ function element(x,    k,key) {
         type_position[x]=1
         key="rows:" k
         row_id[key]=k
-        stride[key]=row_words(k)
+        stride[key]=row_words(k)+1
+        if (stride[key]>4294967295) fail("Record and directory exceed the word index range.")
         return key
     }
     return ordinary_element(k)
@@ -188,12 +193,13 @@ function restore_bounds(previous,    b) {
         upper[b]=saved_bound[depth_bound--]
     }
 }
+function max_words(k,limit) {
+    if (limit>int(4294967295/stride[k]))
+        fail("Record vector limit exceeds the word index range. Bound its length with min or a guard.")
+    return limit*stride[k]
+}
 function blocks(k,limit,    unit) {
-    if (stride[k]) {
-        if (limit>int(4294967295/stride[k]))
-            fail("Record vector limit exceeds the word index range. Bound its length with min or a guard.")
-        limit*=stride[k]
-    }
+    if (stride[k]) limit=max_words(k,limit)
     unit=(k=="u32" || stride[k])?128:512
     return int((limit+unit-1)/unit)
 }
@@ -213,19 +219,38 @@ function construct(p,    n,k,s,b,init,a,src) {
     s=index_arg(n)
     mark(p,"vector",k,p)
     capacity[p]=ceiling(n)
-    event(2,p,blocks(k,capacity[p]),p)
-    init=invoke("cv_empty",scaled(k,s))
+    birth[p]=loop_id
+    if (row_id[k]) {
+        table_max[p]=max_words(k,capacity[p])
+        if (!(p in table_bound)) table_bound[p]=table_max[p]
+        event(2,p,blocks("u32",table_bound[p]),p)
+        init=invoke("cv_table",s " (u32 " sprintf("%.0f",table_bound[p]) ")")
+    } else {
+        event(2,p,blocks(k,capacity[p]),p)
+        init=invoke("cv_empty",scaled(k,s))
+    }
     if (!a) return init
     if (form[b]) return invoke("cv_edited",append_sequence(p,init,a,k))
+    charge(p,(a in extent)?extent[a]:capacity[p])
     return invoke("cv_edited",append_array(p,init,src,k,1))
 }
-function append_sequence(p,v,b,k,    r) {
+function append_sequence(p,v,b,k,    r,n,o) {
     r=reference(b)
     if (form[r]) {
         read_binding(b)
         if (type_of[r]!=k || form[r]=="vector") error_at(b,"Expected a slice or loan of the same element type.")
+        o=owner[r]
+        n=(o in capacity)?capacity[o]:4294967295
+        if ((r in extent) && extent[r]<n) n=extent[r]
+        if (row_id[k]) n*=stride[k]
+        # A live vector loan may see writes from an earlier iteration.
+        if (form[r]=="slice" && (o in birth) && written[o]<n) n=written[o]
+        charge(owner[p],n)
+        if (row_id[k]) return invoke("cv_append_rows",v " " render(b))
         return invoke("cv_extend",v " " render(b) " " wide(k))
     }
+    track_array(b,b)
+    charge(owner[p],(b in extent)?extent[b]:4294967295)
     return append_array(p,v,scalar(b),k,0)
 }
 function append_array(p,v,array_arg,k,editing,    src,x,j,y,ok,grow,write,left,right) {
@@ -285,6 +310,7 @@ function mutation(p,op,    a,b,v,k,s,t) {
         return invoke("cv_store",v " " s " " t " " wide(k))
     }
     form[p]="pair"
+    if (op=="push" && !row_id[k]) charge(owner[p],1)
     if (op=="push" && stride[k]) return write_row(p,k,v,"",b)
     if (op=="push") return invoke("cv_push",v " " encode(scalar(b),k) " " wide(k))
     return append_sequence(p,v,b,k)
@@ -472,18 +498,23 @@ function branch(p,op,    a,b,c,cond,s,t,prior) {
     agree(p,b,c)
     return "(" op " " cond " " s " " t ")"
 }
-function loop_expr(p,    st,b,range_node,idx,init,start,n,step,finish,body,result,prior) {
+function loop_expr(p,    st,b,range_node,idx,init,start,n,step,finish,body,result,prior,range_expr) {
     expect(p,5)
     st=child[p,2]; range_node=child[p,3]; expect(st,2); expect(range_node,2)
     b=child[st,1]; init=child[st,2]; idx=child[range_node,1]
     start=expression(init)
     if (form[init] && !linear(init)) error_at(init,"A loop carries one vector, one record or ordinary data.")
-    n=scalar(child[range_node,2])
+    range_expr=child[range_node,2]
+    n=scalar(range_expr)
     prior=loop_id; loop_id=p; loop_binding[p]=b
+    parent_loop[p]=prior
+    repeats[p]=head(range_expr)=="range" && arity[range_expr]==2?ceiling(child[range_expr,2]):4294967295
+    if (!repeats[p]) repeats[p]=1
     bind(b,form[init],type_of[init],owner[init]); bind(idx,"","",0)
     step=child[p,4]; finish=child[p,5]
     event(13,0,0,p)
     body=scalar(step)
+    repeats[p]=1
     event(14,0,0,p)
     leave(idx)
     expect(finish,2)
@@ -521,7 +552,7 @@ function exit_step(p,op,    b,s,a,i,x) {
     if (op=="stop") has_stop[loop_id]=1
     return "(" op " " s ")"
 }
-function call_expr(p,    alias,id,i,a,t,s,v,k) {
+function call_expr(p,    alias,id,i,a,t,s,v,k,j) {
     alias=item(p,2); id=target[fn,alias]
     if (!id) error_at(p,"Unbound function " alias ".")
     if ((id in functions) && arity[p]!=arguments[id]+2) error_at(p,"Wrong number of arguments for " alias ".")
@@ -538,6 +569,7 @@ function call_expr(p,    alias,id,i,a,t,s,v,k) {
             t=consume(a)
             if (type_of[a]!=param[id,i-2])
                 error_at(a,form[a]=="record"?"Wrong owned record type.":"Wrong vector element type.")
+            call_writes(type_of[a],owner[a],input_owner[id,++j])
             if (returns[id]=="owners") append_owner(p,owner[a],type_of[a])
             else mark(p,returns[id],type_of[a],owner[a])
         } else t=scalar(a)
@@ -555,8 +587,7 @@ function call_expr(p,    alias,id,i,a,t,s,v,k) {
     } else if (returns[id]=="slice") {
         k=frozen[id]
         mark(p,"slice",k,p)
-        capacity[p]=result_limit[id]
-        event(2,p,blocks(k,capacity[p]),p)
+        event(2,p,receive_owner(id,0,p,k),p)
     }
     return s ")"
 }
@@ -820,13 +851,13 @@ function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b,j,
         for (j=1;j<=owned_count[k];j++) {
             q=component[owner[x],j]
             if (!(q in capacity)) error_at(x,"Return fresh allocations in every owned field.")
-            returned_limit[id,j]=capacity[q]
+            publish_owner(id,j,q,slot_form[k,j]=="vector")
         }
         transfer(6,k,owner[x],0,x)
     } else if (returns[id]=="slice") {
         if (form[x]!="slice" || type_of[x]!=frozen[id] || !(owner[x] in capacity))
             error_at(x,"Return a freshly frozen sequence of the declared element type.")
-        result_limit[id]=capacity[owner[x]]
+        publish_owner(id,0,owner[x],0)
         event(6,owner[x],0,x)
     } else if (form[x]) error_at(x,"A collection cannot escape a function without (same input).")
     for (i=2;i<=arity[ins];i++) leave(child[child[ins,i],1])
@@ -860,6 +891,7 @@ END {
     fn=""; label[fn]="budget"
     event(0,int(budget/512),0,roots[1])
     for (i=2;i<=forms;i++) if (head(roots[i])=="fn") compile_fn(item(roots[i],2))
+    table_bounds()
     for (i in needed_limit)
         if (needed_limit[i]>field_limit[i])
             printf "%d %.0f\n",i,needed_limit[i] > updates

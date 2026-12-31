@@ -56,8 +56,8 @@ check 1536 1536
 reject 1535 '1536 bytes'
 run 1536 deep_table
 
-# The two entries have different logical limits. The width accommodates
-# both. Mutating a detached row cannot change its source until store.
+# The two entries have different logical limits. Mutating a detached
+# row cannot change its source until store.
 big='(make $entry (tag 8) (data (edit (bytes 6 "second") 13)))'
 program "(unpack (a one) (push (vector \$entry 2) $row)
     (unpack (b two) (push a $big)
@@ -72,7 +72,7 @@ check 1024 1024
 run 1024 replace_row
 
 # Propagate a limit through a read and a differently named destination
-# field. 20 * (2 header + 1 tag + 4 payload) words require two blocks.
+# field. Only one of the 20 possible rows can be written.
 other='(type other (shape (record (x (vector u8)) (key u8))))'
 program "(unpack (src_rows ok) (push (vector \$entry 1) $big)
     (unpack (tag data) (load src_rows 0)
@@ -81,9 +81,9 @@ program "(unpack (src_rows ok) (push (vector \$entry 1) $big)
         (let good (borrow (item rows 0)
             (and (eq (limit (field item x)) (u32 13)) (eq (load (field item x) 5) 100)))
           (discard rows good))))))" "$entry $other"
-check 2048 2048
-reject 2047 '2048 bytes'
-run 2048 propagated
+check 1024 1024
+reject 1023 '1024 bytes'
+run 1024 propagated
 
 # Freeze, extend from a loan with a nonzero start and edit independently.
 program "(unpack (a one) (push (vector \$entry 2) $row)
@@ -146,8 +146,8 @@ reject 1024 'cannot be copied into a fixed array'
 program true '(type recursive (shape (record (rows (vector $recursive)))))'
 reject 0 'Cyclic record element layout'
 
-# A 513-byte child crosses a storage block. Its packed row uses 132
-# words. The table and input use two blocks each, plus one growth block.
+# A 513-byte child crosses a storage block. Its packed row and index use
+# 133 words. The table and input use two blocks each, plus one growth block.
 # After insertion the loan and scratch fit below that peak. Loading
 # a separate row while holding scratch raises the peak to six blocks.
 long_row='(make $entry (tag 1) (data (edit (put (fill u8 513 5) (u32 512) 99) 513)))'
@@ -167,15 +167,15 @@ for mode in loan load; do
     run "$bound" "large_$mode"
 done
 
-# Size a table using a guarded runtime limit. Check word-index overflow
-# again after incorporating the child payload.
+# An empty child keeps its guarded limit but contributes no payload words.
+# Check word-index overflow again after incorporating the child payload.
 program '(unpack (rows ok) (push (vector $entry 4)
        (make $entry (tag 1) (data (vector u8 (min used (u32 513))))))
     (let equal (borrow (item rows 0) (eq (limit (field item data)) used))
        (discard rows equal)))' "$entry"
-check 5632 5632
-reject 5631 '5632 bytes'
-run 5632 runtime_limit
+check 2048 2048
+reject 2047 '2048 bytes'
+run 2048 runtime_limit
 program '(unpack (rows ok) (push (vector $entry (u32 1073741825))
        (make $entry (tag 1) (data (vector u8 8))))
     (discard rows true))' "$entry"

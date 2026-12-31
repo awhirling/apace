@@ -76,6 +76,14 @@ The [alphabet example](../c/collections/alphabet.draft) stores 26 [rows with own
 "$work/alphabet"
 ```
 
+The [messages example](../c/collections/messages.draft) stores 99 short messages and one long one. It checks the contents and limits of the packed rows and exits successfully without printing anything.
+
+```sh
+"$p" --init compiler/c/collections/messages.draft > "$work/messages.apace"
+"$p" --heap-bytes 7168 "$work/messages.apace" "$work/messages"
+"$work/messages"
+```
+
 See [array and vector transfers](../c/collections/readme.md#move-data-between-arrays-and-vectors) for the lifetime and bounds rules.
 
 ## Entry and calls

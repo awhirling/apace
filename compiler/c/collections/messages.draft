@@ -1,0 +1,39 @@
+(apace 0)
+
+(type message
+  (shape (record (bytes (vector u8)) (sequence u32))))
+
+(fn append_short (export)
+  (contract (in (rows (vector $message)) (number u32)) (out (same rows))
+    (require (gt (limit rows) (len rows)))
+    (ensure (eq (len result) (add (len rows) (u32 1)))))
+  (body
+    (let item (make $message (bytes (edit (bytes 1 ".") 1024)) (sequence number))
+      (unpack (after ok) (push rows item) after))))
+
+(fn valid (export)
+  (contract (in (messages (slice $message))) (out bool)
+    (require (eq (len messages) (u32 100))) (ensure true))
+  (body
+    (loop (ok true) (i (range (len messages)))
+      (borrow (item messages i)
+        (next (and ok
+          (and (eq (field item sequence) i)
+          (and (eq (limit (field item bytes)) (u32 1024))
+            (if (eq i (u32 99))
+              (eq (load (field item bytes) 1023) 33)
+              (eq (load (field item bytes) 0) 46)))))))
+      (finish ok))))
+
+(fn main (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let short (loop (rows (vector $message 100)) (i (range (u32 99)))
+        (next (call append_short rows i))
+        (finish rows))
+    (let last (make $message (bytes (edit (fill u8 1024 33) 1024)) (sequence (u32 99)))
+    (unpack (full added) (push short last)
+      (let messages (freeze full)
+        (pair (if (and added (call valid messages)) 0 1) (pair src used))))))))

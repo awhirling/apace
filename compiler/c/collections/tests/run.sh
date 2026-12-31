@@ -313,4 +313,5 @@ done
 . "$dir/records.sh"
 . "$dir/rows.sh"
 . "$dir/owned-rows.sh"
+. "$dir/packed.sh"
 echo 'Dynamic collection ownership, execution and storage budgets passed.'

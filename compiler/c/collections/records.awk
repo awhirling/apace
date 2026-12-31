@@ -93,15 +93,34 @@ function same_owner(k,a,b,    i) {
 function same_value(a,b) {
     return form[a]==form[b] && (!form[a] || (type_of[a]==type_of[b] && same_owner(type_of[a],owner[a],owner[b])))
 }
+# Frozen results retain their proven storage bound across calls. A mutable
+# table leaving a factory needs room for writes the caller can still make.
+function publish_owner(id,j,o,mutable) {
+    returned_limit[id,j]=capacity[o]
+    if (mutable) escapes[o]=1
+    else if (o in birth) returned_usage[id,j]=written[o]+0
+}
+function receive_owner(id,j,o,k) {
+    capacity[o]=returned_limit[id,j]
+    if ((id SUBSEP j) in returned_usage) {
+        birth[o]=loop_id
+        written[o]=returned_usage[id,j]
+        if (row_id[k]) return blocks("u32",live_payload(o,k))
+    }
+    return blocks(k,capacity[o])
+}
 # A parameter's blocks are charged to its caller. A factory's returned
 # payloads become live in the caller after its own peak has been checked.
-function new_record(p,k,factory,    i,x) {
+function new_record(p,k,factory,    i,x,n) {
     for (i=1;i<=owned_count[k];i++) {
         x=++last_identity
         component[p,i]=x
-        if (factory=="row") capacity[x]=field_limit[slot_node[k,i]]+0
-        else if (factory) capacity[x]=returned_limit[factory,i]
-        event(2,x,factory?blocks(slot_type[k,i],capacity[x]):0,p)
+        if (factory=="row") {
+            capacity[x]=field_limit[slot_node[k,i]]+0
+            n=blocks(slot_type[k,i],capacity[x])
+        } else if (factory) n=receive_owner(factory,i,x,slot_type[k,i])
+        else n=0
+        event(2,x,n,p)
     }
 }
 function make_record(p,k,    r,i,q,name,j,v,s,t,inner,h) {

@@ -79,7 +79,7 @@ A record with a vector or owned record field moves as a unit. Construct it by mo
 
 The process profile also treats a direct frozen slice field as owned. Each independently bound collection has its own identity and budget charge. Unpack one level at a time.
 
-For a vector of owned records, `push` and `store` consume the entire incoming record. A refusal releases it and preserves the destination. The table holds the payloads together under its own identity. Replacing or truncating rows releases the old values. The table can reuse their storage. The compiler accounts for both the table and incoming owners while the transfer is in progress.
+For a vector of owned records, `push` and `store` consume the entire incoming record. A refusal releases it and preserves the destination. The process compiler packs the initialized contents of each child into the table and retains its logical limit. Replacing or truncating rows makes their space reusable. The compiler accounts for both the table and incoming owners while the transfer is in progress.
 
 Use `(borrow (row rows i) body)` for a scoped read. No child may be moved from this loan. A `load` or `at` instead creates an independent record whose children have fresh identities. The checker charges the [additional storage](../compiler/c/collections/readme.md#what-the-budget-counts) alongside the source. Frozen rows can be copied with `edit` and `extend`. This profile does not share frozen storage.
 

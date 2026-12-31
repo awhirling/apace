@@ -17,9 +17,8 @@ if [ "$1" -gt 511999999999 ]; then
     exit 2
 fi
 "$lib/apace-author" canon "$2" > "$work/source"
-# Field limits increase when a push or store supplies a larger child.
-# Repeat only when the newly discovered sizes change a row layout. Reads
-# may feed writes to other tables. Each pass rebuilds its trace from scratch.
+# A read can feed a write to another table. Repeat when a field limit or
+# a table's physical bound changes. Rebuild the trace on every pass.
 : > "$work/bounds"
 while :; do
     : > "$work/updates"
