@@ -86,6 +86,25 @@ for words in 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 1048577; do
     done
 done
 
+# Exercise each byte and word tail with an initializer chosen at runtime.
+# The final case needs a loop counter larger than one 16-bit immediate.
+echo 'Checking byte and word fills across all tails'
+printf 'Z' > "$work/input"
+for bytes in 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 \
+             48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 8192 2097201; do
+    words=$((bytes / 4))
+    sed "s/u8 1011/u8 $bytes/g;s/u32 251/u32 $words/g" "$mac/tests/fills.apace" > "$work/fill.apace"
+    compile "$compiler" "$work/fill.apace" "$work/fill.o"
+    link_mac "$work/fill"
+    awk -v n="$bytes" 'BEGIN {
+        z = "Z"
+        while (length(z) < 1024) z = z z
+        for (; n >= length(z); n -= length(z)) printf "%s", z
+        printf "%s", substr(z, 1, n)
+    }' > "$work/result"
+    expect_files fill 0 "$work/result" "$work/no-error" "$bytes bytes, $words words" < "$work/input"
+done
+
 echo 'Checking ARM64 target fixtures'
 mkdir "$work/target"
 for name in branches layout registers speed frontend exits updates aliases accumulate \

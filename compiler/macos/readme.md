@@ -59,7 +59,7 @@ An older compiler can generate different instructions. This route trusts it to b
 
 Both routes leave the assembled source, fixture objects and three signed compilers in a fresh private directory under `TMPDIR` (default `/tmp`). The build prints the directory on success and removes its own partial output on failure. The tests use a separate temporary directory.
 
-The three compiler objects match in all 166,772 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
+The three compiler objects match in all 167,848 bytes. This is a development fixed point under the [seed trust assumptions](../../bootstrap/seed/0/readme.md). The checks compare objects before host linking. The local run used Apple silicon, macOS 27.2.1, SDK 27.0 and linker 27037.1. The deployment target is 11.0. Older OS releases have not been tested.
 
 ## Compile a program on the Mac
 
@@ -111,6 +111,8 @@ Run [tests/run.sh](tests/run.sh) with a native compiler path. It checks 15 exact
 
 [Transfers](tests/transfers.apace) changes two different bytes through a borrowed parameter and keeps both results live. The test compares every output byte for 31–48 words and 1,048,577 words, including all 16 possible tail lengths. The [width checks](tests/speed.apace) also exercise nearby addresses and both sides of the loop counter’s 16-bit boundary. The [scalar reference tests](../../verification/scalar/tests/references.sh) compare the width formula and the overlap test against independent definitions on every input.
 
+[Fills](tests/fills.apace) checks a byte and a word initializer supplied at runtime. It compares every byte and word across the 32-byte boundary and all tail lengths, plus an 8 KiB buffer and a loop with more than 65,535 iterations. The [width checks](tests/speed.apace) also cover byte and word fills, zero clears and the suffix after a literal pool.
+
 [Scalar calls and literals](tests/scalars.apace) exercises a nine-parameter call with nested calls, a borrowed array and a pair. The success path also checks a computed record index and arithmetic on both sides of the 4,095 immediate limit. The remaining inputs check private contracts, overflow, underflow and which fault occurs first when both an index and an addition fail.
 
 [Control flow](tests/flow.apace) tries all 16 combinations of four boolean inputs, compares a stored boolean with a branch result and passes eight arguments to a leaf. The other inputs exercise contracts, skipped and taken faults, a changing loop state, a zero-length array and cases where a disjunction or a narrowing conversion still needs a check.
@@ -159,6 +161,7 @@ The generated inspector has the following sizes in bytes.
 | With short-circuit branches, range analysis and leaf functions | 5,080 | 4,516 | 16,860,816 |
 | With native little-endian reads | 4,932 | 4,368 | 16,860,816 |
 | With 64-byte copy loops | 4,956 | 4,392 | 16,860,816 |
+| With 32-byte fill loops | 4,980 | 4,416 | 16,860,816 |
 
 Use `wc -c "$work/inspect.o"` and `otool -l "$work/inspect.o"` after the rebuild. Each text section contains 45 inline data words. Subtract them from the word counts to obtain 3,112, 2,234, 2,232, 2,210, 1,797, 1,339, 1,084, 1,047 and 1,053 instructions. These are static counts. The 16 MiB input limit is unchanged.
 
