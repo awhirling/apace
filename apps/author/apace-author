@@ -45,7 +45,10 @@ Usage: apace-author bytes LENGTH < INPUT
        apace-author rebase BASE HEAD TASK < CHANGE
        apace-author scalar FILE TARGET [DRAFT] [--json]
        apace-author scalar FILE --all [--json]
+       apace-author scalar --accord STORE SNAPSHOT TARGET [DRAFT_SNAPSHOT] [--json]
+       apace-author scalar --accord STORE SNAPSHOT --all [--json]
        apace-author impact FILE DRAFT [--json]
+       apace-author impact --accord STORE BASE_SNAPSHOT DRAFT_SNAPSHOT [--json]
        apace-author build FILE OUTPUT
 
 Use - for one input file when stdin is free.
@@ -119,15 +122,14 @@ case ${1:-} in
             ''|*[!a-z0-9_@]*|[0-9]*) echo "Expected a label or @ID." >&2; exit 2 ;;
         esac ;;
     change) mode=e ;;
-    scalar) shift; exec "$here/../../verification/scalar/check.sh" "$@" ;;
-    reconcile)
+    scalar|impact|reconcile)
         shift
         if [ "${1:-}" = --accord ]; then
             shift
-            exec "$here/../../verification/accord/reconcile.sh" "$@"
+            exec "$here/../../verification/accord/snapshots.sh" "$command" "$@"
         fi
-        exec "$here/../../verification/scalar/reconcile.sh" "$@" ;;
-    impact) shift; exec "$here/../../verification/scalar/impact.sh" "$@" ;;
+        if [ "$command" = scalar ]; then command=check; fi
+        exec "$here/../../verification/scalar/$command.sh" "$@" ;;
     diff)
         case ${3:-} in
             --task) mode=r; version=${4:-}; required=4; option=${5:-} ;;

@@ -97,3 +97,42 @@ test ! -s "$work/out"
 grep -Fq 'Example  (16, true)  true -> false' "$work/err"
 test "$(tip)" = "$latest"
 echo 'Accord reconciliation kept the newer file layout and left the head alone.'
+
+# The same source bytes must yield the same report, even when the programs
+# are split or the check fails. Include the identifier and the witness.
+compare_report() {
+    want=$1
+    shift
+    rc=0
+    "$@" > "$work/actual" || rc=$?
+    test "$rc" = "$want"
+    cmp "$work/direct" "$work/actual"
+}
+"$a" scalar "$work/original" low_bits --json > "$work/direct"
+compare_report 0 "$a" scalar --accord "$store" "$original" low_bits --json
+"$a" scalar "$work/original" --all > "$work/direct"
+compare_report 0 "$a" scalar --accord "$store" "$original" --all
+"$a" scalar "$work/original" low_bits "$work/draft" > "$work/direct"
+compare_report 0 "$a" scalar --accord "$store" "$original" low_bits "$proposed"
+"$a" impact "$work/current" "$work/merged" --json > "$work/direct"
+compare_report 0 "$a" impact --accord "$store" "$moved" "$candidate" --json
+rc=0
+"$a" impact "$work/original" "$work/later" > "$work/direct" || rc=$?
+test "$rc" = 1
+compare_report 1 "$a" impact --accord "$store" "$original" "$wider"
+rc=0
+"$a" scalar "$work/original" low_bits "$work/later" --json > "$work/direct" || rc=$?
+test "$rc" = 1
+compare_report 1 "$a" scalar --accord "$store" "$original" low_bits "$wider" --json
+reject() {
+    if "$a" "$@" > "$work/out" 2> "$work/err"; then exit 1; fi
+    test ! -s "$work/out"
+    test -s "$work/err"
+}
+reject scalar --accord "$store" "$original" --all "$wider"
+reject scalar --accord "$store" "$latest" low_bits
+reject impact --accord "$store" "$moved" invalid
+reject impact --accord "$store" "$moved" "$intended" --other
+reject reconcile --accord "$store" "$original" "$current"
+test "$(tip)" = "$latest"
+echo 'Stored programs and local files gave the same scalar and impact reports.'

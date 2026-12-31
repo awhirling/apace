@@ -2,6 +2,18 @@
 
 The [refactor command](#prepare-a-refactor) works with snapshots in a local Accord store. A separate [planner exercise](#try-the-planner-in-a-disposable-store) connects [Apace tasks](../../apps/author/readme.md#issue-a-task-and-check-a-proposal) to a local Accord checkpoint. A reviewer can recover the original task, proposal and compared snapshots, rerun the verification and check that the saved candidate matches. **A checkpoint is still a private draft.** Accord has no protected acceptance history in the tested version.
 
+## Check stored programs
+
+Pass snapshot keys directly to the [scalar checker](../scalar/readme.md). Install `accord` on your path or set `ACCORD` to its executable. The following examples check one helper, compare it with its proposed replacement and follow the changes through their callers.
+
+```sh
+apace-author scalar --accord "$store" "$base" low_bits
+apace-author scalar --accord "$store" "$base" low_bits "$draft" --json
+apace-author impact --accord "$store" "$base" "$draft" --json
+```
+
+Use `--all` in place of the helper for a single snapshot. Accord verifies each complete snapshot before Apace checks its combined program. These checks leave the project head alone. Report identifiers describe the recovered programs and can be the same for two different file layouts. Use `accord diff` to inspect changes to the layout, ordinary files or executable flags.
+
 ## Prepare a refactor
 
 Use `apace-author reconcile --accord` to check a refactor against a newer snapshot. Both keys must name **snapshots**. The draft is a complete program file based on the original snapshot. Pass `-` for standard input. Install Accord on your path or set `ACCORD` to the executable.
@@ -19,7 +31,7 @@ candidate=$(apps/author/apace-author reconcile --accord "$store" \
 "$ACCORD" diff "$store" "$head_snapshot" "$candidate"
 ```
 
-The [command](reconcile.sh) checks the proposal against the base, reapplies it to the newer program and checks the combined result against that program, including affected callers. The usual [scalar limits](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program) apply. Accord places changed parts into the newer snapshot’s source files. Other text, ordinary files and modes stay as they were in that snapshot. Apace recovers the resulting program and checks it against the verified result before printing the snapshot key.
+The [command](snapshots.sh) checks the proposal against the base, reapplies it to the newer program and checks the combined result against that program, including affected callers. The usual [scalar limits](../scalar/readme.md#reconcile-a-refactor-with-a-newer-program) apply. Accord places changed parts into the newer snapshot’s source files. Other text, ordinary files and modes stay as they were in that snapshot. Apace recovers the resulting program and checks it against the verified result before printing the snapshot key.
 
 The command never moves a project head. Review the diff and use `--parent "$parent"` if you save a checkpoint. If another writer has advanced the head, repeat the comparison with the newer snapshot before preparing a new save.
 

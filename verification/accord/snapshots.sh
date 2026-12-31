@@ -1,0 +1,63 @@
+#!/bin/sh
+# Recover complete programs before invoking the file-based checker. Only
+# reconciliation prepares a candidate. No operation publishes a checkpoint.
+set -eu
+umask 077
+export LC_ALL=C
+usage() {
+    echo 'Usage: apace-author scalar --accord STORE SNAPSHOT TARGET [DRAFT_SNAPSHOT] [--json]' >&2
+    echo '       apace-author scalar --accord STORE SNAPSHOT --all [--json]' >&2
+    echo '       apace-author impact --accord STORE BASE_SNAPSHOT DRAFT_SNAPSHOT [--json]' >&2
+    echo '       apace-author reconcile --accord STORE BASE_SNAPSHOT HEAD_SNAPSHOT DRAFT' >&2
+    exit 2
+}
+[ "$#" -gt 0 ] || usage
+action=$1
+shift
+json=
+case $action:$# in
+    reconcile:4|impact:3|scalar:3) ;;
+    impact:4) [ "$4" = --json ] || usage; json=--json ;;
+    scalar:4) if [ "$4" = --json ]; then json=--json; fi ;;
+    scalar:5) [ "$5" = --json ] || usage; json=--json ;;
+    *) usage ;;
+esac
+ac=${ACCORD:-accord}
+if ! command -v "$ac" > /dev/null 2>&1; then
+    echo 'Install Accord on PATH or set ACCORD to the executable.' >&2
+    exit 2
+fi
+here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/apace-accord.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+store=$1
+# Leave stdin available for a reconciliation draft.
+recover() { "$ac" program "$store" "$1" < /dev/null > "$work/$2"; }
+recover "$2" base
+case $action in
+    scalar)
+        if [ "$#" = 5 ] || { [ "$#" = 4 ] && [ -z "$json" ]; }; then
+            [ "$3" != --all ] || usage
+            recover "$4" draft
+            set -- "$work/base" "$3" "$work/draft"
+        else
+            set -- "$work/base" "$3"
+        fi
+        "$here/../scalar/check.sh" "$@" ${json:+"$json"}
+        exit ;;
+    impact)
+        recover "$3" draft
+        "$here/../scalar/impact.sh" "$work/base" "$work/draft" ${json:+"$json"}
+        exit ;;
+esac
+head=$3
+recover "$head" head
+"$here/../scalar/reconcile.sh" "$work/base" "$work/head" "$4" > "$work/verified"
+result=$("$ac" apply-program "$store" "$head" "$work/verified")
+recover "$result" recovered
+if ! cmp -s "$work/verified" "$work/recovered"; then
+    echo 'The recovered program differs from the verified result.' >&2
+    exit 1
+fi
+printf '%s\n' "$result"
