@@ -20,17 +20,17 @@ work=$(mktemp -d "$(dirname "$output")/.apace-process.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 compiler/macos/build.sh assemble > "$work/base.apace"
-sed -f "$target/assemble.sed" "$work/base.apace" > "$work/wired.apace"
+sed -f "$target/assemble.sed" -f "$target/../frames.sed" "$work/base.apace" > "$work/wired.apace"
 
 # Match the complete canonical header and first definition, including both LFs.
 printf '(apace 0)\n' > "$work/prefix"
 cat compiler/process/import.apace >> "$work/prefix"
 prefix=$(apps/author/apace-author bytes 216 < "$work/prefix")
 sed "s/(let prefix (fill u8 216 0)/(let prefix $prefix/" "$target/process.apace" > "$work/target.apace"
-sort "$work/wired.apace" "$work/target.apace" > "$work/compiler.apace"
-check_product 4162ee8396d30fd290f3f52710f97f1c6504837ea50596f9fc0ecd938f09849e compiler.apace
+sort "$target/../frames.apace" "$work/wired.apace" "$work/target.apace" > "$work/compiler.apace"
+check_product 0ecb33cc1058365bba5267053bd9a3375a800d0b28351dc3296bcffa58891eb1 compiler.apace
 compile "$compiler" "$work/compiler.apace" "$work/process.o"
-check_product 0caea2acf09daa82de94db0d08e4c55eddb85b11400456a7817dfcebb14a6551 process.o || {
+check_product b7d4b183608f42e77714e6a7fcd08ec49551f03f05a634837e080765319d7bec process.o || {
     echo 'Check the process compiler source and use compiler B from the same Apace revision.' >&2
     echo 'To rebuild from a trusted older compiler, run compiler/macos/build.sh native PATH_TO_COMPILER_B and use mac2 from the result.' >&2
     exit 1

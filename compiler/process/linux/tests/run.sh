@@ -72,12 +72,14 @@ sed '/(label indirect)/s/(require true)/(require false)/' "$tmp/source" > "$tmp/
 compile "$tmp/changed"
 run 68
 
-# An uncalled function reserves two arrays before the real entry. The
+# Link the private frames with use edges without running the reserve. The
 # remaining 24,672 bytes belong to the import, application and helper.
 # Run both calls high in the frame without touching the reserved pages.
 {
     printf '(apace 0)\n'
-    cat "$p/import.apace" "$p/linux/tests/reserve.apace" "$p/linux/tests/calls.apace"
+    cat "$p/import.apace"
+    sed 's/(body /(body (use system @00000000000000000000000000000001) /' "$p/linux/tests/reserve.apace"
+    sed '/(label indirect)/s/(body /(body (use reserve @07e2d60a3d733bb53099ced1cbe05196) /' "$p/linux/tests/calls.apace"
 } > "$tmp/full"
 compile "$tmp/full"
 readelf -WS "$tmp/body.o" | grep -Eq '\.bss +NOBITS +[^ ]+ +[^ ]+ +20000000 '

@@ -25,7 +25,7 @@ Use `--init` once on a new draft. It adds the [import](import.apace), [I/O funct
 
 For generated canonical streams that already have sorted IDs and all definitions, `apace-process --canonical --check SOURCE` skips the authoring reader. Use `apace-process --canonical SOURCE NEW_EXECUTABLE` to build the executable.
 
-Both process compilers can reserve up to 512 MiB across the program’s private frames. Each value is still limited to 256 MiB. The ordinary compiler behind `apace-author check` can reject the same source at its smaller aggregate limit.
+Each value can occupy up to 256 MiB. Both process compilers reserve up to 512 MiB for the largest sum of frame sizes along any chain of `use` bindings. Sibling functions can share storage. Every binding counts, including unused bindings and functions outside the entry’s call tree. The ordinary compiler behind `apace-author check` can reject the same source at its smaller aggregate limit.
 
 ## Entry and calls
 
@@ -70,6 +70,8 @@ Indices start at zero and must be below the current record count. Check that a r
 ## Implementation and tests
 
 The [Mac](macos/readme.md) and [Linux](linux/readme.md) Apace compilers both check the exact first definition and entry shape. They generate relocatable objects and bind that one declaration to a platform call. The small [Darwin](darwin.S) and [Linux](linux.S) assembly files handle native pointers, bounded transfers and the system library calling conventions. They implement no application commands. Only one thread and one shared result buffer are supported.
+
+The [shared assembly rules](frames.sed) save the order in which the cycle check finishes functions and count slots from zero within each frame. The [layout pass](frames.apace) visits callees first. It places each function immediately above the highest end of any function it uses, then translates local slots to that base. The import is a leaf at offset zero. A caller keeps its argument temporaries and results in its own frame, which stays disjoint from all its callees until return. The [frame fixture](tests/frames.draft) exercises overlapping siblings, nested array borrows, zero initialization and a result kept across later calls.
 
 The stock B compiler retains its bounded stream behavior. It sees a constant failure value in the import body. Its checks and the scalar verifier provide no evidence of process effects. Keep effectful calls out of contracts. This experiment has no effect checker, sandbox, crash recovery guarantee or release qualification.
 

@@ -19,11 +19,13 @@ test "$status" = 3
 
 The fixture writes `OK` and returns the argument count including the program name. Run `compiler/process/macos/tests/run.sh "$b"` to check reproducibility, symbols, the adapter and rejection of ordinary programs that violate this ABI.
 
-The process compiler allows up to 512 MiB across all private frames. The limit for a single value remains 256 MiB. The [boundary test](tests/run.sh) places the live buffer above 320 MiB, links and runs at the exact limit, and checks both limits independently.
+The [shared layout](../readme.md) allows up to 512 MiB along any chain of `use` bindings. The limit for a single value remains 256 MiB. The [boundary test](tests/run.sh) places the live buffer above 320 MiB, links and runs at the exact limit, and checks both limits independently.
 
 ## What changes
 
-The [build](build.sh) starts with the pinned Mac compiler source. It [connects](assemble.sed) four [Apace helpers](process.apace), checks the assembled source and the resulting compiler object, then links a new executable. The standard build stays independent.
+The [build](build.sh) starts with the pinned Mac compiler source. It [connects](assemble.sed) four [Apace helpers](process.apace) and the [shared layout pass](../frames.apace), checks the assembled source and the resulting compiler object, then links a new executable. The standard build stays independent.
+
+The shared layout replaces the ordinary compiler’s size-based frame order. It preserves tagged register slots. A sibling call may overwrite a helper’s frame as soon as it returns, so the process compiler copies large results into the caller’s frame and emits zero fills in helpers. Only `run` can rely on fresh zeroed storage at entry.
 
 - `process_entry` requires zero input and output capacity on `run`. The source must start with the canonical header followed by the exact [system import](../import.apace). The build inserts these 216 bytes into the prefix comparison.
 - `process_adapter` replaces the stdin loop in template words 6–24. It sets the input length to zero and branches over the seven instructions of the host bridge. The compactor removes unused words. Slots 42–43 preserve the application's full byte status.

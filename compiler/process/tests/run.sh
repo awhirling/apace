@@ -84,6 +84,46 @@ status=0
 test "$status" = 2
 test ! -e "$work/unwanted"
 
+# The three 192 MiB frames fit when siblings reuse storage. Skip the large
+# fills at runtime. Smaller calls exercise fresh zeros, borrowed parameters
+# and results retained by a caller across later calls.
+"$build" --init "$dir/tests/frames.draft" > "$work/frames.apace"
+"$build" "$work/frames.apace" "$work/frames"
+"$work/frames"
+
+# The disconnected reserve almost fills the process budget. Connecting it
+# through the last permitted use must fail even though the body never calls it.
+{
+    printf '(apace 0)\n'
+    cat "$dir/import.apace"
+    sed 's/268423120/268435000/g' "$dir/linux/tests/reserve.apace"
+    awk '
+        /\(label application\)/ {
+            for (i=1; i<=253; i++) pad=pad "(use alias" i " @00000000000000000000000000000001) "
+            sub(/\(let data /, pad "(let data ")
+        }
+        {print}
+    ' "$dir/linux/tests/calls.apace"
+} > "$work/separate"
+"$build" --canonical --check "$work/separate" > /dev/null
+sed 's/(let data /(use reserve @07e2d60a3d733bb53099ced1cbe05196) (let data /' "$work/separate" > "$work/connected"
+sed 's/(let data /(use extra @00000000000000000000000000000001) (let data /' "$work/connected" > "$work/excess"
+sed '/(label reserve)/s/(body /(body (use cycle @07e2d60a3d733bb53099ced1cbe05196) /' "$work/separate" > "$work/cycle"
+sed 's/268435000/268435457/' "$work/separate" > "$work/huge"
+check_frame_error() {
+    status=0
+    "$tools/lib/compiler" < "$1" > "$work/out" 2> "$work/err" || status=$?
+    test "$status" = 1 && test ! -s "$work/out" || exit 1
+    od -An -tu1 "$work/err" | awk -v category="$2" -v detail="$3" '
+        NF { n++; ok = NF == 9 && $1 == category && $6 == detail && !$7 && !$8 && !$9 }
+        END { exit !(n == 1 && ok) }
+    '
+}
+check_frame_error "$work/connected" 4 8
+check_frame_error "$work/excess" 4 6
+check_frame_error "$work/cycle" 2 0
+check_frame_error "$work/huge" 4 8
+
 "$build" --init "$dir/tests/scratch.draft" > "$work/scratch.apace"
 "$build" "$work/scratch.apace" "$work/scratch"
 "$work/scratch"

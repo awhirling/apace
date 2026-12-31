@@ -1,0 +1,70 @@
+(apace 0)
+
+(fn produce (export)
+  (contract (in) (out (pair (array u8 8192) (array u8 8192)))
+    (require true) (ensure (eq (at (second result) 100) 92)))
+  (body (pair (fill u8 8192 71) (fill u8 8192 92))))
+
+(fn dirty (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body (let payload (fill u8 32768 123) (at payload (u32 6000)))))
+
+(fn clean (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (loop
+      (bytes (fill u8 8192 0))
+      (i (range (u32 1)))
+      (next (put bytes i 22))
+      (finish (at bytes (u32 6000))))))
+
+(fn inspect (export)
+  (contract
+    (in (data (array u8 8192)) (expected u8))
+    (out bool)
+    (require true) (ensure (eq result (eq (at data (u32 5000)) expected))))
+  (body (eq (at data (u32 5000)) expected)))
+
+(fn visit (export)
+  (contract
+    (in (data (array u8 8192)) (expected u8))
+    (out bool)
+    (require true) (ensure (eq (at data (u32 5000)) expected)))
+  (body
+    (let scratch (fill u8 8192 44)
+      (and (call inspect scratch 44) (call inspect data expected)))))
+
+(fn large_left (export)
+  (contract (in (skip bool)) (out u8) (require true) (ensure true))
+  (body (if skip 7 (at (fill u8 201326592 7) 0))))
+
+(fn large_middle (export)
+  (contract (in (skip bool)) (out u8) (require true) (ensure true))
+  (body (if skip 8 (at (fill u8 201326592 8) 0))))
+
+(fn large_right (export)
+  (contract (in (skip bool)) (out u8) (require true) (ensure true))
+  (body (if skip 9 (at (fill u8 201326592 9) 0))))
+
+(fn empty (export)
+  (contract (in) (out (array u8 0)) (require true) (ensure true))
+  (body (fill u8 0 0)))
+
+(fn main (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require (eq used (u32 0))) (ensure true))
+  (body
+    (let data (call produce)
+    (let dirt (call dirty)
+    (let fresh (call clean)
+    (let skip (eq (call io_argc) (u32 1))
+    (let good
+      (and (eq dirt 123)
+      (and (eq fresh 0)
+      (and (call visit (first data) 71)
+      (and (call inspect (second data) 92)
+           (eq (add (call large_left skip)
+                 (add (call large_middle skip) (call large_right skip))) 24)))))
+      (pair (if good 0 1) (pair (call empty) (u32 0))))))))))

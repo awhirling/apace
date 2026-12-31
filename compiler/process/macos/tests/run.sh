@@ -38,14 +38,16 @@ check_run "$work/bridge" a b c <&-
 printf 'left unread' > "$work/stream"
 check_run "$work/bridge" a b < "$work/stream"
 
-# Two idle 160 MiB frames sort ahead of the larger entry frame. Its
+# Chain two idle 160 MiB frames below the entry with use edges. Its
 # unreachable alternative reserves 192 MiB minus 108 bytes of other slots.
 # Read and write the live payload above 320 MiB without dirtying the pads.
 reserve=compiler/process/linux/tests/reserve.apace
 {
-    sed 's/268423120/83886080/g' "$reserve"
-    sed 's/268423120/83886080/g;s/@07e2/@08e2/;s/(label reserve)/(label another)/' "$reserve"
+    sed 's/268423120/83886080/g;s/(body /(body (use another @08e2d60a3d733bb53099ced1cbe05196) /' "$reserve"
+    sed 's/268423120/83886080/g;s/@07e2/@08e2/;s/(label reserve)/(label another)/
+        s/(body /(body (use tail @403ee4a2bb1f8335c21c97f7d80e0a41) /' "$reserve"
     sed '/(label entry)/{
+        s/(body /(body (use reserve @07e2d60a3d733bb53099ced1cbe05196) /
         s/(let payload /(if (eq used (u32 0)) (let payload /
         s/))$/ (pair (at (fill u8 201326484 7) (u32 42)) (pair (fill u8 0 0) (u32 0))))))/
     }' "$work/input"

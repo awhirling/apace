@@ -10,7 +10,7 @@
     s/(use emit_macho @da64000000000000000000000000001f)/& (use process_entry @e1d6c63db64fe7539a19595c04a15458)/
     s/(eq (at rhs inside) (u32 4))/(and & (call process_entry input used (at rhs input_type) (at rhs bytes_type)))/
 }
-# Keep layout, branch sizing and row validation from the pinned compiler.
+# Keep code layout, branch sizing and row validation from the pinned compiler.
 /(label emit_macho) / {
     s/(use adapter @da64000000000000000000000000001b)/(use adapter @8ac8d114e38a1308daf0bf5e6402f99e)/
     s/(use object_tail @da64000000000000000000000000001d)/(use object_tail @bde3b8b3b3763c623ef880fb2ac595e9)/
@@ -22,3 +22,13 @@
 /(label page_flags) /s/16385/32769/g
 /(label page_map) /s/16385/32769/g
 /(label allocate) /s/16385/32769/g
+
+# Shared process frames replace the ordinary size-based frame order.
+/(label compile) / {
+    s/(let placement (call relocate (first (second (first (second slotspass)))) (first (second (second (second slotspass)))) nodes roles defns defined (second (first (first (second slotspass)))) link ends) (let places (first placement)/(let places (first (second (first (second slotspass))))/
+    s/) (let message (call diagnostic (first slotspass))/ (let message (call diagnostic (first slotspass))/
+    # A sibling can overwrite the previous callee after its return.
+    s/(let shared (if write_here (u32 0) (if (eq (at roles alias_node) 82) (at progress alias_node) (if (le (u32 1024) item_words) (call borrow_result i parent callers roles kinds link) (u32 0))))/(let shared (u32 0)/
+    # Only run is guaranteed a fresh zeroed frame.
+    s/(call initial_count i dest entry callers up roles kinds ends val starts places)/(if (eq fn_now entry) & (at val (add i (u32 3))))/
+}

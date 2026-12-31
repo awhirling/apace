@@ -29,7 +29,7 @@ test "$status" -eq 217
 
 The example checks the argument count twice, directly and through a helper, then returns 217. Closing stdin exercises startup without a stream read. Run only trusted programs. The process has the authority of its host.
 
-The Linux process compiler allows up to 512 MiB across all private frames. Each individual value still has B’s 256 MiB limit. The compiler reserves only the space required by the program. The [boundary test](tests/run.sh) places the entry and helper at the top of a 512 MiB frame area and checks both limits independently.
+The [shared layout](../readme.md) allows up to 512 MiB along any chain of `use` bindings. Each individual value still has B’s 256 MiB limit. The compiler reserves only the space required by the program. The [boundary test](tests/run.sh) places the entry and helper at the top of a 512 MiB frame area and checks both limits independently.
 
 ## Object layout
 
@@ -48,4 +48,4 @@ The [Apace object writer](object.apace) keeps B's private calls and fault branch
 
 The platform's `main` saves the arguments and enters `body`. This entry saves the frame register, initializes the input count to zero, calls `run`, rejects a nonzero output count with exit 66 and returns the full byte status. It never opens or reads a stream.
 
-The bridge loads five unsigned words from frame bytes 0–19 and the borrowed array address from bytes 20–23. It aligns the stack at either call depth, calls `host`, restores the private stack and stores the returned word at byte 24. A `R_X86_64_PLT32` relocation resolves the call. A `R_X86_64_32` relocation sets the frame register to the start of the zero-filled `.bss` section. Use the ordinary non-PIE link layout so the entire frame area fits below 4 GiB. As in B, a process uses one private frame per function and cannot reenter the program.
+The bridge loads five unsigned words from frame bytes 0–19 and the borrowed array address from bytes 20–23. It aligns the stack at either call depth, calls `host`, restores the private stack and stores the returned word at byte 24. A `R_X86_64_PLT32` relocation resolves the call. A `R_X86_64_32` relocation sets the frame register to the start of the zero-filled `.bss` section. Use the ordinary non-PIE link layout so the entire frame area fits below 4 GiB. Each function has a fixed frame. Functions that cannot be active together can overlap. A process cannot reenter the program.
