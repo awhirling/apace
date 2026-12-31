@@ -19,6 +19,8 @@ test "$status" = 3
 
 The fixture writes `OK` and returns the argument count including the program name. Run `compiler/process/macos/tests/run.sh "$b"` to check reproducibility, symbols, the adapter and rejection of ordinary programs that violate this ABI.
 
+The process compiler allows up to 512 MiB across all private frames. The limit for a single value remains 256 MiB. The [boundary test](tests/run.sh) places the live buffer above 320 MiB, links and runs at the exact limit, and checks both limits independently.
+
 ## What changes
 
 The [build](build.sh) starts with the pinned Mac compiler source. It [connects](assemble.sed) four [Apace helpers](process.apace), checks the assembled source and the resulting compiler object, then links a new executable. The standard build stays independent.

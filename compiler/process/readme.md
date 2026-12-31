@@ -22,6 +22,8 @@ cmp readme.md "$work/out"
 
 Use `--init` once on a new draft. It adds the [import](import.apace), [I/O functions](io.apace) and [file metadata](stat.apace) before resolving names and assigning IDs. Keep the resulting source, including the library IDs. Use [apace-author](../../apps/author/readme.md) for subsequent edits. For generated canonical streams that already have sorted IDs and all definitions, `"$p" --canonical SOURCE NEW_EXECUTABLE` goes directly to the target compiler.
 
+Both process compilers can reserve up to 512 MiB across the program’s private frames. Each value is still limited to 256 MiB. For a large program, validate the complete draft with `apace-process`. The ordinary compiler behind `apace-author check` can reject the same source at its smaller aggregate limit.
+
 ## Entry and calls
 
 Keep the ordinary `run` signature with both array lengths zero. Input is empty, even on a pipe. Return a byte exit status and a zero output count. The process writes only when called explicitly. Check for errors after each operation. A later fault or failed contract cannot undo a file operation or retract bytes.

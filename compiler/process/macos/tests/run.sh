@@ -27,14 +27,54 @@ codesign --verify --strict "$work/bridge"
 printf 'OK' > "$work/expected"
 check_run() {
     status=0
-    "$work/bridge" "$@" > "$work/out" 2> "$work/err" || status=$?
+    exe=$1
+    shift
+    "$exe" "$@" > "$work/out" 2> "$work/err" || status=$?
     test "$status" = "$(($# + 1))" || fail "Unexpected exit status $status"
     cmp "$work/out" "$work/expected"
     cmp "$work/err" /dev/null
 }
-check_run a b c <&-
+check_run "$work/bridge" a b c <&-
 printf 'left unread' > "$work/stream"
-check_run a b < "$work/stream"
+check_run "$work/bridge" a b < "$work/stream"
+
+# Two idle 160 MiB frames sort ahead of the larger entry frame. Its
+# unreachable alternative reserves 192 MiB minus 108 bytes of other slots.
+# Read and write the live payload above 320 MiB without dirtying the pads.
+reserve=compiler/process/linux/tests/reserve.apace
+{
+    sed 's/268423120/83886080/g' "$reserve"
+    sed 's/268423120/83886080/g;s/@07e2/@08e2/;s/(label reserve)/(label another)/' "$reserve"
+    sed '/(label entry)/{
+        s/(let payload /(if (eq used (u32 0)) (let payload /
+        s/))$/ (pair (at (fill u8 201326484 7) (u32 42)) (pair (fill u8 0 0) (u32 0))))))/
+    }' "$work/input"
+} | sort > "$work/full"
+compile "$work/process" "$work/full" "$work/full.o"
+otool -l "$work/full.o" | awk '
+    $1 == "sectname" { bss = $2 == "__bss" }
+    bss && $1 == "size" && $2 == "0x0000000020000000" { ok = 1 }
+    END { exit !ok }
+'
+xcrun clang -arch arm64 -mmacosx-version-min=11.0 -Wl,-adhoc_codesign \
+    "$work/full.o" compiler/process/darwin.S -o "$work/full-bin"
+check_run "$work/full-bin" a b c d <&-
+
+# A 256 MiB value fits when the other frames are small.
+sed 's/201326484/268435456/;s/83886080/8192/g' "$work/full" > "$work/changed"
+compile "$work/process" "$work/changed" "$work/value.o"
+
+# Cross each limit independently by one byte.
+for edit in 's/201326484/201326485/' 's/201326484/268435457/;s/83886080/8192/g'; do
+    sed "$edit" "$work/full" > "$work/changed"
+    status=0
+    "$work/process" < "$work/changed" > "$work/out" 2> "$work/err" || status=$?
+    test "$status" -eq 1 && test ! -s "$work/out" || fail "Expected frame rejection for $edit"
+    od -An -tu1 "$work/err" | awk '
+        NF { rows++; ok = NF == 9 && $1 == 4 && $6 == 8 && $7 == 0 && $8 == 0 && $9 == 0 }
+        END { exit !(rows == 1 && ok) }
+    '
+done
 
 # These are valid ordinary programs, but each violates the process ABI.
 reject() {
