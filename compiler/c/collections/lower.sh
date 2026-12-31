@@ -18,7 +18,7 @@ if [ "$1" -gt 511999999999 ]; then
 fi
 "$lib/apace-author" canon "$2" > "$work/source"
 awk -v trace="$work/events" -v locations="$work/sites" -v budget="$1" \
-    -f "$lib/forms.awk" -f "$lib/lower.awk" "$lib/library.apace" "$lib/runtime.apace" "$work/source" > "$work/definitions"
+    -f "$lib/forms.awk" -f "$lib/records.awk" -f "$lib/lower.awk" "$lib/library.apace" "$lib/runtime.apace" "$work/source" > "$work/definitions"
 if [ "$(wc -c < "$work/events")" -gt 1048576 ]; then
     echo 'Collection check exceeds 1 MiB of ownership events.' >&2
     exit 1
@@ -47,10 +47,10 @@ if [ "$rc" != 0 ] || [ "$1" != 0 ]; then
     case $1 in
         2) reason="Needs up to $bytes bytes of vector storage, above the $limit byte budget." ;;
         3) reason='Owner was already moved or discarded.' ;;
-        4) reason='Return or discard the live vector on every path.' ;;
+        4) reason='Return or discard the live owner on every path.' ;;
         5) reason='The branches or loop steps leave different owners live.' ;;
-        6) reason='Cannot move or modify a borrowed vector.' ;;
-        7) reason='Too many simultaneous vectors. The process supports 16.' ;;
+        6) reason='Cannot move or modify a borrowed vector or slice.' ;;
+        7) reason='Too many simultaneous collection owners. The process supports 16.' ;;
         *) reason='Invalid ownership trace.' ;;
     esac
     echo "$site: $reason" >&2

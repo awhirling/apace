@@ -1,0 +1,52 @@
+(apace 0)
+
+(type line
+  (shape (record
+    (separator u8)
+    (data (vector u8))
+    (positions (vector u32))
+    (keys (slice u8)))))
+
+(fn empty_line (export)
+  (contract
+    (in) (out $line)
+    (require true)
+    (ensure (eq (len (field result data)) (u32 0))))
+  (body
+    (make $line
+      (separator 10)
+      (data (vector u8 3))
+      (positions (vector u32 3))
+      (keys (freeze (edit (bytes 3 "abc") 3))))))
+
+(fn append_one (export)
+  (contract
+    (in (row $line) (i u32))
+    (out (same row))
+    (require (and (gt (len (field row keys)) i)
+      (and (gt (limit (field row data)) (len (field row data)))
+           (gt (limit (field row positions)) (len (field row positions))))))
+    (ensure (and (eq (field result separator) (field row separator))
+                 (eq (len (field result data)) (add (len (field row data)) (u32 1))))))
+  (body
+    (let value (at (field row keys) i)
+      (unpack (separator data positions keys) row
+        (unpack (x added) (push data value)
+        (unpack (y marked) (push positions i)
+          (make $line (separator separator) (data x) (positions y) (keys keys))))))))
+
+(fn entry (export run)
+  (contract
+    (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true) (ensure true))
+  (body
+    (let row
+      (loop (state (call empty_line)) (i (range (u32 3)))
+        (next (call append_one state i))
+        (finish state))
+    (let block (fill u8 8192 0)
+    (let text (borrow (part (field row data) 0 3) (copy block 0 part))
+    (let ok (and (eq (load (field row positions) 2) (u32 2))
+                 (call io_write (u32 1) (put text 3 (field row separator)) (u32 4)))
+      (discard row (pair (if ok 0 1) (pair src used)))))))))

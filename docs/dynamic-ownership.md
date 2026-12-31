@@ -2,7 +2,7 @@
 
 Design draft extending [regions and loans](memory.md) for the general language. The [worked cases](environment-examples.md) use one growing sequence on two hosts. These forms are outside [revision B](bootstrap-stages.md#the-first-compiler-revision).
 
-The [process compiler implements a subset](../compiler/c/collections/readme.md) on both hosts. It checks scalar vectors, [private calls with multiple owners](../compiler/c/collections/readme.md#functions-and-control-flow), loans, frozen slices and a bound on live payload storage. The rest of this document describes the proposed general semantics.
+The [process compiler implements a subset](../compiler/c/collections/readme.md) on both hosts. It checks scalar vectors, [records with owned fields](../compiler/c/collections/readme.md#own-collections-in-a-record), [private calls with multiple owners](../compiler/c/collections/readme.md#functions-and-control-flow), loans, frozen slices and a bound on live payload storage. The rest of this document describes the proposed general semantics.
 
 **Build with one writer. Publish an immutable value. Reclaim storage when nothing can observe it.**
 
@@ -69,15 +69,21 @@ Use the [existing structural check](memory.md#checking-a-body). Give each constr
 - **Reads.** Keep the entire owner read-only for the duration of any loan. Even a failed push, a zero-length extension or a move into another function would consume it. Read any data needed from the owner before moving it. A view cannot become a slice by changing its type.
 - **Control flow.** Check every arm. A common continuation must have the same remaining owners, loans and identities in corresponding linear positions. Vector lengths and contents may differ. Consume independently created owners inside their respective branches before joining on ordinary values. A loop can carry a vector through `next`. Every `stop` and `finish` must discharge or return it, including on the empty path.
 - **Parallel work.** Share immutable inputs. One arm may move a vector only if the other arm has no use for it. To build in parallel, use separate owners and combine the results in a specified order. No race for a last free element can affect a pure result.
-- **Escape.** Only local bindings, linear pairs, loop state and private calls can carry a vector. Reject it in an ordinary record, option, exported signature, saved continuation, message or committed service state. No move, loan or owner survives a suspension. Ordinary frozen results may survive any of these boundaries.
+- **Escape.** Local bindings, linear pairs, linear records, loop state and private calls can carry a vector. Reject it in an ordinary record, option, exported signature, saved continuation, message or committed service state. No move, loan or owner survives a suspension. Ordinary frozen results may survive any of these boundaries.
 
 Keep `split` and `join` on fixed buffers. Splitting a growing sequence would need a rule for ownership of its unused allowance and for relocation while a sibling is live. Use independent vectors or an existing fixed region when disjoint writers are needed.
 
+### Records with owned fields
+
+A record with a direct vector field moves as a unit. Construct it by moving each owner into its named position. Read fields through the live binding or consume the whole record with `unpack` to recover independent owners. A loan on a field keeps the containing record live. Discarding the record releases every owned allocation.
+
+The process profile also treats a direct frozen slice field as owned. Each field has a separate allocation identity and budget charge. This profile excludes nested owners and shared frozen storage.
+
 ### Private calls and guarantees
 
-A private helper that receives a vector input returns it exactly once in a `(same name)` position, alone or inside a pair. Enforce this on every normal path, including a refusal. A helper that creates its own vector can return its frozen contents. It cannot substitute its new owner for an input. As with buffers, establish that each moved owner is independent of the other owners and every view passed to the call.
+A private helper that receives a vector or owned record input returns it exactly once in a `(same name)` position, alone or inside a pair. Enforce this on every normal path, including a refusal. A helper that creates its own vector can return its frozen contents. It cannot substitute its new owner for an input. As with buffers, establish that each moved owner is independent of the other owners and every view passed to the call.
 
-`same` preserves a vector's identity, element type and limit. Its length and contents can change. For fixed buffers, `same` continues to preserve the full extent. Include the kind of owner and the input-to-result mapping in [protected signatures](types.md#changing-a-type).
+`same` preserves a vector's identity, element type and limit. Its length and contents can change. For an owned record, `same` preserves each field’s allocation identity in its original position. For fixed buffers, `same` continues to preserve the full extent. Include the kind of owner and the input-to-result mapping in [protected signatures](types.md#changing-a-type).
 
 In specifications, read `len`, `limit` and `load` on logical vector snapshots. Input names denote entry contents. A projected owner in `result` denotes the returned contents. Specification projections create no executable alias. Constructors, moves, writes, freezing and discards are unavailable in formulas.
 

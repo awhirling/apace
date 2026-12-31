@@ -11,11 +11,11 @@ For example, a reader can take a `(slice u8)` and return one of three answers. I
 | Kind | Forms | Where they can go |
 |---|---|---|
 | Ordinary values | `bool`, fixed integers, [declared types and their applications](generics.md#identity-and-substitution), `(pair A B)`, `(option T)`, `(array T N)`, `(slice T)` and protocol values | Inputs, results, fields, elements, loop state, saved values and messages |
-| Exclusive access | `(buffer T)`, [`(vector T)`](dynamic-ownership.md#a-growable-owner) and pairs containing owners | Local moves, loop state and [private calls](memory.md#private-calls-and-contracts) with an explicit return path |
+| Exclusive access | `(buffer T)`, [`(vector T)`](dynamic-ownership.md#a-growable-owner), pairs containing owners and [records with owned fields](dynamic-ownership.md#records-with-owned-fields) | Local moves, loop state and [private calls](memory.md#private-calls-and-contracts) with an explicit return path |
 | Read access | `(view T)` | A scoped borrow or private input |
 | Mathematical integers | Exact arithmetic in [specifications](#specifications-and-evidence) | Local calculations, comparisons and specification signatures |
 
-All components of an ordinary value must themselves be ordinary. A pair carrying an owner is linear. A view cannot go into any pair. `(same dst)` names a particular incoming owner in a private result signature. Slots, live capabilities, definition IDs and control transfers are never first-class values here.
+All components of an ordinary value must themselves be ordinary. A pair or record carrying an owner is linear. A view cannot go into either. `(same dst)` names a particular incoming owner in a private result signature. Slots, live capabilities, definition IDs and control transfers are never first-class values here.
 
 Every ordinary value has a finite construction. Array lengths are `u32` constants. Slice lengths are `u32` values. Types built without inductive data have finite domains. A [recursive variant](recursion.md#finite-recursive-values) can admit arbitrarily deep finite trees. Its domain and the domains of types containing it can be infinite.
 
@@ -27,9 +27,11 @@ Add one definition kind to the [source snapshot](graph.md#text-in-git). In the g
 Definition = (type Id (label Name) (shape [ Parameters ] Shape))
 Shape      = (record Field { Field }) | Variant | (inductive Variant)
 Variant    = (variant Arm { Arm })
-Field      = (Name T)
+Field      = (Name T) | (Name (vector T))
 Arm        = (Name [ T ])
 ```
+
+A vector field makes the record linear. The [budgeted process profile](../compiler/c/collections/readme.md#own-collections-in-a-record) also treats a direct frozen slice field as owned. It supports `u8`, `u32` and `bool` elements and requires `unpack` to move the individual fields.
 
 A type has two editable parts, `label` and `shape`. Types, functions and specifications share one ID namespace. An ID can never switch between `fn`, `type` and `spec`. Collect all declarations before checking references, including unused definitions. For [generic types](generics.md#declaring-and-using-parameters), `Parameters` binds ordinary types in the shape. Refer to a declared type by bare ID at arity zero or `(of Id T ...)` with all its arguments. A `use` target must be a function. A missing ID, a wrong kind or a repeated field or tag within a shape is an error.
 
@@ -46,7 +48,7 @@ All shapes are transparent. An exported signature exposes the declarations it re
 | Expression | Rule |
 |---|---|
 | `(make Reference (f a) (g b))` | Supply every field of this record exactly once in declaration order. Evaluate each value against its declared type, left to right. |
-| `(field r f)` | Evaluate the whole record once. Select its declared field `f`. |
+| `(field r f)` | Evaluate an ordinary record once and select field `f`. Read an owned record through a live binding. Use a collection operation to read an owned field. |
 | `(tag Reference empty)`, `(tag Reference found v)` | Select a tag of that variant. Supply exactly the declared payload, if any. Use a record for several fields. |
 | `(match e (empty a) ((found x) b))` | Evaluate the variant once. Run exactly the matching arm. Bind the payload only inside its arm. |
 

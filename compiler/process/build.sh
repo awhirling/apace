@@ -24,7 +24,7 @@ APACE_AUTHOR_BUILD="$work" "$here/../../apps/author/build.sh" "$1" >&2
 collections="$here/../c/collections"
 APACE_AUTHOR_BUILD="$work" "$here/../../apps/author/apace-author" build \
     "$collections/check.apace" "$out/lib/check-collections"
-cp "$collections/lower.sh" "$collections/lower.awk" "$collections/runtime.apace" \
+cp "$collections/lower.sh" "$collections/lower.awk" "$collections/records.awk" "$collections/runtime.apace" \
     "$here/../../apps/author/forms.awk" "$here/../../apps/author/declarations.awk" "$out/lib/"
 cp "$work/author" "$work/specialize" "$work/byte-expand" "$work/byte-compact" "$work/byte-origin" \
     "$work/project" "$here/../../apps/author/apace-author" "$here/../../apps/author/diagnose.awk" \

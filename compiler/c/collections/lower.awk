@@ -58,14 +58,15 @@ function inherit(p,q) {
 # position retains the original allocation identity and element type.
 function append_owner(p,id,k,    j) {
     j=++count_owner[p]
-    if (j>16) error_at(p,"At most 16 vector owners can be returned together.")
+    if (j>16) error_at(p,"At most 16 owners can be returned together.")
     form[p]="owners"; group[p]=p
     origin[p,j]=id; element_of[p,j]=k
 }
 function same_group(a,b,    i) {
     a=group[a]; b=group[b]
     if (count_owner[a]!=count_owner[b]) return 0
-    for (i=1;i<=count_owner[a];i++) if (origin[a,i]!=origin[b,i]) return 0
+    for (i=1;i<=count_owner[a];i++)
+        if (element_of[a,i]!=element_of[b,i] || !same_owner(element_of[a,i],origin[a,i],origin[b,i])) return 0
     return 1
 }
 function bind(p,kind,k,id,    name) {
@@ -73,10 +74,13 @@ function bind(p,kind,k,id,    name) {
     if (name !~ /^[a-z_][a-z_0-9]*$/ || active[name]) error_at(p,"Expected a fresh binding.")
     active[name]=p
     mark(p,kind,k,id)
-    if (kind=="vector" || kind=="slice") event(3,id,p,p)
+    if (kind=="record") shape[p]=record_type[k]
+    if (kind=="slice" && loop_id) local_slice[loop_id,++slice_count[loop_id]]=p
+    if (linear(p) || kind=="slice") transfer(3,k,id,p,p)
 }
 function leave(p) {
-    if (form[p]=="vector") event(10,owner[p],p,p)
+    if (linear(p) || form[p]=="slice") transfer(10,type_of[p],owner[p],p,p)
+    if (form[p]=="slice" && loop_id) slice_count[loop_id]--
     delete active[atom[p]]
 }
 function scalar(p,    s) {
@@ -94,18 +98,19 @@ function encode(s,k) {
     return "(as u32 " s ")"
 }
 function read_binding(p,    b) {
-    b=active[atom[p]]
-    if (!form[b]) error_at(p,"Expected a collection binding.")
-    if (form[b]!="loan") event(5,owner[b],b,p)
+    b=reference(p)
+    if (!form[b] || form[b]=="record") error_at(p,"Expected a collection binding or field.")
+    if (form[b]!="loan") event(5,owner[b],binding_of(b),p)
     return b
 }
 function consume(p,    s) {
     s=expression(p)
-    if (form[p]!="vector") error_at(p,"Expected an owned vector.")
+    if (!linear(p)) error_at(p,"Expected an owned vector or record.")
     return s
 }
 # Literal or saturated dynamic limits give a tighter upper bound. Unknown
 # input is safe too, but may need a larger budget than the caller issued.
+function length_key(b) { return form[b]=="slice" ? "slice:" owner[b] : "len:" b }
 function ceiling(p,    q,a,b) {
     if (!arity[p]) {
         if (atom[p] ~ /^(0|[1-9][0-9]*)$/ && atom[p]+0<=4294967295) return atom[p]+0
@@ -119,13 +124,15 @@ function ceiling(p,    q,a,b) {
     if (head(p)=="u32" && arity[p]==2 && item(p,2) ~ /^(0|[1-9][0-9]*)$/ && item(p,2)+0<=4294967295)
         return item(p,2)+0
     if ((head(p)=="len" || head(p)=="limit") && arity[p]==2) {
-        if (arity[child[p,2]]) {
+        q=reference(child[p,2])
+        if (!q && arity[child[p,2]]) {
             q=child[p,2]
             track_array(q,q)
-        } else q=active[item(p,2)]
+        }
         a=(form[q] && (owner[q] in capacity))?capacity[owner[q]]:4294967295
         if ((q in extent) && extent[q]<a) a=extent[q]
-        if (head(p)=="len" && (("len:" q) in upper) && upper["len:" q]<a) a=upper["len:" q]
+        b=length_key(q)
+        if (head(p)=="len" && (b in upper) && upper[b]<a) a=upper[b]
         return a
     }
     return 4294967295
@@ -134,9 +141,9 @@ function ceiling(p,    q,a,b) {
 # Do not carry a bound on a vector's current length through mutations.
 function narrow(p,rhs,strict,    b,n) {
     if (head(p)=="len" && arity[p]==2) {
-        b=active[item(p,2)]
+        b=reference(child[p,2])
         if (!sequence[b] && form[b]!="slice" && form[b]!="loan") return
-        b="len:" b
+        b=length_key(b)
     } else if (arity[p] || !(b=active[atom[p]]) || form[b]) return
     n=ceiling(rhs)
     if (strict && n>0) n--
@@ -172,7 +179,7 @@ function construct(p,    n,k,s,b,init,a,src) {
     expect(p,3)
     n=child[p,3]
     if (head(p)=="edit") {
-        a=child[p,2]; b=active[atom[a]]
+        a=child[p,2]; b=reference(a)
         if (form[b]) k=type_of[b]
         else {
             track_array(a,a)
@@ -191,11 +198,11 @@ function construct(p,    n,k,s,b,init,a,src) {
     return invoke("cv_edited",append_array(p,init,src,k,1))
 }
 function append_sequence(p,v,b,k,    r) {
-    r=active[atom[b]]
+    r=reference(b)
     if (form[r]) {
         read_binding(b)
         if (type_of[r]!=k || form[r]=="vector") error_at(b,"Expected a slice or loan of the same element type.")
-        return invoke("cv_extend",v " " atom[b] " " wide(k))
+        return invoke("cv_extend",v " " render(b) " " wide(k))
     }
     return append_array(p,v,scalar(b),k,0)
 }
@@ -215,20 +222,22 @@ function inspect(p,op,    a,b,k,s) {
     if (op=="len" || op=="limit") {
         expect(p,2)
         if (op=="limit" && form[b]!="vector") error_at(a,"Only a vector has a limit.")
-        return "(field " atom[a] " " (op=="len"?"size":"limit") ")"
+        return "(field " render(a) " " (op=="len"?"size":"limit") ")"
     }
     expect(p,3)
     if ((op=="load")!=(form[b]=="vector")) error_at(p,"Use load on a vector and at on a read-only sequence.")
-    if (form[b]!="loan") event(15,owner[b],b,a)
+    if (form[b]!="loan") event(15,owner[b],binding_of(b),a)
     s=index_arg(child[p,3])
-    if (form[b]!="loan") event(16,owner[b],b,a)
-    s=invoke("cv_load",atom[a] " " s " " wide(k))
+    if (form[b]!="loan") event(16,owner[b],binding_of(b),a)
+    s=invoke("cv_load",render(a) " " s " " wide(k))
     return k=="bool"?"(gt " s " (u32 0))":(k=="u8"?"(convert u8 " s ")":s)
 }
 function mutation(p,op,    a,b,v,k,s,t) {
     expect(p,op=="store"?4:op=="freeze"?2:3)
     a=child[p,2]; b=child[p,3]
-    v=consume(a); k=type_of[a]
+    v=expression(a); k=type_of[a]
+    if (op=="discard" && form[a]=="record") return discard_record(p,a,v,b)
+    if (form[a]!="vector") error_at(a,"Expected an owned vector.")
     inherit(p,a)
     if (op=="freeze") { form[p]="slice"; return v }
     if (op=="discard") {
@@ -293,17 +302,31 @@ function copy_slice(p,    dst,start,src,b,k,pos,span,j,x,load) {
     if (form[b]=="vector") error_at(src,"Borrow or freeze the vector before copying.")
     if (k=="bool") error_at(src,"Fixed arrays hold bytes or words.")
     pos="cv_pos" p; span="cv_span" p; j="cv_i" p; x="cv_out" p
-    load=invoke("cv_load",atom[src] " " j " " wide(k))
+    load=invoke("cv_load",render(src) " " j " " wide(k))
     if (k=="u8") load="(convert u8 " load ")"
-    return "(let " pos " " start " (let " span " (view " atom[dst] " " pos " (field " atom[src] " size)) " \
+    return "(let " pos " " start " (let " span " (view " atom[dst] " " pos " (field " render(src) " size)) " \
         "(loop (" x " " atom[dst] ") (" j " (range (len " span "))) " \
         "(next (put " x " (add " pos " " j ") " load ")) (finish " x "))))"
 }
-function let_expr(p,    a,b,c,s,t,k,tmp) {
+# Frozen bindings release their allocation unless ownership was transferred.
+# leave still checks every path, including early exits and empty loops.
+function release_after(a,t,site,    tmp) {
+    tmp="cv_value" site "_" a
+    return "(let " tmp " " t " (let cv_drop" site "_" a " " invoke("cv_release",atom[a]) " " tmp "))"
+}
+function close_binding(a,t) {
+    if (form[a]=="slice" && !moved[a]) {
+        event(4,owner[a],a,a); event(6,owner[a],0,a)
+        if (!released_at_step[a]) t=release_after(a,t,a)
+    }
+    leave(a)
+    return t
+}
+function let_expr(p,    a,b,c,s,t,k) {
     expect(p,4)
     a=child[p,2]; b=child[p,3]; c=child[p,4]
     s=expression(b); k=form[b]
-    if (k=="owners") error_at(b,"Use unpack to bind all returned vectors.")
+    if (k=="owners") error_at(b,"Use unpack to bind all returned owners.")
     if (k=="pair") error_at(b,"Use unpack to bind both the successor and its success flag.")
     if (!k) {
         track_array(a,b)
@@ -311,29 +334,25 @@ function let_expr(p,    a,b,c,s,t,k,tmp) {
     }
     bind(a,k,type_of[b],owner[b])
     t=expression(c); inherit(p,c)
-    if (k=="slice" && !(form[c]=="slice" && owner[c]==owner[b])) {
-        tmp="cv_value" p
-        event(4,owner[b],a,a); event(6,owner[b],0,a)
-        t="(let " tmp " " t " (let cv_drop" p " " invoke("cv_release",atom[a]) " " tmp "))"
-    }
-    leave(a)
+    t=close_binding(a,t)
     return "(let " atom[a] " " s " " t ")"
 }
 function unpack(p,    names,init,c,s,t,tmp,g,n,i,b,path,open,close_lets) {
     expect(p,4)
     names=child[p,2]; init=child[p,3]; c=child[p,4]
     s=expression(init)
+    if (form[init]=="record") return unpack_record(p,init,s)
     g=group[init]
     if (form[init]=="owners") n=count_owner[g]
     else if (form[init]=="pair") n=2
-    else error_at(init,"Expected vector successors or a vector and a success flag.")
+    else error_at(init,"Expected an owned record, multiple owners or an owner and a success flag.")
     if (arity[names]!=n) error_at(names,"Bind exactly " n " results in unpack.")
     tmp="cv_pair" p
     open="(let " tmp " " s " "; close_lets=")"; path=tmp
     for (i=1;i<=n;i++) {
         b=child[names,i]
-        if (g) bind(b,"vector",element_of[g,i],origin[g,i])
-        else if (i==1) bind(b,"vector",type_of[init],owner[init])
+        if (g) bind(b,owner_kind(element_of[g,i]),element_of[g,i],origin[g,i])
+        else if (i==1) bind(b,owner_kind(type_of[init]),type_of[init],owner[init])
         else bind(b,"","",0)
         open=open "(let " atom[b] " " (i<n?"(first " path ")":path) " "
         path="(second " path ")"
@@ -347,15 +366,15 @@ function loan(p,    args,a,b,src,s,count,c,t) {
     expect(p,3); args=child[p,2]; expect(args,4)
     a=child[args,1]; b=child[args,2]; src=read_binding(b)
     if (form[src]!="vector") error_at(b,"Borrow from an owned vector.")
-    event(15,owner[src],src,b)
+    event(15,owner[src],binding_of(src),b)
     s=index_arg(child[args,3]); count=index_arg(child[args,4])
     bind(a,"loan",type_of[src],owner[src])
     c=child[p,3]; t=expression(c); inherit(p,c)
-    leave(a); event(16,owner[src],src,b)
-    return "(let " atom[a] " " invoke("cv_borrow",atom[b] " " s " " count) " " t ")"
+    leave(a); event(16,owner[src],binding_of(src),b)
+    return "(let " atom[a] " " invoke("cv_borrow",render(b) " " s " " count) " " t ")"
 }
 function agree(p,a,b) {
-    if (form[a]!=form[b] || (form[a] && (owner[a]!=owner[b] || type_of[a]!=type_of[b])))
+    if (!same_value(a,b))
         error_at(p,"Branches must return the same owner and type.")
     if (form[a]=="owners" && !same_group(a,b)) error_at(p,"Branches must return the same owners in order.")
     inherit(p,a)
@@ -400,7 +419,7 @@ function loop_expr(p,    st,b,range_node,idx,init,start,n,step,finish,body,resul
     st=child[p,2]; range_node=child[p,3]; expect(st,2); expect(range_node,2)
     b=child[st,1]; init=child[st,2]; idx=child[range_node,1]
     start=expression(init)
-    if (form[init] && form[init]!="vector") error_at(init,"A loop carries one vector or ordinary data.")
+    if (form[init] && !linear(init)) error_at(init,"A loop carries one vector, one record or ordinary data.")
     n=scalar(child[range_node,2])
     prior=loop_id; loop_id=p; loop_binding[p]=b
     bind(b,form[init],type_of[init],owner[init]); bind(idx,"","",0)
@@ -416,22 +435,31 @@ function loop_expr(p,    st,b,range_node,idx,init,start,n,step,finish,body,resul
     if (has_stop[p]) event(13,0,0,finish)
     result=expression(child[finish,2]); inherit(p,child[finish,2])
     if (has_stop[p]) {
-        if (form[p]!=form[init] || (form[p] && owner[p]!=owner[init]))
+        if (!same_value(p,init))
             error_at(p,"An early exit and finish must return the same owner.")
-        if (form[p]) event(3,owner[p],b,finish)
+        if (form[p]) transfer(3,type_of[p],owner[p],b,finish)
         event(14,0,0,finish)
-        if (form[p]) event(4,owner[p],b,finish)
+        if (form[p]) transfer(4,type_of[p],owner[p],b,finish)
     }
     leave(b); loop_id=prior
     return "(loop (" atom[b] " " start ") (" atom[idx] " " n ") " body " (finish " result "))"
 }
-function exit_step(p,op,    b,s,a) {
+function exit_step(p,op,    b,s,a,i,x) {
     if (!loop_id) error_at(p,"Expected a loop.")
     expect(p,2)
     b=loop_binding[loop_id]; a=child[p,2]
     s=expression(a)
-    if (form[b]!=form[a] || (form[b] && owner[b]!=owner[a])) error_at(a,"The step must return the loop's original owner.")
-    if (form[b]) event(3,owner[b],b,p)
+    if (!same_value(b,a)) error_at(a,"The step must return the loop's original owner.")
+    if (form[b]) transfer(3,type_of[b],owner[b],b,p)
+    # next and stop must remain in tail position. Release only slices
+    # introduced inside this loop, after evaluating the outgoing value.
+    for (i=slice_count[loop_id];i>0;i--) {
+        x=local_slice[loop_id,i]
+        if (!moved[x]) {
+            s=release_after(x,s,p)
+            released_at_step[x]=1
+        }
+    }
     if (op=="stop") has_stop[loop_id]=1
     return "(" op " " s ")"
 }
@@ -445,17 +473,28 @@ function call_expr(p,    alias,id,i,a,t,s,v,k) {
         if (reader[id,i-2]) {
             v=read_binding(a)
             if (form[v]=="vector" || type_of[v]!=reader[id,i-2]) error_at(a,"Expected a matching slice or loan.")
-            t=atom[a]
+            # Keep the allocation live while later arguments are evaluated.
+            if (form[v]=="slice") event(15,owner[v],binding_of(v),a)
+            t=render(a)
         } else if (param[id,i-2]) {
             t=consume(a)
-            if (type_of[a]!=param[id,i-2]) error_at(a,"Wrong vector element type.")
+            if (type_of[a]!=param[id,i-2])
+                error_at(a,form[a]=="record"?"Wrong owned record type.":"Wrong vector element type.")
             if (returns[id]=="owners") append_owner(p,owner[a],type_of[a])
             else mark(p,returns[id],type_of[a],owner[a])
         } else t=scalar(a)
         s=s " " t
     }
     if (id in functions) event(12,number[id],0,p)
-    if (returns[id]=="slice") {
+    for (i=arity[p];i>=3;i--) if (reader[id,i-2]) {
+        a=child[p,i]; v=reference(a)
+        if (form[v]=="slice") event(16,owner[v],binding_of(v),a)
+    }
+    if (returns[id]=="factory") {
+        k=atom[output_type[id]]
+        mark(p,"record",k,p)
+        new_record(p,k,id)
+    } else if (returns[id]=="slice") {
         k=frozen[id]
         mark(p,"slice",k,p)
         capacity[p]=result_limit[id]
@@ -468,14 +507,15 @@ function expression(p,    op,a,b,s,t,i,q,d) {
         d=active[atom[p]]
         if (form[d]) {
             if (form[d]=="loan") error_at(p,"Read-only sequence cannot escape its scope.")
-            event(4,owner[d],d,p); inherit(p,d)
+            moved[d]=1
+            transfer(4,type_of[d],owner[d],d,p); inherit(p,d)
         }
         return atom[p]
     }
     op=head(p); a=child[p,2]; b=child[p,3]
     if (op=="vector" || op=="edit") return construct(p)
-    if (op=="copy" && form[active[item(p,4)]]) return copy_slice(p)
-    if (op=="load" || op=="limit" || ((op=="len" || op=="at") && form[active[atom[a]]]))
+    if (op=="copy" && form[reference(child[p,4])]) return copy_slice(p)
+    if (op=="load" || op=="limit" || ((op=="len" || op=="at") && form[reference(a)]))
         return inspect(p,op)
     if (op=="push" || op=="store" || op=="truncate" || op=="discard" || op=="freeze" || op=="extend")
         return mutation(p,op)
@@ -494,11 +534,11 @@ function expression(p,    op,a,b,s,t,i,q,d) {
         expect(p,3); s=expression(a)
         if (!form[a]) t=scalar(b)
         else {
-            if (form[a]!="vector") error_at(p,"Expected an owned vector in the first position.")
+            if (!linear(a)) error_at(p,"Expected an owner in the first position.")
             t=expression(b)
-            if (form[b]=="vector" || form[b]=="owners") {
+            if (linear(b) || form[b]=="owners") {
                 append_owner(p,owner[a],type_of[a])
-                if (form[b]=="vector") append_owner(p,owner[b],type_of[b])
+                if (linear(b)) append_owner(p,owner[b],type_of[b])
                 else for (i=1;i<=count_owner[group[b]];i++)
                     append_owner(p,origin[group[b],i],element_of[group[b],i])
             } else {
@@ -510,6 +550,7 @@ function expression(p,    op,a,b,s,t,i,q,d) {
         return "(pair " s " " t ")"
     }
     if (op=="make") {
+        if (record_layout[atom[a]]) return make_record(p,atom[a])
         s="(make " atom[a]
         for (i=3;i<=arity[p];i++) {
             q=child[p,i]; expect(q,2)
@@ -518,6 +559,7 @@ function expression(p,    op,a,b,s,t,i,q,d) {
         return s ")"
     }
     if (op=="field") {
+        if (form[active[atom[a]]]=="record") return read_field(p,active[atom[a]])
         expect(p,3); s=scalar(a)
         return "(field " s " " atom[b] ")"
     }
@@ -531,39 +573,56 @@ function expression(p,    op,a,b,s,t,i,q,d) {
     }
     return s ")"
 }
-# Only expose a vector result's length or limit through a projection.
-function owner_result(p,n) {
-    if (n==1) return atom[p]=="result"
-    if (arity[p]!=2) return 0
-    if (head(p)=="first") {
-        p=child[p,2]
-        while (n>2 && head(p)=="second" && arity[p]==2) { p=child[p,2]; n-- }
-        return atom[p]=="result"
+# Resolve a legal input or result projection without moving its owner.
+function spec_type(p,    n,i,k) {
+    if (!arity[p]) {
+        if (atom[p]!="result") return type_of[active[atom[p]]]
+        k=returns[fn]
+        if (k=="factory") return result_type[fn]
+        if (k=="slice") return frozen[fn]
+        if (k=="vector" || k=="record") return input_type[fn,1]
+        return ""
     }
+    if (returns[fn]=="pair" && render(p)=="(first result)") return input_type[fn,1]
+    if (returns[fn]!="owners") return ""
+    n=inputs[fn]
+    if (head(p)=="first" && arity[p]==2) {
+        p=child[p,2]; i=1
+    } else i=0
     while (n>1 && head(p)=="second" && arity[p]==2) { p=child[p,2]; n-- }
-    return n==1 && atom[p]=="result"
+    if (atom[p]=="result" && (i ? n>1 : n==1)) return input_type[fn,inputs[fn]-n+1]
+    return ""
 }
-function contract_expr(p,    i,s,op,name,x) {
+function contract_expr(p,    i,s,op,name,x,k,j,kind) {
     if (!arity[p]) {
         if (form[active[atom[p]]] || (atom[p]=="result" && returns[fn]))
-            error_at(p,"Read a vector's length or limit in a contract.")
+            error_at(p,"Read a scalar field or collection length or limit in a contract.")
         return atom[p]
     }
     op=head(p)
     if (op=="len" || op=="limit") {
+        expect(p,2)
         x=child[p,2]; name=atom[x]
-        if (op=="limit" && (form[active[name]]=="loan" || (name=="result" && returns[fn]=="slice")))
-            error_at(p,"Only a vector has a limit.")
-        if (form[active[name]] || (name=="result" && (returns[fn]=="vector" || returns[fn]=="slice")) ||
-                (returns[fn]=="owners" && owner_result(x,inputs[fn])) ||
-                (returns[fn]=="pair" && render(x)=="(first result)")) {
-            expect(p,2)
+        if (head(x)=="field") {
+            expect(x,3)
+            k=spec_type(child[x,2]); j=owned_slot[k,item(x,3)]
+            if (j) kind=slot_form[k,j]
+        } else if ((k=spec_type(x)) && !record_layout[k]) {
+            kind=(form[active[name]]=="loan" || (name=="result" && returns[fn]=="slice"))?"slice":"vector"
+        }
+        if (kind) {
+            if (op=="limit" && kind!="vector") error_at(p,"Only a vector has a limit.")
             return "(field " render(x) " " (op=="len"?"size":"limit") ")"
         }
     }
     if (returns[fn]=="pair" && render(p)=="(second result)") return render(p)
     if (op=="field") {
         expect(p,3)
+        k=spec_type(child[p,2])
+        if (record_layout[k]) {
+            if (!item(p,3) || owned_slot[k,item(p,3)]) error_at(p,"Read a collection field with len or limit.")
+            return render(p)
+        }
         return "(field " contract_expr(child[p,2]) " " item(p,3) ")"
     }
     s="(" op
@@ -580,7 +639,12 @@ function signature(id,    p,c,ins,out,i,d,x,k,v,name,ret,use,body,alias,part) {
     output_type[id]=ret
     for (i=2;i<=arity[ins];i++) {
         d=child[ins,i]; expect(d,2); x=child[d,2]
-        if (head(x)=="vector") {
+        if (record_layout[atom[x]]) {
+            if (arity[child[p,4]]!=1) error_at(x,"Only a private helper can take an owned record.")
+            type_position[x]=1
+            v=child[d,1]; input_owner[id,++inputs[id]]=v
+            param[id,i-1]=atom[x]
+        } else if (head(x)=="vector") {
             expect(x,2)
             if (arity[child[p,4]]!=1) error_at(x,"Only a private helper can take vectors.")
             v=child[d,1]; input_owner[id,++inputs[id]]=v
@@ -590,32 +654,41 @@ function signature(id,    p,c,ins,out,i,d,x,k,v,name,ret,use,body,alias,part) {
             if (arity[child[p,4]]!=1) error_at(x,"Only a private helper can take slices.")
             reader[id,i-1]=element(item(x,2))
         }
+        if (param[id,i-1]) input_type[id,inputs[id]]=param[id,i-1]
     }
     if (inputs[id]>1) {
         returns[id]="owners"
-        result_type[id]=runtime["cv_owner"]
+        result_type[id]=owner_type(input_type[id,inputs[id]])
+        for (i=inputs[id]-1;i>0;i--)
+            result_type[id]="(pair " owner_type(input_type[id,i]) " " result_type[id] ")"
         for (i=1;i<=inputs[id];i++) {
             if (i<inputs[id]) {
-                if (head(ret)!="pair" || arity[ret]!=3) error_at(out,"Return one successor per vector parameter.")
+                if (head(ret)!="pair" || arity[ret]!=3) error_at(out,"Return one successor per vector parameter or owned record.")
                 part=child[ret,2]; ret=child[ret,3]
-                result_type[id]="(pair " runtime["cv_owner"] " " result_type[id] ")"
             } else part=ret
             if (head(part)!="same" || arity[part]!=2 || item(part,2)!=atom[input_owner[id,i]])
-                error_at(part,"Return each vector with same in parameter order.")
+                error_at(part,"Return each owner with same in parameter order.")
         }
     } else if (v) {
-        returns[id]="vector"
+        returns[id]=owner_kind(input_type[id,1])
+        result_type[id]=owner_type(input_type[id,1])
         if (head(ret)=="pair") {
             expect(ret,3)
             if (item(ret,3)!="bool") error_at(ret,"Expected a boolean success flag.")
             returns[id]="pair"; ret=child[ret,2]
+            result_type[id]="(pair " result_type[id] " bool)"
         }
         if (head(ret)!="same" || arity[ret]!=2 || item(ret,2)!=atom[v])
             error_at(out,"A helper must return (same " atom[v] ") exactly once.")
+    } else if (record_layout[atom[ret]]) {
+        if (arity[child[p,4]]!=1) error_at(ret,"Only a private helper can return an owned record.")
+        type_position[ret]=1
+        returns[id]="factory"; result_type[id]=atom[ret]
     } else if (head(ret)=="slice") {
         expect(ret,2)
         if (arity[child[p,4]]!=1) error_at(ret,"Only a private helper can return a slice.")
         returns[id]="slice"; frozen[id]=element(item(ret,2))
+        result_type[id]=runtime["cv_owner"]
     }
     body=child[p,6]
     if (head(body)!="body" || arity[body]<2) error_at(body,"Expected a body.")
@@ -627,7 +700,7 @@ function signature(id,    p,c,ins,out,i,d,x,k,v,name,ret,use,body,alias,part) {
         target[id,alias]=name
     }
 }
-function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b) {
+function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b,j,q) {
     if (done[id]) return
     if (pending[id]) fail("Cycle in vector program at " label[id] ".")
     pending[id]=1
@@ -642,7 +715,12 @@ function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b) {
     intext="(in"
     for (i=2;i<=arity[ins];i++) {
         d=child[ins,i]; b=child[d,1]; x=child[d,2]
-        if (reader[id,i-1] || param[id,i-1]) {
+        if (record_layout[param[id,i-1]]) {
+            k=param[id,i-1]
+            new_record(b,k,0)
+            bind(b,"record",k,b)
+            intext=intext " " render(d)
+        } else if (reader[id,i-1] || param[id,i-1]) {
             if (reader[id,i-1]) bind(b,"loan",reader[id,i-1],b)
             else { event(2,b,0,b); bind(b,"vector",param[id,i-1],b) }
             intext=intext " (" atom[b] " " runtime["cv_owner"] ")"
@@ -652,10 +730,7 @@ function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b) {
             intext=intext " " render(d)
         }
     }
-    if (returns[id]=="owners") outtext="(out " result_type[id] ")"
-    else if (returns[id]=="pair") outtext="(out (pair " runtime["cv_owner"] " bool))"
-    else if (returns[id]) outtext="(out " runtime["cv_owner"] ")"
-    else outtext=render(child[c,3])
+    outtext=returns[id]?"(out " result_type[id] ")":render(child[c,3])
     pre=contract_expr(child[c,4]); post=contract_expr(child[c,5])
     # A failed precondition stops execution before the body.
     if (head(child[c,4])=="require") assume(child[child[c,4],2],1)
@@ -664,14 +739,27 @@ function compile_fn(id,    p,c,ins,body,i,d,x,k,v,intext,outtext,pre,post,s,b) {
     restore_bounds(0)
     if (returns[id]=="owners") {
         if (form[x]!="owners" || count_owner[group[x]]!=inputs[id])
-            error_at(x,"Return one successor per vector parameter.")
+            error_at(x,"Return one successor per vector parameter or owned record.")
         for (i=1;i<=inputs[id];i++) {
-            if (origin[group[x],i]!=input_owner[id,i]) error_at(x,"Return the original owners in parameter order.")
-            event(6,input_owner[id,i],0,x)
+            k=input_type[id,i]
+            if (element_of[group[x],i]!=k || !same_owner(k,origin[group[x],i],input_owner[id,i]))
+                error_at(x,"Return the original owners in parameter order.")
+            transfer(6,k,input_owner[id,i],0,x)
         }
     } else if (v) {
-        if (form[x]!=returns[id] || owner[x]!=v) error_at(x,"The returned vector must be the original input owner.")
-        event(6,v,0,x)
+        k=input_type[id,1]
+        if (form[x]!=returns[id] || type_of[x]!=k || !same_owner(k,owner[x],v))
+            error_at(x,"Return the original input owner in every position.")
+        transfer(6,k,v,0,x)
+    } else if (returns[id]=="factory") {
+        k=result_type[id]
+        if (form[x]!="record" || type_of[x]!=k) error_at(x,"Return a fresh record of the declared type.")
+        for (j=1;j<=owned_count[k];j++) {
+            q=component[owner[x],j]
+            if (!(q in capacity)) error_at(x,"Return fresh allocations in every owned field.")
+            returned_limit[id,j]=capacity[q]
+        }
+        transfer(6,k,owner[x],0,x)
     } else if (returns[id]=="slice") {
         if (form[x]!="slice" || type_of[x]!=frozen[id] || !(owner[x] in capacity))
             error_at(x,"Return a freshly frozen sequence of the declared element type.")
@@ -692,21 +780,19 @@ END {
         if (atom[i] ~ /^cv_/ || (atom[i] in hidden)) fail("The cv_ namespace and collection runtime IDs are private.")
     for (i=2;i<=forms;i++) {
         p=roots[i]; id=item(p,2)
-        if (head(p)=="type") {
-            record=child[child[p,4],2]
-            for (j=2;j<=arity[record];j++) {
-                field=child[record,j]
-                member[id,head(field)]=child[field,2]
-            }
-            print render(p)
-            continue
-        }
+        if (head(p)=="type") { record_decl(p); continue }
         if (head(p)!="fn" || id in functions) fail("Expected unique function IDs.")
         functions[id]=p; number[id]=++count; label[id]=item(child[p,3],2)
     }
     if (!count || count>1024) fail("Expected 1 to 1024 functions.")
     for (i=2;i<=forms;i++) if (head(roots[i])=="fn") signature(item(roots[i],2))
+    last_identity=nodes
     fn=""; label[fn]="budget"
     event(0,int(budget/512),0,roots[1])
     for (i=2;i<=forms;i++) if (head(roots[i])=="fn") compile_fn(item(roots[i],2))
+    # Forbid indirect storage (e.g. inside a pair or a fixed array) even
+    # in declarations without constructors. Only marked positions move.
+    for (i=library_nodes+1;i<=nodes;i++)
+        if (record_layout[atom[i]] && !type_position[i])
+            fail("Owned records cannot be nested, copied or stored in other types.")
 }

@@ -52,6 +52,14 @@ The [packet example](../c/collections/packet.draft) reads two views of a record 
 "$work/packet"
 ```
 
+The [line example](../c/collections/records.draft) keeps the text, positions and a frozen input together in an [owned record](../c/collections/readme.md#own-collections-in-a-record). It prints `abc`. The three fields use one block each, including while a helper updates the record.
+
+```sh
+"$p" --init compiler/c/collections/records.draft > "$work/records.apace"
+"$p" --heap-bytes 1536 "$work/records.apace" "$work/records"
+"$work/records"
+```
+
 See [array and vector transfers](../c/collections/readme.md#move-data-between-arrays-and-vectors) for the lifetime and bounds rules.
 
 ## Entry and calls

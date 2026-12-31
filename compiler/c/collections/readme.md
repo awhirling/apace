@@ -41,7 +41,7 @@ A vector has one owner. Moving it, even into a call or an unsuccessful append, e
 | `(push v x)`, `(extend v xs)` | Append an element or a whole fixed array, view, slice or loan. Use `unpack` to bind the successor and a boolean. A refusal preserves the old contents. |
 | `(truncate v k)` | Return the same owner with its first `k` elements. This cannot increase length. |
 | `(borrow (r v start count) body)` | Run the body with a read-only view of an initialized subrange. The owner stays read-only until the body ends. |
-| `(freeze v)` | Consume the owner and transfer its storage to an immutable slice. Bind it with `let` or return it directly from a private helper. |
+| `(freeze v)` | Consume the owner and transfer its storage to an immutable slice. Bind it with `let`, move it into a record or return it from a private helper. |
 | `(len xs)`, `(at xs i)` | Read a slice or loan. Use `edit` to obtain an independent writer. |
 | `(discard v result)` | Release the backing storage before evaluating the result. |
 
@@ -57,15 +57,42 @@ A [native view](../readme.md#borrowed-views) borrows part of a fixed array. A lo
 | `(extend v part)` | Append a native view, array, loan or frozen slice. The element type must match. Bind the successor and success flag with `unpack`. |
 | `(copy dst offset part)` | Return an updated fixed array, reading from a native view, loan or frozen slice. Borrow or freeze an owned vector first. |
 
-Use matching `u8` or `u32` elements for fixed-array transfers. The destination range must fit even for an empty transfer. An invalid destination range exits with status 71. Copying a loan or frozen slice into a fixed array needs no extra vector allocation. Neither a view nor an owner can be stored inside a record.
+Use matching `u8` or `u32` elements for fixed-array transfers. The destination range must fit even for an empty transfer. An invalid destination range exits with status 71. Copying a loan or frozen slice into a fixed array needs no extra vector allocation. Views and loans cannot be stored in a record.
 
 The [packet example](packet.draft) borrows two subranges of the same record field, appends through a helper that also owns a word vector, then copies the resulting offsets and text into arrays. Its [build instructions](../../process/readme.md#dynamic-collections) use a 1,024-byte heap budget.
 
+## Own collections in a record
+
+A direct `(vector T)` or `(slice T)` field makes the whole record an owner. It can also have ordinary fields, including fixed arrays and ordinary records. Use `make` to move each allocation into its field. No payload is copied.
+
+```lisp
+(type batch
+  (shape (record (tag u8) (data (vector u8)) (offsets (vector u32)))))
+
+(fn clear (export)
+  (contract
+    (in (row $batch)) (out (same row))
+    (require true)
+    (ensure (eq (len (field result data)) (u32 0))))
+  (body
+    (unpack (tag data offsets) row
+      (make $batch (tag tag)
+        (data (truncate data 0))
+        (offsets (truncate offsets 0))))))
+```
+
+- **Read.** Use `(field row tag)` for an ordinary field. Use collection operations such as `(load (field row data) i)` or `(len (field row offsets))` on an owned field of a named record. A loan of one field prevents moving or discarding the record until the loan ends.
+- **Update.** Use `unpack` to consume the record and name all fields in declaration order. Each collection now has its own binding. Moving just one field out with `field` is an error. Rebuild the record with `make` to carry the updates together.
+- **Pass or return.** A private helper can accept a record alongside other independent owners. Returning `(same row)` preserves the identity of each owned field in order, even when two fields have the same type. Contracts can read ordinary fields, collection lengths and vector limits. A private helper with no owned inputs can return a new record with `(out $batch)` if every owned field is fresh.
+- **Release.** Use `(discard row result)` to release every owned field before evaluating `result`. After unpacking, release or transfer each vector separately. A frozen slice releases its storage at the end of its binding unless moved. A slice field owns frozen storage. A slice parameter only borrows it.
+
+The [line example](records.draft) builds a record with two vectors and a frozen slice, passes it through a loop and copies the result to the output block. Its [build instructions](../../process/readme.md#dynamic-collections) use 1,536 bytes. Each field counts separately toward the storage and owner limits. Moving or repacking the record adds no allocation.
+
 ## Functions and control flow
 
-A private helper with one `(vector T)` parameter must return that owner as `(same name)` or `(pair (same name) bool)`. Returning a newly created owner of the same type is an error. Contracts can compare lengths and limits on entry and return, and inspect the returned boolean. See [append](tests/grow.draft).
+A private helper with one owned parameter must return that owner as `(same name)` or `(pair (same name) bool)`. Returning a newly created owner of the same type is an error. Contracts can compare lengths and limits on entry and return, and inspect the returned boolean. See [append](tests/grow.draft).
 
-A helper can take several independently owned vectors. Return one successor per vector, in parameter order. A pair of owners uses `(out (pair (same a) (same b)))`. For three or more, nest pairs on the right. Use `unpack` to name all successors together.
+A helper can take several independently owned vectors or records. Return one successor per owner, in parameter order. A pair of owners uses `(out (pair (same a) (same b)))`. For three or more, nest pairs on the right. Use `unpack` to name all successors together.
 
 ```lisp
 (fn clear_first (export)
@@ -79,11 +106,11 @@ A helper can take several independently owned vectors. Return one successor per 
 
 In `(unpack (x y) (call clear_first left right) body)`, `body` owns `x` and `y`. It cannot use the old bindings. An owner cannot be passed twice or moved during a loan. A helper cannot swap even two same-typed owners. Passing an owner keeps its allocation in the caller’s live set and adds no second charge. The [three-vector example](tests/owners.draft) includes a scalar argument, forwarding and postconditions on individual results.
 
-Use `(slice T)` parameters for nonescaping reads of a frozen binding or loan. A helper without a vector parameter can return a freshly frozen slice. A local frozen binding releases its storage when its body finishes. A loan cannot escape, even through a helper. See [the slice tests](tests/slices.draft).
+Use `(slice T)` parameters for nonescaping reads of a frozen binding or loan. A helper without owned parameters can return a freshly frozen slice. A loan cannot escape, even through a helper. See [the slice tests](tests/slices.draft).
 
-Both arms of a conditional must leave the same live owners in the same positions. A loop can carry one vector. Each `next` returns its successor. An early `stop` and the normal `finish` must agree on the returned owner and surrounding lifetimes. The checker considers an empty loop too.
+Both arms of a conditional must leave the same live owners in the same positions. A loop can carry one vector or one owned record. Each `next` returns its successor. An early `stop` and the normal `finish` must agree on the returned owner and surrounding lifetimes. The checker considers an empty loop too.
 
-Collections cannot be put into records, options, fixed arrays or the exported signature. The full [dynamic ownership design](../../../docs/dynamic-ownership.md) also describes nested values, shared slices and richer contracts that this target does not yet implement.
+Owned records cannot themselves be fields of other records. Keep owners out of options, fixed arrays and the exported signature. Collection elements are limited to `u8`, `u32` and `bool`. The full [dynamic ownership design](../../../docs/dynamic-ownership.md) also describes nested values, shared slices and richer contracts that this target does not yet implement.
 
 ## What the budget counts
 
@@ -98,7 +125,7 @@ The bound covers **live vector and slice payload allocations**, including unused
 
 ## Compiler implementation
 
-[The front end](lower.awk) reads canonical forms, resolves typed calls and emits ordinary Apace plus ownership events in evaluation order. Each constructor and binding has a distinct identity. It processes callees before callers and checks all definitions, including unused ones. [The native checker](check.apace) verifies the transitions and computes the storage bound. [The driver](lower.sh) requires a successful report before passing the lowered code and [private runtime](runtime.apace) to the process compiler. The runtime uses the two hosts' existing record allocation operations. No compiler or shell runs alongside the application.
+[The front end](lower.awk) reads canonical forms, resolves typed calls and emits ordinary Apace plus ownership events in evaluation order. The [record lowering code](records.awk) tracks an ordered list of allocation identities for each owned record. Each constructor and binding has a distinct identity. It processes callees before callers and checks all definitions, including unused ones. [The native checker](check.apace) verifies the transitions and computes the storage bound. [The driver](lower.sh) requires a successful report before passing the lowered code and [private runtime](runtime.apace) to the process compiler. The runtime uses the two hosts' existing record allocation operations. No compiler or shell runs alongside the application.
 
 Each internal event is a line of three decimal integers. The first integer selects the operation. The remaining two give identities, binding tokens or counts. Binding zero represents an owner in transit.
 
