@@ -437,10 +437,12 @@
     (ensure true))
   (body
     (use claims @5661d6c0f7598e8121ce183fb9c9ded7)
+    (use fault_check @f106fade540c0e2165531d5bc0ecc29b)
     (use solve @97d32267bbf5b0a5868084d04810d7be)
     (use unknown @fae0db8f8ca13eb29e7f4e3c73434d8a)
     (use describe @3da98cbbaf20434b6fc9319c43f02250)
-    (let all_exprs (call claims exprs roots base both)
+    (let all_exprs
+      (call claims (if both exprs (call fault_check exprs roots base)) roots base both)
     (let diagram (call solve all_exprs sig (mul (add base (u32 23)) (u32 8192)))
     (let used (second (second diagram))
       (if (eq used (u32 0))
@@ -991,6 +993,27 @@
     (require true)
     (ensure true))
   (body (use choice @6cab1eb45e6d11f5fb7314b12bc7e694) (call choice a (u32 1) b)))
+
+(fn @67c63b907cefd98b840f4ad989f409d7
+  (label mark_inputs)
+  (export)
+  (contract
+    (in (node @0c8b26cc9c54d39908667ef39599252d) (needed (array u8 1024)) (value bool))
+    (out (array u8 1024))
+    (require true)
+    (ensure true))
+  (body
+    (let op (field node op)
+    (let a (field node a)
+    (let b (field node b)
+    (let c (field node c)
+      (if (or (eq op 27) (eq op 28))
+        needed
+      (if (and (not value) (eq op 8))
+        needed
+      (if (and (not value) (or (eq op 9) (or (eq op 11) (eq op 12))))
+        (put needed a 1)
+        (put (put (put needed a 1) b 1) c 1))))))))))
 
 (fn @696e7bfc49842ccbde0c3fb2e850e916
   (label assignment)
@@ -1942,6 +1965,40 @@
       (call unit (u32 0))
       (call times_power (at counts idx) (sub (field (at nodes idx) rank) rank)))))
 
+(fn @bb9e921636eb3cec6c786b11fa20f60c
+  (label safe_values)
+  (export)
+  (contract
+    (in (exprs (array @0c8b26cc9c54d39908667ef39599252d 1024)) (base u32))
+    (out (array u8 1024))
+    (require (le base (u32 1024)))
+    (ensure true))
+  (body
+    (loop
+      (s (put (fill u8 1024 0) 0 1))
+      (i (range base))
+      (if (gt (u32 2) i)
+        (next s)
+        (let node (at exprs i)
+        (let op (field node op)
+        (let safe
+          (if (and (le 27 op) (le op 29))
+            true
+            (let a (field node a)
+            (let b (field node b)
+            (let c (field node c)
+              (and
+                (or
+                  (or (and (le 8 op) (le op 15)) (and (le 18 op) (le op 21)))
+                  (and
+                    (or (eq op 22) (eq op 23))
+                  (and
+                    (eq (field (at exprs b) op) 28)
+                    (gt (field node width) (field (at exprs b) a)))))
+              (and (eq (at s a) 1) (and (eq (at s b) 1) (eq (at s c) 1))))))))
+          (next (put s i (if safe 1 0)))))))
+      (finish s))))
+
 (fn @bddc34792e74721b0402fedfefdadf8a
   (label input_bits)
   (export)
@@ -2505,6 +2562,36 @@
     (require true)
     (ensure true))
   (body (make @0c8b26cc9c54d39908667ef39599252d (op op) (width width) (a a) (b b) (c c))))
+
+(fn @f106fade540c0e2165531d5bc0ecc29b
+  (label fault_check)
+  (export)
+  (contract
+    (in (exprs (array @0c8b26cc9c54d39908667ef39599252d 1024)) (roots (array u32 8)) (base u32))
+    (out (array @0c8b26cc9c54d39908667ef39599252d 1024))
+    (require (and (le (u32 2) base) (le base (u32 1024))))
+    (ensure true))
+  (body
+    (use safe_values @bb9e921636eb3cec6c786b11fa20f60c)
+    (use instruction @f0dd4c4f9d10322f04274d73285bc84f)
+    (use mark_inputs @67c63b907cefd98b840f4ad989f409d7)
+    (let answer (at exprs (at roots 3))
+      (if (not (and (eq (field answer op) 28) (eq (field answer a) (u32 1))))
+        exprs
+        (let safe (call safe_values exprs base)
+        (let needs
+          (put (put (put (fill u8 1024 0) (at roots 0) 1) (at roots 2) 1) (at roots 3) 1)
+          (loop
+            (s (pair exprs needs))
+            (i (range (sub base (u32 2))))
+            (let p (sub base (add i (u32 1)))
+            (let node (at exprs p)
+            (let needed (eq (at (second s) p) 1)
+              (if (and (not needed) (eq (at safe p) 1))
+                (let zero (call instruction 28 (field node width) (u32 0) (u32 0) (u32 0))
+                  (next (pair (put (first s) p zero) (second s))))
+                (next (pair (first s) (call mark_inputs node (second s) needed)))))))
+            (finish (first s)))))))))
 
 (fn @f26de471a0a5b2f664b60910b8dfa63d
   (label spelling)

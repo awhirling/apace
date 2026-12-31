@@ -193,8 +193,41 @@ reject refuted returned "$base" test "$draft"
 has '"returned":26959946667150639794667015087019630673637144422540572481103610249216,'
 has '"input":[0, 0, 0, 0, 0, 0, 0, 2147483648],"before":2147483648,"after":7'
 
-subject "$base" '(x u32) (y u32)' bool true true '(eq (shl x 16) y)'
+# The last comparison is expensive but cannot fault. Its value matters
+# when checking a guarantee on the result or comparing two versions.
+wide_value='(eq (shl x 16) y)'
+subject "$base" '(x u32) (y u32)' bool true true "$wide_value"
+established "$base" test
+has '"checked":18446744073709551616,"admitted":18446744073709551616}'
+subject "$draft" '(x u32) (y u32)' bool true true false
+reject unknown work_limit "$base" test "$draft"
+subject "$base" '(x u32) (y u32)' bool true result "$wide_value"
 reject unknown work_limit "$base" test
+# Checking only for faults still needs strict bindings, control decisions
+# and every operand of a checked operation.
+subject "$base" '(x u32) (y u32)' bool true true \
+    "(let ignored (sub x (u32 1)) $wide_value)"
+reject refuted body_fault "$base" test
+has '"failing_inputs":4294967296,'
+has '"input":[0, 0]'
+subject "$base" '(x u8)' bool true true \
+    '(let top (eq x 255) (and top (eq (add x 1) 0)))'
+reject refuted body_fault "$base" test
+has '"failing_inputs":1,"example":{"input":[255]}'
+subject "$base" '(x u8)' bool true true '(or (gt x 0) (eq (div 1 x) 0))'
+reject refuted body_fault "$base" test
+has '"failing_inputs":1,"example":{"input":[0]}'
+subject "$base" '(x u8)' u8 true true '(if (gt x 0) (shr x 8) 0)'
+reject refuted body_fault "$base" test
+has '"failing_inputs":255,'
+subject "$base" '(x u8)' u8 true true '(let shift (band x 15) (shl 1 shift))'
+reject refuted body_fault "$base" test
+has '"failing_inputs":128,'
+subject "$base" '(x u8)' u8 true true '(if (gt x 0) (div 1 x) 0)'
+established "$base" test
+subject "$base" '(x u8)' u8 true false '(bxor x 255)'
+reject refuted ensure "$base" test
+has '"input":[0],"returned":255'
 # The loop counts set bits below a cutoff. Independently divide by two
 # and take remainders in a native executable on every byte pair.
 loops=verification/scalar/tests/loops.apace
