@@ -40,10 +40,11 @@
     (and (call run_test (bytes 8192 "author-bytes"))
     (and (call run_test (bytes 8192 "author-diagnose"))
     (and (call run_test (bytes 8192 "author-project"))
+    (and (call run_test (bytes 8192 "author-target"))
     (and (call run_test (bytes 8192 "author-selection"))
     (and (call run_test (bytes 8192 "author-tasks"))
     (and (call run_test (bytes 8192 "test-package"))
-         (call run_test (bytes 8192 "adoption"))))))))))))
+         (call run_test (bytes 8192 "adoption")))))))))))))
 
 (fn apx_tests (export)
   (contract (in (dir (array u8 8192))) (out bool) (require true) (ensure true))

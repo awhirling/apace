@@ -1,0 +1,72 @@
+(fn token_end (export)
+  (contract (in (s (view u8)) (p u32)) (out u32) (require (gt (len s) p)) (ensure true))
+  (body
+    (let start (add p (u32 1))
+      (if (eq (at s p) 34)
+        (loop (escape false) (i (range (sub (len s) start)))
+          (let q (add start i)
+          (let c (at s q)
+            (if (or (eq c 10) (eq c 13)) (stop (u32 4294967295))
+              (if (and (not escape) (eq c 34)) (stop (add q (u32 1)))
+                (next (and (not escape) (eq c 92)))))))
+          (finish (u32 4294967295)))
+        (loop (end (len s)) (i (range (sub (len s) start)))
+          (let q (add start i)
+          (let c (at s q)
+            (if (or (call is_space c) (or (eq c 34) (or (eq c 40) (eq c 41))))
+              (stop q) (next end))))
+          (finish end))))))
+
+(fn form_end (export)
+  (contract (in (s (view u8)) (p u32)) (out u32) (require (le p (len s))) (ensure true))
+  (body
+    (loop (cursor (pair p (u32 0))) (i (range (sub (len s) p)))
+      (let pos (first cursor)
+      (let depth (second cursor)
+        (if (le (len s) pos) (stop (len s))
+          (let c (at s pos)
+          (let q (add pos (u32 1))
+            (if (eq c 40) (next (pair q (add depth (u32 1))))
+              (if (eq c 41)
+                (if (le depth (u32 1)) (stop q) (next (pair q (sub depth (u32 1)))))
+                (if (call is_space c) (next (pair q depth))
+                  (let end (call token_end s pos)
+                    (if (eq depth (u32 0)) (stop end) (next (pair end depth))))))))))))
+      (finish (len s)))))
+
+(fn form_text (export)
+  (contract (in (s (view u8)) (p u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body (call span_text s p (call form_end s p))))
+
+(fn next_form (export)
+  (contract (in (s (view u8)) (p u32)) (out u32) (require true) (ensure true))
+  (body (call skip_space s (call form_end s p))))
+
+(fn open_form (export)
+  (contract (in (s (view u8)) (p u32)) (out bool) (require true) (ensure true))
+  (body (and (gt (len s) p) (eq (at s p) 40))))
+
+(fn child_present (export)
+  (contract (in (s (view u8)) (p u32)) (out bool) (require true) (ensure true))
+  (body (and (gt (len s) p) (not (eq (at s p) 41)))))
+
+(fn child (export)
+  (contract (in (s (view u8)) (parent u32) (index u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (not (call open_form s parent)) (len s)
+      (loop (pos (call skip_space s (add parent (u32 1)))) (i (range index))
+        (if (call child_present s pos) (next (call next_form s pos)) (stop (len s)))
+        (finish (if (call child_present s pos) pos (len s)))))))
+
+(fn child_count (export)
+  (contract (in (s (view u8)) (parent u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (pos (call child s parent (u32 0))) (i (range (len s)))
+      (if (call child_present s pos) (next (call next_form s pos)) (stop i))
+      (finish (u32 0)))))
+
+(fn starts_with (export)
+  (contract (in (s (view u8)) (parent u32) (word (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let pos (call child s parent (u32 0))
+      (and (gt (len s) pos) (call cli_eq (call form_text s pos) word)))))

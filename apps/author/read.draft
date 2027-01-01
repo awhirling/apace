@@ -148,7 +148,7 @@
         1 kind))))
 
 (fn inspect_block (export)
-  (contract (in (initial $inspection) (block (view u8))) (out $inspection)
+  (contract (in (initial $inspection) (block (view u8)) (expandable bool)) (out $inspection)
     (require true) (ensure true))
   (body
     (loop (s initial) (i (range (len block)))
@@ -157,7 +157,8 @@
       (let word (field s word)
       (let kind (field s kind)
       (let ch (at block i)
-        (if (eq ch 34) (stop (make $inspection (depth depth) (pos pos) (word word) (kind 3)))
+        (if (and expandable (or (eq ch 34) (eq ch 42)))
+            (stop (make $inspection (depth depth) (pos pos) (word word) (kind 3)))
         (if (eq ch 40)
             (next (make $inspection (depth (add depth (u32 1)))
               (pos (if (eq depth (u32 0)) (u32 0) (u32 9))) (word word)
@@ -175,7 +176,7 @@
       (finish s))))
 
 (fn inspect_file (export)
-  (contract (in (file (array u8 8192))) (out u8) (require true) (ensure (le result 4)))
+  (contract (in (file (array u8 8192)) (expandable bool)) (out u8) (require true) (ensure (le result 4)))
   (body
     (let fd (call io_open (call io_cwd) file (u32 0))
       (if (eq fd (u32 4294967295)) 4
@@ -186,7 +187,7 @@
             (let count (second data)
               (if (eq count (u32 0)) (stop (field s kind))
               (if (gt count (u32 8192)) (stop 4)
-                (let state (call inspect_block s (view (first data) 0 count))
+                (let state (call inspect_block s (view (first data) 0 count) expandable)
                   (if (eq (field state kind) 3) (stop 3) (next state)))))))
             (finish 4))
           (if (call io_close fd) kind 4)))))))
@@ -199,7 +200,7 @@
     (let filename (if change (bytes 8192 "change") (call cli_arg (u32 2)))
     (let kind (if change (bytes 8192 "expand-change") (bytes 8192 "expand"))
       (if (not (call cli_exists expander))
-        (call fail (bytes 8192 "Rebuild the authoring tool to use quoted byte arrays.\n"))
+        (call fail (bytes 8192 "Rebuild the authoring tool to use quoted arrays and let*.\n"))
         (and (call read_with expander kind filename file expanded)
           (and (call rename_file file (call cli_cat file (bytes 8192 ".quoted")))
             (call rename_file expanded file))))))))))
@@ -234,11 +235,11 @@
 (fn prepare_file (export)
   (contract (in (file (array u8 8192)) (change bool) (specialize bool)) (out bool) (require true) (ensure true))
   (body
-    (let kind (call inspect_file file)
+    (let kind (call inspect_file file true)
       (and (not (eq kind 4))
       (and (or (not (eq kind 3)) (call expand file change))
         (or (not specialize)
-          (let effective (if (eq kind 3) (call inspect_file file) kind)
+          (let effective (if (eq kind 3) (call inspect_file file false) kind)
             (or (eq effective 0)
               (and (le effective 2) (call specialize_source file (eq effective 2)))))))))))
 
@@ -248,6 +249,13 @@
     (let change (call work_file (bytes 8192 "change"))
       (and (call cli_copy (bytes 8192 "-") change) (call prepare_file change true false)))))
 
+(fn check_change_names (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let file (call work_file (bytes 8192 "change"))
+    (let quoted (call cli_cat file (bytes 8192 ".quoted"))
+      (call check_names (if (call cli_exists quoted) quoted file) (bytes 8192 "change"))))))
+
 (fn read_program (export)
   (contract (in (mode (array u8 8192)) (source (array u8 8192)) (output (array u8 8192)))
     (out bool) (require true) (ensure true))
@@ -255,6 +263,7 @@
     (let header (call work_file (bytes 8192 "header"))
     (let request (call work_file (bytes 8192 "request"))
     (let small (call tool (bytes 8192 "author-small"))
+      (and (or (not (call cli_eq mode (bytes 8192 "i"))) (call check_names source (call cli_arg (u32 2))))
       (and (call prepare_file source false (or (call cli_eq mode (bytes 8192 "i")) (call cli_eq mode (bytes 8192 "c"))))
       (and (or (not (call with_change mode)) (call prepare_change))
       (and (call assemble header mode true)
@@ -262,7 +271,9 @@
         (let reader
           (if (and (call cli_exists small) (call within_limit request (u32 65524)))
             small (call tool (bytes 8192 "author")))
-          (call read_with reader (bytes 8192 "reader") (call cli_arg (u32 2)) request output)))))))))))
+          (and (call read_with reader (bytes 8192 "reader") (call cli_arg (u32 2)) request output)
+            (or (not (call with_change mode))
+              (call check_change_names))))))))))))))
 
 (fn entry (export run)
   (contract (in (input (array u8 0)) (used u32))

@@ -110,10 +110,11 @@
              (call cli_join workers (bytes 8192 "adapter.draft")) false)
       (and (call install_file (bytes 8192 "apps/author/live/defaults.draft")
              (call cli_join workers (bytes 8192 "defaults.draft")) false)
-      (and (call install_group work workers (fill u8 8192 0) (bytes 8192 "compiler check scalar apace-apx live-compiler apace-live apace-live-build apace-live-write"))
+      (and (call install_file (bytes 8192 ".build/request") (call cli_join workers (bytes 8192 "request")) true)
+      (and (call install_group work workers (fill u8 8192 0) (bytes 8192 "compiler check scalar process apace-target apace-apx live-compiler apace-live apace-live-build apace-live-write"))
       (and (call install_drivers work workers true)
       (and (call install_commands work root)
-           (call install_drivers work author true)))))))))))
+           (call install_drivers work author true))))))))))))
 
 (fn install_process (export)
   (contract (in (work (array u8 8192)) (outdir (array u8 8192))) (out bool) (require true) (ensure true))

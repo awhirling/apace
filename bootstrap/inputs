@@ -5,6 +5,8 @@ bootstrap/normalize.apace
 bootstrap/request.apace
 bootstrap/setup.draft
 bootstrap/build.draft
+apps/author/syntax.draft
+apps/author/spans.draft
 apps/author/author.apace
 apps/author/expand.apace
 apps/cli.draft

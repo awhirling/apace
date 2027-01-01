@@ -160,7 +160,8 @@ int main(int argc, char **argv) {
     run(P "request.expanded",P "request.apace",P "normalize");
     stream(P "c2",P "request.apace",P "request");
     join(P "library.apace",S "import.apace",S "io.apace",S "stat.apace",S "buffers.apace");
-    join(P "source","bootstrap/setup.draft","bootstrap/build.draft","apps/cli.draft",P "library.apace");
+    join(P "source","bootstrap/setup.draft","bootstrap/build.draft",
+         "apps/author/syntax.draft","apps/author/spans.draft","apps/cli.draft",P "library.apace");
     run(P "source",P "expanded",P "byte-expand");
     run(P "expanded",P "request.in",P "request");
     run(P "request.in",P "setup.apace",P "author");

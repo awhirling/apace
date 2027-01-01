@@ -14,12 +14,11 @@
             (if (eq (second part) left) (stop updated) (next updated)))))))
       (finish s))))
 
-(fn read_text (export)
+(fn read_and_close_text (export)
   (contract
-    (in (path (array u8 8192))) (out (pair (array u8 4259840) u32))
+    (in (fd u32)) (out (pair (array u8 4259840) u32))
     (require true) (ensure true))
   (body
-    (let fd (call io_open (call io_cwd) path (u32 0))
     (let bad (u32 4294967295)
       (if (eq fd bad) (pair (fill u8 4259840 0) bad)
         (let info (call io_stat fd)
@@ -35,7 +34,13 @@
                 (stop (pair data bad))
                 (next (copy data start (view (first chunk) 0 count))))))))
             (finish (pair data (if valid n bad))))
-          (if (call io_close fd) contents (pair (first contents) bad)))))))))))
+          (if (call io_close fd) contents (pair (first contents) bad))))))))))
+
+(fn read_text (export)
+  (contract
+    (in (path (array u8 8192))) (out (pair (array u8 4259840) u32))
+    (require true) (ensure true))
+  (body (call read_and_close_text (call io_open (call io_cwd) path (u32 0)))))
 
 (fn write_span (export)
   (contract

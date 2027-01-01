@@ -1,11 +1,12 @@
 base apace-author apps/author/driver.draft
-base apace-read apps/author/read.draft
+base apace-read apps/author/read.draft apps/author/syntax.draft apps/author/spans.draft
 base apace-compile apps/author/compile.draft
-base apace-diagnose apps/author/diagnose.draft
+base apace-diagnose apps/author/diagnose.draft apps/author/syntax.draft apps/author/spans.draft
 base apace-declarations apps/author/declarations.draft apps/author/forms.draft apps/author/spans.draft
 base apace-project apps/author/project.draft apps/author/spans.draft
-base apace-select apps/author/select.draft apps/author/spans.draft
+base apace-select apps/author/select.draft apps/author/spans.draft apps/author/tokens.draft
 author apace-tasks apps/author/tasks.draft apps/author/fields.draft
+author apace-target apps/author/target.draft apps/author/target-edit.draft apps/author/tokens.draft apps/author/syntax.draft apps/author/spans.draft bootstrap/build.draft
 author apace-diff apps/author/diff.draft apps/author/fields.draft
 author apace-apx compiler/apx/driver.draft
 author apace-live apps/author/live/host.draft apps/author/live/effects.draft apps/author/spans.draft

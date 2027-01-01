@@ -205,9 +205,24 @@
   (contract (in) (out u32) (require true) (ensure true))
   (body (call io_peek (u32 3) (u32 0) (u32 0))))
 
-(fn context_bytes (export)
-  (contract (in) (out u32) (require true) (ensure true))
-  (body (call io_peek (u32 3) (u32 0) (u32 1))))
+(fn scripted_effort (export)
+  (contract (in) (out $effort) (require true) (ensure true))
+  (body
+    (make $effort
+      (tool_calls (call calls))
+      (context_bytes (call io_peek (u32 3) (u32 0) (u32 1)))
+      (focus_bytes (call io_peek (u32 3) (u32 0) (u32 2)))
+      (submissions (call io_peek (u32 3) (u32 0) (u32 3)))
+      (script_calls (call io_peek (u32 3) (u32 0) (u32 4))))))
+
+(fn save_effort (export)
+  (contract (in (stats $effort)) (out bool) (require true) (ensure true))
+  (body
+    (and (call io_poke (u32 3) (u32 0) (u32 0) (field stats tool_calls))
+    (and (call io_poke (u32 3) (u32 0) (u32 1) (field stats context_bytes))
+    (and (call io_poke (u32 3) (u32 0) (u32 2) (field stats focus_bytes))
+    (and (call io_poke (u32 3) (u32 0) (u32 3) (field stats submissions))
+         (call io_poke (u32 3) (u32 0) (u32 4) (field stats script_calls))))))))
 
 (fn record_call (export)
   (contract (in (action (array u8 8192)) (timing $timing)) (out bool) (require true) (ensure true))
@@ -218,7 +233,7 @@
     (let rc (field timing code)
     (let delta
       (if (gt rc (u32 255)) (u32 0) (add (field timing errors) (if tracked (field timing size) (u32 0))))
-    (let n (add (call calls) (u32 1))
+    (let measured (call add_call (call scripted_effort) action delta)
     (let status
       (if (gt rc (u32 255))
         (call cli_cat
@@ -235,12 +250,14 @@
             (call cli_cat
               status
               (call cli_cat
-                (bytes 8192 ",\"ns\":")
+                (call cli_cat (bytes 8192 ",\"context_bytes\":")
+                  (call cli_cat (call cli_num delta) (bytes 8192 ",\"ns\":")))
                 (call cli_cat (call ns (field timing delta)) (bytes 8192 "}")))))))
       (call t_check
-        (and (call io_store (u32 3) n text)
-        (and (call io_poke (u32 3) (u32 0) (u32 0) n)
-          (call io_poke (u32 3) (u32 0) (u32 1) (add (call context_bytes) delta))))
+        (match measured
+          (none false)
+          ((some stats)
+            (and (call io_store (u32 3) (field stats tool_calls) text) (call save_effort stats))))
         (bytes 8192 "Could not record command."))))))))))
 
 (fn workflow_call (export)
@@ -517,15 +534,14 @@
     (let correct (eq (at (field row detail) 0) 0)
     (let attempted (not (eq (at (field (field row first_try) expected) 0) 0))
     (let retry (not (eq (at (field (field row retry) expected) 0) 0))
-    (let context (call cli_num (call context_bytes))
+    (let stats (call scripted_effort)
       (if json
         (and
           (and (call say (bytes 8192 "{\"task\":"))
           (and (call say (call quoted (field row name)))
           (and (call say (bytes 8192 ",\"correct\":"))
           (and (call say (call bool_text correct))
-          (and (call say (bytes 8192 ",\"context_bytes\":"))
-          (and (call say context) (call say (bytes 8192 ",\"attempts\":["))))))))
+          (and (call show_effort stats true) (call say (bytes 8192 ",\"attempts\":[")))))))
         (and (or (not attempted) (call print_attempt (field row first_try)))
         (and (or (not retry) (and (call say (bytes 8192 ",")) (call print_attempt (field row retry))))
         (and (call say (bytes 8192 "],\"calls\":["))
@@ -542,19 +558,15 @@
           (and (call say (bytes 8192 ",\"first_attempt_compiled\":"))
           (and (call say (field (field row first_try) compiled))
           (and (call say (bytes 8192 ",\"first_attempt_preserved\":"))
-          (and (call say (call first_preserved (field row first_try)))
-          (and (call say (bytes 8192 ",\"retries\":"))
-            (call say (if retry (bytes 8192 "1") (bytes 8192 "0"))))))))))))))))
+            (call say (call first_preserved (field row first_try))))))))))))))
         (and
           (or correct
             (and (call say (bytes 8192 ",\"detail\":")) (call say (call quoted (field row detail)))))
           (call say (bytes 8192 "}")))))))))
         (and (call say (call padded (u32 6) (field row name)))
         (and (call say (bytes 8192 " "))
-        (and (call say (call padded (u32 6) context))
-        (and (call say (bytes 8192 " context bytes  "))
-        (and (call say (call padded (u32 2) (call cli_num (call calls))))
-        (and (call say (bytes 8192 " calls  "))
+        (and (call show_effort stats false)
+        (and (call say (bytes 8192 "  "))
         (and (call say (call padded (u32 8) (call ms delta)))
         (and (call say (bytes 8192 " ms  "))
         (and (call say (if attempted (field (field row first_try) actual) (bytes 8192 "")))
@@ -564,7 +576,7 @@
               (call cli_cat (bytes 8192 " -> ") (field (field row retry) actual))
               (bytes 8192 "")))
         (and (call say (if correct (bytes 8192 "") (call cli_cat (bytes 8192 " ") (field row detail))))
-          (call say (bytes 8192 "\n"))))))))))))))))))))
+          (call say (bytes 8192 "\n"))))))))))))))))))
 
 (fn run_trial (export)
   (contract (in (name (array u8 8192)) (json bool)) (out bool) (require true) (ensure true))

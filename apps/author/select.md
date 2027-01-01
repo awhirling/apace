@@ -22,9 +22,27 @@ The outline shows `(0 and 2)`, `(0.0 le 2)` and `(0.1 le 2)`. Each row gives a p
 - `--outline PATH` lists the next level. `--expression PATH` prints the whole selected expression.
 - `replace` reads exactly one expression from stdin. It preserves local bindings and uses the same call resolution and snapshot checks as `change`. With a file, it prints a canonical draft for you to review and check. With a [directory](readme.md#edit-a-split-program), append `--out NEW_DIR` to write a checked source tree.
 
+## Select by name
+
+Use `let:NAME` for the value assigned by a `let` or `call:NAME` for a whole call. A call can be selected by its local alias or the label shown in its `use` binding. These selectors search only the body expression. They work with `--outline`, `--expression` and `replace`.
+
+```sh
+set -eu
+a=apps/author/apace-author
+src=docs/fixtures/reverse.apace
+tmp=$(mktemp -d)
+"$a" focus "$src" reverse_input --expression call:exchange > "$tmp/view"
+cat "$tmp/view"
+read -r tag base rest < "$tmp/view"
+echo '(call flip input)' |
+  "$a" replace "$src" reverse_input call:exchange "$base" > "$tmp/draft"
+```
+
+Here `call:exchange` and `call:flip` both find `(call flip input)`. The view gives its numeric path, `0.1.0.1`. If a selector matches more than once, the tool reports two candidate paths. Read the intended occurrence by numeric path before replacing it.
+
 ## Write a sequence of bindings
 
-At the root of a replacement, `(let* ((NAME VALUE) ...) RESULT)` lets each value use earlier names. The author expands this shorthand into ordinary nested `let` expressions. The saved source and compiler use the usual Apace syntax.
+`(let* ((NAME VALUE) ...) RESULT)` lets each value use earlier names. Use it in drafts, changes and replacement expressions, including nested expressions. The author expands this shorthand into ordinary nested `let` expressions for the compiler.
 
 ```sh
 set -eu
@@ -40,6 +58,7 @@ read -r tag base rest < "$tmp/view"
   (put right 0 (at src 1)))
 EOF
 "$a" check "$tmp/draft"
+"$a" focus "$tmp/draft" exchange --expression let:right
 ```
 
 ## Compare definitions
@@ -53,3 +72,7 @@ src=docs/fixtures/reverse.apace
 ```
 
 `--shared` shows requested definitions together, followed by one copy of each remaining dependency's contract or record shape. `--contract` shows just the requested contracts or shapes. `--body` shows just the requested function bodies and their bindings. Use the full `@ID` for ambiguous labels. Keep using ordinary `focus FILE TARGET TASK` to see a task's permissions.
+
+## Limit a view
+
+Append `--limit BYTES` to ordinary focus or a selection above, for example `apace-author focus FILE NAME --body --limit 2048`. The budget can be 128 to 4194304 bytes and includes the snapshot and final newline. A view that fits stays unchanged. A longer view ends at a complete heading, clause or outline row. An `(omitted N)` marker gives the number of bytes left out. Use a narrower selection or raise the limit to review omitted content before editing.

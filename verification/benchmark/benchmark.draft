@@ -152,7 +152,7 @@
   (body
     (bytes
       8192
-      "Usage: benchmark [--smoke | --require-target] [--json] [--machine NAME]\n       benchmark authoring [--prompts | --json] [--machine NAME]\n       benchmark growth | test")))
+      "Usage: benchmark [--smoke | --require-target] [--json] [--machine NAME]\n       benchmark authoring [--prompts | --json] [--machine NAME]\n       benchmark authoring --observed FILE [--json]\n       benchmark growth | test")))
 
 (fn usage (export)
   (contract (in) (out bool) (require true) (ensure true))
@@ -232,6 +232,8 @@
             (call timeout_helper (call cli_arg (u32 2))))
         (if (call cli_eq mode (bytes 8192 "growth"))
           (if (eq (call io_argc) (u32 2)) (and (call load_corpus) (call growth)) (call usage))
+        (if (and authoring (call cli_eq (call cli_arg (u32 2)) (bytes 8192 "--observed")))
+          (call observed_command)
           (let config (call options authoring)
             (if authoring
               (if (field config prompts)
@@ -242,4 +244,4 @@
                   (field config smoke)
                   (field config require_target)
                   (field config json)
-                  (field config machine))))))))))))))
+                  (field config machine)))))))))))))))

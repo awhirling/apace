@@ -41,6 +41,31 @@ EOF
 
 If the original file has changed, even just its whitespace, `change` fails. Read the new focus and reconsider the edit. For a task with a saved base, you can [recheck concurrent edits](#recheck-concurrent-edits). Neither command publishes a result.
 
+## Edit a build target
+
+From the checkout root, use `targets` to list the commands in [apps/programs](../programs) and [bootstrap/commands](../../bootstrap/commands). Supply a repository-relative draft path to find the commands that include it. Use `--target COMMAND` in place of a file for `list`, `focus`, `callers`, `canon`, `check`, `change` and `replace`.
+
+This example changes the output stream of one diagnostic in an isolated draft.
+
+```sh
+set -eu
+a=apps/author/apace-author
+tmp=$(mktemp -d)
+"$a" targets apps/author/driver.draft
+"$a" focus --target apace-author problem --expression let:written > "$tmp/view"
+cat "$tmp/view"
+read -r tag base rest < "$tmp/view"
+echo '(call cli_print (u32 1) message)' |
+  "$a" replace --target apace-author problem let:written "$base" --out "$tmp/edit"
+diff -u apps/author/driver.draft "$tmp/edit/apps/author/driver.draft" || test "$?" = 1
+```
+
+The author reads the command's sources in build order and includes the shared command helpers and process library as read-only context. The snapshot covers the command, file paths, original bytes and resolved program. Reordering inputs or changing whitespace invalidates an earlier proposal. The [build's ID rules](../../bootstrap/readme.md#definition-ids-in-command-builds) apply, including specialization for `lower-forms`.
+
+For multiple edits, send a normal proposal to `change --target COMMAND --out NEW_DIR`. Set a body, contract, export or record shape by name or ID. For additions, append `--into PATH.draft` with an existing path listed by `targets`. Renaming a named definition changes its generated ID, so the editor rejects label changes. For an intentional rename, [pin the existing ID](../../bootstrap/readme.md#definition-ids-in-command-builds) first and update the source and its callers together.
+
+Both editing commands reassemble and compile the candidate before creating the output directory. It contains the listed drafts under their original relative paths. Review the differences and apply only the intended changes. Use `check --target COMMAND` on other commands that share an edited file, then run the component's behavior tests.
+
 ## Edit a split program
 
 Pass a directory when its top-level `*.apace` files form one program. Each source holds complete definitions with permanent IDs. Any file can start with `(apace 0)`. The tool ignores subdirectories, hidden files and other extensions. Use regular files with names free of control characters.
@@ -78,10 +103,12 @@ The snapshot covers file names, original bytes and context. A rename or whitespa
 | `init FILE` | Assign fresh IDs where omitted, resolve named references and print canonical source. Existing IDs stay intact. |
 | `run [--watch] FILE` | [Run a stateful program](live/readme.md) on lines from stdin. Use `--watch` to reload edits, [migrate state](live/readme.md#change-the-state-record) and [finish pending writes](live/readme.md#reload-a-writer). |
 | `list FILE` | Show the snapshot and every definition's kind, label and ID. |
+| `targets [PATH.draft]` | List build commands and their editable inputs. |
 | `callers FILE TARGET` | List direct and transitive callers of a function and identify unused aliases. |
 | `focus FILE TARGET [TASK]` | Show one definition, its dependencies' contracts and relevant record shapes. Include the task's grants and preservation rule when supplied. |
 | `focus FILE TARGET ... --shared` | Show several targets with one copy of each dependency. Use `--contract` or `--body` to request just those parts. |
-| `focus FILE TARGET --outline [PATH]` | List immediate operands and paths. Use `--expression PATH` to see a subtree. |
+| `focus FILE TARGET --outline [PATH]` | List immediate operands and paths. Use `--expression PATH` to see a subtree. [Select by name](select.md#select-by-name) with `let:NAME` or `call:NAME`. |
+| `focus FILE TARGET … --limit BYTES` | [Limit an unscoped view](select.md#limit-a-view) to 128–4,194,304 bytes. The snapshot and an omission count remain visible when the view is shortened. |
 | `replace FILE TARGET PATH SNAPSHOT` | Read a single replacement expression and print the canonical draft. |
 | `change FILE` | Read an unscoped edit from stdin and print a canonical draft. |
 | `scalar FILE TARGET [DRAFT] [--json]` | Check a scalar function on all inputs, optionally comparing it with the same ID in a second program. |
@@ -134,7 +161,7 @@ Each layout field declares its byte offset and width. Gaps are allowed. Every fi
 
 Use `(byte_at event event_id packet 0)` to read the first byte of the ID or `(byte_put event retry packet 0 (const retry_code))` to update the retry flag. The field-relative index must be a compile-time unsigned constant within the field. The compiler checks the exact packet array type. See the [complete packet example](tests/layout.draft).
 
-On a compiler syntax rejection, the author reports reserved names together and points to their original positions. A missing parenthesis includes the last edit or open form when available. A malformed proposal or unresolved call can stop processing before compilation.
+Use [`let*`](select.md#write-a-sequence-of-bindings) to bind successive values in a draft, proposal or replacement. It expands to nested `let` expressions. The author checks for reserved names in the original input before compilation and reports conflicts together with their line and column. A missing parenthesis includes the last edit or open form when available. A malformed proposal or unresolved call can stop processing earlier.
 
 ## Reuse a function at several array lengths
 

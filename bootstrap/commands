@@ -14,7 +14,7 @@ dev conformance compiler/conformance/run.draft tests/support.draft
 dev assemble compiler/process/assemble.draft
 dev build-apx compiler/apx/build.draft apps/author/spans.draft
 dev build-inspect apps/inspect/build.draft apps/author/spans.draft
-dev build-tools apps/build.draft apps/install.draft bootstrap/build.draft
+dev build-tools apps/build.draft apps/install.draft bootstrap/build.draft apps/author/syntax.draft apps/author/spans.draft
 dev test tests/run.draft
 dev test-tools tests/tools.draft tests/json.draft tests/support.draft
 dev test-apx compiler/apx/tests/run.draft tests/support.draft
@@ -26,6 +26,7 @@ dev author-live apps/author/tests/live.draft apps/author/tests/effects.draft tes
 dev author-bytes apps/author/tests/bytes.draft apps/author/tests/helpers.draft tests/support.draft
 dev author-diagnose apps/author/tests/diagnose.draft apps/author/tests/helpers.draft tests/support.draft
 dev author-project apps/author/tests/project.draft apps/author/tests/helpers.draft tests/support.draft
+dev author-target apps/author/tests/target.draft apps/author/tests/helpers.draft tests/support.draft
 dev author-tasks apps/author/tests/tasks.draft apps/author/tests/helpers.draft tests/support.draft
 dev author-selection apps/author/tests/selection.draft apps/author/tests/helpers.draft tests/support.draft
 dev test-package apps/package/tests/run.draft apps/author/tests/helpers.draft tests/support.draft
@@ -68,4 +69,4 @@ dev fixture-service-build docs/fixtures/service-build/check.draft docs/fixtures/
 dev fixture-service-evidence docs/fixtures/service-evidence/check.draft docs/fixtures/hex.draft tests/support.draft
 dev fixture-service-release docs/fixtures/service-release/check.draft docs/fixtures/signatures.draft docs/fixtures/hex.draft tests/support.draft
 dev fixture-trust docs/fixtures/trust/check.draft docs/fixtures/signatures.draft docs/fixtures/hex.draft tests/support.draft
-dev benchmark verification/benchmark/benchmark.draft verification/benchmark/impact.draft verification/benchmark/replay.draft verification/benchmark/score.draft verification/benchmark/authoring.draft verification/benchmark/tests.draft tests/json.draft tests/support.draft
+dev benchmark verification/benchmark/benchmark.draft verification/benchmark/impact.draft verification/benchmark/replay.draft verification/benchmark/score.draft verification/benchmark/authoring.draft verification/benchmark/observed.draft verification/benchmark/tests.draft tests/json.draft tests/support.draft

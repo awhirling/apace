@@ -19,6 +19,56 @@
       (call t_check (eq (call a_count errors (bytes 8192 "is reserved")) expected)
         (bytes 8192 "Number of reserved names")))))
 
+(fn draft_names (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let path (call t_path (bytes 8192 "driver.draft"))
+    (let draft (call a_cat
+      (bytes 8192 "(apace 0)\n(fn same (export)\n  (contract (in (out u8)) (out u8) (require true) (ensure true))\n")
+      (bytes 8192 "  (body (let* ((label 1) (body 2)) (add 1 2))))\n")
+      (bytes 8192 "(type reply (shape (record (done u8))))\n"))
+    (let valid (call cli_cat
+      (bytes 8192 "(apace 0)\n(fn run (export) (contract (in (div u8)) (out u8) (require true) (ensure true))\n")
+      (bytes 8192 "  (body (let shl (bytes 32 \"\\\"(let issue 1 2)\") (let type div type))))\n"))
+      (and (call t_write path draft)
+      (and (call a_reject (call a_cmd (bytes 8192 "init") path) (bytes 8192 "")
+             (bytes 8192 "driver.draft:2:5: \"same\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 "driver.draft:3:18: \"out\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 "driver.draft:4:17: \"label\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 "driver.draft:4:27: \"body\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 "driver.draft:5:7: \"reply\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 "driver.draft:5:29: \"done\" is reserved."))
+      (and (call reserved_count (u32 6))
+           (call t_input (call a_cmd (bytes 8192 "init") (bytes 8192 "-")) valid (u32 0)))))))))))))))
+
+(fn fragment_names (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let x (call t_path (bytes 8192 "x"))
+    (let y (call t_path (bytes 8192 "y"))
+    (let tool (call cli_cmd (bytes 8192 "apps/author/apace-diagnose"))
+    (let cmd (call cli_add (call cli_add (call cli_add tool (bytes 8192 "names")) x) (bytes 8192 "a.draft"))
+    (let check (call cli_add (call cli_add cmd y) (bytes 8192 "b.draft"))
+    (let fd (call io_open (call io_cwd) y (u32 2))
+    (let written (and (call io_write fd (fill u8 8192 32) (u32 8184))
+                      (call cli_print fd (bytes 8192 "\n(type pair (shape (record (y u8))))\n")))
+      (and (and (call io_close fd) written)
+      (and (call t_write x (bytes 8192 "(type done (shape (record (x u8))))\n"))
+      (and (call a_reject check (bytes 8192 "") (bytes 8192 "a.draft:1:7: \"done\" is reserved."))
+      (and (call t_has (call t_err) (bytes 8192 "b.draft:2:7: \"pair\" is reserved."))
+           (call reserved_count (u32 2)))))))))))))))
+
+(fn change_names (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let src (bytes 8192 "docs/fixtures/reverse.apace")
+    (let cmd (call a_cmd (bytes 8192 "change") src)
+    (let part (bytes 8192 "\n (set exchange (body (let x (bytes 4 \"a\") (let done 0 src))))")
+    (let stale (bytes 8192 "s0000000000000000000000000000000000000000000000000000000000000000")
+      (and (call a_reject cmd (call a_change stale part) (bytes 8192 "Stale snapshot."))
+           (call a_reject cmd (call a_change (call a_snapshot src) part)
+             (bytes 8192 "change:2:48: \"done\" is reserved.")))))))))
+
 (fn quoted_names (export)
   (contract (in) (out bool) (require true) (ensure true))
   (body
@@ -84,7 +134,10 @@
 (fn suite (export)
   (contract (in) (out bool) (require true) (ensure true))
   (body
+    (and (call draft_names)
+    (and (call fragment_names)
+    (and (call change_names)
     (and (call quoted_names)
     (and (call literal_before_name)
     (and (call loop_names)
-         (call unmatched_parentheses))))))
+         (call unmatched_parentheses)))))))))

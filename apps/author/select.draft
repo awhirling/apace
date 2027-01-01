@@ -3,7 +3,7 @@
 (fn selection_usage (export)
   (contract (in) (out u8) (require true) (ensure true))
   (body
-    (let message (bytes 8192 "Usage: apace-author focus FILE TARGET [TARGET ...] --body | --contract | --shared | --outline [PATH] | --expression PATH\n       apace-author replace FILE TARGET PATH SNAPSHOT < EXPRESSION\n")
+    (let message (bytes 8192 "Usage: apace-author focus FILE TARGET [TARGET ...] [--body | --contract | --shared | --outline [PATH] | --expression PATH] [--limit BYTES]\n       apace-author replace FILE TARGET PATH SNAPSHOT < EXPRESSION\nPATH can be numeric, let:NAME or call:NAME.\n")
       (let printed (call cli_print (u32 2) message) 2))))
 
 (fn selection_error (export)
@@ -53,79 +53,6 @@
                 (if (call io_write fd (first chunk) n) (next (add size n)) (stop false))
                 (stop (call selection_error (bytes 8192 "Invalid byte in expression.\n")))))))))
       (finish false))))
-
-(fn token_end (export)
-  (contract (in (s (view u8)) (p u32)) (out u32) (require (gt (len s) p)) (ensure true))
-  (body
-    (let start (add p (u32 1))
-      (if (eq (at s p) 34)
-        (loop (escape false) (i (range (sub (len s) start)))
-          (let q (add start i)
-          (let c (at s q)
-            (if (or (eq c 10) (eq c 13)) (stop (u32 4294967295))
-              (if (and (not escape) (eq c 34)) (stop (add q (u32 1)))
-                (next (and (not escape) (eq c 92)))))))
-          (finish (u32 4294967295)))
-        (loop (end (len s)) (i (range (sub (len s) start)))
-          (let q (add start i)
-          (let c (at s q)
-            (if (or (call is_space c) (or (eq c 34) (or (eq c 40) (eq c 41))))
-              (stop q) (next end))))
-          (finish end))))))
-
-(fn form_end (export)
-  (contract (in (s (view u8)) (p u32)) (out u32) (require (le p (len s))) (ensure true))
-  (body
-    (loop (cursor (pair p (u32 0))) (i (range (sub (len s) p)))
-      (let pos (first cursor)
-      (let depth (second cursor)
-        (if (le (len s) pos) (stop (len s))
-          (let c (at s pos)
-          (let q (add pos (u32 1))
-            (if (eq c 40) (next (pair q (add depth (u32 1))))
-              (if (eq c 41)
-                (if (le depth (u32 1)) (stop q) (next (pair q (sub depth (u32 1)))))
-                (if (call is_space c) (next (pair q depth))
-                  (let end (call token_end s pos)
-                    (if (eq depth (u32 0)) (stop end) (next (pair end depth))))))))))))
-      (finish (len s)))))
-
-(fn form_text (export)
-  (contract (in (s (view u8)) (p u32)) (out (array u8 8192)) (require true) (ensure true))
-  (body (call span_text s p (call form_end s p))))
-
-(fn next_form (export)
-  (contract (in (s (view u8)) (p u32)) (out u32) (require true) (ensure true))
-  (body (call skip_space s (call form_end s p))))
-
-(fn open_form (export)
-  (contract (in (s (view u8)) (p u32)) (out bool) (require true) (ensure true))
-  (body (and (gt (len s) p) (eq (at s p) 40))))
-
-(fn child_present (export)
-  (contract (in (s (view u8)) (p u32)) (out bool) (require true) (ensure true))
-  (body (and (gt (len s) p) (not (eq (at s p) 41)))))
-
-(fn child (export)
-  (contract (in (s (view u8)) (parent u32) (index u32)) (out u32) (require true) (ensure true))
-  (body
-    (if (not (call open_form s parent)) (len s)
-      (loop (pos (call skip_space s (add parent (u32 1)))) (i (range index))
-        (if (call child_present s pos) (next (call next_form s pos)) (stop (len s)))
-        (finish (if (call child_present s pos) pos (len s)))))))
-
-(fn child_count (export)
-  (contract (in (s (view u8)) (parent u32)) (out u32) (require true) (ensure true))
-  (body
-    (loop (pos (call child s parent (u32 0))) (i (range (len s)))
-      (if (call child_present s pos) (next (call next_form s pos)) (stop i))
-      (finish (u32 0)))))
-
-(fn starts_with (export)
-  (contract (in (s (view u8)) (parent u32) (word (array u8 8192))) (out bool) (require true) (ensure true))
-  (body
-    (let pos (call child s parent (u32 0))
-      (and (gt (len s) pos) (call cli_eq (call form_text s pos) word)))))
 
 (fn literal (export)
   (contract (in (s (view u8)) (p u32)) (out bool) (require true) (ensure true))
@@ -233,7 +160,7 @@
                     (if (call cli_print fd (bytes 8192 ")")) (next ok) (stop false))
                     (finish ok))))))))))))
 
-(fn valid_path (export)
+(fn numeric_path (export)
   (contract (in (path (view u8))) (out bool) (require true) (ensure true))
   (body
     (and (eq (at path 0) 48)
@@ -247,6 +174,111 @@
                     (and (eq (at path i) 48) (eq (at path (sub i (u32 1))) 46)))
               (stop false) (next ok)))))
         (finish ok)))))
+
+(fn valid_path (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call cli_len path)
+    (let s (view path 0 n)
+      (if (call argument_valid path true) (call numeric_path s)
+        (let colon (call find_char s (u32 0) 58)
+        (let name (add colon (u32 1))
+        (let op (call span_text s (u32 0) colon)
+          (and (or (call cli_eq op (bytes 8192 "let")) (call cli_eq op (bytes 8192 "call")))
+            (and (gt n name) (and (call valid_name s name) (eq (call form_end s name) n))))))))))))
+
+(fn alias_matches (export)
+  (contract
+    (in (s (view u8)) (body_pos u32) (alias (array u8 8192)) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (loop (pos (call child s body_pos (u32 1))) (i (range (len s)))
+      (if (not (call starts_with s pos (bytes 8192 "use"))) (stop false)
+        (if (call cli_eq (call form_text s (call child s pos (u32 1))) alias)
+          (stop (call cli_eq (call form_text s (call child s pos (u32 2))) name))
+          (next (call next_form s pos))))
+      (finish false))))
+
+(fn named_operand (export)
+  (contract
+    (in (s (view u8)) (body_pos u32) (p u32) (op (array u8 8192)) (name (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call starts_with s p op)
+      (let arg (call child s p (u32 1))
+        (and (gt (len s) arg)
+          (let local (call form_text s arg)
+            (or (call cli_eq local name)
+              (and (call cli_eq op (bytes 8192 "call"))
+                   (call alias_matches s body_pos local name)))))))))
+
+(fn named_hits (export)
+  (contract
+    (in (s (view u8)) (body_pos u32) (root u32) (op (array u8 8192)) (name (array u8 8192)))
+    (out (pair u32 u32)) (require (gt (len s) root)) (ensure true))
+  (body
+    (let end (call form_end s root)
+      (loop (state (pair root (len s))) (i (range (sub end root)))
+        (let p (first state)
+        (let found (second state)
+          (if (le end p) (stop (pair found (len s)))
+            (let c (at s p)
+            (let q (if (or (eq c 40) (or (eq c 41) (call is_space c)))
+                     (add p (u32 1)) (call token_end s p))
+              (if (and (eq c 40) (call named_operand s body_pos p op name))
+                (if (eq found (len s)) (next (pair q p)) (stop (pair found p)))
+                (next (pair q found))))))))
+        (finish (pair (second state) (len s)))))))
+
+(fn containing_operand (export)
+  (contract (in (s (view u8)) (p u32) (target u32)) (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (loop (pos (call child s p (u32 1))) (i (range (len s)))
+      (if (not (call child_present s pos)) (stop (pair (len s) i))
+        (let end (call next_form s pos)
+          (if (gt end target) (stop (pair pos i)) (next end))))
+      (finish (pair (len s) (u32 0))))))
+
+(fn path_to (export)
+  (contract
+    (in (s (view u8)) (root u32) (target u32) (binding_value bool))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (loop (state (pair root (bytes 8192 "0"))) (i (range (u32 257)))
+      (let p (first state)
+      (let path (second state)
+        (if (eq p target)
+          (stop (if binding_value (call cli_cat path (bytes 8192 ".1")) path))
+          (let part (call containing_operand s p target)
+          (let suffix (call cli_cat (bytes 8192 ".") (call cli_num (second part)))
+            (if (gt (first part) target) (stop (bytes 8192 ""))
+              (next (pair (first part) (call cli_cat path suffix)))))))))
+      (finish (bytes 8192 "")))))
+
+(fn resolve_path (export)
+  (contract
+    (in (s (view u8)) (body_pos u32) (root u32) (key (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (if (eq (at key 0) 48) key
+      (let n (call cli_len key)
+      (let text (view key 0 n)
+      (let colon (call find_char text (u32 0) 58)
+      (let op (call span_text text (u32 0) colon)
+      (let name (call span_text text (add colon (u32 1)) n)
+      (let hits (call named_hits s body_pos root op name)
+      (let value (call cli_eq op (bytes 8192 "let"))
+        (if (eq (first hits) (len s))
+          (let logged (call selection_error (call cli_cat (bytes 8192 "No expression matching ")
+                        (call cli_cat key (bytes 8192 ".\n"))))
+            (bytes 8192 ""))
+          (let path (call path_to s root (first hits) value)
+            (if (eq (second hits) (len s)) path
+              (let other (call path_to s root (second hits) value)
+              (let choices (call cli_cat path (call cli_cat (bytes 8192 " or ") other))
+              (let logged (call selection_error (call cli_cat (bytes 8192 "Ambiguous selector. Use a path such as ")
+                            (call cli_cat choices (bytes 8192 ".\n"))))
+                (bytes 8192 "")))))))))))))))))
 
 (fn descend (export)
   (contract (in (s (view u8)) (p u32) (path (view u8))) (out u32) (require true) (ensure true))
@@ -321,21 +353,25 @@
 (fn selected_expression (export)
   (contract
     (in (fd u32) (s (view u8)) (id (array u8 8192)) (body_pos u32) (work (array u8 8192))
-      (mode (array u8 8192)) (path (array u8 8192)) (snapshot (array u8 8192)))
+      (mode (array u8 8192)) (key (array u8 8192)) (snapshot (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
     (let root (call child s body_pos (sub (call child_count s body_pos) (u32 1)))
+    (let path (call resolve_path s body_pos root key)
+    (and (gt (at path 0) 0)
     (let pos (call descend s root (view path 0 (call cli_len path)))
       (if (eq pos (len s))
         (call selection_error (call cli_cat (bytes 8192 "No expression at path ") (call cli_cat path (bytes 8192 ".\n"))))
         (if (call cli_eq mode (bytes 8192 "replace"))
-          (call edit_body fd s id body_pos pos work snapshot)
+          (and (or (not (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "proposal")))
+                   (call cli_print fd (call cli_cat path (bytes 8192 "\n"))))
+               (call edit_body fd s id body_pos pos work snapshot))
           (if (call cli_eq mode (bytes 8192 "outline"))
             (call outline fd s pos path)
             (and (call cli_print fd (bytes 8192 "(expression "))
             (and (call cli_print fd path)
             (and (call cli_print fd (bytes 8192 " "))
-            (and (call write_form fd s pos) (call cli_print fd (bytes 8192 ")")))))))))))))
+            (and (call write_form fd s pos) (call cli_print fd (bytes 8192 ")")))))))))))))))
 
 (fn selected_part (export)
   (contract
@@ -450,10 +486,74 @@
       (if (eq fd (u32 4294967295)) false
         (let ok (call read_expression fd) (and (call io_close fd) ok)))))))
 
+(type preview
+  (shape (record (pos u32) (depth u32) (end u32) (closes u32))))
+
+(fn focus_boundary (export)
+  (contract (in (s (view u8)) (budget u32)) (out $preview) (require true) (ensure true))
+  (body
+    (let init (make $preview (pos (u32 0)) (depth (u32 0)) (end (u32 0)) (closes (u32 0)))
+      (loop (state init) (i (range (len s)))
+        (let p (call skip_space s (field state pos))
+          (if (le budget p) (stop state)
+            (let c (at s p)
+            (let d (field state depth)
+            (let opened (eq c 40)
+            (let closed (eq c 41)
+            (let depth (if opened (add d (u32 1)) (if closed (sub d (u32 1)) d))
+            (let q (if (or opened closed) (add p (u32 1)) (call token_end s p))
+            (let boundary (if closed (le depth (u32 3))
+                            (and (not opened) (and (le depth (u32 2)) (and (gt (len s) q) (eq (at s q) 10)))))
+              (if (gt q budget) (stop state)
+                (next (make $preview (pos q) (depth depth)
+                        (end (if boundary q (field state end)))
+                        (closes (if boundary depth (field state closes)))))))))))))))
+        (finish state)))))
+
+(fn print_preview (export)
+  (contract (in (s (view u8)) (size u32)) (out bool) (require (le (u32 128) (len s))) (ensure true))
+  (body
+    (let budget (sub (len s) (add (call cli_len (call cli_num size)) (u32 21)))
+    (let cut (call focus_boundary s budget)
+    (let depth (field cut closes)
+    (let indent (if (eq depth (u32 1)) (bytes 8192 "\n  ") (if (eq depth (u32 2)) (bytes 8192 "\n    ") (bytes 8192 "\n      ")))
+    (let missing (call cli_num (sub size (add (field cut end) (add depth (u32 1)))))
+    (let note (call cli_cat indent (call cli_cat (bytes 8192 "(omitted ") missing))
+    (let suffix (if (eq depth (u32 1)) (bytes 8192 "))\n")
+                  (if (eq depth (u32 2)) (bytes 8192 ")))\n") (bytes 8192 "))))\n")))
+      (and (gt (field cut end) (u32 0))
+        (and (call write_span (u32 1) s (u32 0) (field cut end))
+             (call cli_print (u32 1) (call cli_cat note suffix)))))))))))))
+
+(fn limited_output (export)
+  (contract (in (fd u32) (budget u32) (size u32)) (out bool)
+    (require (and (le (u32 128) budget) (le budget (u32 4194304)))) (ensure true))
+  (body
+    (loop (prefix (fill u8 4194304 0)) (i (range (u32 512)))
+      (let start (shl i 13)
+      (let left (sub budget start)
+      (let n (if (gt left (u32 8192)) (u32 8192) left)
+      (let chunk (call read_block fd n)
+        (if (not (eq (second chunk) n)) (stop false)
+          (let data (copy prefix start (view (first chunk) 0 n))
+            (if (eq n left) (stop (call print_preview (view data 0 budget) size)) (next data))))))))
+      (finish false))))
+
+(fn print_selection (export)
+  (contract (in (file (array u8 8192)) (budget u32)) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) file (u32 0))
+    (let info (call io_stat fd)
+    (let n (field info size_lo)
+    (let ok (and (and (field info valid) (eq (field info size_hi) (u32 0)))
+              (if (or (eq budget (u32 0)) (le n budget)) (call cli_stream fd (u32 1))
+                (call limited_output fd budget n)))
+      (and (call io_close fd) ok)))))))
+
 (fn selection (export)
   (contract
     (in (work (array u8 8192)) (end u32) (mode (array u8 8192)) (path (array u8 8192))
-        (snapshot (array u8 8192)))
+        (snapshot (array u8 8192)) (budget u32))
     (out bool) (require true) (ensure true))
   (body
     (let author (call cli_join (call cli_dir (call cli_exe)) (bytes 8192 "apace-author"))
@@ -461,8 +561,8 @@
     (let selected (call cli_join work (bytes 8192 "selected"))
     (let editing (call cli_eq mode (bytes 8192 "replace"))
     (let dash (bytes 8192 "-")
-      (if (not (call valid_path (view path 0 (call cli_len path))))
-        (call selection_error (bytes 8192 "Use path 0 for the root and .0, .1, ... for its operands.\n"))
+      (if (not (call valid_path path))
+        (call selection_error (bytes 8192 "Use path 0 for the root and .0, .1, ... for its operands, or let:NAME or call:NAME.\n"))
         (and (call cli_copy (call cli_arg (u32 2)) source)
         (and (or (not editing) (call save_expression work))
         (and (call collect_views author source end work)
@@ -470,24 +570,24 @@
             (if (eq fd (u32 4294967295)) false
               (let ok (call render_selection fd work end mode path snapshot)
                 (and (and (call io_close fd) ok)
-                  (if editing
+                  (if (and editing (not (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "proposal"))))
                     (let change (call cli_add (call cli_add (call cli_cmd author) (bytes 8192 "change")) source)
                       (eq (call cli_run change selected dash dash) (u32 0)))
-                    (call cli_copy selected dash)))))))))))))))))
+                    (call print_selection selected budget)))))))))))))))))
 
 (fn select_parts (export)
   (contract
-    (in (end u32) (mode (array u8 8192)) (path (array u8 8192)) (snapshot (array u8 8192)))
+    (in (end u32) (mode (array u8 8192)) (path (array u8 8192)) (snapshot (array u8 8192)) (budget u32))
     (out u8) (require true) (ensure true))
   (body
-    (if (or (le end (u32 3)) (not (call argument_valid path true))) (call selection_usage)
+    (if (le end (u32 3)) (call selection_usage)
       (let work (call cli_temp (fill u8 8192 0))
         (if (eq (at work 0) 0) 1
-          (let ok (call selection work end mode path snapshot)
+          (let ok (call selection work end mode path snapshot budget)
             (if (and (call cli_remove work) ok) 0 1)))))))
 
 (fn focus_mode (export)
-  (contract (in (end u32) (n u32)) (out u8) (require (gt n end)) (ensure true))
+  (contract (in (end u32) (n u32) (budget u32)) (out u8) (require (gt n end)) (ensure true))
   (body
     (let flag (call cli_arg end)
     (let remaining (sub n end)
@@ -499,27 +599,41 @@
       (if (or with_path (and (eq remaining (u32 1)) (or outline simple)))
         (let mode (let blank (fill u8 8192 0) (copy blank (u32 0) (view flag (u32 2) (u32 8190))))
           (call select_parts end mode
-            (if with_path (call cli_arg (add end (u32 1))) (bytes 8192 "0")) (fill u8 8192 0)))
+            (if with_path (call cli_arg (add end (u32 1))) (bytes 8192 "0")) (fill u8 8192 0) budget))
         (call selection_usage)))))))))
+
+(fn select_focus (export)
+  (contract (in (n u32)) (out u8) (require (le (u32 5) n)) (ensure true))
+  (body
+    (let limited (call cli_eq (call cli_arg (sub n (u32 2))) (bytes 8192 "--limit"))
+    (let last (if limited (sub n (u32 2)) n)
+    (let arg (call cli_arg (sub n (u32 1)))
+    (let budget (if limited (call decimal_span (view arg 0 (call cli_len arg)) (u32 0) (call cli_len arg)) (u32 0))
+    (let end
+      (loop (pos (u32 3)) (i (range (sub last (u32 3))))
+        (if (call argument_valid (call cli_arg pos) false) (next (add pos (u32 1))) (stop pos))
+        (finish pos))
+      (if (and limited (or (gt (u32 128) budget) (gt budget (u32 4194304))))
+        (let logged (call selection_error (bytes 8192 "Use --limit with a byte count from 128 to 4194304.\n")) 1)
+        (if (gt last end) (call focus_mode end last budget)
+          (if (and limited (eq end (u32 4)))
+            (call select_parts end (bytes 8192 "shared") (bytes 8192 "0") (fill u8 8192 0) budget)
+            (call selection_usage)))))))))))
 
 (fn select_command (export)
   (contract (in (n u32)) (out u8) (require true) (ensure true))
   (body
     (if (le n (u32 4)) (call selection_usage)
       (let action (call cli_arg (u32 1))
-        (if (call cli_eq action (bytes 8192 "replace"))
+        (if (or (call cli_eq action (bytes 8192 "replace")) (call cli_eq action (bytes 8192 "proposal")))
           (if (and (eq n (u32 6))
                 (and (not (call cli_eq (call cli_arg (u32 2)) (bytes 8192 "-")))
                   (and (call argument_valid (call cli_arg (u32 3)) false)
                        (call snapshot_valid (call cli_arg (u32 5))))))
-            (call select_parts (u32 4) action (call cli_arg (u32 4)) (call cli_arg (u32 5)))
+            (call select_parts (u32 4) (bytes 8192 "replace") (call cli_arg (u32 4)) (call cli_arg (u32 5)) (u32 0))
             (call selection_usage))
           (if (call cli_eq action (bytes 8192 "focus"))
-            (let end
-              (loop (pos (u32 3)) (i (range (sub n (u32 3))))
-                (if (call argument_valid (call cli_arg pos) false) (next (add pos (u32 1))) (stop pos))
-                (finish pos))
-              (if (gt n end) (call focus_mode end n) (call selection_usage)))
+            (call select_focus n)
             (call selection_usage)))))))
 
 (fn entry (export run)

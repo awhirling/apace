@@ -38,7 +38,7 @@
     (require (le used (len request)))
     (ensure (le (second (second result)) (u32 4))))
   (body
-    (use scan @27c95f82712e04fdd84e5829576bdb00)
+    (use scan @fc0daa145a64eba9778afcbd52172fc3)
     (let bad (pair 1 (pair (fill u8 4 0) (u32 0)))
       (if (gt (u32 4) used)
         bad
@@ -274,6 +274,10 @@
                       (pair (if ended idle h) updated)))))))))))))))))
         (finish (pair (first s) (call failure 2 used)))))))))
 
+(type @3c3bd336727201311489431eb066b060
+  (label seq_cursor)
+  (shape (record (depth u32) (p u32) (q u32) (origin u32) (until u32) (repeats u32))))
+
 (fn @41e2f715ae67e15f6d1c74159802b019
   (label decode)
   (export)
@@ -340,6 +344,40 @@
       (if (le off a)
         (call digit_at index (sub a off))
       (if (le off c) (call digit_at byte (sub c off)) 41))))))))
+
+(fn @62f004b992ec3ae50e883b59e6eaabb0
+  (label sequence_start)
+  (export)
+  (contract
+    (in (src (view u8)) (p u32))
+    (out u32)
+    (require (gt (len src) p))
+    (ensure (le result (len src))))
+  (body
+    (use space @6fbb249dd603e61b5a33f8118ea27e07)
+    (let j
+      (loop
+        (i (add p (u32 1)))
+        (k (range (sub (len src) (add p (u32 1)))))
+        (if (call space (at src i)) (next (add i (u32 1))) (stop i))
+        (finish i))
+    (let end (add j (u32 4))
+      (if
+        (and
+          (le end (len src))
+        (and
+          (eq (at src j) 108)
+        (and
+          (eq (at src (add j (u32 1))) 101)
+        (and
+          (eq (at src (add j (u32 2))) 116)
+        (and
+          (eq (at src (add j (u32 3))) 42)
+          (or
+            (eq end (len src))
+            (let c (at src end) (or (call space c) (or (eq c 40) (eq c 41))))))))))
+        end
+        (add p (u32 1)))))))
 
 (fn @6462230fe35bedac05f800d944868900
   (label decoded_end)
@@ -410,6 +448,140 @@
   (contract (in (ch u8)) (out bool) (require true) (ensure true))
   (body (or (eq ch 32) (or (eq ch 9) (or (eq ch 10) (eq ch 13))))))
 
+(fn @7105bfd356f3e4d78dfab3bd66a6a901
+  (label expand_sequences)
+  (export)
+  (contract
+    (in (src (view u8)) (target u32))
+    (out (pair (array u8 4194304) @ba93cf324e11a2ae5f693c24927c6f59))
+    (require (le (len src) (u32 4194304)))
+    (ensure (le (field (second result) size) (u32 4194304))))
+  (body
+    (use sequence_frame @90fba0986fd7f7314901d808bc0d025d)
+    (use sequence_cursor @ff18a7569226ffc2be3bbaec52e77fe9)
+    (use failure @23e174d0802baa575ac08e93df91c066)
+    (use sequence_token @cbd91684ac25d6784d11276efb312bd1)
+    (use sequence_valid @a70eb424756061211b40cc745976ae48)
+    (let seed (call sequence_frame 0)
+    (let init (call sequence_cursor (u32 0) (u32 0) (u32 0) (u32 0) (u32 0) (u32 0))
+      (loop
+        (s
+          (pair
+            (fill u8 4194304 0)
+            (pair (fill @b100aa3bf27bf3a4688a8ddf31d39fcf 257 seed) init)))
+        (step (range (add (len src) (u32 4194305))))
+        (let cur (second (second s))
+        (let p (field cur p)
+        (let q (field cur q)
+        (let depth (field cur depth)
+        (let parent (at (first (second s)) depth)
+        (let kind (field parent kind)
+        (let count (field parent children)
+        (let saved (field cur origin)
+          (if (and (eq p (len src)) (eq (field cur repeats) (u32 0)))
+            (stop
+              (pair
+                (first s)
+                (if (eq depth (u32 0))
+                  (make @ba93cf324e11a2ae5f693c24927c6f59
+                    (code 0)
+                    (size q)
+                    (origin (if (eq target q) p saved)))
+                  (call failure 31 p))))
+          (if (or (gt (field cur until) p) (gt (field cur repeats) (u32 0)))
+            (let more (field cur repeats)
+            (let advancing (eq more (u32 0))
+            (let updated
+              (call sequence_cursor depth
+                (if advancing (add p (u32 1)) p)
+                (add q (u32 1))
+                saved
+                (field cur until)
+                (if advancing more (sub more (u32 1))))
+              (next
+                (pair
+                  (put (first s) q (if advancing (at src p) 41))
+                  (pair (first (second s)) updated))))))
+            (let item (call sequence_token src p)
+            (let token (first item)
+            (let end (second item)
+            (let open (or (eq token 1) (eq token 2))
+            (let close (eq token 3)
+              (if
+                (or
+                  (not (call sequence_valid parent token))
+                (or (and close (eq depth (u32 0))) (and open (eq depth (u32 256)))))
+                (stop (pair (first s) (call failure 31 p)))
+                (let d (if close (sub depth (u32 1)) (if open (add depth (u32 1)) depth))
+                (let list_open (and open (and (eq kind 1) (eq count (u32 0))))
+                (let bind_open (and open (eq kind 2))
+                (let skip (or list_open (eq token 2))
+                (let complete (and close (eq kind 1))
+                (let blank (and close (gt kind 1))
+                (let width
+                  (if skip
+                    (u32 0)
+                  (if bind_open (u32 5) (if complete (field parent bindings) (sub end p))))
+                (let limit (add q width)
+                  (if (gt limit (u32 4194304))
+                    (stop (pair (first s) (call failure 2 p)))
+                    (let node
+                      (if open
+                        (call sequence_frame
+                          (if list_open 2 (if bind_open 3 (if (eq token 2) 1 0))))
+                      (if close (at (first (second s)) d) parent))
+                    (let advanced
+                      (make @b100aa3bf27bf3a4688a8ddf31d39fcf
+                        (kind kind)
+                        (children (add count (u32 1)))
+                        (bindings (field parent bindings)))
+                    (let child
+                      (if (and close (eq kind 2))
+                        (make @b100aa3bf27bf3a4688a8ddf31d39fcf
+                          (kind 1)
+                          (children (u32 1))
+                          (bindings count))
+                      (if (or open (or close (eq token 0))) node advanced))
+                    (let origin
+                      (if (and (le q target) (gt limit target))
+                        (if (or bind_open complete) p (add p (sub target q)))
+                        saved)
+                    (let advance (if (or skip bind_open) limit (add q (u32 1)))
+                    (let input_end (if (or skip bind_open) end (add p (u32 1)))
+                    (let closings (if complete (sub width (u32 1)) (u32 0))
+                    (let next_cursor
+                      (call sequence_cursor d input_end advance origin end closings)
+                      (if skip
+                        (next
+                          (pair
+                            (first s)
+                            (pair
+                              (put (put (first (second s)) depth advanced) d child)
+                              next_cursor)))
+                      (if bind_open
+                        (next
+                          (pair
+                            (put
+                              (put
+                                (put
+                                  (put (put (first s) q 40) (add q (u32 1)) 108)
+                                  (add q (u32 2))
+                                  101)
+                                (add q (u32 3))
+                                116)
+                              (add q (u32 4))
+                              32)
+                            (pair
+                              (put (put (first (second s)) depth advanced) d child)
+                              next_cursor)))
+                        (next
+                          (pair
+                            (put (first s) q (if blank 32 (at src p)))
+                            (pair
+                              (put (put (first (second s)) depth advanced) d child)
+                              next_cursor))))))))))))))))))))))))))))))))))))))
+        (finish (pair (first s) (call failure 31 (len src)))))))))
+
 (fn @81bf0fe0a842ff6ff10b84a201633cce
   (label digit_at)
   (export)
@@ -453,7 +625,7 @@
     (require (le used (len data)))
     (ensure (le (second (second result)) (u32 4194304))))
   (body
-    (use scan @27c95f82712e04fdd84e5829576bdb00)
+    (use scan @fc0daa145a64eba9778afcbd52172fc3)
     (let answer (call scan data used (u32 4294967295))
     (let err (field (second answer) code)
     (let n (field (second answer) size)
@@ -469,6 +641,13 @@
               3
               (convert u8 (shr n 16)))
             (u32 4)))))))))
+
+(fn @90fba0986fd7f7314901d808bc0d025d
+  (label sequence_frame)
+  (export)
+  (contract (in (kind u8)) (out @b100aa3bf27bf3a4688a8ddf31d39fcf) (require true) (ensure true))
+  (body
+    (make @b100aa3bf27bf3a4688a8ddf31d39fcf (kind kind) (children (u32 0)) (bindings (u32 0)))))
 
 (type @931cbb443f0a785accf28b6047036614
   (label assignment)
@@ -507,6 +686,25 @@
           (reading false)
           (opening (and opening (not close)))
           (off (if close (u32 0) (add off (u32 1))))))))))))))
+
+(fn @a70eb424756061211b40cc745976ae48
+  (label sequence_valid)
+  (export)
+  (contract
+    (in (parent @b100aa3bf27bf3a4688a8ddf31d39fcf) (token u8))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (let kind (field parent kind)
+    (let n (field parent children)
+      (if (or (eq token 0) (eq kind 0))
+        true
+      (if (eq token 3)
+        (if (eq kind 2) (gt n (u32 0)) (eq n (u32 2)))
+      (if (eq kind 2)
+        (eq token 1)
+        (or (eq n (u32 1)) (and (eq n (u32 0)) (eq token (if (eq kind 1) 1 4)))))))))))
 
 (fn @a8768b5752138b43e7117c61ab27f4e2
   (label header)
@@ -559,6 +757,10 @@
       (text (u32 0))
       (err 0))))
 
+(type @b100aa3bf27bf3a4688a8ddf31d39fcf
+  (label sequence_level)
+  (shape (record (kind u8) (children u32) (bindings u32))))
+
 (type @ba93cf324e11a2ae5f693c24927c6f59
   (label outcome)
   (shape (record (code u8) (size u32) (origin u32))))
@@ -594,6 +796,39 @@
                 bad
                 (pair (add (mul hi 16) lo) (add after (u32 2)))))))))))))))))
 
+(fn @cbd91684ac25d6784d11276efb312bd1
+  (label sequence_token)
+  (export)
+  (contract
+    (in (src (view u8)) (p u32))
+    (out (pair u8 u32))
+    (require (gt (len src) p))
+    (ensure (le (second result) (len src))))
+  (body
+    (use space @6fbb249dd603e61b5a33f8118ea27e07)
+    (use sequence_start @62f004b992ec3ae50e883b59e6eaabb0)
+    (let c (at src p)
+    (let after (add p (u32 1))
+      (if (call space c)
+        (pair 0 after)
+      (if (eq c 40)
+        (let end (call sequence_start src p) (pair (if (eq end after) 1 2) end))
+      (if (eq c 41)
+        (pair 3 after)
+        (loop
+          (name true)
+          (k (range (sub (len src) p)))
+          (let i (add p k)
+          (let b (at src i)
+            (if (or (call space b) (or (eq b 40) (eq b 41)))
+              (stop (pair (if name 4 5) i))
+              (next
+                (and name
+                  (or
+                    (eq b 95)
+                  (or (and (le 97 b) (le b 122)) (and (gt k (u32 0)) (and (le 48 b) (le b 57))))))))))
+          (finish (pair (if name 4 5) (len src)))))))))))
+
 (type @da1298b9f78f0651e7fd661cb9567d38
   (label prefix)
   (shape (record (start u32) (width u32) (size u32) (text u32) (err u8))))
@@ -601,3 +836,58 @@
 (type @f54c9e367c0a3179a07504bd1efb5dc7
   (label pending)
   (shape (record (original u32) (index u32) (nz u32) (reading bool) (opening bool) (off u32))))
+
+(fn @fc0daa145a64eba9778afcbd52172fc3
+  (label expand_source)
+  (export)
+  (contract
+    (in (data (array u8 4194304)) (used u32) (target u32))
+    (out (pair (array u8 4194304) @ba93cf324e11a2ae5f693c24927c6f59))
+    (require (le used (len data)))
+    (ensure true))
+  (body
+    (use scan @27c95f82712e04fdd84e5829576bdb00)
+    (use expand_sequences @7105bfd356f3e4d78dfab3bd66a6a901)
+    (use failure @23e174d0802baa575ac08e93df91c066)
+    (let plain (call scan data used target)
+    (let info (second plain)
+    (let n (field info size)
+      (if
+        (or
+          (gt (field info code) 0)
+          (loop
+            (simple true)
+            (i (range n))
+            (if (eq (at (first plain) i) 42) (stop false) (next simple))
+            (finish simple)))
+        plain
+        (let expanded (call expand_sequences (view (first plain) 0 n) target)
+        (let stats (second expanded)
+        (let err (field stats code)
+        (let size (field stats size)
+          (if (and (eq err 0) (gt target size))
+            expanded
+            (let off (if (eq err 0) (field stats origin) size)
+            (let pos (field (second (call scan data used off)) origin)
+              (pair
+                (first expanded)
+                (if (eq err 0)
+                  (make @ba93cf324e11a2ae5f693c24927c6f59 (code 0) (size size) (origin pos))
+                  (call failure err pos))))))))))))))))
+
+(fn @ff18a7569226ffc2be3bbaec52e77fe9
+  (label sequence_cursor)
+  (export)
+  (contract
+    (in (depth u32) (p u32) (q u32) (origin u32) (until u32) (repeats u32))
+    (out @3c3bd336727201311489431eb066b060)
+    (require true)
+    (ensure true))
+  (body
+    (make @3c3bd336727201311489431eb066b060
+      (depth depth)
+      (p p)
+      (q q)
+      (origin origin)
+      (until until)
+      (repeats repeats))))

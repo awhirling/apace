@@ -7,9 +7,10 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   canon    Print compiler input
   package  Assemble a local project with pinned dependencies
   list     Show the snapshot, labels and IDs
+  targets  List build targets, optionally filtered by source path
   callers  List direct and transitive callers of TARGET and unused aliases
   focus    Show TARGET and its dependencies, optionally under TASK
-  replace  Replace one body expression at a path from focus --outline
+  replace  Replace one body expression by path, binding or call
   change   Read a change from stdin and print the proposed source
   issue    Read a task from stdin and print its version. Optional --request PATH
   propose  Check a change from stdin against TASK and print a draft
@@ -27,6 +28,10 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
 
 Usage: apace-author bytes LENGTH < INPUT
        apace-author package [--lock] ROOT [DEPENDENCY ...]
+       apace-author targets [PATH.draft]
+       apace-author focus --target COMMAND TARGET [--body] [--limit BYTES]
+       apace-author change --target COMMAND --out NEW_DIR [--into PATH.draft] < CHANGE
+       apace-author replace --target COMMAND TARGET PATH SNAPSHOT --out NEW_DIR < EXPRESSION
        apace-author focus FILE TARGET [TARGET ...] --body|--contract|--shared
        apace-author focus FILE TARGET --outline [PATH] | --expression PATH
        apace-author replace FILE TARGET PATH SNAPSHOT < EXPRESSION
@@ -56,7 +61,10 @@ Usage: apace-author bytes LENGTH < INPUT
 
 Use - for one input file when stdin is free.
 For list, focus, callers, canon, check, change and replace, use a file or a
-directory of *.apace sources. Follow DIR with --context FILE for read-only definitions.
+directory of *.apace sources, or --target COMMAND from the checkout root.
+Follow DIR with --context FILE for read-only definitions.
+PATH can be let:NAME, call:NAME or a numeric path such as 0.1.
+Append --limit BYTES to unscoped focus for a bounded view (128 to 4194304).
 For focus, issue, propose, verify and diff --task, FILE may be --accord STORE SNAPSHOT
 or --project STORE PROJECT BASE_REVISION.
 TARGET is a label or @ID. TASK is the version returned by issue.

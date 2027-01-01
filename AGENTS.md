@@ -2,7 +2,9 @@
 
 Apace is pre-alpha and has no users. Backward compatibility with older builds is unnecessary. Prefer the simplest design for the current project. When changing an API, file format, or workflow, update the callers, tests, and documentation together. Skip legacy code paths, compatibility shims, and migrations unless explicitly requested. Preserve existing data and work.
 
-Prefer [`apace-author`](apps/author/readme.md) for reading and editing Apace. Run it from the repository root. Pass a file or [a directory](apps/author/readme.md#edit-a-split-program) whose top-level `*.apace` files form one program. For projects with generated definitions or multiple targets, use the component's build instructions.
+Prefer [`apace-author`](apps/author/readme.md) for reading and editing Apace. Run it from the repository root. Pass a file or [a directory](apps/author/readme.md#edit-a-split-program) whose top-level `*.apace` files form one program.
+
+For a command's **`.draft` sources**, run `apps/author/apace-author targets PATH.draft` to find every build target that includes the file. Use [`--target NAME`](apps/author/readme.md#edit-a-build-target) in place of FILE. For example, `apps/author/apace-author focus --target apace-author problem --expression let:written`. The author assembles the inputs, resolves names and uses the build's IDs. For sources outside the manifests, follow the component's build instructions.
 
 If the native tool is missing, [build the tools](readme.md#build-the-tools) and run `.build/build-author PATH_TO_COMPILER_C` with [C2](compiler/c/readme.md) for Apple silicon or Linux x86-64. Rebuild after changing the tool itself, then run `.build/test .build/c2 author`.
 
@@ -10,9 +12,9 @@ If the native tool is missing, [build the tools](readme.md#build-the-tools) and 
 
 Use `list` to find a definition and `focus` to read its contract, body, direct dependencies' contracts and relevant record shapes. Use the full `@ID` if a label is ambiguous. Keep the snapshot from the focus you actually reviewed.
 
-- Use `focus FILE NAME --outline` to navigate a large body. Read the selected expression with `--expression PATH`, then pipe its replacement to `replace FILE NAME PATH SNAPSHOT`. Use [`let*`](apps/author/select.md#write-a-sequence-of-bindings) at the root of a replacement for sequential bindings.
-- Use `focus FILE FIRST SECOND --shared` for related definitions, or `--contract` or `--body` for specific parts.
-- For a directory, append `--out NEW_DIR` to `change` or `replace`. For additions, also pass `--into NAME.apace`. Review the checked source files in the new directory before applying edits.
+- Use `focus FILE NAME --expression let:VAR` for a bound value or `--expression call:HELPER` for a call. The same selectors work for `--outline` and `replace FILE NAME PATH SNAPSHOT`. For repeated names, inspect the numeric paths. Use [`let*`](apps/author/select.md#write-a-sequence-of-bindings) for sequential bindings in drafts, changes and replacements.
+- Use `focus FILE FIRST SECOND --shared` for related definitions, or `--contract` or `--body` for specific parts. Append `--limit 2048` to cap output in bytes. Review omitted code with a more specific selection before editing.
+- For a directory or build target, append `--out NEW_DIR` to `change` or `replace`. For additions pass `--into NAME.apace` for a directory or `--into PATH.draft` for a target. Review the checked files before applying edits. Target output mirrors checkout paths. Check other affected targets after changing shared files.
 - For [concurrent assignments](verification/accord/readme.md#share-a-base-revision), keep the Accord store, project, base revision and issued task together. Rebase prepares a candidate. Checkpoint separately.
 
 This example refactors the reversal helper in a temporary draft. **Always redirect to a different file.** The shell truncates a redirect destination before the tool reads its input.

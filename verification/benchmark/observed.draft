@@ -1,0 +1,155 @@
+(type effort
+  (shape (record
+    (tool_calls u32)
+    (context_bytes u32)
+    (focus_bytes u32)
+    (submissions u32)
+    (script_calls u32))))
+
+(fn zero_effort (export)
+  (contract (in) (out $effort) (require true) (ensure true))
+  (body
+    (make $effort (tool_calls (u32 0)) (context_bytes (u32 0)) (focus_bytes (u32 0))
+      (submissions (u32 0)) (script_calls (u32 0)))))
+
+(fn add_call (export)
+  (contract (in (stats $effort) (action (array u8 8192)) (amount u32))
+    (out (option $effort)) (require true) (ensure true))
+  (body
+    (let focus (call cli_eq action (bytes 8192 "focus"))
+    (let both (call cli_eq action (bytes 8192 "script-submit"))
+    (let script (or both (call cli_eq action (bytes 8192 "script")))
+    (let edit
+      (or both
+      (or (call cli_eq action (bytes 8192 "change"))
+      (or (call cli_eq action (bytes 8192 "replace")) (call cli_eq action (bytes 8192 "submit")))))
+    (let other
+      (or (call cli_eq action (bytes 8192 "other"))
+      (or (call cli_eq action (bytes 8192 "assemble"))
+      (or (call cli_eq action (bytes 8192 "canon"))
+      (or (call cli_eq action (bytes 8192 "check")) (call cli_eq action (bytes 8192 "impact"))))))
+      (if (or (not (or (or focus script) (or edit other)))
+              (gt amount (sub (u32 4294967295) (field stats context_bytes))))
+        none
+        (some (make $effort
+          (tool_calls (add (field stats tool_calls) (u32 1)))
+          (context_bytes (add (field stats context_bytes) amount))
+          (focus_bytes (add (field stats focus_bytes) (if focus amount (u32 0))))
+          (submissions (add (field stats submissions) (if edit (u32 1) (u32 0))))
+          (script_calls (add (field stats script_calls) (if script (u32 1) (u32 0))))))))))))))
+
+(fn retries (export)
+  (contract (in (stats $effort)) (out u32) (require true) (ensure true))
+  (body
+    (let n (field stats submissions) (if (eq n (u32 0)) n (sub n (u32 1))))))
+
+(fn show_effort (export)
+  (contract (in (stats $effort) (json bool)) (out bool) (require true) (ensure true))
+  (body
+    (let context (call cli_num (field stats context_bytes))
+    (let focus (call cli_num (field stats focus_bytes))
+    (let calls (call cli_num (field stats tool_calls))
+    (let attempts (call cli_num (field stats submissions))
+    (let again (call cli_num (call retries stats))
+    (let scripts (call cli_num (field stats script_calls))
+      (if json
+        (and (call say (call cli_cat (bytes 8192 ",\"context_bytes\":") context))
+        (and (call say (call cli_cat (bytes 8192 ",\"focus_bytes\":") focus))
+        (and (call say (call cli_cat (bytes 8192 ",\"tool_calls\":") calls))
+        (and (call say (call cli_cat (bytes 8192 ",\"submissions\":") attempts))
+        (and (call say (call cli_cat (bytes 8192 ",\"retries\":") again))
+             (call say (call cli_cat (bytes 8192 ",\"script_calls\":") scripts)))))))
+        (and (call say (call cli_cat context (bytes 8192 " context bytes (")))
+        (and (call say (call cli_cat focus (bytes 8192 " focus)")))
+        (and (call say (call cli_cat (bytes 8192 "  calls ") calls))
+        (and (call say (call cli_cat (bytes 8192 "  submissions ") attempts))
+        (and (call say (call cli_cat (bytes 8192 "  retries ") again))
+             (call say (call cli_cat (bytes 8192 "  script calls ") scripts))))))))))))))))
+
+(fn byte_count (export)
+  (contract (in (data (view u8)) (start u32)) (out (option u32)) (require true) (ensure true))
+  (body
+    (let end (call tj_number data start)
+      (if (or (le end start) (gt (sub end start) (u32 10))) none
+        (loop (n (u32 0)) (i (range (sub end start)))
+          (let c (at data (add start i))
+            (if (not (call tj_in c 48 57)) (stop none)
+              (let digit (convert u32 (sub c 48))
+                (if (gt n (div (sub (u32 4294967295) digit) (u32 10))) (stop none)
+                  (next (add (mul n (u32 10)) digit))))))
+          (finish (some n)))))))
+
+(fn observed_calls (export)
+  (contract (in (data (view u8)) (seq u32)) (out (option $effort)) (require true) (ensure true))
+  (body
+    (if (not (eq (call tj_byte data seq) 91)) none
+      (loop (state (pair (call tj_skip data (add seq (u32 1))) (call zero_effort))) (i (range (len data)))
+        (let p (first state)
+          (if (eq (call tj_byte data p) 93) (stop (some (second state)))
+            (let action (call string_field data p (bytes 8192 "command"))
+              (match (call byte_count data (call member data p (bytes 8192 "context_bytes")))
+                (none (stop none))
+                ((some amount)
+                  (match (call add_call (second state) action amount)
+                    (none (stop none))
+                    ((some stats)
+                      (let comma (call tj_skip data (call tj_value data p))
+                        (if (eq (call tj_byte data comma) 44)
+                          (next (pair (call tj_skip data (add comma (u32 1))) stats))
+                          (stop (some stats)))))))))))
+        (finish none)))))
+
+(fn observed_effort (export)
+  (contract (in (data (view u8))) (out (option $effort)) (require true) (ensure true))
+  (body
+    (let root (call tj_skip data (u32 0))
+    (let span (call tj_members data (call tj_skip data (add root (u32 1))) (view data 0 0))
+      (if (or (not (eq (call tj_byte data root) 123)) (gt (first span) (len data))) none
+        (let name (call string_field data root (bytes 8192 "task"))
+        (let outcome (call string_field data root (bytes 8192 "outcome"))
+        (let success (call cli_eq outcome (bytes 8192 "success"))
+        (let valid
+          (or success
+          (or (call cli_eq outcome (bytes 8192 "incorrect"))
+          (or (call cli_eq outcome (bytes 8192 "unresolved")) (call cli_eq outcome (bytes 8192 "timeout")))))
+          (if (or (not valid)
+                (or (or (eq (at name 0) 0) (gt (call cli_len name) (u32 256)))
+                    (call t_contains name (bytes 8192 "\\")))) none
+            (match (call observed_calls data (call member data root (bytes 8192 "calls")))
+              (none none)
+              ((some stats)
+                (if (and success (eq (field stats submissions) (u32 0))) none (some stats))))))))))))))
+
+(fn show_observation (export)
+  (contract (in (data (view u8)) (stats $effort) (json bool)) (out bool) (require true) (ensure true))
+  (body
+    (let root (call tj_skip data (u32 0))
+    (let name (call string_field data root (bytes 8192 "task"))
+    (let outcome (call string_field data root (bytes 8192 "outcome"))
+      (if json
+        (and (call say (bytes 8192 "{\"mode\":\"observed\",\"task\":"))
+        (and (call say (call quoted name))
+        (and (call say (bytes 8192 ",\"outcome\":"))
+        (and (call say (call quoted outcome))
+        (and (call show_effort stats true) (call say (bytes 8192 "}\n")))))))
+        (and (call say (bytes 8192 "Observed  "))
+        (and (call say name)
+        (and (call say (bytes 8192 "  "))
+        (and (call show_effort stats false)
+        (and (call say (bytes 8192 "  "))
+        (and (call say outcome) (call say (bytes 8192 "\n"))))))))))))))
+
+(fn observed_command (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let path (call cli_arg (u32 3))
+    (let json (and (eq (call io_argc) (u32 5)) (call cli_eq (call cli_arg (u32 4)) (bytes 8192 "--json")))
+      (if (or (not (or json (eq (call io_argc) (u32 4)))) (call cli_eq path (bytes 8192 "--json")))
+        (call usage)
+        (let size (call t_size path)
+        (let bounded (call t_check (le size (u32 1048576)) (bytes 8192 "Trace exceeds 1 MiB."))
+        (let raw (call tj_read path size)
+        (let data (view raw 0 size)
+          (match (call observed_effort data)
+            (none (call t_usage (bytes 8192 "Expected a task, outcome and calls with a command and context_bytes.")))
+            ((some stats) (call show_observation data stats json))))))))))))

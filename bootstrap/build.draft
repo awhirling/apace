@@ -44,7 +44,7 @@
   (body (call build_run (call cli_cmd tool) src dst)))
 
 (fn build_encode (export)
-  (contract (in (dir (array u8 8192)) (name (array u8 8192)) (source (array u8 8192))
+  (contract (in (encoder (array u8 8192)) (dir (array u8 8192)) (name (array u8 8192)) (source (array u8 8192))
       (request (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
@@ -55,10 +55,10 @@
                (and (call cli_print dst (bytes 8192 "\n")) (call cli_stream src dst)))
     (let closed (call io_close src)
       (and (call io_close dst)
-        (and (and closed sent) (call build_pipe (bytes 8192 ".build/request") input request))))))))))
+        (and (and closed sent) (call build_pipe encoder input request))))))))))
 
 (fn build_request (export)
-  (contract (in (lib (array u8 8192)) (dir (array u8 8192)) (source (array u8 8192))
+  (contract (in (lib (array u8 8192)) (encoder (array u8 8192)) (dir (array u8 8192)) (source (array u8 8192))
       (request (array u8 8192)) (name (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
@@ -69,8 +69,8 @@
         (and (call build_run (call cli_add (call cli_add prepare (bytes 8192 "prepare")) source)
                (bytes 8192 "/dev/null") declarations)
         (and (call build_pipe (call cli_join lib (bytes 8192 "specialize")) declarations resolved)
-             (call build_encode dir name resolved request))))))
-      (call build_encode dir name source request))))
+             (call build_encode encoder dir name resolved request))))))
+      (call build_encode encoder dir name source request))))
 
 (fn build_driver (export)
   (contract (in (lib (array u8 8192)) (files (pair (array u8 8192) u32))
@@ -88,7 +88,7 @@
                              (call cli_join lib (bytes 8192 "library.apace")))
       (and (call build_run inputs (bytes 8192 "/dev/null") source)
       (and (call build_pipe (call cli_join lib (bytes 8192 "byte-expand")) source expanded)
-      (and (call build_request lib dir expanded request name)
+      (and (call build_request lib (bytes 8192 ".build/request") dir expanded request name)
       (and (call build_pipe (call cli_join lib (bytes 8192 "author")) request program)
       (and (call build_pipe (call cli_join lib (bytes 8192 "process")) program obj)
       (and (call build_link obj (call cli_join lib
@@ -118,11 +118,14 @@
           (loop (s (pair (call cli_cmd (bytes 8192 "cat")) (second name))) (i (range (len line)))
             (let file (call build_word line (second s))
               (if (eq (at (first file) 0) 0) (stop (first s))
-                (next (pair (call cli_add (first s) (first file)) (second file)))))
+                (let args (if (call check_names (first file) (first file))
+                              (call cli_add (first s) (first file))
+                              (pair (fill u8 8192 0) (u32 0)))
+                  (next (pair args (second file))))))
             (finish (first s)))
         (let dir (call cli_temp lib)
           (if (eq (at dir 0) 0) false
-            (let ok (call build_driver lib inputs dir (first name))
+            (let ok (and (gt (second inputs) (u32 0)) (call build_driver lib inputs dir (first name)))
               (or (and (call cli_remove dir) ok)
                 (call build_error (call cli_cat (bytes 8192 "Could not build ") (first name)))))))))))))
 
@@ -134,6 +137,7 @@
     (let fd (call io_open (call io_cwd) path (u32 0))
       (if (eq fd (u32 4294967295)) (call build_error path)
         (let ok
+          (and (call check_names (bytes 8192 "apps/cli.draft") (bytes 8192 "apps/cli.draft"))
           (loop (state (pair (fill u8 8192 0) (u32 0))) (block (range (u32 65536)))
             (let chunk (call io_read fd (u32 8192))
               (if (eq (second chunk) (u32 0)) (stop (eq (second state) (u32 0)))
@@ -149,5 +153,5 @@
                           (next (pair (put (first s) (second s) c) (add (second s) (u32 1)))))))
                     (finish s))
                   (if (eq (second row) (u32 8192)) (stop false) (next row))))))
-            (finish false))
+            (finish false)))
           (and (call io_close fd) ok))))))

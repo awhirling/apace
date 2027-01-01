@@ -162,7 +162,8 @@
                 (or (call cli_eq arg (bytes 8192 "--contract"))
                 (or (call cli_eq arg (bytes 8192 "--shared"))
                 (or (call cli_eq arg (bytes 8192 "--outline"))
-                    (call cli_eq arg (bytes 8192 "--expression"))))))
+                (or (call cli_eq arg (bytes 8192 "--limit"))
+                    (call cli_eq arg (bytes 8192 "--expression")))))))
               (stop true) (next found)))
           (finish found))))))
 
@@ -452,6 +453,8 @@
           (call problem (bytes 8192 "Could not set the authoring path.\n")))
       (if (call from_snapshot op arg)
         (call run_worker here (bytes 8192 "../../verification/accord/snapshots") (u32 1))
+      (if (or (call cli_eq op (bytes 8192 "targets")) (call cli_eq arg (bytes 8192 "--target")))
+        (call run_worker bin (bytes 8192 "apace-target") (u32 1))
       (if (call from_directory op arg)
         (call run_worker here (bytes 8192 "apace-project") (u32 1))
       (if (call select_part op)
@@ -466,7 +469,7 @@
       (if (or (call cli_eq op (bytes 8192 "prove"))
           (or (call cli_eq op (bytes 8192 "impact")) (call cli_eq op (bytes 8192 "reconcile"))))
         (call run_worker here (call cli_join (bytes 8192 "../../verification/scalar") op) (u32 2))
-        (call author_command here bin op))))))))))))))
+        (call author_command here bin op)))))))))))))))
 
 (fn valid_arguments (export)
   (contract (in) (out bool) (require true) (ensure true))
