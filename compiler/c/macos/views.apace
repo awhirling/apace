@@ -10,22 +10,40 @@
       (rhs (array u32 524424)))
     (out (pair bool u32))
     (require true)
-    (ensure true))
+    (ensure
+      (if (first result)
+        (and
+          (gt (len kinds) node)
+          (let k (at kinds node)
+            (or
+              (eq k 0)
+              (if (eq k 2)
+                (eq (second result) (at val node))
+                (or
+                  (and (eq k 22) (eq (second result) (u32 1)))
+                  (and (eq k 23) (eq (second result) (u32 0))))))))
+        (eq (second result) (u32 0)))))
   (body
-    (let k (at kinds node)
-      (if (eq k 2)
-        (pair true (at val node))
-      (if (or (eq k 22) (eq k 23))
-        (pair true (if (eq k 22) (u32 1) (u32 0)))
-      (if (eq k 0)
-        (let op (at kinds (add node (u32 1)))
-        (let arg (add node (u32 2))
-          (if (or (eq op 17) (eq op 18))
-            (pair true (at val arg))
-          (if (and (not (eq (at rhs (at types arg)) (u32 4294967295))) (eq op 60))
-            (pair true (at rhs (at types arg)))
-            (pair false (u32 0))))))
-        (pair false (u32 0))))))))
+    (if (gt (u32 524424) node)
+      (let k (at kinds node)
+        (if (eq k 2)
+          (pair true (at val node))
+        (if (or (eq k 22) (eq k 23))
+          (pair true (if (eq k 22) (u32 1) (u32 0)))
+        (if (and (eq k 0) (le node (u32 524421)))
+          (let op (at kinds (add node (u32 1)))
+          (let arg (add node (u32 2))
+            (if (or (eq op 17) (eq op 18))
+              (pair true (at val arg))
+            (if (eq op 60)
+              (let ty (at types arg)
+                (if (gt (u32 524424) ty)
+                  (let length (at rhs ty)
+                    (if (eq length (u32 4294967295)) (pair false (u32 0)) (pair true length)))
+                  (pair false (u32 0))))
+              (pair false (u32 0))))))
+          (pair false (u32 0))))))
+      (pair false (u32 0)))))
 
 (fn @47bceb1916b838cae03ea7cef3d168f8
   (label packed_read)
@@ -48,7 +66,13 @@
       (borrowed (array u8 524424)))
     (out (pair (pair (pair (pair u8 u32) (pair u32 (pair u32 u32))) u8) (pair u32 u32)))
     (require true)
-    (ensure true))
+    (ensure
+      (let op (first (first (first (first result))))
+        (if (eq op 0)
+          (and (eq (second (first result)) 0) (eq (first (second result)) (u32 0)))
+          (and
+            (and (eq (second (first result)) 9) (eq (first (second result)) root))
+            (if wide (or (eq op 60) (eq op 62)) (or (eq op 61) (eq op 63))))))))
   (body
     (use matches_form @f4e935afb3708840248f021e8e134998)
     (use reference_bound @e601afee68126f9ea1e6b3194452936b)
@@ -56,37 +80,47 @@
       (pair
         (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
         (pair (u32 0) (u32 0)))
-    (let size (sub (at ends root) root)
-      (if (and (eq (at roles root) 82) (if wide (eq size (u32 40)) (eq size (u32 24))))
-        (let array_node (add root (if wide (u32 26) (u32 7)))
-        (let offset (add root (if wide (u32 29) (u32 8)))
-        (let source (at link array_node)
-        (let index_ref (at link offset)
-        (let capacity (at rhs (at types source))
-        (let size_bytes (if wide (u32 4) (u32 2))
-          (if
-            (and
-              (gt source (u32 0))
-            (and
-              (gt root source)
-            (and
-              (gt index_ref (u32 0))
-            (and
-              (gt root index_ref)
-            (and
-              (eq (at lhs (at types source)) (u32 3))
-            (and
-              (and (not (eq capacity (u32 4294967295))) (le size_bytes capacity))
-            (and
-              (if wide
+      (if
+        (and
+          (gt (u32 524424) root)
+        (and
+          (eq (at roles root) 82)
+        (and (le root (at ends root)) (le (at ends root) (u32 524424)))))
+        (let size (sub (at ends root) root)
+          (if (if wide (eq size (u32 40)) (eq size (u32 24)))
+            (let array_node (add root (if wide (u32 26) (u32 7)))
+            (let offset (add root (if wide (u32 29) (u32 8)))
+            (let source (at link array_node)
+            (let index_ref (at link offset)
+              (if
                 (and
-                  (eq size (u32 40))
+                  (gt source (u32 0))
                 (and
-                  (call matches_form root
-                    (put
-                      (put
-                        (put
-                          (put
+                  (gt root source)
+                (and
+                  (gt index_ref (u32 0))
+                (and
+                  (gt root index_ref)
+                (and
+                  (gt (u32 524424) (at types source))
+                (and
+                  (le (at places source) (u32 1073741823))
+                (and
+                  (le (at places index_ref) (u32 1073741823))
+                  (le (at places root) (u32 1073741823)))))))))
+                (let capacity (at rhs (at types source))
+                (let size_bytes (if wide (u32 4) (u32 2))
+                  (if
+                    (and
+                      (eq (at lhs (at types source)) (u32 3))
+                    (and
+                      (and (not (eq capacity (u32 4294967295))) (le size_bytes capacity))
+                    (and
+                      (if wide
+                        (and
+                          (eq size (u32 40))
+                        (and
+                          (call matches_form root
                             (put
                               (put
                                 (put
@@ -106,53 +140,53 @@
                                                             (put
                                                             (put
                                                             (put
+                                                            (put
+                                                            (put
+                                                            (put
+                                                            (put
                                                             (put (put (fill u8 59 0) 1 41) 3 1)
                                                             5 18)
                                                             6 2)
                                                             8 1)
                                                             10 42)
-                                                          12 18)
-                                                        13 2)
-                                                      15 44)
-                                                    17 80)
-                                                  18 1)
-                                                20 83)
-                                              22 76)
-                                            23 18)
-                                          25 31)
-                                        26 1)
-                                      28 35)
-                                    29 1)
-                                  30 1)
-                                32 37)
-                              33 1)
-                            35 18)
-                          36 2)
-                        38 43)
-                      39 1)
-                    (u32 40)
-                    kinds)
-                (and
-                  (eq (at val (add root (u32 6))) (u32 0))
-                (and
-                  (eq (at val (add root (u32 13))) (u32 4))
-                (and
-                  (eq (at val (add root (u32 36))) (u32 8))
-                (and
-                  (eq (at link (add root (u32 18))) (add root (u32 4)))
-                (and
-                  (eq (at link (add root (u32 39))) (add root (u32 4)))
-                (and
-                  (eq (at link (add root (u32 30))) (add root (u32 9)))
-                  (eq (at link (add root (u32 33))) (add root (u32 9)))))))))))
-                (and
-                  (eq size (u32 24))
-                (and
-                  (call matches_form root
-                    (put
-                      (put
-                        (put
-                          (put
+                                                            12 18)
+                                                            13 2)
+                                                            15 44)
+                                                            17 80)
+                                                          18 1)
+                                                        20 83)
+                                                      22 76)
+                                                    23 18)
+                                                  25 31)
+                                                26 1)
+                                              28 35)
+                                            29 1)
+                                          30 1)
+                                        32 37)
+                                      33 1)
+                                    35 18)
+                                  36 2)
+                                38 43)
+                              39 1)
+                            (u32 40)
+                            kinds)
+                        (and
+                          (eq (at val (add root (u32 6))) (u32 0))
+                        (and
+                          (eq (at val (add root (u32 13))) (u32 4))
+                        (and
+                          (eq (at val (add root (u32 36))) (u32 8))
+                        (and
+                          (eq (at link (add root (u32 18))) (add root (u32 4)))
+                        (and
+                          (eq (at link (add root (u32 39))) (add root (u32 4)))
+                        (and
+                          (eq (at link (add root (u32 30))) (add root (u32 9)))
+                          (eq (at link (add root (u32 33))) (add root (u32 9)))))))))))
+                        (and
+                          (eq size (u32 24))
+                        (and
+                          (call matches_form root
                             (put
                               (put
                                 (put
@@ -162,44 +196,52 @@
                                         (put
                                           (put
                                             (put
-                                              (put (put (put (fill u8 59 0) 1 80) 3 76) 4 18)
-                                              6 31)
-                                            7 1)
-                                          8 1)
-                                        10 83)
-                                      12 76)
-                                    13 18)
-                                  15 31)
-                                16 1)
-                              18 35)
-                            19 1)
-                          21 18)
-                        22 2)
-                      23 2)
-                    (u32 24)
-                    kinds)
-                (and
-                  (eq (at val (add root (u32 22))) (u32 1))
-                (and
-                  (eq (at val (add root (u32 23))) (u32 8))
-                (and
-                  (eq (at link (add root (u32 16))) source)
-                  (eq (at link (add root (u32 19))) index_ref)))))))
-              (le
-                (call reference_bound offset index_ref
-                  (u32 4294967295)
-                  kinds roles up ends link limits)
-                (sub capacity size_bytes)))))))))
-            (pair
-              (pair
-                (pair
-                  (pair
-                    (if (eq (at borrowed source) 1) (if wide 62 63) (if wide 60 61))
-                    (mul (at places source) (u32 4)))
-                  (pair
-                    (mul (at places index_ref) (u32 4))
-                    (pair (u32 0) (mul (at places root) (u32 4)))))
-                9)
-              (pair root (u32 0)))
-            miss)))))))
-        miss)))))
+                                              (put
+                                                (put
+                                                  (put
+                                                    (put
+                                                      (put
+                                                        (put (put (fill u8 59 0) 1 80) 3 76)
+                                                        4 18)
+                                                      6 31)
+                                                    7 1)
+                                                  8 1)
+                                                10 83)
+                                              12 76)
+                                            13 18)
+                                          15 31)
+                                        16 1)
+                                      18 35)
+                                    19 1)
+                                  21 18)
+                                22 2)
+                              23 2)
+                            (u32 24)
+                            kinds)
+                        (and
+                          (eq (at val (add root (u32 22))) (u32 1))
+                        (and
+                          (eq (at val (add root (u32 23))) (u32 8))
+                        (and
+                          (eq (at link (add root (u32 16))) source)
+                          (eq (at link (add root (u32 19))) index_ref)))))))
+                      (le
+                        (call reference_bound offset index_ref
+                          (u32 4294967295)
+                          kinds roles up ends link limits)
+                        (sub capacity size_bytes)))))
+                    (pair
+                      (pair
+                        (pair
+                          (pair
+                            (if (eq (at borrowed source) 1) (if wide 62 63) (if wide 60 61))
+                            (mul (at places source) (u32 4)))
+                          (pair
+                            (mul (at places index_ref) (u32 4))
+                            (pair (u32 0) (mul (at places root) (u32 4)))))
+                        9)
+                      (pair root (u32 0)))
+                    miss)))
+                miss)))))
+            miss))
+        miss))))

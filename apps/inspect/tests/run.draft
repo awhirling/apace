@@ -524,6 +524,27 @@
       (and (call native_image tool tool)
            (call native_image tool compiler))))))))))
 
+(fn summary_bounds (export)
+  (contract (in (reader (pair (array u8 8192) u32)) (source (array u8 8192)) (snapshot (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let draft (call t_path (bytes 8192 "summary.apace"))
+    (let path (call t_path (bytes 8192 "summary-input"))
+    (let test (call t_path (bytes 8192 "summary"))
+    (let run (call cli_cmd test)
+    (let change (call cli_cat (bytes 8192 "(change ") (call cli_cat snapshot
+      (bytes 8192 " (set inspect (body (pair 0 (call summary d (sub (len d) used) (u32 1))))))\n")))
+    (let command (call cli_add (call cli_add (call cli_add reader (bytes 8192 "build")) draft) test)
+      (and (call t_context (bytes 8192 "One complete ELF row at the end of the buffer"))
+      (and (call t_input (call cli_add (call cli_add reader (bytes 8192 "change")) source) change (u32 0))
+      (and (call t_check (call cli_copy (call t_out) draft) draft)
+      (and (call t_run command (u32 0))
+      (and (call t_bytes path (fill u8 8192 0) (u32 56))
+      (and (call t_file run path (u32 0))
+      (and (call t_bytes path (fill u8 8192 0) (u32 55))
+      (and (call t_file run path (u32 68))
+           (call t_run run (u32 68))))))))))))))))))
+
 (fn elf_entry (export)
   (contract (in (author (array u8 8192)) (reverse (array u8 8192))) (out bool) (require true) (ensure true))
   (body
@@ -545,7 +566,8 @@
     (let command (call cli_add (call cli_add (call cli_add reader (bytes 8192 "build")) private) test)
       (and (call t_check (and closed copied) private)
       (and (call t_run command (u32 0))
-           (call valid test reverse (u32 1741) (bytes 8192 "")))))))))))))))))))))
+      (and (call valid test reverse (u32 1741) (bytes 8192 ""))
+           (call summary_bounds reader source snapshot)))))))))))))))))))))
 
 (fn stream_cases (export)
   (contract (in (tool (array u8 8192)) (reverse (array u8 8192))) (out bool) (require true) (ensure true))

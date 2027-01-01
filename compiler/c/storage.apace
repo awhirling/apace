@@ -11,7 +11,14 @@
 (fn @812cb4ff091f4596842f2d14dd290fcf
   (label array_words)
   (export)
-  (contract (in (n u32) (wide bool)) (out u32) (require true) (ensure true))
+  (contract
+    (in (n u32) (wide bool))
+    (out u32)
+    (require true)
+    (ensure
+      (and
+        (le result n)
+      (and (le result (u32 117440513)) (eq (eq result (u32 0)) (eq n (u32 0)))))))
   (body
     (use frame_words @ec6e0df6d085db5c92305a72eb57802a)
     (let limit (call frame_words)

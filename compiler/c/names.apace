@@ -25,8 +25,8 @@
   (body
     (use live_head @d9913eb0272f6e05529e62284bf88e5e)
     (use name_key @915ba5ee664075f5c50130d4bf58d7d4)
-    (use definition_index @1698f1b5e1eaa448ac79a2cbcb2a56ef)
     (use same_word @507e1c79d98de0a1506b960b7c800e84)
+    (use definition_index @1698f1b5e1eaa448ac79a2cbcb2a56ef)
     (loop
       (names
         (pair
@@ -43,181 +43,245 @@
       (let k (at kinds i)
       (let here (at loc i)
       (let parent (at up i)
-      (let fun (if (eq role 6) i current)
-      (let part (if (or (eq role 12) (or (eq role 13) (eq role 14))) role zone)
-        (if
-          (or
-            (eq role 92)
-          (or
-            (eq role 91)
-          (or
-            (and (eq role 81) (not (eq k 1)))
-            (and
-              (eq role 82)
-            (and
-              (or (eq k 0) (or (eq k 2) (or (eq k 22) (or (eq k 23) (eq k 47)))))
-            (and (eq part 14) (not (eq (at kinds (add parent (u32 1))) 24))))))))
-          (next
-            (pair
-              (pair (first (first names)) (second (first names)))
-              (pair
-                (first (second names))
-                (pair (first (second (second names))) (second (second (second names)))))))
-          (let block (and (eq role 96) (eq (at roles parent) 82))
-          (let opens
-            (or
-              (eq role 98)
-              (and
-                (or (eq (at roles parent) 82) (eq (at roles parent) 96))
-              (and (eq (at kinds (add parent (u32 1))) 24) (eq (at ordinal i) (u32 3)))))
-          (let binding
-            (if block
-              (add parent (u32 3))
-            (if (eq role 98)
-              (add (at up parent) (u32 3))
-            (if opens (add parent (u32 2)) (u32 0))))
-          (let item_binding (if block (add (at ends (add parent (u32 4))) (u32 1)) (u32 0))
-          (let declaration
-            (or
-              (eq role 83)
-            (or
-              (eq role 84)
-            (or (eq role 85) (or (eq role 97) (or (eq role 98) (eq role 112))))))
-          (let refname
-            (or (eq role 86) (and (eq role 82) (or (or (eq k 3) (eq k 4)) (le 76 k))))
-          (let result_ref (and (eq role 82) (eq k 21))
-          (let pool
-            (if (or declaration refname)
-              (call live_head
-                (at active (call name_key i input loc val))
-                i roles up ends previous)
-              (u32 0))
-          (let found
-            (if (or declaration refname)
-              (loop
-                (sym (if opens binding pool))
-                (seek (range i))
-                (if (eq sym (u32 0))
-                  (stop (u32 0))
-                  (let matches
-                    (and
-                      (eq (at val sym) (at val i))
-                      (loop
-                        (same_name true)
-                        (offset (range (at val i)))
-                        (if
-                          (eq (at input (add here offset)) (at input (add (at loc sym) offset)))
-                          (next same_name)
-                          (stop false))
-                        (finish same_name)))
-                    (if matches
-                      (stop sym)
-                      (next (if (and opens (eq sym binding)) pool (at previous sym))))))
-                (finish (u32 0)))
-              (u32 0))
-          (let named_type (and (eq k 1) (or (eq role 81) (or (eq role 107) (eq role 108))))
-          (let fn_ref
-            (if (or (eq role 88) named_type)
-              (call definition_index input here defns defined loc)
-              (u32 0))
-            (if (and declaration (gt found (u32 0)))
-              (stop (pair (pair 2 (pair here 0)) names))
-            (if (and result_ref (not (eq part 13)))
-              (stop (pair (pair 2 (pair here 0)) names))
+        (if (le i parent)
+          (stop (pair (pair 2 (pair here 0)) names))
+          (let fun (if (eq role 6) i current)
+          (let part (if (or (eq role 12) (or (eq role 13) (eq role 14))) role zone)
             (if
-              (and refname
-                (or (eq found (u32 0)) (not (eq (eq role 86) (eq (at roles found) 85)))))
-              (stop (pair (pair 2 (pair here 0)) names))
-            (if (and (eq role 88) (or (not (eq (at roles fn_ref) 6)) (eq fn_ref fun)))
-              (stop (pair (pair 2 (pair here 0)) names))
-            (if (and named_type (not (eq (at roles fn_ref) 100)))
-              (stop (pair (pair 2 (pair here 0)) names))
-            (if
-              (and
-                (eq role 103)
-                (loop
-                  (slot (add parent (u32 2)))
-                  (other (range (sub (at ordinal i) (u32 1))))
-                  (if (call same_word input loc val (add i (u32 1)) (add slot (u32 1)))
-                    (stop true)
-                    (next (at ends slot)))
-                  (finish false)))
-              (stop (pair (pair 2 (pair (at loc (add i (u32 1))) 0)) names))
-            (if
-              (and
-                (or (eq role 109) (eq role 110))
-              (and
-                (eq (at ordinal i) (u32 3))
-                (eq
-                  (at kinds (add i (u32 1)))
-                  (at kinds (add (at ends (add parent (u32 2))) (u32 1))))))
-              (stop (pair (pair 2 (pair here 0)) names))
-            (if
-              (and
-                (eq role 82)
-              (and
-                (eq k 0)
-              (and
-                (or (eq (at kinds (add i (u32 1))) 26) (eq (at kinds (add i (u32 1))) 41))
-                (not (eq part 14)))))
-              (stop (pair (pair 2 (pair here 0)) names))
-            (if (eq role 86)
-              (let callee (at link (add found (u32 1)))
-                (next
-                  (pair
-                    (pair
-                      (first (first names))
-                      (put
-                        (second (first names))
-                        callee
-                        (if (eq (at previous callee) (u32 0)) parent (u32 4294967295))))
-                    (pair (put (first (second names)) i callee) (pair fun part)))))
-            (if (and refname (and (eq role 82) (not opens)))
+              (or
+                (eq role 92)
+              (or
+                (eq role 91)
+              (or
+                (and (eq role 81) (not (eq k 1)))
+                (and
+                  (eq role 82)
+                (and
+                  (or (eq k 0) (or (eq k 2) (or (eq k 22) (or (eq k 23) (eq k 47)))))
+                (and (eq part 14) (not (eq (at kinds (add parent (u32 1))) 24))))))))
               (next
                 (pair
                   (pair (first (first names)) (second (first names)))
                   (pair
-                    (put
-                      (first (second names))
-                      i
-                      (if (eq (at roles found) 112) found (add found (u32 1))))
-                    (pair fun part))))
-              (let publishes (or (eq role 83) (or (eq role 85) (eq role 112)))
-              (let insert (if publishes i (if (eq role 98) (u32 0) binding))
-              (let bucket (if (eq insert (u32 0)) (u32 0) (call name_key insert input loc val))
-              (let second_key (if block (call name_key item_binding input loc val) (u32 0))
-              (let prior
-                (if publishes pool
-                (if (eq insert (u32 0))
-                  (u32 0)
-                  (call live_head (at active bucket) i roles up ends previous)))
-              (let prior_item
-                (if block
-                  (if (eq bucket second_key)
-                    insert
-                    (call live_head (at active second_key) i roles up ends previous))
-                  (u32 0))
-                (next
-                  (pair
-                    (pair
-                      (put (put (first (first names)) bucket insert) second_key item_binding)
-                      (put (put (second (first names)) insert prior) item_binding prior_item))
-                    (pair
-                      (put
-                        (first (second names))
-                        i
-                        (if (or (eq role 96) (eq role 110))
-                          (if block parent (at link parent))
-                        (if (or named_type (eq role 88))
-                          fn_ref
-                        (if (eq role 86)
-                          (at link (add found (u32 1)))
-                        (if refname
-                          (if (eq (at roles found) 112) found (add found (u32 1)))
-                        (if result_ref
-                          (add (at ends (add (at ends (add fun (u32 6))) (u32 2))) (u32 2))
-                          (u32 0)))))))
-                      (pair fun part))))))))))))))))))))))))))))))))))))))))))))
+                    (first (second names))
+                    (pair (first (second (second names))) (second (second (second names)))))))
+              (let block (and (eq role 96) (eq (at roles parent) 82))
+              (let opens
+                (or
+                  (eq role 98)
+                  (and
+                    (or (eq (at roles parent) 82) (eq (at roles parent) 96))
+                  (and (eq (at kinds (add parent (u32 1))) 24) (eq (at ordinal i) (u32 3)))))
+                (if
+                  (or
+                    (and block
+                      (or
+                        (gt parent (sub (len ends) (u32 5)))
+                        (gt (at ends (add parent (u32 4))) (sub (len ends) (u32 2)))))
+                  (or
+                    (and (eq role 98) (gt (at up parent) (sub (len up) (u32 4))))
+                    (and opens (gt parent (sub (len up) (u32 3))))))
+                  (stop (pair (pair 2 (pair here 0)) names))
+                  (let binding
+                    (if block
+                      (add parent (u32 3))
+                    (if (eq role 98)
+                      (add (at up parent) (u32 3))
+                    (if opens (add parent (u32 2)) (u32 0))))
+                  (let item_binding
+                    (if block (add (at ends (add parent (u32 4))) (u32 1)) (u32 0))
+                  (let declaration
+                    (or
+                      (eq role 83)
+                    (or
+                      (eq role 84)
+                    (or (eq role 85) (or (eq role 97) (or (eq role 98) (eq role 112))))))
+                  (let refname
+                    (or (eq role 86) (and (eq role 82) (or (or (eq k 3) (eq k 4)) (le 76 k))))
+                  (let result_ref (and (eq role 82) (eq k 21))
+                    (if
+                      (and
+                        (or declaration refname)
+                        (or (gt (at val i) (u32 128)) (le (len input) here)))
+                      (stop (pair (pair 2 (pair here 0)) names))
+                      (let pool
+                        (if (or declaration refname)
+                          (call live_head
+                            (at active (call name_key i input loc val))
+                            i roles up ends previous)
+                          (u32 0))
+                      (let found
+                        (if (or declaration refname)
+                          (loop
+                            (sym (if opens binding pool))
+                            (seek (range i))
+                            (if (or (eq sym (u32 0)) (gt sym (sub (len roles) (u32 2))))
+                              (stop (u32 0))
+                              (let matches (call same_word input loc val sym i)
+                                (if matches
+                                  (stop sym)
+                                  (next
+                                    (if (and opens (eq sym binding)) pool (at previous sym))))))
+                            (finish (u32 0)))
+                          (u32 0))
+                      (let named_type
+                        (and (eq k 1) (or (eq role 81) (or (eq role 107) (eq role 108))))
+                        (if
+                          (or
+                            (and
+                              (eq role 103)
+                              (or
+                                (gt parent (sub (len ends) (u32 4)))
+                                (eq (at ordinal i) (u32 0))))
+                          (or
+                            (and
+                              (or (eq role 109) (eq role 110))
+                              (or
+                                (gt parent (sub (len ends) (u32 3)))
+                                (gt (at ends (add parent (u32 2))) (sub (len kinds) (u32 2)))))
+                            (and result_ref
+                              (or
+                                (gt fun (sub (len ends) (u32 7)))
+                              (or
+                                (gt (at ends (add fun (u32 6))) (sub (len ends) (u32 3)))
+                                (gt
+                                  (at ends (add (at ends (add fun (u32 6))) (u32 2)))
+                                  (sub (len ends) (u32 3))))))))
+                          (stop (pair (pair 2 (pair here 0)) names))
+                          (let fn_ref
+                            (if (or (eq role 88) named_type)
+                              (call definition_index input here defns defined loc)
+                              (u32 0))
+                            (if (and declaration (gt found (u32 0)))
+                              (stop (pair (pair 2 (pair here 0)) names))
+                            (if (and result_ref (not (eq part 13)))
+                              (stop (pair (pair 2 (pair here 0)) names))
+                            (if
+                              (and refname
+                                (or
+                                  (eq found (u32 0))
+                                  (not (eq (eq role 86) (eq (at roles found) 85)))))
+                              (stop (pair (pair 2 (pair here 0)) names))
+                            (if
+                              (and
+                                (eq role 88)
+                                (or (not (eq (at roles fn_ref) 6)) (eq fn_ref fun)))
+                              (stop (pair (pair 2 (pair here 0)) names))
+                            (if (and named_type (not (eq (at roles fn_ref) 100)))
+                              (stop (pair (pair 2 (pair here 0)) names))
+                            (if
+                              (and
+                                (eq role 103)
+                                (loop
+                                  (slot (add parent (u32 2)))
+                                  (other (range (sub (at ordinal i) (u32 1))))
+                                  (if (gt slot (sub (len ends) (u32 2)))
+                                    (stop true)
+                                  (if
+                                    (call same_word input loc val
+                                      (add i (u32 1))
+                                      (add slot (u32 1)))
+                                    (stop true)
+                                    (next (at ends slot))))
+                                  (finish false)))
+                              (stop (pair (pair 2 (pair (at loc (add i (u32 1))) 0)) names))
+                            (if
+                              (and
+                                (or (eq role 109) (eq role 110))
+                              (and
+                                (eq (at ordinal i) (u32 3))
+                                (eq
+                                  (at kinds (add i (u32 1)))
+                                  (at kinds (add (at ends (add parent (u32 2))) (u32 1))))))
+                              (stop (pair (pair 2 (pair here 0)) names))
+                            (if
+                              (and
+                                (eq role 82)
+                              (and
+                                (eq k 0)
+                              (and
+                                (or
+                                  (eq (at kinds (add i (u32 1))) 26)
+                                  (eq (at kinds (add i (u32 1))) 41))
+                                (not (eq part 14)))))
+                              (stop (pair (pair 2 (pair here 0)) names))
+                            (if (eq role 86)
+                              (let callee (at link (add found (u32 1)))
+                                (if (le (len previous) callee)
+                                  (stop (pair (pair 2 (pair here 0)) names))
+                                  (next
+                                    (pair
+                                      (pair
+                                        (first (first names))
+                                        (put
+                                          (second (first names))
+                                          callee
+                                          (if (eq (at previous callee) (u32 0))
+                                            parent
+                                            (u32 4294967295))))
+                                      (pair
+                                        (put (first (second names)) i callee)
+                                        (pair fun part))))))
+                            (if (and refname (and (eq role 82) (not opens)))
+                              (next
+                                (pair
+                                  (pair (first (first names)) (second (first names)))
+                                  (pair
+                                    (put
+                                      (first (second names))
+                                      i
+                                      (if (eq (at roles found) 112) found (add found (u32 1))))
+                                    (pair fun part))))
+                              (let publishes (or (eq role 83) (or (eq role 85) (eq role 112)))
+                              (let insert (if publishes i (if (eq role 98) (u32 0) binding))
+                              (let bucket
+                                (if (eq insert (u32 0))
+                                  (u32 0)
+                                  (call name_key insert input loc val))
+                              (let second_key
+                                (if block (call name_key item_binding input loc val) (u32 0))
+                              (let prior
+                                (if publishes pool
+                                (if (eq insert (u32 0))
+                                  (u32 0)
+                                  (call live_head (at active bucket) i roles up ends previous)))
+                              (let prior_item
+                                (if block
+                                  (if (eq bucket second_key)
+                                    insert
+                                    (call live_head
+                                      (at active second_key)
+                                      i roles up ends previous))
+                                  (u32 0))
+                                (next
+                                  (pair
+                                    (pair
+                                      (put
+                                        (put (first (first names)) bucket insert)
+                                        second_key item_binding)
+                                      (put
+                                        (put (second (first names)) insert prior)
+                                        item_binding prior_item))
+                                    (pair
+                                      (put
+                                        (first (second names))
+                                        i
+                                        (if (or (eq role 96) (eq role 110))
+                                          (if block parent (at link parent))
+                                        (if (or named_type (eq role 88))
+                                          fn_ref
+                                        (if (eq role 86)
+                                          (at link (add found (u32 1)))
+                                        (if refname
+                                          (if (eq (at roles found) 112)
+                                            found
+                                            (add found (u32 1)))
+                                        (if result_ref
+                                          (add
+                                            (at ends (add (at ends (add fun (u32 6))) (u32 2)))
+                                            (u32 2))
+                                          (u32 0)))))))
+                                      (pair fun part))))))))))))))))))))))))))))))))))))))))))))))))
       (finish (pair (pair 0 (pair (u32 0) 0)) names)))))
 
 (fn @915ba5ee664075f5c50130d4bf58d7d4
@@ -227,8 +291,22 @@
     (in (i u32) (input (array u8 1048576)) (loc (array u32 524424)) (val (array u32 524424)))
     (out u32)
     (require true)
-    (ensure true))
-  (body (add (shl (at val i) 5) (band (convert u32 (at input (at loc i))) (u32 31)))))
+    (ensure
+      (and
+        (le result (u32 4127))
+        (or
+          (eq result (u32 0))
+          (and
+            (gt (len loc) i)
+          (and (gt (len input) (at loc i)) (eq (shr result 5) (at val i))))))))
+  (body
+    (if (le (len loc) i)
+      (u32 0)
+      (let here (at loc i)
+      (let size (at val i)
+        (if (or (gt size (u32 128)) (le (len input) here))
+          (u32 0)
+          (add (shl size 5) (band (convert u32 (at input here)) (u32 31)))))))))
 
 (fn @1698f1b5e1eaa448ac79a2cbcb2a56ef
   (label definition_index)
@@ -242,30 +320,38 @@
       (loc (array u32 524424)))
     (out u32)
     (require true)
-    (ensure true))
+    (ensure
+      (and
+        (le result (sub (len loc) (u32 3)))
+        (or
+          (eq result (u32 0))
+          (and
+            (le defined (u32 1024))
+          (and
+            (le here (sub (len input) (u32 33)))
+            (le (at loc (add result (u32 2))) (sub (len input) (u32 33)))))))))
   (body
-    (loop
-      (interval (pair (u32 0) defined))
-      (depth (range 11))
-      (let lo (first interval)
-      (let hi (second interval)
-        (if (eq lo hi)
-          (stop (u32 0))
-          (let mid (shr (add lo hi) 1)
-          (let candidate (at defns (add mid (u32 1)))
-          (let order
-            (loop
-              (same_id 0)
-              (digit (range (u32 32)))
-              (let left_id (at input (add here (add digit (u32 1))))
-              (let right_id
-                (at input (add (at loc (add candidate (u32 2))) (add digit (u32 1))))
-                (if (eq left_id right_id) (next same_id) (stop (if (le left_id right_id) 1 2)))))
-              (finish same_id))
-            (if (eq order 0)
-              (stop candidate)
-            (if (eq order 1) (next (pair lo mid)) (next (pair (add mid (u32 1)) hi))))))))))
-      (finish (u32 0)))))
+    (use id_order @29afddfe319769873389fe2f7a6fc8f8)
+    (if (or (gt defined (u32 1024)) (gt here (sub (len input) (u32 33))))
+      (u32 0)
+      (loop
+        (interval (pair (u32 0) defined))
+        (depth (range 11))
+        (let lo (first interval)
+        (let hi (second interval)
+          (if (or (le hi lo) (gt hi (u32 1024)))
+            (stop (u32 0))
+            (let mid (shr (add lo hi) 1)
+            (let candidate (at defns (add mid (u32 1)))
+              (if (gt candidate (sub (len loc) (u32 3)))
+                (stop (u32 0))
+                (let order (call id_order input here (at loc (add candidate (u32 2))))
+                  (if (eq order 3)
+                    (stop (u32 0))
+                  (if (eq order 0)
+                    (stop candidate)
+                  (if (eq order 1) (next (pair lo mid)) (next (pair (add mid (u32 1)) hi))))))))))))
+        (finish (u32 0))))))
 
 (fn @d9913eb0272f6e05529e62284bf88e5e
   (label live_head)
@@ -280,28 +366,24 @@
       (previous (array u32 524424)))
     (out u32)
     (require true)
-    (ensure true))
+    (ensure (gt (len roles) result)))
   (body
+    (use scope_link @2cf48acde2532053b55b8a811efe9f3f)
     (loop
       (prior head)
       (drop_index (range i))
-      (if
-        (or
-          (eq prior (u32 0))
-          (gt
-            (let role (at roles prior)
-            (let parent (at up prior)
-              (at ends
-                (if (eq role 84)
-                  parent
-                (if (eq role 98)
-                  (at ends parent)
-                (if (eq role 83)
-                  (at up (at up (at up parent)))
-                (if (eq role 85) (at up (at up parent)) (at up parent))))))))
-            i))
-        (stop prior)
-        (next (at previous prior)))
+      (if (or (eq prior (u32 0)) (le (len roles) prior))
+        (stop (u32 0))
+        (let role (at roles prior)
+        (let parent (at up prior)
+        (let outer (if (or (eq role 84) (eq role 98)) parent (call scope_link up parent))
+        (let scope
+          (if (eq role 98)
+            (call scope_link ends parent)
+          (if (eq role 83)
+            (call scope_link up (call scope_link up outer))
+          (if (eq role 85) (call scope_link up outer) outer)))
+          (if (gt (call scope_link ends scope) i) (stop prior) (next (at previous prior))))))))
       (finish (u32 0)))))
 
 (fn @fd7c9b0d94726f8fc279929c1fda376e
@@ -322,6 +404,7 @@
       (and (le used (u32 1048576)) (and (le nodes (u32 524422)) (le defined (u32 1024)))))
     (ensure (or (eq (first result) 0) (eq (first result) 2))))
   (body
+    (use first_use @2b49bc2567905e6ae751f707e3526abb)
     (loop
       (graph
         (pair
@@ -338,6 +421,8 @@
             (stop (pair 0 (pair (u32 0) 0)))
             (let number (add root_index (u32 1))
             (let root (at defns number)
+              (if (le (len roles) root)
+                (stop (pair 2 (pair used 0)))
               (if (or (eq (at roles root) 100) (eq (at colors root) 2))
                 (next
                   (pair
@@ -352,41 +437,81 @@
                       (put (first (second graph)) root 1)
                       (pair
                         (first (second (second graph)))
-                        (put
-                          (second (second (second graph)))
-                          root
-                          (add (at ends (at ends (add root (u32 6)))) (u32 2)))))))))))
+                        (put (second (second (second graph))) root (call first_use ends root)))))))))))
           (let edge (at next_edge visiting)
+            (if (le (len roles) edge)
+              (stop (pair 2 (pair used 0)))
             (if (eq (at roles edge) 15)
-              (let use_id (add edge (u32 3))
-              (let child (at link use_id)
-              (let color (at colors child)
-                (if (eq color 1)
-                  (stop (pair 2 (pair (at loc use_id) 0)))
-                (if (eq color 2)
-                  (next
-                    (pair
-                      (pair (first (first graph)) (second (first graph)))
-                      (pair
-                        (first (second graph))
-                        (pair
-                          (first (second (second graph)))
-                          (put (second (second (second graph))) visiting (at ends edge))))))
-                  (next
-                    (pair
-                      (pair (first (first graph)) child)
-                      (pair
-                        (put (first (second graph)) child 1)
-                        (pair
-                          (put (first (second (second graph))) child visiting)
-                          (put
-                            (put (second (second (second graph))) visiting (at ends edge))
-                            child
-                            (add (at ends (at ends (add child (u32 6)))) (u32 2))))))))))))
+              (if (gt edge (sub (len link) (u32 4)))
+                (stop (pair 2 (pair used 0)))
+                (let use_id (add edge (u32 3))
+                (let child (at link use_id)
+                  (if (le (len roles) child)
+                    (stop (pair 2 (pair used 0)))
+                    (let color (at colors child)
+                      (if (eq color 1)
+                        (stop (pair 2 (pair (at loc use_id) 0)))
+                      (if (eq color 2)
+                        (next
+                          (pair
+                            (pair (first (first graph)) (second (first graph)))
+                            (pair
+                              (first (second graph))
+                              (pair
+                                (first (second (second graph)))
+                                (put (second (second (second graph))) visiting (at ends edge))))))
+                        (next
+                          (pair
+                            (pair (first (first graph)) child)
+                            (pair
+                              (put (first (second graph)) child 1)
+                              (pair
+                                (put (first (second (second graph))) child visiting)
+                                (put
+                                  (put (second (second (second graph))) visiting (at ends edge))
+                                  child
+                                  (call first_use ends child)))))))))))))
               (next
                 (pair
                   (pair (first (first graph)) (at caller visiting))
                   (pair
                     (put (first (second graph)) visiting 2)
-                    (pair (first (second (second graph))) (second (second (second graph)))))))))))))))
+                    (pair (first (second (second graph))) (second (second (second graph))))))))))))))))
       (finish (pair 2 (pair used 0))))))
+
+(fn @2b49bc2567905e6ae751f707e3526abb
+  (label first_use)
+  (export)
+  (contract
+    (in (ends (array u32 524424)) (node u32))
+    (out u32)
+    (require true)
+    (ensure
+      (and
+        (le result (len ends))
+        (or
+          (eq result (len ends))
+          (and
+            (le node (sub (len ends) (u32 7)))
+            (let contract_at (at ends (add node (u32 6)))
+              (and
+                (gt (len ends) contract_at)
+              (and (le (u32 2) result) (eq (sub result (u32 2)) (at ends contract_at))))))))))
+  (body
+    (if (gt node (sub (len ends) (u32 7)))
+      (len ends)
+      (let contract_at (at ends (add node (u32 6)))
+        (if (le (len ends) contract_at)
+          (len ends)
+          (let body_at (at ends contract_at)
+            (if (gt body_at (sub (len ends) (u32 3))) (len ends) (add body_at (u32 2)))))))))
+
+(fn @2cf48acde2532053b55b8a811efe9f3f
+  (label scope_link)
+  (export)
+  (contract
+    (in (table (array u32 524424)) (node u32))
+    (out u32)
+    (require true)
+    (ensure (if (gt (len table) node) (eq result (at table node)) (eq result (u32 0)))))
+  (body (if (gt (len table) node) (at table node) (u32 0))))

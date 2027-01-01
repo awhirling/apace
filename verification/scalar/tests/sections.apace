@@ -1,0 +1,35 @@
+(fn @8a8c6505844e29537686e8b3fe79fa8e
+  (label sections_bounds)
+  (export run)
+  (contract
+    (in (raw (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use mach_section @f72c087d9731e324dd218ebf987a6943)
+    (let ok
+      (let img (put (put (fill u8 16777216 0) 72 65) 88 66)
+      (let end (put (put img (u32 16777136) 65) (u32 16777152) 66)
+        (and
+          (call mach_section img (u32 152) (u32 0) (u32 0) (u32 72))
+        (and
+          (call mach_section end (u32 16777216) (u32 0) (u32 16777064) (u32 16777136))
+        (and
+          (call mach_section img (u32 152) (u32 0) (u32 80) (u32 72))
+        (and
+          (not (call mach_section img (u32 151) (u32 0) (u32 0) (u32 72)))
+        (and
+          (not (call mach_section img (u32 152) (u32 0) (u32 81) (u32 72)))
+        (and
+          (not (call mach_section img (u32 79) (u32 0) (u32 0) (u32 0)))
+        (and
+          (not (call mach_section img (u32 16777217) (u32 0) (u32 0) (u32 72)))
+        (and
+          (not (call mach_section end (u32 16777216) (u32 0) (u32 16777064) (u32 16777137)))
+        (and
+          (not (call mach_section img (u32 152) (u32 0) (u32 0) (u32 2147483648)))
+        (and
+          (not (call mach_section img (u32 152) (u32 0) (u32 4294967295) (u32 72)))
+          (not (call mach_section (put img 72 44) (u32 152) (u32 0) (u32 0) (u32 72)))))))))))))))
+      (pair (if ok 0 1) (pair (fill u8 0 0) (u32 0))))))

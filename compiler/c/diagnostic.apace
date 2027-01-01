@@ -5,7 +5,19 @@
     (in (reason (pair u8 (pair u32 u8))))
     (out (array u8 9))
     (require true)
-    (ensure true))
+    (ensure
+      (let pos (first (second reason))
+        (and
+          (and (eq (at result 0) (first reason)) (eq (at result 5) (second (second reason))))
+        (and
+          (and
+            (eq (convert u32 (at result 1)) (band pos (u32 255)))
+            (eq (convert u32 (at result 2)) (band (shr pos 8) (u32 255))))
+        (and
+          (and
+            (eq (convert u32 (at result 3)) (band (shr pos 16) (u32 255)))
+            (eq (convert u32 (at result 4)) (shr pos 24)))
+          (eq (bor (at result 6) (bor (at result 7) (at result 8))) 0)))))))
   (body
     (use take_octet @438c90a94dfa4adb90b3a7c6b0ede628)
     (let b3 (call take_octet (first (second reason)))
@@ -26,15 +38,15 @@
 (fn @438c90a94dfa4adb90b3a7c6b0ede628
   (label take_octet)
   (export)
-  (contract (in (number u32)) (out (pair u32 u8)) (require true) (ensure true))
-  (body
-    (use shift_bit @04e54391d88f48668f6bb67af5f9802c)
-    (loop
-      (acc (pair number 0))
-      (i (range 8))
-      (let bit (call shift_bit (first acc))
-        (next (pair (first bit) (add (mul (second acc) 2) (if (second bit) 1 0)))))
-      (finish acc))))
+  (contract
+    (in (number u32))
+    (out (pair u32 u8))
+    (require true)
+    (ensure
+      (and
+        (eq (first result) (shl number 8))
+        (eq (convert u32 (second result)) (shr number 24)))))
+  (body (pair (shl number 8) (convert u8 (shr number 24)))))
 
 (fn @04e54391d88f48668f6bb67af5f9802c
   (label shift_bit)

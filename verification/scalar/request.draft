@@ -18,3 +18,60 @@
               (finish ok))
             (if matched (stop true) (next seen)))
           (finish seen))))))
+
+(fn write_segment (export)
+  (contract (in (fd u32) (text (view u8))) (out bool) (require true) (ensure true))
+  (body
+    (let empty (fill u8 8192 0)
+      (loop (ok true) (i (range (div (add (len text) (u32 8191)) (u32 8192))))
+        (let start (mul i (u32 8192))
+        (let left (sub (len text) start)
+        (let n (if (le left (u32 8192)) left (u32 8192))
+          (if (call io_write fd (copy empty 0 (view text start n)) n)
+            (next ok) (stop false)))))
+        (finish ok)))))
+
+(fn write_member (export)
+  (contract (in (fd u32) (row (view u8)) (proved bool)) (out bool) (require true) (ensure true))
+  (body
+    (if (not proved) (call write_segment fd row)
+      (let post (bytes 8 "(ensure ")
+      (let suffix (bytes 9 ")) (body ")
+        (loop (state (pair (u32 0) (u32 0))) (i (range (len row)))
+          (let depth (first state)
+          (let start (second state)
+          (let c (at row i)
+            (if (or (eq c 34) (and (eq c 41) (eq depth (u32 0))))
+              (stop (call write_segment fd row))
+            (if (eq c 40)
+              (let begins (and (eq depth (u32 2)) (call matches row i (view post 0 8)))
+                (next (pair (add depth (u32 1)) (if begins (add i (u32 8)) start))))
+            (if (eq c 41)
+              (if (and (eq depth (u32 3)) (gt start (u32 0)))
+                (stop
+                  (if (and (gt i (add start (u32 4))) (call matches row i (view suffix 0 9)))
+                    (and (call write_segment fd (view row 0 start))
+                    (and (call cli_print fd (bytes 8192 "true"))
+                         (call write_segment fd (view row i (sub (len row) i)))))
+                    (call write_segment fd row)))
+                (next (pair (sub depth (u32 1)) start)))
+              (next state)))))))
+          (finish (call write_segment fd row))))))))
+
+(fn start_job (export)
+  (contract (in (cmd (pair (array u8 8192) u32)) (src (array u8 8192)) (dst (array u8 8192)) (silent bool))
+    (out u32) (require true) (ensure true))
+  (body
+    (let bad (u32 4294967295)
+    (let input (call cli_redirect src (u32 0))
+    (let output (call cli_redirect dst (u32 1))
+    (let pid (if (or (eq input bad) (eq output bad)) bad
+              (call io_spawn (first cmd) (second cmd) input output (if silent output (u32 2))))
+    (let released (call cli_release src input)
+      (if (and (call cli_release dst output) released) pid
+        (let waited (if (eq pid bad) bad (call io_wait pid)) bad)))))))))
+
+(fn wait_job (export)
+  (contract (in (pid u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (or (eq pid (u32 0)) (eq pid (u32 4294967295))) pid (call io_wait pid))))

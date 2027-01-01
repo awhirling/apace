@@ -11,13 +11,14 @@
           (if (le (u32 8) count)
             (call fail (bytes 8192 "Too many equality predicates."))
             (let number (add count (u32 1))
-            (let name (call cli_cat (bytes 8192 "e") (call cli_num number))
+            (let bit (call cli_num (shl (u32 1) (convert u8 count)))
+            (let name (call cli_cat (bytes 8192 "(gt (band flags ") (call cli_cat bit (bytes 8192 ") 0)")))
             (let id (call new_value (bytes 8192 "bool") name)
               (if (and (call save slot left)
                     (and (call save (add slot (u32 1)) right)
                       (and (call save (add slot (u32 2)) id) (call save (u32 300) number))))
                 id
-                (call fail (bytes 8192 "Cannot record equality predicate."))))))))))))
+                (call fail (bytes 8192 "Cannot record equality predicate.")))))))))))))
 
 (fn op_abstracts (export)
   (contract (in (op (array u8 8192)) (x u32) (y u32)) (out bool) (require true) (ensure true))
@@ -51,13 +52,10 @@
               (next (pair (add (first state) (u32 1)) (call cli_cat (second state) arg))))
             (next state)))
         (finish state))
-      (if (or (eq count (u32 0)) (gt count (sub (u32 8) (first used))))
+      (if (or (eq count (u32 0)) (le (u32 8) (first used)))
         (let error (call fail (bytes 8192 "Cannot represent the equality predicates within eight inputs."))
           (fill u8 8192 0))
-        (loop (text (second used)) (i (range count))
-          (let arg (call op_parameter (bytes 8192 " (e") (add i (u32 1)) (bytes 8192 "bool"))
-            (next (call cli_cat text arg)))
-          (finish text)))))))
+        (call cli_cat (second used) (bytes 8192 " (flags u8)")))))))
 
 (fn op_binary_term (export)
   (contract
@@ -76,6 +74,30 @@
         (or (call cli_eq op (bytes 8192 "rem"))
           (or (call cli_eq op (bytes 8192 "shl")) (call cli_eq op (bytes 8192 "shr"))))))))
 
+(fn window_position (export)
+  (contract (in (v u32)) (out u32)
+    (require (and (gt v (u32 0)) (le v (u32 4096)))) (ensure (le result (u32 8))))
+  (body
+    (if (eq (call window_origin) (u32 0))
+      (call op_index (call scalar v) (u32 8))
+      (if (eq v (call window_origin))
+        (u32 0)
+        (let offset (call load_word (u32 7) (add (u32 8194) v))
+          (if (eq offset (u32 0)) (u32 8) (sub offset (u32 1))))))))
+
+(fn window_add (export)
+  (contract (in (v u32) (x u32) (y u32)) (out u32) (require true) (ensure true))
+  (body
+    (let left (call window_position x)
+    (let right (call window_position y)
+    (let base (if (gt (u32 8) left) left right)
+    (let delta (if (gt (u32 8) left) y x)
+      (if (or (eq base (u32 8)) (le delta (call last_input))) v
+        (let offset (add base (call op_index (call scalar delta) (u32 8)))
+          (if (le (u32 8) offset) v
+            (if (call store_word (u32 7) (add (u32 8194) v) (add offset (u32 1)))
+              v (u32 0)))))))))))
+
 (fn op_binary (export)
   (contract
     (in (op (array u8 8192)) (x u32) (y u32) (guard (array u8 8192)))
@@ -93,12 +115,25 @@
         (if (or total (call op_checked_math op))
           (let k (if comparison (bytes 8192 "bool") (call kind x))
           (let expression (call op_binary_term op (call scalar x) (call scalar y))
-            (call bind k expression (if total (bytes 8192 "true") guard) total)))
+          (let active
+            (if (or total (call strict_checks)) (bytes 8192 "true")
+              (if (and (call in_checked_helper) (call cli_eq op (bytes 8192 "add")))
+                (call op_binary_term (bytes 8192 "le") (call scalar x) (call wrapped (bytes 8192 "bnot") (call scalar y)))
+                guard))
+          (let v (call bind k expression active total)
+            (if (and (call independent_reads) comparison)
+              (call note_relation v
+                (if (call cli_eq op (bytes 8192 "eq")) (u32 2)
+                  (if (call cli_eq op (bytes 8192 "le")) (u32 3) (u32 0))) x y)
+            (if (and (and (gt (call window_id) (u32 0)) (gt (call window_origin) (u32 0)))
+                  (call cli_eq op (bytes 8192 "add")))
+              (call window_add v x y)
+              v))))))
           (call fail (bytes 8192 "Unsupported expression."))))))))
 
 (fn op_index (export)
   (contract (in (s (array u8 8192)) (n u32)) (out u32)
-    (require (le n (u32 64))) (ensure (le result n)))
+    (require (le n (u32 256))) (ensure (le result n)))
   (body
     (let length (call cli_len s)
     (let begin
@@ -156,6 +191,17 @@
                   (next (call add_part current (call select_value choice z element)))))))
             (finish current)))))))))
 
+(fn window_read (export)
+  (contract (in (x u32) (y u32) (guard (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let position (call window_position y)
+      (if (le (call width x) position)
+        (if (call safety_only) (call buffer_read x y guard)
+          (call fail (bytes 8192 "Read outside the supported byte window.")))
+        (let valid (call op_binary_term (bytes 8192 "gt") (call op_word (call window_length)) (call scalar y))
+          (if (or (eq (call window_origin) (u32 0)) (call demand guard valid))
+            (call part x (add position (u32 1))) (u32 0)))))))
+
 (fn op_array (export)
   (contract (in (x u32) (y u32) (z u32) (guard (array u8 8192))) (out u32)
     (require true) (ensure true))
@@ -175,6 +221,37 @@
                 s)
               (call op_dynamic_index x index z guard)))))))))
 
+(fn buffer_bounds (export)
+  (contract (in (x u32) (y u32) (guard (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let n (call array_size x)
+    (if (and (call independent_reads) (eq (call relation y (u32 0)) (u32 5)))
+      (if (call cli_eq (call term (call relation y (u32 1))) (call op_word n))
+        true (let bad (call fail (bytes 8192 "Cannot prove the index fits.")) false))
+    (let s (call scalar y)
+    (let literal (call op_index s (u32 256))
+    (let index (if (call cli_eq (call kind y) (bytes 8192 "u8"))
+                 (call op_binary_term (bytes 8192 "convert") (bytes 8192 "u32") s) s)
+      (or (and (gt (u32 256) literal) (gt n literal))
+          (call demand guard (call op_binary_term (bytes 8192 "gt") (call op_word n) index))))))))))
+
+(fn buffer_read (export)
+  (contract (in (x u32) (y u32) (guard (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (if (and (call buffer_bounds x y guard)
+          (or (not (eq (call mem (u32 424)) (u32 1))) (call save (u32 424) (u32 2))))
+      (if (and (eq (call width x) (u32 1)) (call independent_reads))
+        (call fresh_read (call kind (call part x (u32 1))))
+        (call new_value (bytes 8192 "unobserved") (bytes 8192 "")))
+      (u32 0))))
+
+(fn buffer_write (export)
+  (contract (in (x u32) (y u32) (guard (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (if (call buffer_bounds x y guard)
+      (if (call is_buffer x) x (call buffer_value (call array_size x)))
+      (u32 0))))
+
 (fn project_operator (export)
   (contract (in (op (array u8 8192)) (x u32) (y u32) (z u32) (guard (array u8 8192)))
     (out u32) (require true) (ensure true))
@@ -182,7 +259,85 @@
     (if (or (eq x (u32 0)) (eq y (u32 0)))
       (call fail (bytes 8192 "Missing operand."))
       (if (call cli_eq op (bytes 8192 "at"))
-        (call op_array x y (u32 0) guard)
+        (if (call is_buffer x) (call buffer_read x y guard)
+          (if (eq x (call window_id)) (call window_read x y guard) (call op_array x y (u32 0) guard)))
         (if (call cli_eq op (bytes 8192 "put"))
-          (if (eq z (u32 0)) (call fail (bytes 8192 "Missing replacement.")) (call op_array x y z guard))
-          (call op_binary op x y guard))))))
+          (if (eq z (u32 0)) (call fail (bytes 8192 "Missing replacement."))
+            (if (and (call safety_only) (or (call is_buffer x) (eq x (call window_id))))
+              (call buffer_write x y guard)
+              (call op_array x y z guard)))
+          (if (and (call safety_only) (call cli_eq op (bytes 8192 "sub")))
+            (call checked_difference x y guard)
+            (call op_binary op x y guard)))))))
+
+(fn relation (export)
+  (contract (in (v u32) (column u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (or (eq v (u32 0)) (gt v (u32 4096))) (u32 0)
+      (call load_word (u32 7) (add (u32 12291) (add (mul v (u32 3)) column))))))
+
+(fn note_relation (export)
+  (contract (in (v u32) (tag u32) (x u32) (y u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (or (eq v (u32 0)) (not (call independent_reads))) v
+      (let at_word (add (u32 12291) (mul v (u32 3)))
+        (if (and (call store_word (u32 7) at_word tag)
+              (and (call store_word (u32 7) (add at_word (u32 1)) x)
+                   (call store_word (u32 7) (add at_word (u32 2)) y)))
+          v (u32 0))))))
+
+(fn before_limit (export)
+  (contract (in (limit u32)) (out u32) (require true) (ensure true))
+  (body
+    (call note_relation (call new_value (bytes 8192 "u32") (bytes 8192 ""))
+      (u32 5) limit (u32 0))))
+
+(fn shifted_limit (export)
+  (contract (in (value u32) (offset u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (and (eq (call relation value (u32 0)) (u32 4))
+             (or (eq offset (u32 0)) (eq (call relation value (u32 2)) offset)))
+      (call relation value (u32 1)) (u32 0))))
+
+(fn index_limit (export)
+  (contract (in (guard u32) (limit u32) (offset u32)) (out u32) (require true) (ensure true))
+  (body
+    (let direct (call shifted_limit limit offset)
+      (if (gt direct (u32 0)) direct
+        (loop (state (pair (put (fill u32 512 (u32 0)) 0 guard) (u32 1))) (i (range (u32 512)))
+          (let stack (first state)
+          (let size (second state)
+            (if (or (eq size (u32 0)) (le (len stack) size)) (stop (u32 0))
+              (let top (sub size (u32 1))
+              (let node (at stack top)
+              (let tag (call relation node (u32 0))
+              (let left (call relation node (u32 1))
+              (let right (call relation node (u32 2))
+                (if (eq tag (u32 1))
+                  (next (pair (put (put stack top left) size right) (add size (u32 1))))
+                  (let upper
+                    (if (and (eq tag (u32 2)) (eq right limit)) left
+                      (if (and (or (eq tag (u32 2)) (eq tag (u32 3))) (eq left limit))
+                        right (u32 0)))
+                  (let end (call shifted_limit upper offset)
+                    (if (gt end (u32 0)) (stop end) (next (pair stack top))))))))))))))
+          (finish (u32 0)))))))
+
+(fn index_sum (export)
+  (contract (in (guard u32) (x u32) (y u32)) (out u32) (require true) (ensure true))
+  (body
+    (let first_index (eq (call relation x (u32 0)) (u32 5))
+    (let limit (call relation (if first_index x y) (u32 1))
+    (let end (call index_limit guard limit (if first_index y x))
+      (if (eq end (u32 0))
+        (call fail (bytes 8192 "Cannot bound the index sum."))
+        (call before_limit end)))))))
+
+(fn checked_difference (export)
+  (contract (in (x u32) (y u32) (guard (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let safe (call op_binary_term (bytes 8192 "le") (call scalar y) (call scalar x))
+    (let rhs (call op_binary_term (bytes 8192 "sub") (call scalar x) (call scalar y))
+      (if (call demand guard safe)
+        (call note_relation (call bind (call kind x) rhs safe true) (u32 4) x y)
+        (u32 0))))))

@@ -1,0 +1,49 @@
+(apace 0)
+
+(fn @0bf2f57f4db51404a313af5834f9f300
+  (label absent)
+  (export)
+  (contract (in (x (option u8))) (out u8) (require true) (ensure (gt result 9)))
+  (body (match x (none 7) ((some n) n))))
+
+(fn @1628f13ce2e8e080048ff33c1730ce7a
+  (label packed)
+  (export)
+  (contract
+    (in (src (array u8 4)))
+    (out (array u8 4))
+    (require (eq (at src 2) 42))
+    (ensure (and (eq (at result 0) 12) (eq (at result 3) (at src 2)))))
+  (body (put (put src 0 12) 3 (bxor (at src 2) 1))))
+
+(fn @6015b13836af34fa5b32ef3525cc0bd9
+  (label from_packet)
+  (export)
+  (contract
+    (in (p @f18acd08927babd751d164005786a4a0))
+    (out u8)
+    (require true)
+    (ensure (eq result (at (field p data) 1))))
+  (body (use read_second @fe91a35415515cc86e14e30de3b53713) (call read_second p)))
+
+(fn @ea145d926d5e76172eb5a91db7af2ed0
+  (label main)
+  (export run)
+  (contract
+    (in (data (array u8 0)) (n u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure (eq (first result) 0)))
+  (body (pair 0 (pair data (u32 0)))))
+
+(type @f18acd08927babd751d164005786a4a0 (label packet) (shape (record (data (array u8 2)))))
+
+(fn @fe91a35415515cc86e14e30de3b53713
+  (label read_second)
+  (export)
+  (contract
+    (in (p @f18acd08927babd751d164005786a4a0))
+    (out u8)
+    (require true)
+    (ensure (eq result (at (field p data) 1))))
+  (body (at (field p data) 1)))

@@ -1,0 +1,109 @@
+(fn @8e1a88da0e3142be19789e3aed23b2a2
+  (label comparison_token)
+  (export)
+  (contract
+    (in (p u32) (n u32) (kind u8))
+    (out @a17e0000000000000000000000000001)
+    (require true)
+    (ensure true))
+  (body
+    (make @a17e0000000000000000000000000001
+      (pos p)
+      (width n)
+      (up (u32 0))
+      (after (u32 0))
+      (kind kind))))
+
+(fn @ae581f8ed289d16935f23b5afb5a0721
+  (label comparison_bounds)
+  (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use comparison_token @8e1a88da0e3142be19789e3aed23b2a2)
+    (use compare @a17e000000000000000000000000000e)
+    (use task_word @960ef165cf55b2f262e422ee587064b4)
+    (use form @a17e000000000000000000000000000d)
+    (let last (u32 524287)
+    (let end (u32 4194304)
+    (let data (put (put (put (fill u8 4194304 97) 0 36) 2 122) (sub end (u32 1)) 122)
+    (let empty (call comparison_token end (u32 0) 3)
+    (let ts
+      (put
+        (put
+          (put
+            (put
+              (put
+                (put
+                  (put
+                    (put
+                      (fill @a17e0000000000000000000000000001 524288 empty)
+                      0
+                      (call comparison_token (u32 0) (u32 3) 7))
+                    1
+                    (call comparison_token (u32 3) (u32 2) 3))
+                  2
+                  (call comparison_token (u32 2) (u32 1) 3))
+                3
+                (call comparison_token (u32 0) (u32 1) 7))
+              4
+              (call comparison_token (u32 0) (u32 0) 7))
+            5
+            (call comparison_token (u32 4294967295) (u32 0) 3))
+          6
+          (call comparison_token (sub end (u32 1)) (u32 2) 3))
+        last
+        (call comparison_token (sub end (u32 2)) (u32 2) 3))
+    (let ok
+      (and
+        (and
+          (eq (call compare data ts (u32 0) last) 0)
+        (and
+          (eq (call compare data ts last (u32 0)) 0)
+        (and
+          (eq (call compare data ts (u32 1) last) 1)
+        (and
+          (eq (call compare data ts last (u32 1)) 2)
+        (and
+          (eq (call compare data ts (u32 2) (u32 1)) 1)
+        (and
+          (eq (call compare data ts (u32 3) (u32 7)) 0)
+        (and
+          (eq (call compare data ts (u32 4) (u32 0)) 3)
+        (and
+          (eq (call compare data ts (u32 0) (u32 4)) 3)
+        (and
+          (eq (call compare data ts (u32 5) (u32 7)) 3)
+        (and
+          (eq (call compare data ts (u32 2) (u32 6)) 3)
+        (and
+          (eq (call compare data ts (len ts) (u32 0)) 3)
+          (eq (call compare data ts (u32 0) (u32 4294967295)) 3))))))))))))
+      (and
+        (and
+          (call task_word data ts last (u32 0))
+        (and
+          (not (call task_word data ts (u32 0) last))
+        (and
+          (not (call task_word data ts (u32 1) last))
+        (and
+          (not (call task_word data ts (u32 6) last))
+        (and
+          (not (call task_word data ts (len ts) last))
+          (not (call task_word data ts last (u32 4294967295))))))))
+        (let prev (sub last (u32 1))
+        (let opening (call comparison_token (u32 0) (u32 1) 1)
+        (let pair_ts (put ts prev opening)
+          (and
+            (call form pair_ts prev 3)
+          (and
+            (not (call form pair_ts prev 4))
+          (and
+            (not (call form ts prev 3))
+          (and
+            (not (call form (put ts last opening) last 3))
+          (and (not (call form ts (len ts) 3)) (not (call form ts (u32 4294967295) 3))))))))))))
+      (pair (if ok 0 1) (pair input (u32 0)))))))))))

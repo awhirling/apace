@@ -89,23 +89,12 @@
               (next ok) (stop false)))
           (finish ok))))))
 
-(fn copy_tool (export)
-  (contract
-    (in (source (array u8 8192)) (path (array u8 8192)))
-    (out bool) (require true) (ensure true))
-  (body
-    (if (not (call cli_copy source path)) false
-      (let fd (call io_open (call io_cwd) path (u32 0))
-        (if (eq fd (u32 4294967295)) false
-          (let ok (call io_chmod fd (u32 448))
-            (and (call io_close fd) ok)))))))
-
 (fn pin (export)
   (contract
     (in (bin (array u8 8192)) (work (array u8 8192)) (file (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
-    (call copy_tool (call cli_join bin file) (call cli_join work file))))
+    (call pin_tool (call cli_join bin file) (call cli_join work file))))
 
 (fn install (export)
   (contract
@@ -124,7 +113,7 @@
              (call pin bin work (bytes 8192 "specialize")))
       (and (call cli_copy (call cli_join source (bytes 8192 "import.apace")) (call cli_join work (bytes 8192 "import.apace")))
       (and (or (not process)
-             (call copy_tool (call cli_join lib (bytes 8192 "compiler")) (call cli_join work (bytes 8192 "process-compiler"))))
+             (call pin_tool (call cli_join lib (bytes 8192 "compiler")) (call cli_join work (bytes 8192 "process-compiler"))))
            (call io_setenv (bytes 8192 "APACE_AUTHOR_BUILD") work)))))))))))))
 
 (fn identical (export)
@@ -132,7 +121,22 @@
     (in (left (array u8 8192)) (right (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
-    (call succeeded (call cli_add (call cli_add (call cli_add (call cli_cmd (bytes 8192 "cmp")) (bytes 8192 "-s")) left) right) (bytes 8192 "-") (bytes 8192 "-"))))
+    (let n (call size left)
+      (if (or (gt n (u32 1048576)) (not (eq n (call size right)))) false
+        (let* ((a (call open_file left))
+               (b (call open_file right))
+               (matched
+                 (loop (ok true) (i (range (div (add n (u32 8191)) (u32 8192))))
+                   (let* ((rest (sub n (mul i (u32 8192))))
+                          (width (if (gt rest (u32 8192)) (u32 8192) rest))
+                          (x (call io_read a width))
+                          (y (call io_read b width)))
+                     (if (and (and (eq (second x) width) (eq (second y) width))
+                              (call matches (view (first x) 0 width) (u32 0) (view (first y) 0 width)))
+                       (next ok) (stop false)))
+                   (finish ok)))
+               (closed (call io_close a)))
+          (and (call io_close b) (and closed matched)))))))
 
 (fn author (export)
   (contract
@@ -142,57 +146,121 @@
     (let app (call sibling (bytes 8192 "../../apps/author/apace-author"))
       (call succeeded (call cli_add (call cli_add (call cli_cmd app) action) file) (bytes 8192 "-") outname))))
 
-(fn prefix (export)
+(fn start_validation (export)
   (contract
-    (in (path (array u8 8192)))
-    (out (array u8 8192)) (require true) (ensure true))
+    (in (side (array u8 8192)) (compiler (array u8 8192)))
+    (out u32) (require true) (ensure true))
   (body
-    (let fd (call io_open (call io_cwd) path (u32 0))
-    (let data (call io_read fd (u32 8192))
-    (let needed (call size path)
-      (if (and (call io_close fd)
-            (eq (second data) (if (gt needed (u32 8192)) (u32 8192) needed)))
-        (first data) (bytes 8192 "")))))))
+    (let reading (eq (at compiler 0) 0)
+    (let stream (if reading (call cli_cat side (bytes 8192 ".canon")) side)
+    (let reader (call sibling (bytes 8192 "../../apps/author/apace-author"))
+    (let cmd (if reading (call cli_add (call cli_add (call cli_cmd reader) (bytes 8192 "canon")) side)
+                         (call cli_cmd compiler))
+    (let src (if reading (bytes 8192 "/dev/null") side)
+    (let dst (if reading stream (bytes 8192 "/dev/null"))
+      (call start_job cmd src dst (not reading))))))))))
 
-(fn target_kind (export)
-  (contract
-    (in (stream (array u8 8192)))
+(fn start_pair (export)
+  (contract (in (distinct bool) (compiler (array u8 8192)) (canonical bool))
+    (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (let base (if canonical (bytes 8192 "base.canon") (bytes 8192 "base"))
+    (let draft (if canonical (bytes 8192 "draft.canon") (bytes 8192 "draft"))
+      (pair (call start_validation base compiler)
+            (if distinct (call start_validation draft compiler) (u32 0)))))))
+
+(fn wait_pair (export)
+  (contract (in (jobs (pair u32 u32))) (out (pair u32 u32)) (require true) (ensure true))
+  (body
+    (pair (call wait_job (first jobs)) (call wait_job (second jobs)))))
+
+(fn likely_canonical (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let header (call prefix path)
+    (let text (view header 0 (len header))
+      (or (call literal_at text (u32 0) (bytes 16 "(apace 0)\n(fn @"))
+          (call literal_at text (u32 0) (bytes 16 "(apace 0)\n(type ")))))))
+
+(fn validation_status (export)
+  (contract (in (codes (pair u32 u32)) (reading bool) (json bool))
     (out u8) (require true) (ensure true))
   (body
-    (let reserved (call prefix (bytes 8192 "import.apace"))
-    (let source (call prefix stream)
-      (if (or (eq (at reserved 0) 0) (eq (at source 0) 0)) 2
-        (let header (call cli_cat (bytes 8192 "(apace 0)\n") reserved)
-          (if (loop (matched true) (i (range (call cli_len header)))
-                (if (eq (at source i) (at header i)) (next matched) (stop false))
-                (finish matched))
-            1 0)))))))
-
-(fn check_program (export)
-  (contract
-    (in (side (array u8 8192)) (preserve bool) (json bool))
-    (out u8) (require true) (ensure true))
-  (body
-    (let isbase (call cli_eq side (bytes 8192 "base"))
-    (let stream (call cli_cat side (bytes 8192 ".canon"))
-      (if (and (not isbase) (call identical (bytes 8192 "base") (bytes 8192 "draft")))
-        (if (call cli_copy (bytes 8192 "base.canon") stream) 0 2)
-        (if (not (call author (bytes 8192 "canon") side stream))
+    (let base (bytes 8192 "base")
+    (let draft (bytes 8192 "draft")
+    (let bad (u32 4294967295)
+    (let a (first codes)
+    (let b (second codes)
+      (if (or (eq a bad) (eq b bad)) 2
+      (if (and (eq a (u32 0)) (eq b (u32 0))) 0
+        (let side (if (eq a (u32 0)) draft base)
+        (let diagnostic (or reading (call author (bytes 8192 "check") side (bytes 8192 "/dev/null")))
+        (let prefix (if reading (bytes 8192 "Cannot read the ") (bytes 8192 "Cannot compile the "))
           (call unknown json false (bytes 8192 "invalid_program")
-            (call cli_cat (bytes 8192 "Cannot read the ") (call cli_cat side (bytes 8192 " program."))))
-          (let kind (call target_kind stream)
-          (let process (eq kind 1)
-            (if (eq kind 2) 2
-            (if (and (not isbase) (not (eq kind (call target_kind (bytes 8192 "base.canon")))))
-              (call unknown json false (bytes 8192 "target_mismatch") (bytes 8192 "Both versions must target the same execution environment."))
-              (if (and preserve process)
-                (call unknown json false (bytes 8192 "process") (bytes 8192 "Caller preservation requires a pure program."))
-                (let compiler (if (and process (call cli_exists (bytes 8192 "process-compiler"))) (bytes 8192 "./process-compiler") (bytes 8192 "./compiler"))
-                  (if (eq (call cli_run (call cli_cmd compiler) stream (bytes 8192 "/dev/null") (call cli_cat side (bytes 8192 ".error"))) (u32 0))
-                    0
-                    (let diagnostic (call author (bytes 8192 "check") side (bytes 8192 "/dev/null"))
-                      (call unknown json false (bytes 8192 "invalid_program")
-                        (call cli_cat (bytes 8192 "Cannot compile the ") (call cli_cat side (bytes 8192 " program."))))))))))))))))))
+            (call cli_cat prefix (call cli_cat side (bytes 8192 " program."))))))))))))))))
+
+(type validation
+  (shape (record (distinct bool) (early bool) (reads (pair u32 u32)) (builds (pair u32 u32)))))
+
+(fn start_programs (export)
+  (contract (in (both bool)) (out $validation) (require true) (ensure true))
+  (body
+    (let base (bytes 8192 "base")
+    (let draft (bytes 8192 "draft")
+    (let identical_inputs (and both (call identical base draft))
+    (let distinct (and both (not identical_inputs))
+    (let stream (bytes 8192 "./compiler")
+    (let early (and (call installed_tool stream)
+                (and (call likely_canonical base) (or (not distinct) (call likely_canonical draft))))
+    (let reads (call start_pair distinct (fill u8 8192 0) false)
+    (let builds (if early (call start_pair distinct stream false) (pair (u32 0) (u32 0)))
+      (make $validation (distinct distinct) (early early) (reads reads) (builds builds))))))))))))
+
+(fn start_impact (export)
+  (contract (in (preserve bool)) (out u32) (require true) (ensure true))
+  (body
+    (let graph (call cli_cmd (call sibling (bytes 8192 "graph")))
+      (call start_job (call cli_add (call cli_add graph (bytes 8192 "impact")) (call flag preserve))
+                      (bytes 8192 "-") (bytes 8192 "ordered") false))))
+
+(fn check_canonical (export)
+  (contract
+    (in (jobs $validation) (compiled (pair u32 u32)) (preserve bool) (json bool))
+    (out u8) (require true) (ensure true))
+  (body
+    (let* ((left (bytes 8192 "base.canon"))
+           (right (bytes 8192 "draft.canon"))
+           (kind (call target_kind left))
+           (process (eq kind 1))
+           (distinct (field jobs distinct)))
+      (if (eq kind 2) 2
+      (if (and preserve process)
+        (call unknown json false (bytes 8192 "process") (bytes 8192 "Caller preservation requires a pure program."))
+      (if (and distinct (not (eq kind (call target_kind right))))
+        (call unknown json false (bytes 8192 "target_mismatch") (bytes 8192 "Both versions must target the same execution environment."))
+        (let* ((compiler (if (and process (call cli_exists (bytes 8192 "process-compiler")))
+                             (bytes 8192 "./process-compiler") (bytes 8192 "./compiler")))
+               (reuse (and (and (field jobs early) (not process))
+                           (and (call identical (bytes 8192 "base") left)
+                                (or (not distinct) (call identical (bytes 8192 "draft") right)))))
+               (codes (if reuse compiled (call wait_pair (call start_pair distinct compiler true)))))
+          (call validation_status codes false json))))))))
+
+(fn check_programs (export)
+  (contract
+    (in (jobs $validation) (both bool) (impact bool) (preserve bool) (json bool))
+    (out u8) (require true) (ensure true))
+  (body
+    (let* ((parsed (call wait_pair (field jobs reads)))
+           (read (call validation_status parsed true json))
+           (ready (and (eq read 0)
+                    (or (or (not both) (field jobs distinct))
+                        (call cli_copy (bytes 8192 "base.canon") (bytes 8192 "draft.canon")))))
+           (graph (if (and ready impact) (call start_impact preserve) (u32 0)))
+           (compiled (call wait_pair (field jobs builds)))
+           (checked (if ready (call check_canonical jobs compiled preserve json) (if (eq read 0) 2 read)))
+           (planned (call wait_job graph)))
+      (if (and (eq checked 0) (not (eq planned (u32 0)))) 2 checked))))
 
 (fn snapshot (export)
   (contract
@@ -218,6 +286,75 @@
   (body
     (let cmd (call dispatch (bytes 8192 "single") id base draft checker json)
       (call status (call perform (call cli_add (call cli_add cmd (bytes 8192 "0")) (call flag structured)) (bytes 8192 "-") (bytes 8192 "-"))))))
+
+(fn induction_result (export)
+  (contract (in (target (array u8 8192)) (base (array u8 8192)) (json bool) (structured bool))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let empty (fill u8 8192 0)
+    (let source (bytes 8192 "base.canon")
+    (let root (bytes 8192 "base.group")
+    (let code (call lookup target source root (bytes 8192 "base.index") true)
+      (if (not (eq code (u32 0))) empty
+        (let index (call read_index (bytes 8192 "base"))
+        (let end (call newline index (u32 0))
+        (let row (call prefix root)
+        (let data (view row 0 (len row))
+        (let suffix (call until data (u32 45) 41)
+          (if (or (or (le end (u32 34)) (gt end (u32 1024)))
+                  (not (or structured (and (gt (len data) suffix) (call scalar_signature data suffix)))))
+            empty
+            (let id (call piece index (u32 0) (u32 33))
+            (let name (call piece index (u32 34) end)
+            (let digest (call induction id)
+              (if (eq (at digest 0) 0) empty
+                (let literal (call induction_literal id)
+                  (if json (call induction_json id name base digest literal)
+                    (call cli_cat name
+                      (if literal (bytes 8192 " completed safely on every admitted input. The guarantee permits every result.")
+                        (bytes 8192 " meets its contract on every admitted input."))))))))))))))))))))))
+
+(fn relay_report (export)
+  (contract (in (path (array u8 8192)) (skip u32) (dest u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let fd (call open_file path)
+      (if (eq fd (u32 4294967295)) false
+        (let sent (and (call io_seek fd skip (u32 0)) (call cli_stream fd dest))
+          (and (call io_close fd) sent))))))
+
+(fn verify_annotated (export)
+  (contract (in (target (array u8 8192)) (base (array u8 8192)) (checker (array u8 8192))
+                (json bool) (structured bool))
+    (out u8) (require true) (ensure true))
+  (body
+    (let file (bytes 8192 "single.report")
+    (let errors (bytes 8192 "single.errors")
+    (let cmd (call dispatch (bytes 8192 "single") target base (bytes 8192 "") checker json)
+    (let run (call cli_add (call cli_add cmd (bytes 8192 "1")) (call flag structured))
+    (let code (call status (call cli_run run (bytes 8192 "-") file errors))
+    (let head (call prefix file)
+    (let end (call newline head (u32 0))
+      (if (or (gt code 1) (eq end (len head)))
+        (let logged (call relay_report errors (u32 0) (u32 2)) (if (gt code 1) code 2))
+        (let first_word (call until (view head 0 end) (u32 0) 32)
+        (let mark (call piece head (u32 0) first_word)
+        (let retry (and (eq code 1) (call cli_eq mark (bytes 8192 "unknown")))
+        (let verified (if retry (call induction_result target base json structured) (bytes 8192 ""))
+          (if (not (eq (at verified 0) 0))
+            (if (call cli_print (u32 1) (call cli_cat verified (bytes 8192 "\n"))) 0 2)
+            (if (and (call relay_report errors (u32 0) (u32 2))
+                     (call relay_report file (add end (u32 1)) (u32 1)))
+              code 2))))))))))))))))
+
+(fn verify_target (export)
+  (contract (in (target (array u8 8192)) (base (array u8 8192)) (draft (array u8 8192))
+                (checker (array u8 8192)) (json bool) (structured bool))
+    (out u8) (require true) (ensure true))
+  (body
+    (if (and (eq (at draft 0) 0) (call cli_exists (call induction_tool)))
+      (call verify_annotated target base checker json structured)
+      (call verify_one target base draft checker json structured))))
 
 (fn literal_at (export)
   (contract
@@ -362,17 +499,18 @@
       (call grants text (view record 0 (call until record (u32 0) 10)) base checker)))))))
 
 (fn candidates (export)
-  (contract
-    (in (impact bool) (preserve bool))
-    (out bool) (require true) (ensure true))
+  (contract (in) (out bool) (require true) (ensure true))
   (body
-    (if impact
-      (let graph (call cli_cmd (call sibling (bytes 8192 "graph")))
-        (call succeeded (call cli_add (call cli_add graph (bytes 8192 "impact")) (call flag preserve)) (bytes 8192 "-") (bytes 8192 "ordered")))
-      (let fd (call io_open (call io_cwd) (bytes 8192 "ordered") (u32 2))
-      (let src (call read_program (bytes 8192 "base.canon"))
-      (let ok (call select_rows fd (view (first src) 0 (second src)))
-        (and (call io_close fd) ok)))))))
+    (let fd (call io_open (call io_cwd) (bytes 8192 "ordered") (u32 2))
+    (let src (call read_program (bytes 8192 "base.canon"))
+    (let ok (call select_rows fd (view (first src) 0 (second src)))
+      (and (call io_close fd) ok))))))
+
+(fn export_task (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "--exports"))
+         (call cli_eq (call cli_filename (call cli_arg (u32 0))) (bytes 8192 "task")))))
 
 (fn check (export)
   (contract
@@ -381,20 +519,23 @@
   (body
     (let is_task (call cli_eq name (bytes 8192 "task"))
     (let impact (call cli_eq name (bytes 8192 "impact"))
-    (let left (call check_program (bytes 8192 "base") (or is_task preserve) json)
-    (let right (if (and (eq left 0) both) (call check_program (bytes 8192 "draft") preserve json) left)
-      (if (not (eq right 0)) right
-        (let base (call snapshot (bytes 8192 "base"))
-        (let draft (if both (call snapshot (bytes 8192 "draft")) (bytes 8192 ""))
-        (let checker (call cli_digest (bytes 8192 "scalar"))
+    (let jobs (call start_programs both)
+    (let base (call snapshot (bytes 8192 "base"))
+    (let draft (if both (call snapshot (bytes 8192 "draft")) (bytes 8192 ""))
+    (let checker (call cli_digest (bytes 8192 "scalar"))
+    (let validated (call check_programs jobs both impact (or is_task preserve) json)
+      (if (not (eq validated 0)) validated
           (if (or (not (eq (call cli_len checker) (u32 64)))
                 (or (eq (at base 0) 0) (and both (eq (at draft 0) 0)))) 2
             (if is_task (call task base checker)
               (if (or impact (call cli_eq target (bytes 8192 "--all")))
-                (if (call candidates impact preserve)
-                  (call status (call perform (call dispatch (bytes 8192 "batch") (bytes 8192 "") base draft checker json) (bytes 8192 "-") (bytes 8192 "-")))
+                (if (or impact (call candidates))
+                  (let cmd (call dispatch (bytes 8192 "batch") (bytes 8192 "") base draft checker json)
+                    (call status (call perform
+                      (if (and impact (call export_task)) (call cli_add cmd (bytes 8192 "--exports")) cmd)
+                      (bytes 8192 "-") (bytes 8192 "-"))))
                   2)
-                (call verify_one target base draft checker json (call cli_eq name (bytes 8192 "prove"))))))))))))))))
+                (call verify_target target base draft checker json (call cli_eq name (bytes 8192 "prove"))))))))))))))))
 
 (fn prepare (export)
   (contract
@@ -421,7 +562,7 @@
     (out u8) (require true) (ensure true))
   (body
     (let impact (call cli_eq name (bytes 8192 "impact"))
-    (let preserve (and impact (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "--preserve")))
+    (let preserve (and impact (or (call export_task) (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "--preserve"))))
     (let count (sub (call io_argc) (if preserve (u32 2) (u32 1)))
     (let json (and (gt count (u32 2)) (call cli_eq (call cli_arg (sub (call io_argc) (u32 1))) (bytes 8192 "--json")))
     (let n (if json (sub count (u32 1)) count)
@@ -450,19 +591,20 @@
 
 (fn lookup (export)
   (contract
-    (in (name (array u8 8192)) (src (array u8 8192)) (dst (array u8 8192)) (heading (array u8 8192)))
+    (in (name (array u8 8192)) (src (array u8 8192)) (dst (array u8 8192)) (heading (array u8 8192)) (structured bool))
     (out u32) (require true) (ensure true))
   (body
-    (let cmd (call cli_add (call cli_cmd (call sibling (bytes 8192 "graph"))) (bytes 8192 "closure"))
+    (let cmd (call cli_add (call cli_cmd (call sibling (bytes 8192 "graph")))
+               (if structured (bytes 8192 "structured") (bytes 8192 "closure")))
       (call perform (call cli_add (call cli_add cmd name) heading) src dst))))
 
 (fn select_target (export)
   (contract
-    (in (side (array u8 8192)) (name (array u8 8192)) (json bool) (batch bool))
+    (in (side (array u8 8192)) (name (array u8 8192)) (json bool) (batch bool) (structured bool))
     (out u8) (require true) (ensure true))
   (body
     (let rc (call lookup name (call cli_cat side (bytes 8192 ".canon")) (call cli_cat side (bytes 8192 ".group"))
-              (call cli_cat side (bytes 8192 ".index")))
+              (call cli_cat side (bytes 8192 ".index")) structured)
       (if (eq rc (u32 0)) 0
         (if (eq rc (u32 3))
           (call unknown json batch (bytes 8192 "missing_target")
@@ -521,14 +663,6 @@
   (body
     (or (not (call cli_exists path)) (call io_unlink (call io_cwd) path false))))
 
-(fn size (export)
-  (contract
-    (in (file (array u8 8192)))
-    (out u32) (require true) (ensure true))
-  (body
-    (let meta (call io_lookup (call io_cwd) file)
-      (if (and (field meta valid) (eq (field meta size_hi) (u32 0))) (field meta size_lo) (u32 4294967295)))))
-
 (fn grouped (export)
   (contract
     (in (text (view u8)))
@@ -538,20 +672,21 @@
 
 (fn emit_group (export)
   (contract
-    (in (fd u32) (text (view u8)))
+    (in (fd u32) (text (view u8)) (compare bool))
     (out bool) (require true) (ensure true))
   (body
     (let group (call grouped text)
       (and (or (not group) (call cli_print fd (bytes 8192 "(\n")))
         (and
-          (loop (ok true) (i (range (div (add (len text) (u32 8191)) (u32 8192))))
-            (let pos (mul i (u32 8192))
-            (let rest (sub (len text) pos)
-            (let n (if (gt rest (u32 8192)) (u32 8192) rest)
-            (let blank (fill u8 8192 0)
-              (if (call io_write fd (copy blank 0 (view text pos n)) n)
-                (next ok) (stop false))))))
-            (finish ok))
+          (if (not (and compare group)) (call write_segment fd text)
+            (loop (start (u32 0)) (i (range (u32 32)))
+              (let end (call until text start 10)
+                (if (eq end (len text)) (stop false)
+                  (let past (add end (u32 1))
+                    (if (not (call write_member fd (view text start (sub past start)) (gt i (u32 0))))
+                      (stop false)
+                    (if (eq past (len text)) (stop true) (next past))))))
+              (finish false)))
           (or (not group) (call cli_print fd (bytes 8192 ")\n"))))))))
 
 (fn request (export)
@@ -564,8 +699,8 @@
       (and (gt (len left) (u32 0))
       (and (or (not both) (gt (len right) (u32 0)))
       (and (call cli_print fd (call request_header calls loops))
-      (and (call emit_group fd left)
-           (or (not both) (call emit_group fd right))))))))))
+      (and (call emit_group fd left both)
+           (or (not both) (call emit_group fd right true))))))))))
 
 (fn write_request (export)
   (contract
@@ -599,7 +734,7 @@
     (out u8) (require true) (ensure true))
   (body
     (if (and (call clear (bytes 8192 "helper.group"))
-             (eq (call lookup id (call cli_cat side (bytes 8192 ".group")) (bytes 8192 "helper.group") (bytes 8192 "")) (u32 0)))
+             (eq (call lookup id (call cli_cat side (bytes 8192 ".group")) (bytes 8192 "helper.group") (bytes 8192 "") false) (u32 0)))
       (let code (call worker (bytes 8192 "helper.group") false json batch)
         (if (eq code 0) (call report id name stamp (bytes 8192 "") caller side) code))
       2)))
@@ -651,14 +786,14 @@
     (in (target (array u8 8192)) (base (array u8 8192)) (draft (array u8 8192)) (checker (array u8 8192)) (json bool) (batch bool) (structured bool))
     (out u8) (require true) (ensure true))
   (body
-    (let left (call select_target (bytes 8192 "base") target json batch)
+    (let left (call select_target (bytes 8192 "base") target json batch (and structured (eq (at draft 0) 0)))
       (if (not (eq left 0)) left
         (let index (call read_index (bytes 8192 "base"))
         (let end (call newline index (u32 0))
           (if (or (le end (u32 34)) (le (len index) end)) 2
             (let id (call piece index (u32 0) (u32 33))
             (let name (call piece index (u32 34) end)
-            (let right (if (eq (at draft 0) 0) 0 (call select_target (bytes 8192 "draft") id json batch))
+            (let right (if (eq (at draft 0) 0) 0 (call select_target (bytes 8192 "draft") id json batch false))
               (if (not (eq right 0)) right
                 (if structured (call run_product id name base draft checker json batch)
                   (call run_scalar index id name base draft json batch)))))))))))))
@@ -694,8 +829,9 @@
                    (eq (at (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD")) 0) 47))
             (let work (call cli_temp (bytes 8192 ""))
               (if (eq (at work 0) 0) 2
-                (let code (call execute_single work)
+                (let code (if (call cli_eq (call cli_arg (u32 7)) (bytes 8192 "probe"))
+                              (call execute_probe work) (call execute_single work))
                 (let removed (call cli_remove work) code))))
             2)
-          (call invoke name)))
+          (call invoke (if (call export_task) (bytes 8192 "impact") name))))
       (pair rc (pair input (u32 0)))))))

@@ -1,0 +1,38 @@
+(apace 0)
+
+(fn term (export)
+  (contract (in (wire u32) (n u32) (mask u32)) (out u32) (require true) (ensure true))
+  (body (if (eq (band n mask) (u32 0)) (call aig_not wire) wire)))
+
+(fn truth_table (export)
+  (contract (in (a u32) (b u32) (c u32) (mask u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (combined (u32 0)) (row (range (u32 8)))
+      (if (eq (band mask (shl (u32 1) (convert u8 row))) (u32 0)) (next combined)
+        (let ab (call aig_and (call term a row (u32 1)) (call term b row (u32 2)))
+          (next (call aig_or combined (call aig_and ab (call term c row (u32 4)))))))
+      (finish combined))))
+
+(fn all_tables (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let* ((a (call aig_input)) (b (call aig_input)) (c (call aig_input)))
+      (loop (ok true) (mask (range (u32 256)))
+        (let* ((yes (call truth_table a b c mask))
+               (no (call truth_table a b c (bxor mask (u32 255))))
+               (expected (if (eq mask (u32 0)) (u32 2) (u32 1))))
+          (if (and (eq (call sat_solve yes) expected)
+              (and (eq (call sat_solve (call aig_and yes no)) (u32 2))
+                   (eq (call sat_solve (call aig_not (call aig_or yes no))) (u32 2))))
+            (next ok) (stop false)))
+        (finish ok)))))
+
+(fn entry (export run)
+  (contract (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let ok (and (call reserve (u32 0) (u32 256))
+               (and (call aig_init)
+               (and (call all_tables)
+                    (eq (call sat_solve (u32 4194304)) (u32 0)))))
+      (pair (if ok 0 1) (pair input (u32 0))))))

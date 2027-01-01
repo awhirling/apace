@@ -24,6 +24,7 @@
   (body
     (use child_role @747ec539727e4a49863f4a765a4c30e5)
     (use shape_error @79a4e38cc4ae4c049dc1697c61757343)
+    (use id_order @29afddfe319769873389fe2f7a6fc8f8)
     (loop
       (grammar (pair (pair (fill u8 524424 0) (fill u32 1025 (u32 0))) (pair (u32 0) (u32 0))))
       (ordinal_zero (range nodes))
@@ -36,73 +37,72 @@
       (let op (if (eq (at kinds i) 0) (at kinds (add i (u32 1))) (at kinds i))
       (let k (at kinds i)
       (let here (at loc i)
-      (let want
-        (if (eq parent (u32 0))
-          (if (eq i (u32 1)) 5 (if (eq op 85) 100 6))
-          (call child_role
-            (at roles parent)
-            (at kinds (add parent (u32 1)))
-            (at ordinal i)
-            (at arity parent)))
-        (if (eq want 92)
-          (next
-            (pair
-              (pair (put (first (first grammar)) i want) (second (first grammar)))
-              (pair (first (second grammar)) (second (second grammar)))))
-          (let fail_code (call shape_error want k op (at arity i) (at val i))
-          (let new_fn (or (eq want 6) (eq want 100))
-            (if (gt fail_code 4)
-              (stop (pair (pair 4 (pair here fail_code)) grammar))
-            (if (gt fail_code 0)
-              (stop
-                (pair
-                  (pair fail_code
-                    (pair (if (and (eq k 0) (eq fail_code 3)) (add here (u32 1)) here) 0))
-                  grammar))
-            (if (eq want 82)
+        (if (or (le i parent) (le used here))
+          (stop (pair (pair 1 (pair here 0)) grammar))
+          (let want
+            (if (eq parent (u32 0))
+              (if (eq i (u32 1)) 5 (if (eq op 85) 100 6))
+              (call child_role
+                (at roles parent)
+                (at kinds (add parent (u32 1)))
+                (at ordinal i)
+                (at arity parent)))
+            (if (eq want 92)
               (next
                 (pair
                   (pair (put (first (first grammar)) i want) (second (first grammar)))
                   (pair (first (second grammar)) (second (second grammar)))))
-            (if
-              (and
-                (eq want 91)
-              (and (eq (at kinds (add parent (u32 1))) 17) (gt (at val i) (u32 255))))
+            (if (and (eq want 93) (gt (at up parent) nodes))
               (stop (pair (pair 1 (pair here 0)) grammar))
-            (if (and (eq parent (u32 1)) (and (eq want 91) (not (eq (at val i) (u32 0)))))
-              (stop (pair (pair 1 (pair here 0)) grammar))
-            (if (and new_fn (eq defined (u32 1024)))
-              (stop (pair (pair 4 (pair here 3)) grammar))
-            (if (and (eq want 93) (gt entry (u32 0)))
-              (stop (pair (pair 2 (pair here 0)) grammar))
-            (if
-              (and
-                (eq want 87)
-              (and
-                (gt defined (u32 1))
-                (not
-                  (eq
-                    (loop
-                      (same_id 0)
-                      (digit (range (u32 33)))
-                      (let left_id
-                        (at input
-                          (add (at loc (add (at defns (sub defined (u32 1))) (u32 2))) digit))
-                      (let right_id (at input (add here digit))
-                        (if (eq left_id right_id)
-                          (next same_id)
-                          (stop (if (le left_id right_id) 1 2)))))
-                      (finish same_id))
-                    1))))
-              (stop (pair (pair 2 (pair here 0)) grammar))
-              (next
-                (pair
-                  (pair
-                    (put (first (first grammar)) i want)
-                    (put (second (first grammar)) (if new_fn (add defined (u32 1)) (u32 0)) i))
-                  (pair
-                    (if new_fn (add defined (u32 1)) defined)
-                    (if (eq want 93) (at up parent) entry)))))))))))))))))))))))))
+              (let fail_code (call shape_error want k op (at arity i) (at val i))
+              (let new_fn (or (eq want 6) (eq want 100))
+                (if (gt fail_code 4)
+                  (stop (pair (pair 4 (pair here fail_code)) grammar))
+                (if (gt fail_code 0)
+                  (stop
+                    (pair
+                      (pair fail_code
+                        (pair (if (and (eq k 0) (eq fail_code 3)) (add here (u32 1)) here) 0))
+                      grammar))
+                (if (eq want 82)
+                  (next
+                    (pair
+                      (pair (put (first (first grammar)) i want) (second (first grammar)))
+                      (pair (first (second grammar)) (second (second grammar)))))
+                (if
+                  (and
+                    (eq want 91)
+                  (and (eq (at kinds (add parent (u32 1))) 17) (gt (at val i) (u32 255))))
+                  (stop (pair (pair 1 (pair here 0)) grammar))
+                (if (and (eq parent (u32 1)) (and (eq want 91) (not (eq (at val i) (u32 0)))))
+                  (stop (pair (pair 1 (pair here 0)) grammar))
+                (if (and new_fn (eq defined (u32 1024)))
+                  (stop (pair (pair 4 (pair here 3)) grammar))
+                (if (and (eq want 93) (gt entry (u32 0)))
+                  (stop (pair (pair 2 (pair here 0)) grammar))
+                (if
+                  (and
+                    (eq want 87)
+                  (and
+                    (gt defined (u32 1))
+                    (not
+                      (eq
+                        (call id_order input
+                          (at loc (add (at defns (sub defined (u32 1))) (u32 2)))
+                          here)
+                        1))))
+                  (stop (pair (pair 2 (pair here 0)) grammar))
+                  (next
+                    (pair
+                      (pair
+                        (put (first (first grammar)) i want)
+                        (put
+                          (second (first grammar))
+                          (if new_fn (add defined (u32 1)) (u32 0))
+                          i))
+                      (pair
+                        (if new_fn (add defined (u32 1)) defined)
+                        (if (eq want 93) (at up parent) entry)))))))))))))))))))))))))))
       (finish
         (pair
           (if (eq (at arity (u32 0)) (u32 0))
@@ -117,7 +117,10 @@
     (in (owner u8) (op u8) (index u32) (total u32))
     (out u8)
     (require true)
-    (ensure true))
+    (ensure
+      (or
+        (and (le 7 result) (le result 15))
+      (or (or (eq result 42) (eq result 43)) (and (le 80 result) (le result 112))))))
   (body
     (if (eq owner 82)
       (if (eq index (u32 0))
@@ -204,7 +207,12 @@
     (in (want u8) (k u8) (op u8) (n u32) (data u32))
     (out u8)
     (require true)
-    (ensure true))
+    (ensure
+      (or
+        (or (le result 1) (eq result 3))
+      (or
+        (and (eq result 5) (and (eq want 10) (gt n (u32 65))))
+        (and (eq result 6) (and (eq want 14) (gt n (u32 258))))))))
   (body
     (if (eq want 92)
       0
@@ -301,3 +309,25 @@
     (if (eq want 91)
       (if (eq k 2) 0 1)
     (if (eq want 93) (if (eq k 4) 0 1) (if (or (or (eq k 3) (eq k 4)) (le 76 k)) 0 1))))))))))))))))))
+
+(fn @29afddfe319769873389fe2f7a6fc8f8
+  (label id_order)
+  (export)
+  (contract
+    (in (input (array u8 1048576)) (left u32) (right u32))
+    (out u8)
+    (require true)
+    (ensure
+      (if (or (gt left (sub (len input) (u32 33))) (gt right (sub (len input) (u32 33))))
+        (eq result 3)
+      (if (eq left right) (eq result 0) (le result 2)))))
+  (body
+    (if (or (gt left (sub (len input) (u32 33))) (gt right (sub (len input) (u32 33))))
+      3
+      (loop
+        (same_id 0)
+        (digit (range (u32 33)))
+        (let left_id (at input (add left digit))
+        (let right_id (at input (add right digit))
+          (if (eq left_id right_id) (next same_id) (stop (if (le left_id right_id) 1 2)))))
+        (finish same_id)))))

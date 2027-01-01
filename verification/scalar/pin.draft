@@ -1,0 +1,30 @@
+(fn copy_tool (export)
+  (contract
+    (in (source (array u8 8192)) (path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (not (call cli_copy source path)) false
+      (let fd (call io_open (call io_cwd) path (u32 0))
+        (if (eq fd (u32 4294967295)) false
+          (let ok (call io_chmod fd (u32 448))
+            (and (call io_close fd) ok)))))))
+
+(fn installed_tool (export)
+  (contract
+    (in (path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let info (call io_lookup (call io_cwd) path)
+      (and (field info valid)
+        (and (eq (field info uid) (call io_uid))
+             (eq (field info mode) (add (u32 32768) (u32 320))))))))
+
+(fn pin_tool (export)
+  (contract
+    (in (source (array u8 8192)) (path (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (if (and (call installed_tool source)
+             (call io_move (call io_cwd) source (call io_cwd) path (u32 0)))
+      (call installed_tool path)
+      (call copy_tool source path))))

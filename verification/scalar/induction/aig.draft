@@ -1,0 +1,139 @@
+(fn aig_init (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call save (u32 200) (u32 0))
+    (and (call reserve (u32 3) (u32 2097152))
+    (and (call io_resize (u32 4) (u32 0))
+         (call reserve (u32 4) (u32 2097152)))))))
+
+(fn aig_not (export)
+  (contract (in (a u32)) (out u32) (require true) (ensure true))
+  (body (bxor a (u32 1))))
+
+(fn aig_read (export)
+  (contract (in (s (array u8 8192)) (slot u32) (address u32))
+    (out u32) (require true) (ensure true))
+  (body (call io_peek_with slot (shr address 7) (band address (u32 127)) s)))
+
+(fn aig_left_with (export)
+  (contract (in (s (array u8 8192)) (k u32)) (out u32) (require true) (ensure true))
+  (body (call aig_read s (u32 3) (shl k 1))))
+
+(fn aig_right_with (export)
+  (contract (in (s (array u8 8192)) (k u32)) (out u32) (require true) (ensure true))
+  (body (call aig_read s (u32 3) (bor (shl k 1) (u32 1)))))
+
+(fn aig_left (export)
+  (contract (in (k u32)) (out u32) (require true) (ensure true))
+  (body (call load_word (u32 3) (shl k 1))))
+
+(fn aig_right (export)
+  (contract (in (k u32)) (out u32) (require true) (ensure true))
+  (body (call load_word (u32 3) (bor (shl k 1) (u32 1)))))
+
+(fn aig_write (export)
+  (contract (in (s (array u8 8192)) (slot u32) (address u32) (word u32))
+    (out bool) (require true) (ensure true))
+  (body (call io_poke_with slot (shr address 7) (band address (u32 127)) word s)))
+
+(fn aig_node (export)
+  (contract (in (s (array u8 8192)) (left u32) (right u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (add (call aig_read s (u32 0) (u32 200)) (u32 1))
+    (let lit (shl k 1)
+      (if (and (le k (u32 1048575))
+          (and (call aig_write s (u32 3) lit left)
+          (and (call aig_write s (u32 3) (add lit (u32 1)) right)
+               (call aig_write s (u32 0) (u32 200) k))))
+        lit (call fail (bytes 8192 "Circuit limit.")))))))
+
+(fn aig_input_with (export)
+  (contract (in (s (array u8 8192))) (out u32) (require true) (ensure true))
+  (body (call aig_node s (u32 0) (u32 0))))
+
+(fn aig_input (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call aig_input_with (fill u8 8192 0))))
+
+(fn aig_unique (export)
+  (contract (in (s (array u8 8192)) (left u32) (right u32)) (out u32) (require true) (ensure true))
+  (body
+    (let mix (bxor (mul left (u32 1999))
+                   (bxor (mul (band right (u32 65535)) (u32 63689)) (shr right 16)))
+    (let start (bxor mix (shr mix 21))
+      (loop (pos (band start (u32 2097151))) (i (range (u32 1024)))
+        (let k (call aig_read s (u32 4) pos)
+          (if (eq k (u32 0))
+            (let lit (call aig_node s left right)
+              (stop (if (call aig_write s (u32 4) pos (shr lit 1))
+                      lit (call fail (bytes 8192 "Circuit table write.")))))
+            (if (and (eq left (call aig_left_with s k)) (eq right (call aig_right_with s k)))
+              (stop (shl k 1))
+              (next (band (add pos (u32 1)) (u32 2097151))))))
+        (finish (call fail (bytes 8192 "Circuit table limit."))))))))
+
+(fn aig_reduce (export)
+  (contract (in (s (array u8 8192)) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let k (shr b 1)
+    (let left (call aig_left_with s k)
+      (if (eq left (u32 0)) (call aig_unique s a b)
+        (let right (call aig_right_with s k)
+        (let positive (eq (band b (u32 1)) (u32 0))
+        (let neg (call aig_not a)
+          (if (or (eq a left) (eq a right))
+            (if positive b
+              (if (eq a left)
+                (call aig_unique s a (call aig_not right))
+                (call aig_unique s (call aig_not left) a)))
+          (if (or (eq neg left) (eq neg right))
+            (if positive (u32 0) a)
+            (call aig_unique s a b)))))))))))
+
+(fn aig_and_with (export)
+  (contract (in (s (array u8 8192)) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (or (eq a (u32 0)) (or (eq b (u32 0)) (eq a (call aig_not b)))) (u32 0)
+    (if (or (eq a b) (eq b (u32 1))) a
+    (if (eq a (u32 1)) b
+    (if (gt a b) (call aig_reduce s b a) (call aig_reduce s a b)))))))
+
+(fn aig_or_with (export)
+  (contract (in (s (array u8 8192)) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call aig_not (call aig_and_with s (call aig_not a) (call aig_not b)))))
+
+(fn aig_xor_with (export)
+  (contract (in (s (array u8 8192)) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let flip (band (bxor a b) (u32 1))
+    (let x (band a (u32 4294967294))
+    (let y (band b (u32 4294967294))
+      (bxor flip
+        (if (eq x y) (u32 0)
+        (if (eq x (u32 0)) y
+        (if (eq y (u32 0)) x
+          (call aig_and_with s (call aig_or_with s x y) (call aig_not (call aig_and_with s x y))))))))))))
+
+(fn aig_mux_with (export)
+  (contract (in (s (array u8 8192)) (guard u32) (yes u32) (no u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (or (eq guard (u32 1)) (eq yes no)) yes
+    (if (eq guard (u32 0)) no
+    (if (eq yes (call aig_not no)) (call aig_xor_with s guard no)
+      (call aig_or_with s (call aig_and_with s guard yes) (call aig_and_with s (call aig_not guard) no)))))))
+
+(fn aig_and (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call aig_and_with (fill u8 8192 0) a b)))
+
+(fn aig_or (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call aig_or_with (fill u8 8192 0) a b)))
+
+(fn aig_xor (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call aig_xor_with (fill u8 8192 0) a b)))
+
+(fn aig_mux (export)
+  (contract (in (guard u32) (yes u32) (no u32)) (out u32) (require true) (ensure true))
+  (body (call aig_mux_with (fill u8 8192 0) guard yes no)))

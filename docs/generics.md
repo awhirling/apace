@@ -1,6 +1,6 @@
 # Apace 0 · Generics
 
-For fixed arrays, [Compiler C](../compiler/c/readme.md#constants-and-array-lengths) supports templates with one unsigned length and explicit instances. It checks the lengths actually requested.
+For fixed arrays, [Compiler C](../compiler/c/readme.md#constants-and-array-lengths) supports templates with one unsigned length and explicit instances. It checks the lengths actually requested. The [local package implementation](../apps/package/readme.md#generic-definitions) supports functions and records parameterized by unsigned words.
 
 Design draft extending the [type system](types.md) and [program graph](graph.md). The [worked cases](generic-examples.md) use the same table operation for bytes and names stored as byte strings.
 

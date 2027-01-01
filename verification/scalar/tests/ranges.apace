@@ -1,0 +1,104 @@
+(apace 0)
+
+(fn @0f02cb28f5330bb2db1e542b83763fe5
+  (label unbounded)
+  (export)
+  (contract (in (n u8) (m u8)) (out (pair u8 u8)) (require true) (ensure true))
+  (body
+    (if (le m 2)
+      (loop (s 1) (i (range n)) (next (div s (sub 2 i))) (finish (pair n s)))
+      (pair n 0))))
+
+(fn @58218f25702badf5a7336bffd53d38a8
+  (label step_fault)
+  (export)
+  (contract (in (n u8)) (out (pair u8 u8)) (require true) (ensure true))
+  (body
+    (if (le n 2)
+      (loop (s 1) (i (range n)) (let x (div s (sub 1 i)) (next x)) (finish (pair n s)))
+      (pair n 0))))
+
+(fn @5ee220906d6f4b8b0304297ff09289c0
+  (label main)
+  (export run)
+  (contract
+    (in (data (array u8 3)) (n u32))
+    (out (pair u8 (pair (array u8 3) u32)))
+    (require true)
+    (ensure true))
+  (body (pair 0 (pair data (u32 0)))))
+
+(fn @6a7f6c92b78891c0d58d91ec76647a5f
+  (label disjunct)
+  (export)
+  (contract (in (n u8)) (out (pair u8 u8)) (require true) (ensure true))
+  (body
+    (if (or (le n 2) (eq n 3))
+      (loop (s 1) (i (range n)) (next (div s (sub 2 i))) (finish (pair n s)))
+      (pair n 0))))
+
+(fn @813b8a8370f9f8054bf7e6e0f93aa60f
+  (label finish_fault)
+  (export)
+  (contract (in (n u8)) (out (pair u8 u8)) (require true) (ensure true))
+  (body
+    (if (le n 2)
+      (loop (s 1) (i (range n)) (stop (pair n s)) (finish (pair n (div 1 0))))
+      (pair n 0))))
+
+(fn @8602a7b163b4c28f485524d3933b29b1
+  (label bounded)
+  (export)
+  (contract
+    (in (n u8))
+    (out (pair u8 u8))
+    (require true)
+    (ensure (and (eq (first result) n) (eq (second result) (if (gt n 3) 9 (if (gt n 1) 5 n))))))
+  (body
+    (if (le n 3)
+      (loop
+        (s 0)
+        (i (range n))
+        (if (eq i 1) (stop (pair n (add s 4))) (next (add s 1)))
+        (finish (pair n s)))
+      (pair n 9))))
+
+(fn @86ce21b53f75f2ffbd57caeead9217ac
+  (label range_fault)
+  (export)
+  (contract (in (n u8)) (out (pair u8 u8)) (require true) (ensure true))
+  (body (loop (s n) (i (range (let unused (div 1 n) 0))) (next i) (finish (pair n s)))))
+
+(fn @b0629118e863e0f9b26e93624cc32d96
+  (label else_arm)
+  (export)
+  (contract (in (n u8)) (out (pair u8 u8)) (require true) (ensure true))
+  (body
+    (if (le n 2)
+      (pair n 0)
+      (loop (s 1) (i (range n)) (next (div s (sub 2 i))) (finish (pair n s))))))
+
+(fn @d10c78b10ca55f23d11ca8169c8f4aff
+  (label oversized)
+  (export)
+  (contract (in (n u8)) (out (pair u8 u8)) (require true) (ensure true))
+  (body
+    (if (le n 65)
+      (loop (s 1) (i (range n)) (next (div s (sub 64 i))) (finish (pair n s)))
+      (pair n 0))))
+
+(fn @feb3a73dd2468315474df16d3a249a42
+  (label stop_early)
+  (export)
+  (contract
+    (in (data (array u8 3)))
+    (out (pair u32 u8))
+    (require true)
+    (ensure (and (eq (first result) (u32 1)) (eq (second result) 2))))
+  (body
+    (loop
+      (s 1)
+      (i (range (len data)))
+      (let x (div 2 (sub 2 (convert u8 i)))
+        (if (eq i (u32 1)) (stop (pair i s)) (next (add s x))))
+      (finish (pair (u32 0) (div 1 0))))))

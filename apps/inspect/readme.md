@@ -74,11 +74,15 @@ The text starts at file offset 392. The 84 bytes of working memory are zero-fill
 
 The [Mach-O reader](macho.apace) accepts thin, little-endian arm64 objects and executables with up to 1,024 load commands and 1,024 sections. Executables need an `LC_MAIN` entry in the executable mapping at file offset zero. Section sizes fit in 32 bits. Names must be nonempty printable ASCII without spaces or commas. The reader checks command boundaries and the ranges it reports, including file contents, zero-fill extents, relocation tables and optional symbol and string tables. It skips other commands by size. It does not interpret relocations, check signatures or validate instructions.
 
+Before reading section fields, the validator checks that the file contains the full 72-byte segment header and 80-byte section record. The [boundary tests](../../verification/scalar/tests/sections.apace) cover exact fits, truncated records and offsets beyond the input buffer.
+
 ### Reading the output
 
 APX sizes and offsets are decimal. Service entries give half-open byte ranges relative to the start of text. Slot and site indices start at zero. The first two entry rows are turn and commit. The inspector checks the header, frame layout or service tables, ranges and designated trap bytes before printing a summary. It does not verify instructions, grant permissions or decide whether an image is safe to run.
 
 ELF numbers are hexadecimal. Each row gives read, write and execute permissions, file offset, virtual address, bytes in the file and bytes in memory. The second segment starts zero-filled.
+
+For ELF, the inspector checks that the complete program header table fits in the input before printing any rows. It accepts up to 128 entries of 56 bytes each. A table may end exactly at the last input byte.
 
 The stream adapter accepts up to 16 MiB. Success exits 0. Invalid, truncated or unsupported input exits 1 with a diagnostic on stderr and no summary. The [adapter](../../docs/bootstrap-target.md#exit-routines) exits 64 for oversized input and 65 on I/O failure.
 

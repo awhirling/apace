@@ -1,0 +1,130 @@
+(apace 0)
+
+(fn iv_label (export)
+  (contract (in (owner u32)) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call item (call child owner (u32 3)) (u32 2))))
+
+(fn iv_bind (export)
+  (contract (in (env u32) (name u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (let pos (add (u32 3) (call mem (u32 301)))
+      (if (and (gt value (u32 0)) (and (le pos (u32 786432))
+            (and (call save (u32 301) pos)
+            (and (call store_word (u32 9) pos env)
+            (and (call store_word (u32 9) (add pos (u32 1)) name)
+                 (call store_word (u32 9) (add pos (u32 2)) value))))))
+        pos (call fail (bytes 8192 "Binding limit."))))))
+
+(fn iv_result (export)
+  (contract (in (env u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (call iv_bind env (u32 0) value)))
+
+(fn iv_find (export)
+  (contract (in (env u32) (name (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (loop (pos env) (i (range (u32 16384)))
+      (if (eq pos (u32 0)) (stop (u32 0))
+        (let node (call load_word (u32 9) (add pos (u32 1)))
+          (if (call cli_eq name (if (eq node (u32 0)) (bytes 8192 "result") (call atom node)))
+            (stop (call load_word (u32 9) (add pos (u32 2))))
+            (next (call load_word (u32 9) pos)))))
+      (finish (call fail (bytes 8192 "Environment limit."))))))
+
+(fn ia_assume (export)
+  (contract (in (literal u32)) (out bool) (require true) (ensure true))
+  (body
+    (call save (u32 300) (call aig_and (call mem (u32 300)) literal))))
+
+(fn iv_check (export)
+  (contract (in (guard u32) (literal u32)) (out bool) (require true) (ensure true))
+  (body
+    (let test (call aig_and guard (call aig_not literal))
+    (let bad (call aig_and test (call mem (u32 300)))
+    (let n (call mem (u32 302))
+      (or (eq bad (u32 0))
+        (and (le n (u32 262143))
+          (and (call store_word (u32 14) n bad)
+            (and (call store_word (u32 14) (add n (u32 262144)) (call mem (u32 309)))
+                 (call save (u32 302) (add n (u32 1))))))))))))
+
+(fn ix_get (export)
+  (contract (in (level u32) (col u32)) (out u32) (require true) (ensure true))
+  (body
+    (call load_word (u32 8) (add (shl level 5) col))))
+
+(fn ix_set (export)
+  (contract (in (level u32) (col u32) (data u32)) (out bool) (require true) (ensure true))
+  (body
+    (call store_word (u32 8) (add (shl level 5) col) data)))
+
+(fn ix_abort (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (let err (call fail (bytes 8192 "Unsupported proof step.")) false)))
+
+(fn ix_launch (export)
+  (contract (in (level u32) (node u32) (env u32) (guard u32) (owner u32) (caller u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (and (gt node (u32 0)) (le level (u32 4095)))
+    (and (call save (u32 311) level)
+    (and (call ix_set level (u32 0) node)
+    (and (call ix_set level (u32 1) env)
+    (and (call ix_set level (u32 2) guard)
+    (and (call ix_set level (u32 3) owner)
+    (and (call ix_set level (u32 4) caller)
+         (call ix_set level (u32 5) (u32 0)))))))))))
+
+(fn ix_go (export)
+  (contract (in (level u32) (phase u32) (node u32) (env u32) (guard u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (call ix_set level (u32 5) phase)
+         (call ix_launch (add level (u32 1)) node env guard
+             (call ix_get level (u32 3)) (call ix_get level (u32 4))))))
+
+(fn ix_done (export)
+  (contract (in (level u32) (answer u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (gt answer (u32 0))
+      (and (call save (u32 310) answer)
+           (call save (u32 311) (sub level (u32 1)))))))
+
+(fn iv_apply (export)
+  (contract (in (a u32) (b u32) (c u32)) (out u32) (require true) (ensure true))
+  (body
+    (let n (call mem (u32 303))
+    (let fresh (call bv_fresh (u32 64))
+    (let pos (add (u32 100000) (mul n (u32 4)))
+      (if (and (le n (u32 1023))
+          (and (call save (u32 303) (add n (u32 1)))
+          (and (call save pos a)
+          (and (call save (add pos (u32 1)) b)
+          (and (call save (add pos (u32 2)) c)
+               (call save (add pos (u32 3)) fresh))))))
+        (loop (answer fresh) (i (range n))
+          (let j (add (u32 100000) (mul i (u32 4)))
+          (let equal_args (call aig_and (call bv_eq a (call mem j))
+                      (call aig_and (call bv_eq b (call mem (add j (u32 1))))
+                                    (call bv_eq c (call mem (add j (u32 2))))))
+            (if (call ia_assume (call aig_or (call aig_not equal_args)
+                       (call bv_eq fresh (call mem (add j (u32 3))))))
+              (next answer) (stop (call fail (bytes 8192 "Could not record equality."))))))
+          (finish answer))
+        (call fail (bytes 8192 "Application limit."))))))))
+
+(fn iv_steps (export)
+  (contract (in (guard u32) (literal u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (call save (u32 114000) literal)
+      (loop (n (u32 1)) (i (range (u32 64)))
+        (if (eq n (u32 0)) (stop true)
+          (let pos (add (u32 113999) n)
+          (let bit (call mem pos)
+          (let node (shr bit 1)
+            (if (and (gt (u32 24) i) (and (and (gt bit (u32 1)) (eq (band bit (u32 1)) (u32 0))) (gt (call aig_left node) (u32 0))))
+              (if (and (call save pos (call aig_left node))
+                       (call save (add pos (u32 1)) (call aig_right node)))
+                (next (add n (u32 1))) (stop false))
+              (if (call iv_check guard bit) (next (sub n (u32 1))) (stop false)))))))
+        (finish false)))))

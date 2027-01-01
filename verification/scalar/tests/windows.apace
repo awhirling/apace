@@ -1,0 +1,128 @@
+(apace 0)
+
+(fn @203a8b3779b20d98983d3d2837475c1f
+  (label past_end)
+  (export)
+  (contract (in (d (array u8 4096)) (p u32)) (out u8) (require (eq p (u32 4095))) (ensure true))
+  (body (let unused (at d (add p (u32 1))) 0)))
+
+(fn @388e5bfd2eabdecf0cf4d5857288a7a7
+  (label writes)
+  (export)
+  (contract (in (d (array u8 4096)) (p u32)) (out u8) (require (le p (u32 4095))) (ensure true))
+  (body (at (put d p 0) p)))
+
+(fn @56250c9dc00347ff1ac7529394e02db3
+  (label main)
+  (export run)
+  (contract
+    (in (d (array u8 4096)) (used u32))
+    (out (pair u8 (pair (array u8 1) u32)))
+    (require (le used (len d)))
+    (ensure
+      (and
+        (eq (second (second result)) (u32 1))
+        (eq (at (first (second result)) 0) (if (gt (len d) used) (at d used) 0)))))
+  (body
+    (use guarded @56bb2c554aa0a0b6a31b1d3bf202b05c)
+    (pair 0 (pair (fill u8 1 (call guarded d used)) (u32 1)))))
+
+(fn @56bb2c554aa0a0b6a31b1d3bf202b05c
+  (label guarded)
+  (export)
+  (contract (in (d (array u8 4096)) (p u32)) (out u8) (require true) (ensure true))
+  (body (if (gt (len d) p) (at d p) 0)))
+
+(fn @6ed39a7005631c1e65233d5adba57621
+  (label overlap)
+  (export)
+  (contract
+    (in (d (array u8 4096)) (p u32))
+    (out u8)
+    (require (eq p (u32 17)))
+    (ensure (eq result (at d (add (u32 2) p)))))
+  (body (let q (add p (u32 1)) (at d (add q (u32 1))))))
+
+(fn @8b9c909f7429a0cf84076ded377a298f
+  (label unsafe_post)
+  (export)
+  (contract
+    (in (d (array u8 4096)) (p u32))
+    (out u8)
+    (require (eq p (u32 4095)))
+    (ensure (eq result (at d (add p (u32 1))))))
+  (body 0))
+
+(fn @a32ba5431f1203f0fe87afafef566a38
+  (label overflow)
+  (export)
+  (contract
+    (in (d (array u8 4096)) (p u32))
+    (out u8)
+    (require (eq p (u32 4294967295)))
+    (ensure true))
+  (body (let unused (at d (add p (u32 1))) 0)))
+
+(fn @ab4257f3e64cf868850cb219f7b86f60
+  (label two_offsets)
+  (export)
+  (contract
+    (in (d (array u8 4096)) (p u32) (q u32))
+    (out u8)
+    (require (and (le p (u32 4095)) (le q (u32 4095))))
+    (ensure (eq result (at d p))))
+  (body (at d q)))
+
+(fn @baed62162e25186a8b7997c4ffea4a7a
+  (label mismatch)
+  (export)
+  (contract
+    (in (d (array u8 4096)) (p u32))
+    (out u8)
+    (require (eq p (u32 4094)))
+    (ensure (eq result (at d (add p (u32 1))))))
+  (body (at d p)))
+
+(fn @bba267d178e56b54b00afd08615e0dfa
+  (label dynamic_stride)
+  (export)
+  (contract
+    (in (d (array u8 4096)) (p u32) (q u32))
+    (out u8)
+    (require (le p (u32 4095)))
+    (ensure true))
+  (body (at d (add p q))))
+
+(fn @c594e073b9d31e05932fa8bcc48d9fd8
+  (label prefix)
+  (export)
+  (contract (in (d (array u8 4096))) (out u8) (require true) (ensure (eq result (at d 5))))
+  (body (at d 5)))
+
+(fn @db62c1abcdd1c8cd35a9fd438e70682f
+  (label sample)
+  (export)
+  (contract (in (d (array u8 4096)) (p u32)) (out u8) (require (eq p (u32 4094))) (ensure true))
+  (body (at d p)))
+
+(fn @df090e20bd339ae8dd1a93b97cfea6d4
+  (label eighth)
+  (export)
+  (contract (in (d (array u8 4096)) (p u32)) (out u8) (require (le p (u32 4088))) (ensure true))
+  (body (at d (add p (u32 7)))))
+
+(fn @dfbb6e4b63d5d880160eba976f053bb5
+  (label outside)
+  (export)
+  (contract (in (d (array u8 4096)) (p u32)) (out u8) (require (le p (u32 4087))) (ensure true))
+  (body (at d (add p (u32 8)))))
+
+(fn @e6cfb6c52794ef6b452db52d75c643a5
+  (label last_byte)
+  (export)
+  (contract
+    (in (d (array u8 4096)) (p u32))
+    (out u8)
+    (require (eq p (u32 4095)))
+    (ensure (eq result (at d p))))
+  (body (at d (add p (u32 0)))))

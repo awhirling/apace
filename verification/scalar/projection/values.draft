@@ -92,7 +92,9 @@
   (contract (in (v u32)) (out (array u8 8192)) (require true) (ensure true))
   (body
     (let s (call term v)
-      (if (eq (at s 0) 0) (call value_error (bytes 8192 "Expected a scalar.")) s))))
+      (if (or (eq (at s 0) 0) (call is_buffer v))
+        (call value_error (if (call cli_eq (call kind v) (bytes 8192 "unobserved"))
+          (bytes 8192 "Read requires array contents.") (bytes 8192 "Expected a scalar."))) s))))
 
 (fn width (export)
   (contract (in (v u32)) (out u32) (require true) (ensure true))
@@ -115,7 +117,8 @@
   (body
     (let counter (add (call value_row v) (u32 2))
       (if (or (eq i (u32 0)) (gt i (call load_word (u32 5) counter)))
-        (call fail (bytes 8192 "Missing component of a projected value."))
+        (call fail (if (call cli_eq (call kind v) (bytes 8192 "unobserved"))
+          (bytes 8192 "Read requires array contents.") (bytes 8192 "Missing component of a projected value.")))
         (call load_word (u32 5) (add counter i))))))
 
 (fn guarded_term (export)
@@ -133,6 +136,10 @@
           (call cli_cat (call cli_cat (bytes 8192 "(if ") guard)
             (call cli_cat (bytes 8192 " ") (call cli_cat s end)))))))))
 
+(fn in_checked_helper (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (eq (call mem (u32 428)) (u32 1))))
+
 (fn bind (export)
   (contract
     (in (k (array u8 8192)) (s (array u8 8192)) (guard (array u8 8192)) (total bool))
@@ -148,7 +155,8 @@
           (if (and (and (gt v (u32 0)) (gt rhs (u32 0)))
                 (and (call store_word (u32 6) row v)
                   (and (call store_word (u32 6) (add row (u32 1)) rhs)
-                    (and (call store_word (u32 6) (add row (u32 2)) (if total (u32 0) (u32 1)))
+                    (and (call store_word (u32 6) (add row (u32 2))
+                           (if (or total (call in_checked_helper)) (u32 0) (u32 1)))
                       (and (call save (u32 201) count) (call save (u32 202) serial))))))
             v
             (call fail (bytes 8192 "Cannot bind the projected expression."))))))))))))
@@ -158,13 +166,13 @@
     (in (guard (array u8 8192)) (condition (array u8 8192)))
     (out bool) (require true) (ensure true))
   (body
-    (or (call cli_eq condition (bytes 8192 "true"))
+    (or (or (call in_checked_helper) (call cli_eq condition (bytes 8192 "true")))
       (let s
         (call cli_cat (call cli_cat (bytes 8192 "(if ") condition) (bytes 8192 " 0 (div 1 0))"))
         (gt (call bind (bytes 8192 "u8") s guard false) (u32 0))))))
 
 (fn projection_uses (export)
-  (contract (in (i u32)) (out bool) (require (le i (u32 8))) (ensure true))
+  (contract (in (i u32)) (out bool) (require (le i (u32 31))) (ensure true))
   (body (eq (band (shr (call mem (u32 205)) (convert u8 i)) (u32 1)) (u32 1))))
 
 (fn reference_number (export)
@@ -187,8 +195,10 @@
     (out bool) (require true) (ensure true))
   (body
     (if (eq prefix 112)
-      (and (and (gt number (u32 0)) (le number (u32 8)))
-        (call save (u32 205) (bor (call mem (u32 205)) (shl (u32 1) (convert u8 number)))))
+      (if (gt number (u32 8))
+        (call retain_parameter (sub number (u32 8)))
+        (and (and (gt number (u32 0)) (le number (call input_count)))
+          (call save (u32 205) (bor (call mem (u32 205)) (shl (u32 1) (convert u8 number))))))
       (and (and (gt number base) (le (sub number base) count))
         (call store_word (u32 6) (add (mul (sub number base) (u32 3)) (u32 2)) (u32 1))))))
 

@@ -1,0 +1,90 @@
+(apace 0)
+
+(fn @2b6eae075438f9ce5828bea90fdbc945
+  (label selected)
+  (export)
+  (contract
+    (in
+      (source
+        (pair @f8c592605885dfeae1927c61dea94dea
+          (pair @f8c592605885dfeae1927c61dea94dea @f8c592605885dfeae1927c61dea94dea))))
+    (out u32)
+    (require
+      (and
+        (field (first source) valid)
+        (le (field (second (second source)) index) (u32 4294967294))))
+    (ensure true))
+  (body (add (field (second (second source)) index) (u32 1))))
+
+(fn @4c36187685d37787c917198e8753219f
+  (label partial_field)
+  (export)
+  (contract
+    (in (x (pair @f8c592605885dfeae1927c61dea94dea @f8c592605885dfeae1927c61dea94dea)))
+    (out (pair @f8c592605885dfeae1927c61dea94dea @f8c592605885dfeae1927c61dea94dea))
+    (require (eq (field (first x) index) (u32 0)))
+    (ensure (eq (add (field (first result) index) (u32 1)) (u32 1))))
+  (body x))
+
+(fn @527bf21e998436b271694254574752d5
+  (label result_field)
+  (export)
+  (contract
+    (in (x (pair @f8c592605885dfeae1927c61dea94dea @f8c592605885dfeae1927c61dea94dea)))
+    (out (pair @f8c592605885dfeae1927c61dea94dea @f8c592605885dfeae1927c61dea94dea))
+    (require true)
+    (ensure (eq (field (first result) index) (field (second x) index))))
+  (body (pair (second x) (first x))))
+
+(fn @69de7bd399bd2f93dbf0c577368cef0e
+  (label repeated_field)
+  (export)
+  (contract
+    (in
+      (x
+        (pair @f8c592605885dfeae1927c61dea94dea
+          (pair @f8c592605885dfeae1927c61dea94dea @f8c592605885dfeae1927c61dea94dea))))
+    (out u8)
+    (require (not (eq (field (first x) index) (field (first x) index))))
+    (ensure true))
+  (body 0))
+
+(fn @93a2d28c3763c134d2693ece9325e122
+  (label from_call)
+  (export)
+  (contract
+    (in
+      (x
+        (pair @f8c592605885dfeae1927c61dea94dea
+          (pair @f8c592605885dfeae1927c61dea94dea @f8c592605885dfeae1927c61dea94dea))))
+    (out u8)
+    (require true)
+    (ensure true))
+  (body
+    (use collect @c7de2ea5848c02904f9dd4a5cf93a9ef)
+    (let y (call collect (first x))
+    (let i (field (second y) index) (if (gt (len (first y)) i) (at (first y) i) 0)))))
+
+(fn @c7de2ea5848c02904f9dd4a5cf93a9ef
+  (label collect)
+  (export)
+  (contract
+    (in (x @f8c592605885dfeae1927c61dea94dea))
+    (out (pair (array u8 4096) @f8c592605885dfeae1927c61dea94dea))
+    (require true)
+    (ensure true))
+  (body (pair (fill u8 4096 0) x)))
+
+(fn @f2332c150ab4c782265fca9531b31029
+  (label main)
+  (export run)
+  (contract
+    (in (data (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body (pair 0 (pair data (u32 0)))))
+
+(type @f8c592605885dfeae1927c61dea94dea
+  (label item)
+  (shape (record (index u32) (limit u32) (valid bool) (value u8))))

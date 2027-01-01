@@ -578,8 +578,8 @@
   (contract (in (src (array u8 8192)) (dst (array u8 8192)))
     (out (pair (array u8 8192) u32)) (require true) (ensure true))
   (body
-    (let cmd (call cli_cmd (call near (bytes 8192 "../../verification/scalar/impact")))
-      (call cli_add (call cli_add (call cli_add cmd (bytes 8192 "--preserve")) (call work src)) (call work dst)))))
+    (let cmd (call cli_cmd (call near (bytes 8192 "../../verification/scalar/task")))
+      (call cli_add (call cli_add (call cli_add cmd (bytes 8192 "--exports")) (call work src)) (call work dst)))))
 
 (fn refuted_count (export)
   (contract (in (text (view u8)))

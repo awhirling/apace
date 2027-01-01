@@ -16,6 +16,14 @@
                 (next ok)))
             (finish ok)))))))))
 
+(fn installed_mode (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+      (if (eq fd (u32 4294967295)) false
+        (let ready (call io_chmod fd (u32 320))
+          (and (call io_close fd) ready))))))
+
 (fn install_file (export)
   (contract (in (source (array u8 8192)) (target (array u8 8192)) (executable bool))
     (out bool) (require true) (ensure true))
@@ -32,7 +40,7 @@
             (let item (call cli_join stage (bytes 8192 "item"))
             (let ready
               (and (call cli_copy source item)
-              (and (or (not executable) (call build_exec_mode item))
+              (and (or (not executable) (call installed_mode item))
                    (call io_move cwd item cwd target (if (field info valid) (u32 1) (u32 2)))))
               (and (call cli_remove stage) ready)))))))
       (or ok (call build_error (call cli_cat (bytes 8192 "Could not install ") target))))))))))
@@ -93,7 +101,7 @@
       (and (call install_named work root (bytes 8192 "cmd-package") (bytes 8192 "apps/package/package"))
       (and (call install_named work root (bytes 8192 "cmd-adopt") (bytes 8192 "verification/adoption/adopt"))
       (and (call install_named work root (bytes 8192 "cmd-snapshots") (bytes 8192 "verification/accord/snapshots"))
-      (and (call install_group work scalar (bytes 8192 "cmd-") (bytes 8192 "check batch product reconcile graph report project"))
+      (and (call install_group work scalar (bytes 8192 "cmd-") (bytes 8192 "check batch product reconcile graph report project induct"))
       (and (call install_named work scalar checker (bytes 8192 "task"))
       (and (call install_named work scalar checker (bytes 8192 "single"))
       (and (call install_named work scalar checker (bytes 8192 "prove"))

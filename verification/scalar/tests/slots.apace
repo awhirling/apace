@@ -1,0 +1,118 @@
+(fn @45e46f9cf03dae0b72b7487b12d29aa6
+  (label slots_bounds)
+  (export run)
+  (contract
+    (in (raw (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use input_slot @ac1fe85037533e43c5c8482da5c9d4d3)
+    (let ok
+      (let data (put (fill u8 65536 97) 4 98)
+      (let ts
+        (put
+          (put
+            (put
+              (put
+                (put
+                  (fill @7a1c9e3be06ef31d7b83e9675de6dd98 2048
+                    (make @7a1c9e3be06ef31d7b83e9675de6dd98
+                      (start (u32 0))
+                      (width (u32 0))
+                      (parent (u32 0))
+                      (past (u32 0))))
+                  (u32 2043)
+                  (make @7a1c9e3be06ef31d7b83e9675de6dd98
+                    (start (u32 2048))
+                    (width (u32 0))
+                    (parent (u32 0))
+                    (past (u32 2048))))
+                (u32 2045)
+                (make @7a1c9e3be06ef31d7b83e9675de6dd98
+                  (start (u32 2048))
+                  (width (u32 0))
+                  (parent (u32 0))
+                  (past (u32 2048))))
+              (u32 2046)
+              (make @7a1c9e3be06ef31d7b83e9675de6dd98
+                (start (u32 3))
+                (width (u32 1))
+                (parent (u32 0))
+                (past (u32 3))))
+            (u32 1)
+            (make @7a1c9e3be06ef31d7b83e9675de6dd98
+              (start (u32 3))
+              (width (u32 1))
+              (parent (u32 0))
+              (past (u32 3))))
+          (u32 2)
+          (make @7a1c9e3be06ef31d7b83e9675de6dd98
+            (start (u32 4))
+            (width (u32 1))
+            (parent (u32 0))
+            (past (u32 4))))
+        (and
+          (eq (call input_slot data ts (u32 2043) (u32 1)) (u32 0))
+        (and
+          (eq (call input_slot data ts (u32 2043) (u32 2)) (u32 9))
+        (and
+          (eq (call input_slot data ts (u32 2043) (u32 2048)) (u32 9))
+        (and
+          (eq (call input_slot data ts (u32 2147483648) (u32 1)) (u32 9))
+        (and
+          (eq (call input_slot data ts (u32 4294967295) (u32 1)) (u32 9))
+        (and
+          (eq (call input_slot data ts (u32 2043) (u32 0)) (u32 9))
+        (and
+          (eq
+            (call input_slot data
+              (put ts
+                (u32 2043)
+                (make @7a1c9e3be06ef31d7b83e9675de6dd98
+                  (start (u32 2049))
+                  (width (u32 0))
+                  (parent (u32 0))
+                  (past (u32 2049))))
+              (u32 2043)
+              (u32 1))
+            (u32 9))
+        (and
+          (eq
+            (call input_slot data
+              (put ts
+                (u32 2045)
+                (make @7a1c9e3be06ef31d7b83e9675de6dd98
+                  (start (u32 2045))
+                  (width (u32 0))
+                  (parent (u32 0))
+                  (past (u32 2045))))
+              (u32 2043)
+              (u32 1))
+            (u32 9))
+        (and
+          (eq
+            (call input_slot data
+              (put ts
+                (u32 2045)
+                (make @7a1c9e3be06ef31d7b83e9675de6dd98
+                  (start (u32 2047))
+                  (width (u32 0))
+                  (parent (u32 0))
+                  (past (u32 2047))))
+              (u32 2043)
+              (u32 1))
+            (u32 9))
+          (eq
+            (call input_slot data
+              (put ts
+                (u32 2045)
+                (make @7a1c9e3be06ef31d7b83e9675de6dd98
+                  (start (u32 4294967295))
+                  (width (u32 0))
+                  (parent (u32 0))
+                  (past (u32 4294967295))))
+              (u32 2043)
+              (u32 1))
+            (u32 9)))))))))))))
+      (pair (if ok 0 1) (pair (fill u8 0 0) (u32 0))))))

@@ -77,8 +77,8 @@
       (and (call source_sort local output)
            (or draft
              (call host_digest output
-               (if mac (bytes 8192 "ff652765f2974f57eb4f76432a264f7dcb7008448f8aec8cbe56ddd0b93a14f0")
-                       (bytes 8192 "6308ec9b205e490a5cc35c8bb0b4fe473922318ebfcc1250715b8bfd22693d01")))))))))))
+               (if mac (bytes 8192 "0e68f97f2630b2c019ae357b494082d7cce2bf4d53fead7bc6a0612fbc0c707b")
+                       (bytes 8192 "ade875b6a9e3cecf737d6ed58f22c64b1b6daae3db218f19f6c988946d08dfe5")))))))))))
 
 (fn c_cross (export)
   (contract (in (work (array u8 8192)) (program (array u8 8192)) (object (array u8 8192)))
@@ -92,12 +92,12 @@
     (let inherit (bytes 8192 "-")
       (and (call host_compile (call cli_join work (bytes 8192 "bridge")) program cross)
       (and (call host_digest cross
-             (bytes 8192 "e7cb8dcddb771aa5cd4070e789c47a039dff74f0a506c11d44c7043e0ff2e12b"))
+             (bytes 8192 "233633a0bb90cd0a722a0b07a9601065486e454271bdc2c2611842c62d4b5049"))
       (and (call host_chmod cross)
       (and (eq (call cli_run assemble inherit source inherit) (u32 0))
       (and (call host_compile (call cli_join work (bytes 8192 "b2")) source reference)
       (and (call host_digest reference
-             (bytes 8192 "9ad1da1c748ea2b53fefc0f446ba01cd67c28a49d0c5a930e44b150432bdc5f2"))
+             (bytes 8192 "37d60bf74f734287873e1cef5cbf3b6cdf71b901479e20f096f8814aa453ef0a"))
       (and (call host_chmod reference)
       (and (call host_compile cross program object)
       (and (call host_compile reference program expected)
@@ -124,8 +124,8 @@
         (or draft
           (call host_digest object
             (if (eq (at ext 0) 0)
-              (bytes 8192 "de2a27e5eaab82e389d30070816cd5a3be98eef13d86dfc0574049e8b29ef7b0")
-              (bytes 8192 "ab738288adf205c08669f577d98c75621eb9badf08bd6533427791a5d668a6cb")))))))))
+              (bytes 8192 "42707461e2a1d8f4bac81c0b08e385a4ce860ef09361b03ecb8fa2133003e127")
+              (bytes 8192 "47420b72b1e78ee7c84a131c0ec41a56aa8634e57147c6b1f600c2bddc42283c")))))))))
 
 (fn c_executable (export)
   (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))

@@ -203,7 +203,9 @@ The [native driver](driver.draft) calls the matching authoring tool and, for bud
 
 To inspect the process compiler source, run `.build/assemble macos` or `.build/assemble linux` at the repository root. The [driver](assemble.draft) prints the combined program after checking its digest. The build also checks the compiler image before use.
 
-The [assembler](assemble.apace) is an ordinary Compiler C stream program, so it can run before the process compiler exists. Its input joins these files in order, without added separators.
+The [assembler](assemble.apace) is an ordinary Compiler C stream program, so it can run before the process compiler exists. It accepts up to 512 KiB of input. The source must also fit in 512 KiB after each rule. The [live compiler](../live/readme.md) uses the same assembler and limits.
+
+For the process compiler, join these files in order, without added separators.
 
 1. The [system import](import.apace).
 2. The [Mac](macos/profile.txt) or [Linux](linux/profile.txt) rules followed by the [shared frame rules](frames.txt).

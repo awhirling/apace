@@ -37,8 +37,8 @@
     (let dash (bytes 8192 "-")
     (let command (call cli_add (call cli_cmd (bytes 8192 ".build/c")) (bytes 8192 "assemble"))
     (let expected
-      (if mac (bytes 8192 "80c4a018ef5fc963c624f03d2cafcd836cbebbf0ca153cf02b5988c72cc52d01")
-              (bytes 8192 "66bf2e521caecea0f97fb1331342339a1bbd542d0696a7aaa31499d3609b5f8e"))
+      (if mac (bytes 8192 "8d7ea5810756258434911e64f0efe46675454d914d5c7dcd281cc619950ced23")
+              (bytes 8192 "21d4987c46e9e529825a7143a5b5539be8f5838274110ce9f382bb723c82b769"))
       (and (eq (call cli_run (call cli_add command target) dash base dash) (u32 0))
       (and (call profile_input request base mac)
       (and (eq (call cli_run (call cli_cmd (bytes 8192 ".build/profile")) request source dash) (u32 0))

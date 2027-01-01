@@ -1,5 +1,7 @@
 # Apace 0 · Modules, packages and dependencies
 
+Try the [local package implementation](../apps/package/readme.md) for a working subset with explicit imports, version ranges and a lock.
+
 Design draft for the [program graph](graph.md), [change model](changes.md) and [build](compiler.md). The [worked cases](package-examples.md) follow a library update from selection to a counterexample in an unchanged application.
 
 **Keep a call bound to one definition. Choose its revision once for the whole program.** An agent can replace a library, find the callers that actually need attention and show the consequences without rewriting a single call site.

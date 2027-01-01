@@ -188,7 +188,15 @@
     (in (input (array u8 1048576)) (pos u32) (used u32) (lead u8))
     (out (pair (pair u8 u32) u32))
     (require (and (gt used pos) (le used (u32 1048576))))
-    (ensure true))
+    (ensure
+      (let token (first result)
+      (let kind (first token)
+      (let size (second result)
+        (if (eq kind 255)
+          (eq size (u32 129))
+          (and
+            (and (le kind 94) (le size (sub used pos)))
+          (and (eq (eq kind 0) (eq size (u32 0))) (or (eq kind 2) (eq (second token) size))))))))))
   (body
     (use keyword @62772bef9d814508a604878ae6478084)
     (let remaining (sub used pos)
@@ -280,7 +288,11 @@
 (fn @62772bef9d814508a604878ae6478084
   (label keyword)
   (export)
-  (contract (in (high u32) (low u32) (n u32) (lead u8)) (out u8) (require true) (ensure true))
+  (contract
+    (in (high u32) (low u32) (n u32) (lead u8))
+    (out u8)
+    (require true)
+    (ensure (and (and (le 3 result) (le result 94)) (or (le n (u32 9)) (eq result 3)))))
   (body
     (if (and (eq n (u32 7)) (and (eq high (u32 6711660)) (eq low (u32 1818190196))))
       94

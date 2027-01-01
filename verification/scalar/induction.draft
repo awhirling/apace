@@ -1,0 +1,86 @@
+(fn size (export)
+  (contract
+    (in (file (array u8 8192)))
+    (out u32) (require true) (ensure true))
+  (body
+    (let meta (call io_lookup (call io_cwd) file)
+      (if (and (field meta valid) (eq (field meta size_hi) (u32 0))) (field meta size_lo) (u32 4294967295)))))
+
+(fn prefix (export)
+  (contract
+    (in (path (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+    (let data (call io_read fd (u32 8192))
+    (let needed (call size path)
+      (if (and (call io_close fd)
+            (eq (second data) (if (gt needed (u32 8192)) (u32 8192) needed)))
+        (first data) (bytes 8192 "")))))))
+
+(fn target_kind (export)
+  (contract
+    (in (stream (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let reserved (call prefix (call cli_join (call cli_env (bytes 8192 "APACE_AUTHOR_BUILD")) (bytes 8192 "import.apace")))
+    (let source (call prefix stream)
+      (if (or (eq (at reserved 0) 0) (eq (at source 0) 0)) 2
+        (let header (call cli_cat (bytes 8192 "(apace 0)\n") reserved)
+          (if (loop (matched true) (i (range (call cli_len header)))
+                (if (eq (at source i) (at header i)) (next matched) (stop false))
+                (finish matched))
+            1 0)))))))
+
+(fn induction_tool (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (call cli_join (call cli_dir (call cli_exe)) (bytes 8192 "induct"))))
+
+(fn induction_confirmed (export)
+  (contract (in (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call open_file path)
+      (if (eq fd (u32 4294967295)) false
+        (let content (call io_read fd (u32 8))
+        (let expected (bytes 7 "proved\n")
+          (and (call io_close fd)
+            (and (and (eq (second content) (len expected)) (eq (call size path) (len expected)))
+                 (call matches (view (first content) 0 7) (u32 0) (view expected 0 7))))))))))
+
+(fn induction (export)
+  (contract (in (id (array u8 8192)))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let empty (fill u8 8192 0)
+    (let exe (bytes 8192 "./induct")
+    (let output (bytes 8192 "induct.answer")
+    (let silent (bytes 8192 "/dev/null")
+      (if (not (and (eq (call target_kind (bytes 8192 "base.canon")) 0)
+                    (call pin_tool (call induction_tool) exe))) empty
+        (let digest (call cli_digest exe)
+        (let cmd (call cli_add (call cli_cmd exe) id)
+        (let success
+          (and (eq (call cli_len digest) (u32 64))
+          (and (eq (call cli_run cmd silent output silent) (u32 0))
+               (call induction_confirmed output)))
+        (let cleaned (call io_unlink (call io_cwd) output false)
+          (if (and (call io_unlink (call io_cwd) exe false) (and cleaned success)) digest empty))))))))))))
+
+(fn induction_literal (export)
+  (contract (in (id (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (second (call source_guarantee (bytes 8192 "base.canon") id))))
+
+(fn induction_json (export)
+  (contract (in (id (array u8 8192)) (name (array u8 8192)) (base (array u8 8192))
+                (digest (array u8 8192)) (literal bool))
+    (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let target (call cli_cat (bytes 8192 "{\"version\":1,\"target\":\"") id)
+    (let named (call cli_cat (call cli_cat target (bytes 8192 "\",\"label\":\"")) name)
+    (let snapshot (call cli_cat (call cli_cat named (bytes 8192 "\",\"base\":\"")) base)
+    (let checker (call cli_cat (call cli_cat snapshot (bytes 8192 "\",\"checker\":\"")) digest)
+    (let kind (if literal (bytes 8192 "literal_true") (bytes 8192 "expression"))
+    (let guarantee (call cli_cat (call cli_cat checker (bytes 8192 "\",\"guarantee\":\"")) kind)
+      (call cli_cat guarantee (bytes 8192 "\",\"status\":\"established\",\"method\":\"induction\"}"))))))))))

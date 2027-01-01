@@ -1,0 +1,77 @@
+(apace 0)
+
+(fn @0af414d23fb187b1e7b90e7218c089b9
+  (label checked_remainder)
+  (export)
+  (contract
+    (in (data (array u32 4096)) (i u32))
+    (out u32)
+    (require (le i (u32 4095)))
+    (ensure (le result (u32 42))))
+  (body
+    (let divisor (at data i)
+      (if (and (eq (at data 15) (u32 913)) (gt divisor (u32 0))) (rem (u32 42) divisor) (u32 0)))))
+
+(fn @3cb46cbe5f09abfdd32ac8597a9e64d3
+  (label trusting_a_name)
+  (export)
+  (contract (in (data (array u32 4096))) (out u32) (require true) (ensure true))
+  (body
+    (use separator @86bc1069ee0d3e79d3e17660ad9c1d58)
+    (at data (call separator data (u32 0) (u32 16)))))
+
+(fn @4ba375c4b510e61b37a5605ea700087f
+  (label past_end)
+  (export)
+  (contract
+    (in (data (array u32 4096)) (n u32))
+    (out u32)
+    (require (le n (u32 4097)))
+    (ensure true))
+  (body (loop (x (u32 0)) (i (range n)) (next (at data i)) (finish x))))
+
+(fn @86bc1069ee0d3e79d3e17660ad9c1d58
+  (label separator)
+  (export)
+  (contract
+    (in (data (array u32 4096)) (start u32) (limit u32))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body (if (eq (at data 0) (u32 913)) (u32 4096) (u32 0))))
+
+(fn @8d7ee9ae8d3ee5b0faf48db7b6dad09a
+  (label remainder)
+  (export)
+  (contract
+    (in (data (array u32 4096)) (i u32))
+    (out u32)
+    (require (le i (u32 4095)))
+    (ensure true))
+  (body
+    (let divisor (at data i) (if (eq (at data 15) (u32 913)) (rem (u32 42) divisor) (u32 0)))))
+
+(fn @9f9d6e53c7e12725c86b00bbe624f14d
+  (label counted)
+  (export)
+  (contract
+    (in (data (array u32 4096)) (n u32))
+    (out u32)
+    (require (le n (u32 4096)))
+    (ensure true))
+  (body
+    (loop
+      (x (u32 0))
+      (i (range n))
+      (next (if (eq (at data i) (at data i)) (at data i) (div (u32 1) (u32 0))))
+      (finish x))))
+
+(fn @c9fbea662ab6f1e2aecf08b67616bd83
+  (label main)
+  (export run)
+  (contract
+    (in (data (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body (pair 0 (pair data (u32 0)))))

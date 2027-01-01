@@ -30,7 +30,9 @@ A wrong, incomplete or inconsistent decision fails the run. By default the time 
 | Assembled macOS compiler | 22 | Register selection, addressing, branch limits, instruction sizes |
 | Array reversal and caller fixtures | 6 | Write order, allowed results, transitive dependencies |
 
-The corpus concentrates on the supported scalar profile. Two other equivalent rewrites tried during development returned `unknown` and are outside this workload. Replacing the shift and masks in `number_at` with multiplication and addition hit the work limit. Swapping the operands of the loop's addition in `input_bits` hit an expression limit. The scored cases regroup the bit operations and unroll the loop, respectively. A perfect score on this corpus would still leave those gaps.
+The corpus concentrates on the supported scalar profile. The scored `input_bits` edit unrolls all eight calls. The [scalar tests](../scalar/tests/run.draft) also swap the operands of its addition and check a seven-iteration counterexample. The comparison reuses the helper proofs for each version. Replacing the shift and masks in `number_at` with multiplication and addition previously hit the work limit and remains outside this workload.
+
+The expected reasons follow the source contracts. For example, returning the larger operand in `smaller` violates its minimum guarantee. Allowing either operand in the contract adds permitted results. Both changes must be rejected.
 
 Each noncomment line gives a source name, a unique private label, the expected outcome and one replacement part. The expected outcome is fixed before execution. A changed answer (`returned`), input domain (`lost`, `gained`), set of allowed results (`added`, `removed`), failed guarantee (`ensure`) and failing expression (`body_fault`) are distinct outcomes. For example, the valid inspector rewrite checks size before subtracting it. The faulty version adds offset and size before guarding against overflow.
 
@@ -41,6 +43,8 @@ An acceptance requires a successful check with complete coverage. A rejection re
 ## Measurements
 
 The target uses elapsed time on a monotonic clock for the impact command, including process launch, reading and validating both files, and returning the decision. The full edit time starts before focus and ends after interpreting the decision. Both p95 values use nearest rank over every attempted edit. Incorrect and unresolved cases occupy the slowest ranks, so p95 is unavailable if fewer than 95 checks complete correctly. After 30 seconds the benchmark stops the timed command and its workers. It treats an impact report larger than 1 MiB as an error.
+
+Record whether the installed tools and temporary directory share a filesystem. The [verification driver](../scalar/readme.md#how-the-checker-works) can link read-only workers into its private directory on the same filesystem. Otherwise each command copies them. Both paths validate the inputs and recompute the verdicts on each run.
 
 The JSON includes timings in nanoseconds, snapshots, checker identity, affected definition count, tool calls, per-case outcomes and byte counts for the source, focus, proposal, draft and report. Focus size measures context sent back to the agent. The tools still read the full program. There are no retries or human prompts in this scripted workload. Planning, generation time and human review require a separate agent study.
 

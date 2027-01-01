@@ -28,14 +28,15 @@
   (body
     (let path (call cli_join work (bytes 8192 "counts"))
     (let fd (call io_open (call io_cwd) path (u32 3))
+    (let locked (call io_lock fd (u32 2))
     (let info (call io_stat fd)
     (let n (field info size_lo)
     (let data (put (fill u8 8192 0) 0 (convert u8 count))
     (let ok
-      (and (field info valid)
+      (and locked (and (field info valid)
       (and (eq (field info size_hi) (u32 0))
-      (and (call io_seek fd n (u32 0)) (call io_write fd data (u32 1)))))
-      (if (and (call io_close fd) ok) n (u32 4294967295))))))))))
+      (and (call io_seek fd n (u32 0)) (call io_write fd data (u32 1))))))
+      (if (and (call io_close fd) ok) n (u32 4294967295)))))))))))
 
 (fn request_size (export)
   (contract (in (fd u32)) (out u32) (require true) (ensure true))
@@ -58,13 +59,21 @@
     (let code (call io_run native (u32 1) fd (u32 1) (u32 2))
       (if (le code (u32 255)) (convert u8 code) 125))))
 
+(fn replace_worker (export)
+  (contract (in (work (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let next_worker (call cli_join work (bytes 8192 "next-worker"))
+      (or (not (call cli_exists next_worker))
+        (call io_move (call io_cwd) next_worker (call io_cwd) (call cli_join work (bytes 8192 "scalar")) (u32 1))))))
+
 (fn scalar_request (export)
   (contract (in (work (array u8 8192)) (fd u32)) (out u8) (require true) (ensure true))
   (body
     (let n (call request_size fd)
       (if (or (eq n (u32 0)) (gt n (u32 64))) 125
         (let previous (call log_request work n)
-          (if (eq previous (u32 4294967295)) 125
+          (if (or (eq previous (u32 4294967295))
+                  (and (eq previous (u32 0)) (not (call replace_worker work)))) 125
             (if (and (eq previous (u32 1)) (call cli_exists (call cli_join work (bytes 8192 "short"))))
               (if (call cli_print (u32 1) (bytes 8192 "short")) 0 125)
               (if (call io_seek fd (u32 0) (u32 0))

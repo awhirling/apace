@@ -16,6 +16,7 @@
 /verification/scalar/check
 /verification/scalar/graph
 /verification/scalar/impact
+/verification/scalar/induct
 /verification/scalar/product
 /verification/scalar/project
 /verification/scalar/prove

@@ -1,0 +1,270 @@
+(fn bv_init (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call io_resize (u32 5) (u32 524288))
+      (call save (u32 220) (u32 0)))))
+
+(fn bv_width (export)
+  (contract (in (width u32)) (out bool) (require true) (ensure true))
+  (body (or (or (eq width (u32 1)) (eq width (u32 8)))
+            (or (eq width (u32 32)) (eq width (u32 64))))))
+
+(fn bv_size (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (let tag (shr v 21)
+      (if (eq tag (u32 1)) (u32 1)
+      (if (eq tag (u32 2)) (u32 8)
+      (if (eq tag (u32 3)) (u32 32)
+      (if (eq tag (u32 4)) (u32 64)
+      (if (and (gt v (u32 0)) (le v (call mem (u32 220))))
+        (call io_peek (u32 5) v (u32 64))
+        (call fail (bytes 8192 "Missing bit vector."))))))))))
+
+(fn bv_same (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let width (call bv_size a)
+      (if (eq width (call bv_size b)) width
+        (call fail (bytes 8192 "Bit widths differ."))))))
+
+(fn bv_record (export)
+  (contract
+    (in (width u32) (data (array u32 64)) (known bool) (number u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let v (add (call mem (u32 220)) (u32 1))
+    (let block (fill u8 8192 0)
+      (if (and (gt (u32 524288) v)
+          (and (call io_poke_with (u32 5) v (u32 64) width block)
+          (and (call io_poke_with (u32 5) v (u32 65) (if known (u32 1) (u32 0)) block)
+          (and (call io_poke_with (u32 5) v (u32 66) number block)
+          (and (loop (ok true) (i (range width))
+                 (if (call io_poke_with (u32 5) v i (at data i) block) (next ok) (stop false))
+                 (finish ok))
+               (call save (u32 220) v))))))
+        v
+        (call fail (bytes 8192 "Bit vector storage exhausted.")))))))
+
+(fn bv_pack (export)
+  (contract (in (width u32) (number u32)) (out u32) (require true) (ensure true))
+  (body
+    (let tag (if (eq width (u32 1)) (u32 1) (if (eq width (u32 8)) (u32 2)
+             (if (eq width (u32 32)) (u32 3) (u32 4))))
+      (bor (shl tag 21) number))))
+
+(fn bv_known (export)
+  (contract (in (v u32)) (out bool) (require true) (ensure true))
+  (body
+    (if (gt (u32 2097152) v)
+      (eq (call io_peek (u32 5) v (u32 65)) (u32 1))
+      (and (gt (u32 10485760) v)
+           (or (le (u32 4194304) v) (le v (u32 2097153)))))))
+
+(fn bv_number (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (not (call bv_known v)) (call fail (bytes 8192 "Expected a word constant."))
+      (if (gt (u32 2097152) v)
+        (call io_peek (u32 5) v (u32 66))
+        (band v (u32 2097151))))))
+
+(fn bv_zero (export)
+  (contract (in (v u32)) (out bool) (require true) (ensure true))
+  (body (and (call bv_known v) (eq (call bv_number v) (u32 0)))))
+
+(fn bv_bool (export)
+  (contract (in (literal u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (u32 2097152) literal) (call bv_pack (u32 1) literal)
+      (call fail (bytes 8192 "Invalid circuit literal.")))))
+
+(fn bv_const (export)
+  (contract (in (width u32) (number u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (or (not (call bv_width width))
+            (if (eq width (u32 1)) (gt number (u32 1))
+              (and (eq width (u32 8)) (gt number (u32 255)))))
+      (call fail (bytes 8192 "Invalid word constant."))
+      (if (gt (u32 2097152) number) (call bv_pack width number)
+        (let data
+          (loop (arr (fill u32 64 (u32 0))) (i (range (u32 32)))
+            (next (put arr i (band (shr number (convert u8 i)) (u32 1))))
+            (finish arr))
+          (call bv_record width data true number))))))
+
+(fn bv_bit_with (export)
+  (contract (in (v u32) (i u32) (block (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (u32 2097152) v) (call io_peek_with (u32 5) v i block)
+      (let payload (band v (u32 2097151))
+        (if (gt (u32 4194304) v) payload
+          (if (le (u32 21) i) (u32 0) (band (shr payload (convert u8 i)) (u32 1))))))))
+
+(fn bv_bit (export)
+  (contract (in (v u32) (i u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (call bv_size v) i) (call bv_bit_with v i (fill u8 8192 0))
+      (call fail (bytes 8192 "Bit outside word.")))))
+
+(fn bv_lit (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq (call bv_size v) (u32 1)) (call bv_bit_with v (u32 0) (fill u8 8192 0))
+      (call fail (bytes 8192 "Expected a boolean.")))))
+
+(fn bv_make (export)
+  (contract (in (width u32) (data (array u32 64))) (out u32) (require true) (ensure true))
+  (body
+    (if (not (call bv_width width)) (call fail (bytes 8192 "Invalid bit width."))
+    (if (eq width (u32 1)) (call bv_bool (at data 0))
+      (loop (n (u32 0)) (i (range width))
+        (let lit (at data i)
+          (if (eq lit (u32 0)) (next n)
+          (if (and (eq lit (u32 1)) (gt (u32 32) i))
+            (next (bor n (shl (u32 1) (convert u8 i))))
+            (stop (call bv_record width data false (u32 0))))))
+        (finish (if (gt (u32 2097152) n) (call bv_pack width n)
+                    (call bv_record width data true n))))))))
+
+(fn bv_fresh (export)
+  (contract (in (width u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (not (call bv_width width)) (call fail (bytes 8192 "Invalid bit width."))
+      (let block (fill u8 8192 0)
+        (loop (data (fill u32 64 (u32 0))) (i (range width))
+          (next (put data i (call aig_input_with block)))
+          (finish (call bv_make width data)))))))
+
+(fn bv_resize (export)
+  (contract (in (v u32) (width u32)) (out u32) (require true) (ensure true))
+  (body
+    (let old (call bv_size v)
+      (if (not (call bv_width width)) (call fail (bytes 8192 "Invalid bit width."))
+      (if (eq old width) v
+      (if (call bv_known v)
+        (let n (call bv_number v)
+          (call bv_const width (if (le (u32 32) width) n
+            (band n (sub (shl (u32 1) (convert u8 width)) (u32 1))))))
+        (let block (fill u8 8192 0)
+          (loop (data (fill u32 64 (u32 0))) (i (range (if (le old width) old width)))
+            (next (put data i (call bv_bit_with v i block)))
+            (finish (call bv_make width data))))))))))
+
+(fn bv_mux (export)
+  (contract (in (guard u32) (yes u32) (no u32)) (out u32) (require true) (ensure true))
+  (body
+    (let width (call bv_same yes no)
+      (if (or (eq guard (u32 1)) (eq yes no)) yes
+      (if (eq guard (u32 0)) no
+        (let block (fill u8 8192 0)
+          (loop (data (fill u32 64 (u32 0))) (i (range width))
+            (let x (call bv_bit_with yes i block)
+            (let y (call bv_bit_with no i block)
+              (next (put data i (call aig_mux_with block guard x y)))))
+            (finish (call bv_make width data)))))))))
+
+(fn bv_not (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (let width (call bv_size v)
+    (let block (fill u8 8192 0)
+      (loop (data (fill u32 64 (u32 0))) (i (range width))
+        (next (put data i (call aig_not (call bv_bit_with v i block))))
+        (finish (call bv_make width data)))))))
+
+(fn bv_logic (export)
+  (contract (in (op u8) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let width (call bv_same a b)
+      (if (and (call bv_known a) (call bv_known b))
+        (let x (call bv_number a)
+        (let y (call bv_number b)
+          (call bv_const width (if (eq op 0) (band x y) (if (eq op 1) (bor x y) (bxor x y))))))
+        (let block (fill u8 8192 0)
+          (loop (data (fill u32 64 (u32 0))) (i (range width))
+            (let x (call bv_bit_with a i block)
+            (let y (call bv_bit_with b i block)
+            (let bit (if (eq op 0) (call aig_and_with block x y)
+                       (if (eq op 1) (call aig_or_with block x y) (call aig_xor_with block x y)))
+              (next (put data i bit)))))
+            (finish (call bv_make width data))))))))
+
+(fn bv_and (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call bv_logic 0 a b)))
+
+(fn bv_or (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call bv_logic 1 a b)))
+
+(fn bv_xor (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call bv_logic 2 a b)))
+
+(fn bv_ripple (export)
+  (contract (in (width u32) (a u32) (b u32) (subtract bool)) (out u32) (require true) (ensure true))
+  (body
+    (let invert (if subtract (u32 1) (u32 0))
+    (let block (fill u8 8192 0)
+      (loop (s (pair (fill u32 64 (u32 0)) invert)) (i (range width))
+        (let x (call bv_bit_with a i block)
+        (let y (bxor invert (call bv_bit_with b i block))
+        (let different (call aig_xor_with block x y)
+        (let bit (call aig_xor_with block different (second s))
+        (let carry (call aig_mux_with block different (second s) x)
+          (next (pair (put (first s) i bit) carry)))))))
+        (finish (call bv_make width (first s))))))))
+
+(fn bv_sum (export)
+  (contract (in (a u32) (b u32) (subtract bool)) (out u32) (require true) (ensure true))
+  (body
+    (let width (call bv_same a b)
+      (if (call bv_zero b) a
+      (if (and (not subtract) (call bv_zero a)) b
+      (if (and subtract (eq a b)) (call bv_const width (u32 0))
+      (if (and (call bv_known a) (call bv_known b))
+        (let x (call bv_number a)
+        (let y (call bv_number b)
+          (if (if subtract (le y x) (le x (bnot y)))
+            (let n (if subtract (sub x y) (add x y))
+              (call bv_const width (if (le (u32 32) width) n
+                (band n (sub (shl (u32 1) (convert u8 width)) (u32 1))))))
+            (call bv_ripple width a b subtract))))
+        (call bv_ripple width a b subtract))))))))
+
+(fn bv_add (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call bv_sum a b false)))
+
+(fn bv_sub (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call bv_sum a b true)))
+
+(fn bv_compare (export)
+  (contract (in (a u32) (b u32) (equal bool)) (out u32) (require true) (ensure true))
+  (body
+    (let width (call bv_same a b)
+      (if (eq a b) (u32 1)
+      (if (and (call bv_known a) (call bv_known b))
+        (let x (call bv_number a)
+        (let y (call bv_number b)
+          (if (if equal (eq x y) (le x y)) (u32 1) (u32 0))))
+        (let block (fill u8 8192 0)
+          (loop (answer (u32 1)) (i (range width))
+            (let x (call bv_bit_with a i block)
+            (let y (call bv_bit_with b i block)
+            (let different (call aig_xor_with block x y)
+              (if equal
+                (if (eq different (u32 1)) (stop (u32 0))
+                  (next (call aig_and_with block answer (call aig_not different))))
+                (next (call aig_mux_with block different y answer))))))
+            (finish answer))))))))
+
+(fn bv_eq (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call bv_compare a b true)))
+
+(fn bv_le (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call bv_compare a b false)))

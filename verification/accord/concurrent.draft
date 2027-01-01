@@ -28,7 +28,7 @@
            (and (call expect_error
                   (bytes 8192 "refuted")
                   edit
-                  (call t_replace body_edit (bytes 8192 "rem n 16") (bytes 8192 "rem n 15")))
+                  (call t_replace body_edit (bytes 8192 "rem n 16") (bytes 8192 "add n 1")))
            (and (call start_probe (bytes 8192 "resolve"))
            (and (call expect_error
                   (bytes 8192 "Expected the base snapshot")

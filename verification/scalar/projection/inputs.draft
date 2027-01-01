@@ -48,7 +48,24 @@
             (let name (call cli_cat (bytes 8192 " (p") (call cli_num i))
             (let tail (call cli_cat (call parameter_kind i) (bytes 8192 ")"))
               (next (call cli_cat text (call cli_cat name (call cli_cat (bytes 8192 " ") tail))))))))
-        (finish text)))))
+        (finish (call result_params text))))))
+
+(fn upper_range (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (call cli_eq (call cli_arg (u32 5)) (bytes 8192 "upper"))))
+
+(fn fixed_input (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (call cli_eq (call cli_arg (u32 5)) (bytes 8192 "fixed"))))
+
+(fn first_word (export)
+  (contract (in) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let value (call op_word (call unsigned_word (call cli_arg (u32 6))))
+      (if (call fixed_input) value
+        (call cli_cat (bytes 8192 "(if (gt ")
+          (call cli_cat value (call cli_cat (bytes 8192 " p1) ")
+            (call cli_cat value (bytes 8192 " p1)")))))))))
 
 (fn input_parameter (export)
   (contract (in (k (array u8 8192)) (candidate bool))
@@ -65,7 +82,9 @@
               (if (eq tag (u32 3))
                 (call cli_cat (bytes 8192 "(u32 ") (call cli_cat fixed (bytes 8192 ")")))
                 fixed)))
-          (call cli_cat (bytes 8192 "p") (call cli_num i)))
+        (if (and (eq i (u32 1)) (or (call fixed_input) (call upper_range)))
+          (call first_word)
+          (call cli_cat (bytes 8192 "p") (call cli_num i))))
         (let limit (call fail (bytes 8192 "More than eight scalar components."))
           (fill u8 8192 0)))))))
 
@@ -75,7 +94,7 @@
   (body
     (if (eq (at text 0) 0)
       (u32 0)
-      (let v (call new_value k text)
+      (let v (call new_value k (if (call mode_recheck) (call witness_value (call input_count) scale) text))
       (let index (mul v (u32 2))
         (if (and (gt v (u32 0))
               (and (call store_word (u32 7) index (call input_count))
@@ -83,14 +102,24 @@
           v
           (call fail (bytes 8192 "Cannot allocate a scalar input."))))))))
 
+(fn defer_input (export)
+  (contract (in (source bool)) (out bool) (require true) (ensure true))
+  (body
+    (and (call independent_reads) (or source (eq (call mem (u32 424)) (u32 3))))))
+
 (fn scalar_input (export)
-  (contract (in (k (array u8 8192)) (candidate bool)) (out u32) (require true) (ensure true))
-  (body (call input_leaf k (call input_parameter k candidate) (u32 0))))
+  (contract (in (k (array u8 8192)) (candidate bool) (source bool)) (out u32) (require true) (ensure true))
+  (body
+    (if (call defer_input source)
+      (call deferred_parameter k)
+      (call input_leaf k (call input_parameter k candidate) (u32 0)))))
 
 (fn packed_input (export)
-  (contract (in (v u32) (candidate bool)) (out bool) (require true) (ensure true))
+  (contract (in (v u32) (candidate bool) (source bool)) (out bool) (require true) (ensure true))
   (body
-    (let word (call input_parameter (bytes 8192 "u32") candidate)
+    (let word (if (call defer_input source)
+                (call scalar (call deferred_parameter (bytes 8192 "u32")))
+                (call input_parameter (bytes 8192 "u32") candidate))
     (let prefix (call cli_cat (bytes 8192 "(convert u8 (band (shr ") word)
       (and (not (eq (at word 0) 0))
         (loop (ok true) (i (range (u32 4)))
@@ -104,19 +133,35 @@
               (stop false)))))))
           (finish ok)))))))
 
-(fn input_length (export)
-  (contract (in (text (array u8 8192))) (out u32) (require true) (ensure (le result (u32 65))))
+(fn window_id (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call mem (u32 420))))
+
+(fn window_length (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call mem (u32 421))))
+
+(fn window_origin (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (call mem (u32 422))))
+
+(fn window_input (export)
+  (contract (in (root u32)) (out u32) (require true) (ensure true))
   (body
-    (let n (call cli_len text)
-      (if (eq n (u32 0))
-        (u32 65)
-        (loop (count (u32 0)) (i (range n))
-          (let digit (at text i)
-            (if (and (le 48 digit) (le digit 57))
-              (let updated (add (mul count (u32 10)) (convert u32 (sub digit 48)))
-                (if (gt updated (u32 64)) (stop (u32 65)) (next updated)))
-              (stop (u32 65))))
-          (finish count))))))
+    (let size (call unsigned_word (call item root (u32 3)))
+    (let v (call new_value (bytes 8192 "window") (bytes 8192 ""))
+      (if (and (and (eq (call window_id) (u32 0)) (gt v (u32 0)))
+            (and (and (call save (u32 420) v) (call save (u32 421) size))
+                 (and (call packed_input v false true) (call packed_input v false true))))
+        v
+        (call fail (bytes 8192 "Only one large byte input is supported.")))))))
+
+(fn window_type (export)
+  (contract (in (root u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (call cli_eq (call head root) (bytes 8192 "array"))
+      (and (call cli_eq (call item root (u32 2)) (bytes 8192 "u8"))
+           (gt (call unsigned_word (call item root (u32 3))) (u32 32))))))
 
 (fn push_input (export)
   (contract (in (top u32) (node u32) (parent u32)) (out bool) (require true) (ensure true))
@@ -150,11 +195,78 @@
             (pair v (add top size))
             (pair (call fail (bytes 8192 "Cannot construct record input.")) top))))))))))
 
+(fn safety_only (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (eq (call mem (u32 423)) (u32 1))))
+
+(fn independent_reads (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (gt (call mem (u32 427)) (u32 0))))
+
+(fn post_only (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (eq (call mem (u32 427)) (u32 3))))
+
+(fn strict_checks (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (and (eq (call mem (u32 427)) (u32 2)) (eq (call mem (u32 424)) (u32 3)))))
+
+(fn fresh_byte (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body
+    (let used (call mem (u32 425))
+    (let group (if (eq used (u32 0))
+                  (call new_value (bytes 8192 "array") (bytes 8192 "")) (call mem (u32 426)))
+      (if (and (or (gt used (u32 0))
+                 (and (call packed_input group false false) (call save (u32 426) group)))
+               (call save (u32 425) (band (add used (u32 1)) (u32 3))))
+        (call part group (add used (u32 1)))
+        (call fail (bytes 8192 "Cannot allocate a byte.")))))))
+
+(fn fresh_read (export)
+  (contract (in (k (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (if (call cli_eq k (bytes 8192 "u8")) (call fresh_byte)
+      (if (gt (call input_tag k) (u32 0)) (call scalar_input k false false)
+        (if (eq (at k 0) 64) (call new_value k (bytes 8192 ""))
+          (call fail (bytes 8192 "Unsupported array element.")))))))
+
+(fn read_field (export)
+  (contract (in (v u32) (name (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let k (call kind v)
+    (let i (call field_index k name)
+      (if (and (eq (call width v) (u32 0)) (and (gt i (u32 0)) (call independent_reads)))
+        (call fresh_read (call item (call child (call shape k) (add i (u32 1))) (u32 2)))
+        (call part v i))))))
+
+(fn buffer_value (export)
+  (contract (in (size u32)) (out u32) (require true) (ensure true))
+  (body (call new_value (bytes 8192 "buffer") (call cli_num size))))
+
+(fn is_buffer (export)
+  (contract (in (v u32)) (out bool) (require true) (ensure true))
+  (body (call cli_eq (call kind v) (bytes 8192 "buffer"))))
+
+(fn array_size (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq v (call window_id)) (call window_length)
+      (if (call is_buffer v) (call unsigned_word (call term v))
+        (if (call cli_eq (call kind v) (bytes 8192 "unobserved"))
+          (call fail (bytes 8192 "Read requires array contents.")) (call width v))))))
+
 (fn input_array (export)
   (contract (in (node u32) (top u32) (candidate bool))
     (out (pair u32 u32)) (require true) (ensure true))
   (body
-    (let size (call input_length (call item node (u32 3)))
+    (let size (call unsigned_word (call item node (u32 3)))
+    (let wide (gt size (if (call cli_eq (call item node (u32 2)) (bytes 8192 "u8")) (u32 32) (u32 8)))
+      (if (and (or wide (gt (call mem (u32 427)) (u32 1))) (call safety_only))
+        (let v (call buffer_value size)
+        (let element (call item node (u32 2))
+          (pair (if (and (not (eq (at element 0) 0)) (call independent_reads))
+                  (call add_part v (call new_value element (bytes 8192 ""))) v) top)))
       (if (gt size (u32 64))
         (pair (call fail (bytes 8192 "Array is too large.")) top)
         (let v (call new_value (bytes 8192 "array") (fill u8 8192 0))
@@ -166,13 +278,13 @@
         (let tail (sub size (mul words (u32 4)))
           (if (and
                 (loop (packed true) (i (range words))
-                  (if (call packed_input v candidate) (next packed) (stop false))
+                  (if (call packed_input v candidate true) (next packed) (stop false))
                   (finish packed))
                 (loop (queued true) (j (range tail))
                   (if (call push_input (add top j) element v) (next queued) (stop false))
                   (finish queued)))
             (pair v (add top tail))
-            (pair (call fail (bytes 8192 "Cannot construct array input.")) top))))))))))
+            (pair (call fail (bytes 8192 "Cannot construct array input.")) top))))))))))))
 
 (fn input_tuple (export)
   (contract (in (node u32) (top u32) (optional bool) (candidate bool))
@@ -181,7 +293,7 @@
     (let v (call new_value (call head node) (fill u8 8192 0))
     (let valid
       (if optional
-        (let tag (call scalar_input (bytes 8192 "bool") candidate)
+        (let tag (call scalar_input (bytes 8192 "bool") candidate true)
           (and (or candidate (call save (u32 403) (u32 1)))
             (and (gt tag (u32 0)) (eq (call add_part v tag) v))))
         (call push_input top (call child node (u32 3)) v))
@@ -196,7 +308,7 @@
   (body
     (let name (call atom node)
       (if (gt (call input_tag name) (u32 0))
-        (pair (call scalar_input name candidate) top)
+        (pair (call scalar_input name candidate true) top)
         (if (eq (at name 0) 64)
           (call input_record name top fd)
           (let k (call head node)
@@ -207,6 +319,29 @@
                   (call input_tuple node top optional candidate)
                   (pair (call fail (bytes 8192 "Unknown value type.")) top))))))))))
 
+(fn build_tree (export)
+  (contract (in (root u32) (candidate bool) (fd u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (not (call push_input (u32 0) root (u32 0)))
+      (call fail (bytes 8192 "Cannot prepare input."))
+      (loop (state (pair (u32 1) (u32 0))) (step (range (u32 4096)))
+        (let top (sub (first state) (u32 1))
+        (let index (mul top (u32 2))
+        (let node (call load_word (u32 8) index)
+        (let parent (call load_word (u32 8) (add index (u32 1)))
+        (let expanded (if (call concrete) (call concrete_input node top parent) (call visit_input node top candidate fd))
+        (let v (first expanded)
+        (let count (second expanded)
+        (let initial (if (eq parent (u32 0)) v (second state))
+          (if (or (eq v (u32 0)) (call failed))
+            (stop (u32 0))
+            (if (and (gt parent (u32 0)) (not (eq (call add_part parent v) parent)))
+              (stop (u32 0))
+              (if (eq count (u32 0))
+                (stop initial)
+                (next (pair count initial)))))))))))))
+        (finish (call fail (bytes 8192 "Too many values.")))))))
+
 (fn build_input (export)
   (contract (in (root u32) (candidate bool) (fd u32)) (out u32) (require true) (ensure true))
   (body
@@ -214,25 +349,15 @@
       (or (eq fd (u32 4294967295))
         (and (call cli_print fd (if candidate (bytes 8192 " -> ") (bytes 8192 " ")))
           (call cli_print fd (call render root))))
-      (if (not (and saved (call push_input (u32 0) root (u32 0))))
-        (call fail (bytes 8192 "Cannot prepare input."))
-        (loop (state (pair (u32 1) (u32 0))) (step (range (u32 4096)))
-          (let top (sub (first state) (u32 1))
-          (let index (mul top (u32 2))
-          (let node (call load_word (u32 8) index)
-          (let parent (call load_word (u32 8) (add index (u32 1)))
-          (let expanded (call visit_input node top candidate fd)
-          (let v (first expanded)
-          (let count (second expanded)
-          (let initial (if (eq parent (u32 0)) v (second state))
-            (if (or (eq v (u32 0)) (call failed))
-              (stop (u32 0))
-              (if (and (gt parent (u32 0)) (not (eq (call add_part parent v) parent)))
-                (stop (u32 0))
-                (if (eq count (u32 0))
-                  (stop initial)
-                  (next (pair count initial)))))))))))))
-          (finish (call fail (bytes 8192 "Too many values."))))))))
+      (if (not saved) (call fail (bytes 8192 "Cannot write input signature."))
+        (if (and (and (not candidate) (and (call window_type root) (not (call independent_reads))))
+                 (or (not (call safety_only)) (eq (call window_id) (u32 0))))
+          (call window_input root)
+          (let v (call build_tree root candidate fd)
+            (if (and (not candidate)
+                  (and (eq (call window_origin) (u32 0)) (call cli_eq (call atom root) (bytes 8192 "u32"))))
+              (if (call save (u32 422) v) v (call fail (bytes 8192 "Cannot save byte offset.")))
+              v)))))))
 
 (fn prepare_inputs (export)
   (contract (in (fn_node u32) (fd u32)) (out u32) (require true) (ensure true))
@@ -252,15 +377,21 @@
       (if (and ready
             (and (call save (u32 401) (call value_count))
               (call save (u32 402) (call input_count))))
-        (call build_input (call child (call child ctr (u32 3)) (u32 2)) true fd)
+        (if (and (call safety_only) (not (call post_only)))
+          (call new_value (bytes 8192 "unrestricted") (bytes 8192 ""))
+          (call build_input (call child (call child ctr (u32 3)) (u32 2)) true fd))
         (call fail (bytes 8192 "Cannot bind projection inputs.")))))))))
 
 (fn init_inputs (export)
   (contract (in (fn_node u32)) (out u32) (require true) (ensure true))
   (body
-    (if (not (and (call reserve (u32 7) (u32 8194)) (call reserve (u32 8) (u32 8192))))
+    (let skip (and (not (call mode_compare))
+                (call cli_eq (call atom (call source_condition fn_node (u32 5))) (bytes 8192 "true")))
+    (if (not (and (call save (u32 423) (if (or skip (call post_only)) (u32 1) (u32 0)))
+               (and (call reserve (u32 7) (if (call independent_reads) (u32 24582) (u32 12291)))
+                    (call reserve (u32 8) (u32 8192)))))
       (call fail (bytes 8192 "Cannot reserve projection inputs."))
-      (if (or (call mode_replay) (call mode_describe))
+      (if (call reading_witness)
         (call prepare_inputs fn_node (u32 4294967295))
         (let path_name (call cli_cat (call side_name) (bytes 8192 ".signature"))
         (let fd (call io_open (call io_cwd) path_name (u32 2))
@@ -270,4 +401,34 @@
             (let ended (call cli_print fd (bytes 8192 "\n"))
               (if (and (call io_close fd) ended)
                 test
-                (call fail (bytes 8192 "Cannot complete input signature."))))))))))))
+                (call fail (bytes 8192 "Cannot complete input signature.")))))))))))))
+
+(fn result_params (export)
+  (contract (in (text (array u8 8192))) (out (array u8 8192)) (require true) (ensure true))
+  (body
+    (let n (call mem (u32 429))
+      (if (gt (add (call input_count) n) (u32 8))
+        (call value_error (bytes 8192 "More than eight scalar components."))
+        (loop (s text) (i (range n))
+          (let v (call mem (add (u32 430) i))
+          (let arg (call op_parameter (bytes 8192 " (p") (add (u32 8) v) (call kind v))
+            (next (call cli_cat s arg))))
+          (finish s))))))
+
+(fn deferred_parameter (export)
+  (contract (in (k (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let number (add (u32 9) (call value_count))
+      (call new_value k (call cli_cat (bytes 8192 "p") (call cli_num number))))))
+
+(fn retain_parameter (export)
+  (contract (in (v u32)) (out bool) (require true) (ensure true))
+  (body
+    (let n (call mem (u32 429))
+      (and (and (call independent_reads) (le v (call value_count)))
+        (loop (ok true) (i (range n))
+          (if (eq v (call mem (add (u32 430) i))) (stop true) (next ok))
+          (finish
+            (if (le (u32 8) n)
+              (let error (call fail (bytes 8192 "More than eight scalar components.")) false)
+              (and (call save (add (u32 430) n) v) (call save (u32 429) (add n (u32 1)))))))))))

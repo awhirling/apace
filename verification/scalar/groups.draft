@@ -1,5 +1,5 @@
 (type definition
-  (shape (record (id u32) (end u32) (loops bool))))
+  (shape (record (id u32) (end u32))))
 
 (fn load_program (export)
   (contract (in (path (array u8 8192)) (data (array u8 2097152)) (start u32))
@@ -22,7 +22,7 @@
 (fn index_source (export)
   (contract (in (src (array u8 2097152))) (out (array $definition 2048)) (require true) (ensure true))
   (body
-    (let missing (make $definition (id (u32 0)) (end (u32 0)) (loops false))
+    (let missing (make $definition (id (u32 0)) (end (u32 0)))
       (loop (rows (fill $definition 2048 missing)) (i (range (u32 2048)))
         (let begin (if (eq i (u32 0)) (u32 10)
                      (if (eq i (u32 1024)) (u32 1048586) (field (at rows (sub i (u32 1))) end)))
@@ -35,9 +35,8 @@
                 (finish size))
               (if (gt (u32 46) width) (next rows)
                 (let id (add begin (if (eq (at src (add begin (u32 1))) 102) (u32 4) (u32 6)))
-                (let loops (call has_loop (view src begin width))
                   (next (put rows i
-                    (make $definition (id id) (end (add begin width)) (loops loops)))))))))))
+                    (make $definition (id id) (end (add begin width)))))))))))
         (finish rows)))))
 
 (fn compare_id (export)
@@ -104,11 +103,11 @@
           (finish (u32 4294967295))))))))
 
 (fn read_plans (export)
-  (contract (in (src (array u8 2097152)) (rows (array $definition 2048))) (out u32) (require true) (ensure true))
+  (contract (in (src (array u8 2097152)) (rows (array $definition 2048)) (path (array u8 8192)) (queued u32)) (out u32) (require true) (ensure true))
   (body
-    (let fd (call open_read (bytes 8192 "plans"))
+    (let fd (call open_read path)
     (let n
-      (loop (state (pair (u32 0) (u32 0))) (i (range (u32 2049)))
+      (loop (state (pair (u32 0) queued)) (i (range (u32 2049)))
         (let row (call line_at fd (first state))
           (if (eq (second row) (first state)) (stop (second state))
           (if (eq (second row) (u32 4294967295)) (stop (u32 4294967295))
@@ -127,7 +126,9 @@
     (let verdict (call word_at line (u32 1))
       (and (and (gt (u32 2048) key) (eq (call proof_state key) (u32 1)))
         (if (call cli_eq verdict (bytes 8192 "established"))
-          (call store_edge key (u32 32) (u32 2))
+          (let shared (call edge key (u32 34))
+            (and (call store_edge key (u32 32) (u32 2))
+                 (or (eq shared (u32 0)) (call store_edge shared (u32 32) (u32 2)))))
           (and (call cli_eq verdict (bytes 8192 "blocked"))
             (call store_edge key (u32 32) (add (u32 3) offset))))))))))
 
@@ -157,7 +158,7 @@
   (body (if (eq i (u32 0)) root (call edge root i))))
 
 (fn inspect_group (export)
-  (contract (in (rows (array $definition 2048)) (root u32))
+  (contract (in (src (array u8 2097152)) (rows (array $definition 2048)) (root u32))
     (out $group_summary) (require true) (ensure true))
   (body
     (let count (call edge root (u32 0))
@@ -171,27 +172,16 @@
               (let size (add (first state) (sub (field line end) (sub (field line id) (u32 4))))
                 (if (and (gt i (u32 0)) (gt size (u32 65536)))
                   (stop (call unavailable (u32 2048)))
-                  (next (pair size (or (second state) (field line loops))))))))))
+                  (next (pair size (or (second state)
+                    (call has_loop (view src (field line id) (sub (field line end) (field line id)))))))))))))
           (finish
             (let calls (gt count (u32 1))
               (make $group_summary (ready true) (problem (u32 2048))
                 (size (add (first state) (if calls (u32 4) (u32 0))))
                 (calls calls) (loops (second state))))))))))
 
-(fn write_segment (export)
-  (contract (in (fd u32) (text (view u8))) (out bool) (require true) (ensure true))
-  (body
-    (let empty (fill u8 8192 0)
-      (loop (ok true) (i (range (div (add (len text) (u32 8191)) (u32 8192))))
-        (let start (mul i (u32 8192))
-        (let left (sub (len text) start)
-        (let n (if (le left (u32 8192)) left (u32 8192))
-          (if (call io_write fd (copy empty 0 (view text start n)) n)
-            (next ok) (stop false)))))
-        (finish ok)))))
-
 (fn emit_group (export)
-  (contract (in (src (array u8 2097152)) (rows (array $definition 2048)) (root u32) (fd u32))
+  (contract (in (src (array u8 2097152)) (rows (array $definition 2048)) (root u32) (fd u32) (compare bool))
     (out bool) (require true) (ensure true))
   (body
     (let count (call edge root (u32 0))
@@ -201,7 +191,8 @@
         (loop (ok true) (i (range count))
           (let line (at rows (call member root i))
           (let start (sub (field line id) (u32 4))
-            (if (call write_segment fd (view src start (sub (field line end) start)))
+            (if (call write_member fd (view src start (sub (field line end) start))
+                  (and compare (gt i (u32 0))))
               (next ok) (stop false))))
           (finish ok))
         (or single (call cli_print fd (bytes 8192 ")\n")))))))))
@@ -271,6 +262,23 @@
           (keys (call create (bytes 8192 "keys"))))
         (call empty_chunk true)))))
 
+(fn row_literal (export)
+  (contract (in (src (array u8 2097152)) (line $definition))
+    (out bool) (require true) (ensure true))
+  (body
+    (let id (field line id)
+      (call is_literal (view src id (sub (field line end) id))))))
+
+(fn emit_guarantees (export)
+  (contract (in (src (array u8 2097152)) (rows (array $definition 2048)) (key u32) (rhs u32) (fd u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let left (call row_literal src (at rows key))
+    (let right (and (gt (len rows) rhs) (call row_literal src (at rows rhs)))
+      (call cli_print fd
+        (if left (if right (bytes 8192 "11 ") (bytes 8192 "10 "))
+                 (if right (bytes 8192 "01 ") (bytes 8192 "00 "))))))))
+
 (fn send (export)
   (contract (in (src (array u8 2097152)) (rows (array $definition 2048)) (prev $chunk) (key u32)
     (rhs u32) (header (array u8 8192)) (size u32) (output u32) (proof bool)) (out $chunk)
@@ -284,26 +292,48 @@
       (and (not (call failed part))
       (and (or (not joined) (call cli_print fd (bytes 8192 "\x1e")))
       (and (call cli_print fd header)
-      (and (call emit_group src rows key fd)
-      (and (or (or proof (not (call comparing))) (call emit_group src rows rhs fd))
+      (and (call emit_group src rows key fd (and (not proof) (call comparing)))
+      (and (or (or proof (not (call comparing))) (call emit_group src rows rhs fd true))
+      (and (or proof (call emit_guarantees src rows key rhs keys))
       (and (call emit_key src rows key keys proof)
-           (call cli_print keys (bytes 8192 "\n"))))))))
+           (call cli_print keys (bytes 8192 "\n")))))))))
       (if ok
         (make $chunk (n (add (field part n) (u32 1)))
           (size (add (add (field part size) size) (if joined (u32 1) (u32 0))))
           (request fd) (keys keys))
         (call cancel_chunk part)))))))))
 
+(fn share_proof (export)
+  (contract (in (src (array u8 2097152)) (rows (array $definition 2048)) (draft u32))
+    (out bool) (require (and (le (u32 1024) draft) (gt (len rows) draft))) (ensure true))
+  (body
+    (let* ((id (field (at rows draft) id))
+           (base (call lookup_row src rows false (view src id 33)))
+           (count (call edge draft (u32 0))))
+      (and (and (gt (u32 1024) base) (eq (call proof_state base) (u32 1)))
+      (and (eq (call edge base (u32 0)) count)
+      (and
+        (loop (equal true) (i (range count))
+          (let* ((left (at rows (call member base i)))
+                 (right (at rows (call member draft i)))
+                 (n (sub (field left end) (field left id))))
+            (if (and (eq n (sub (field right end) (field right id)))
+                     (call matches (view src 0 (len src)) (field left id) (view src (field right id) n)))
+              (next equal) (stop false)))
+          (finish equal))
+        (call store_edge base (u32 34) draft)))))))
+
 (fn enqueue_proof (export)
   (contract (in (src (array u8 2097152)) (rows (array $definition 2048)) (part $chunk) (key u32) (states u32))
     (out $chunk) (require true) (ensure true))
   (body
     (if (not (eq (call proof_state key) (u32 1))) part
-      (let info (call inspect_group rows key)
+      (let info (call inspect_group src rows key)
       (let header (call request_header true (field info loops))
       (let size (add (call cli_len header) (field info size))
         (if (and (field info ready) (le size (u32 65536)))
-          (call send src rows part key (u32 2048) header size states true)
+          (if (and (le (u32 1024) key) (call share_proof src rows key)) part
+            (call send src rows part key (u32 2048) header size states true))
           part)))))))
 
 (fn proof_layer (export)
@@ -344,12 +374,13 @@
     (let size (call cli_len line)
     (let fd (field files blocked)
       (and (gt size start)
+      (and (call emit_guarantees src rows problem (u32 2048) fd)
       (and (call emit_id src rows key fd)
       (and (call cli_print fd (bytes 8192 " "))
       (and (call emit_key src rows problem fd true)
       (and (call cli_print fd (bytes 8192 " "))
       (and (call write_segment fd (view line start (sub size start)))
-           (call cli_print fd (bytes 8192 "\n"))))))))))))))))
+           (call cli_print fd (bytes 8192 "\n")))))))))))))))))
 
 (fn route (export)
   (contract (in (fd u32) (line (array u8 8192)) (action (array u8 8192)) (part $chunk))
@@ -369,8 +400,8 @@
   (body
     (let mixed (field files mixed)
     (let both (call comparing)
-    (let left (call inspect_group rows key)
-    (let right (if (and both (field left ready)) (call inspect_group rows rhs)
+    (let left (call inspect_group src rows key)
+    (let right (if (and both (field left ready)) (call inspect_group src rows rhs)
                  (make $group_summary (ready true) (problem (u32 2048)) (size (u32 0))
                    (calls false) (loops false)))
     (let problem (if (field left ready) (field right problem) (field left problem))
@@ -432,13 +463,21 @@
 (fn schedule (export)
   (contract (in) (out bool) (require true) (ensure true))
   (body
+    (let both (call comparing)
+    (let left (call plan_side (bytes 8192 "base"))
+    (let right (if both (call plan_side (bytes 8192 "draft")) (u32 0))
     (let base (call load_program (bytes 8192 "base.canon") (fill u8 2097152 0) (u32 0))
-    (let src (if (call comparing) (call load_program (bytes 8192 "draft.canon") base (u32 1048576)) base)
+    (let src (if both (call load_program (bytes 8192 "draft.canon") base (u32 1048576)) base)
+    (let rows (call index_source src)
+    (let a (call wait_job left)
+    (let b (call wait_job right)
+      (and (and (eq a (u32 0)) (eq b (u32 0)))
       (and (eq (at src 0) 40)
-      (and (or (not (call comparing)) (eq (at src (u32 1048576)) 40))
+      (and (or (not both) (eq (at src (u32 1048576)) 40))
       (and (call io_resize (u32 0) (u32 2048))
-        (let rows (call index_source src)
-        (let queued (call read_plans src rows)
+        (let first_count (call read_plans src rows (bytes 8192 "base.plans") (u32 0))
+        (let queued (if (and both (le first_count (u32 1024)))
+                      (call read_plans src rows (bytes 8192 "draft.plans") first_count) first_count)
           (and (le queued (u32 2048))
           (and (call prove_layers src rows queued)
-               (call report_checks src rows))))))))))))
+               (call report_checks src rows)))))))))))))))))))

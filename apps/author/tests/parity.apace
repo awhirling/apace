@@ -1,0 +1,24 @@
+(apace 0)
+
+(fn @c95544ca5f303dd69fad85e1c1b5e874
+  (label parity)
+  (export run)
+  (contract
+    (in (src (array u8 1)) (used u32))
+    (out (pair u8 (pair (array u8 1) u32)))
+    (require (le used (u32 1)))
+    (ensure
+      (and
+        (eq (first result) 0)
+      (and
+        (eq (second (second result)) used)
+        (eq (at (first (second result)) 0) (band (at src 0) 1))))))
+  (body
+    (use low_bits @d9d22e471f37dc42978c94f8b206bab4)
+    (pair 0 (pair (fill u8 1 (band (call low_bits (at src 0)) 1)) used))))
+
+(fn @d9d22e471f37dc42978c94f8b206bab4
+  (label low_bits)
+  (export)
+  (contract (in (value u8)) (out u8) (require true) (ensure true))
+  (body (band value 15)))

@@ -6,7 +6,7 @@
     (and (or draft (call host_inputs))
     (and (call mac_program (bytes 8192 "compiler/macos/driver.apace") program)
          (or draft (call host_digest program
-           (bytes 8192 "9101a37a5f52a9a3dedc93a8e5d8de8949e5bd227efe48a4a19808a8d6dca99f")))))))
+           (bytes 8192 "17507ab7034042899ee7940c1e7d37b8ab8dc452b4e59ffed6eb1c37176f3f39")))))))
 
 (fn mac_cross (export)
   (contract
@@ -19,7 +19,7 @@
       (and (call host_b2 source work)
       (and (call host_compile b program cross)
       (and (call host_digest cross
-             (bytes 8192 "9ad1da1c748ea2b53fefc0f446ba01cd67c28a49d0c5a930e44b150432bdc5f2"))
+             (bytes 8192 "37d60bf74f734287873e1cef5cbf3b6cdf71b901479e20f096f8814aa453ef0a"))
       (and (call host_chmod cross)
            (call host_compile cross program object)))))))))
 
@@ -110,7 +110,7 @@
     (let object (call cli_join work (bytes 8192 "mac0.o"))
       (and (call mac_first_object work mode source program object)
       (and (call host_digest object
-             (bytes 8192 "5c17532ab805b5dec58e155b250895f45399cf30741834d9390f2ed728378776"))
+             (bytes 8192 "df6996021c934a20e5d51abfb6d642f95481e30f623da8d36ebd8e3c7396a90a"))
         (if (call cli_eq mode (bytes 8192 "cross"))
           (call mac_cross_fixtures work)
           (and (call mac_self_build work program)

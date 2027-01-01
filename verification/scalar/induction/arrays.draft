@@ -1,0 +1,165 @@
+(fn ia_init (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call io_resize (u32 7) (u32 0))
+      (and (call reserve (u32 7) (u32 2195456))
+           (call save (u32 280) (u32 65536))))))
+
+(fn ia_fresh (export)
+  (contract (in (size u32) (prototype u32)) (out u32) (require true) (ensure true))
+  (body
+    (call iv_array size prototype (call iv_full prototype) (u32 0) (u32 0) (u32 0) (u32 0))))
+
+(fn ia_fill (export)
+  (contract (in (size u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (call iv_array size value value (u32 1) value (u32 0) (u32 0))))
+
+(fn ia_max (export)
+  (contract (in (arr u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq (call iv_kind arr) (u32 5))
+      (call iv_get arr (u32 2))
+      (call fail (bytes 8192 "Expected an array.")))))
+
+(fn ia_put (export)
+  (contract (in (arr u32) (index u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (and (eq (call iv_kind arr) (u32 5)) (eq (call bv_size index) (u32 32)))
+      (call iv_array (call iv_get arr (u32 0)) (call iv_get arr (u32 1))
+        (call iv_max (call ia_max arr) value) (u32 2) arr index value)
+      (call fail (bytes 8192 "Invalid symbolic array update.")))))
+
+(fn ia_bucket (export)
+  (contract (in (arr u32)) (out u32) (require true) (ensure true))
+  (body
+    (band (bxor arr (shr arr 16)) (u32 65535))))
+
+(fn ia_read (export)
+  (contract (in (p u32) (offset u32)) (out u32) (require true) (ensure true))
+  (body (call load_word (u32 7) (add p offset))))
+
+(fn ia_write (export)
+  (contract (in (p u32) (offset u32) (value u32)) (out bool) (require true) (ensure true))
+  (body (call store_word (u32 7) (add p offset) value)))
+
+(fn ia_remember (export)
+  (contract (in (arr u32) (index u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (let* ((p (call mem (u32 280))) (bucket (call ia_bucket arr)))
+      (if
+        (and (gt value (u32 0))
+        (and (gt (u32 2162688) p)
+        (and (call ia_write p (u32 0) arr)
+        (and (call ia_write p (u32 1) index)
+        (and (call ia_write p (u32 2) value)
+        (and (call ia_write p (u32 3) (call load_word (u32 7) bucket))
+        (and (call store_word (u32 7) bucket p)
+             (call save (u32 280) (add p (u32 4))))))))))
+        value
+        (call fail (bytes 8192 "Array read limit."))))))
+
+(fn ia_cached (export)
+  (contract (in (arr u32) (index u32)) (out u32) (require true) (ensure true))
+  (body
+    (loop (p (call load_word (u32 7) (call ia_bucket arr))) (i (range (u32 524289)))
+      (if (eq p (u32 0)) (stop (u32 0))
+        (if (and (eq (call ia_read p (u32 0)) arr)
+                 (eq (call ia_read p (u32 1)) index))
+          (stop (call ia_read p (u32 2)))
+          (next (call ia_read p (u32 3)))))
+      (finish (call fail (bytes 8192 "Array memo limit."))))))
+
+(fn ia_select_fresh (export)
+  (contract (in (arr u32) (index u32)) (out u32) (require true) (ensure true))
+  (body
+    (let* ((head (call load_word (u32 7) (call ia_bucket arr)))
+           (item (call iv_like (call iv_get arr (u32 1)) false))
+           (ceiling (call ia_max arr))
+           (bounded (if (and (eq (call iv_kind item) (u32 1)) (not (call bv_known ceiling)))
+                       (if (call ia_assume (call bv_le item ceiling)) item
+                         (call fail (bytes 8192 "Array bound.")))
+                       (call iv_min item ceiling))))
+      (loop (chain (pair head bounded)) (i (range (u32 524289)))
+        (let* ((p (first chain)) (current (second chain)))
+          (if (or (eq p (u32 0))
+                  (and (eq i (u32 1)) (and (eq (call mem (u32 305)) (u32 1))
+                    (and (eq (call mem (u32 306)) (u32 1)) (call save (u32 307) (u32 1))))))
+            (stop current)
+            (let* ((after (call ia_read p (u32 3)))
+                   (equal_key (if (eq (call ia_read p (u32 0)) arr)
+                           (call bv_eq index (call ia_read p (u32 1))) (u32 0))))
+              (if (eq equal_key (u32 0)) (next (pair after current))
+                (let old (call ia_read p (u32 2))
+                  (if (eq equal_key (u32 1)) (stop old)
+                    (next (pair after (call iv_mux equal_key old current)))))))))
+        (finish (call fail (bytes 8192 "Array read limit.")))))))
+
+(fn ia_push (export)
+  (contract (in (p u32) (arr u32) (guard u32) (value u32) (pending u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (if (and (gt (u32 2195456) p)
+        (and (call ia_write p (u32 0) arr)
+        (and (call ia_write p (u32 1) guard)
+        (and (call ia_write p (u32 2) value)
+             (call ia_write p (u32 3) pending)))))
+      (add p (u32 4))
+      (call fail (bytes 8192 "Array read depth.")))))
+
+(type ia_cursor
+  (shape (record (stack u32) (arr u32) (value u32))))
+
+(fn ia_descend (export)
+  (contract (in (p u32) (arr u32) (index u32)) (out $ia_cursor) (require true) (ensure true))
+  (body
+    (let* ((mode (call iv_get arr (u32 3)))
+           (x (call iv_get arr (u32 4)))
+           (y (call iv_get arr (u32 5)))
+           (z (call iv_get arr (u32 6))))
+      (if (le mode (u32 1))
+        (let v (if (eq mode (u32 0)) (call ia_select_fresh arr index) x)
+          (make $ia_cursor (stack p) (arr arr) (value (call ia_remember arr index v))))
+      (if (eq mode (u32 2))
+        (let equal_key (call bv_eq index y)
+          (if (eq equal_key (u32 1))
+            (make $ia_cursor (stack p) (arr arr) (value z))
+            (make $ia_cursor
+              (stack (if (eq equal_key (u32 0)) p (call ia_push p arr equal_key z (u32 0))))
+              (arr x) (value (u32 0)))))
+      (if (eq mode (u32 3))
+        (make $ia_cursor (stack (if (le x (u32 1)) p (call ia_push p arr x (u32 0) z)))
+          (arr (if (eq x (u32 0)) z y)) (value (u32 0)))
+        (make $ia_cursor (stack p) (arr arr)
+          (value (call fail (bytes 8192 "Invalid symbolic array."))))))))))
+
+(fn ia_resume (export)
+  (contract (in (p u32) (index u32) (value u32)) (out $ia_cursor) (require true) (ensure true))
+  (body
+    (let* ((arr (call ia_read p (u32 0)))
+           (pending (call ia_read p (u32 3))))
+      (if (eq pending (u32 0))
+        (let selected (call iv_mux (call ia_read p (u32 1)) (call ia_read p (u32 2)) value)
+          (make $ia_cursor (stack p) (arr arr) (value (call ia_remember arr index selected))))
+        (let ok (and (call ia_write p (u32 2) value) (call ia_write p (u32 3) (u32 0)))
+          (make $ia_cursor (stack (add p (u32 4))) (arr pending) (value (u32 0))))))))
+
+(fn ia_get (export)
+  (contract (in (arr u32) (index u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (not (eq (call bv_size index) (u32 32)))
+      (call fail (bytes 8192 "Invalid symbolic array index."))
+      (let base (u32 2162688)
+        (loop (s (make $ia_cursor (stack base) (arr arr) (value (u32 0))))
+              (i (range (u32 1048576)))
+          (let* ((p (field s stack)) (a (field s arr)) (v (field s value)))
+            (if (call failed) (stop (u32 0))
+            (if (gt v (u32 0))
+              (if (eq p base) (stop v)
+                (next (call ia_resume (sub p (u32 4)) index v)))
+            (if (not (eq (call iv_kind a) (u32 5)))
+              (stop (call fail (bytes 8192 "Invalid symbolic array read.")))
+              (let cached (call ia_cached a index)
+                (next (if (eq cached (u32 0)) (call ia_descend p a index)
+                        (make $ia_cursor (stack p) (arr a) (value cached)))))))))
+          (finish (call fail (bytes 8192 "Array traversal limit."))))))))

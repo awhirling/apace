@@ -104,7 +104,7 @@ int main(int argc, char **argv) {
     char *first = argv[1];
 #ifdef __APPLE__
     if (!first) {
-        verify(P "c0.o","ab738288adf205c08669f577d98c75621eb9badf08bd6533427791a5d668a6cb");
+        verify(P "c0.o","47420b72b1e78ee7c84a131c0ec41a56aa8634e57147c6b1f600c2bddc42283c");
         run(NULL,NULL,"cc","-arch","arm64","-mmacosx-version-min=11.0","-Wl,-adhoc_codesign",P "c0.o","-o",P "c0");
         first = P "c0";
     }
@@ -127,9 +127,9 @@ int main(int argc, char **argv) {
     run(P "flat",P "c.apace","sort","-k2,2");
     stream(first,P "c.apace",P "c1");
 #ifdef __APPLE__
-    verify(P "c1.o","ab738288adf205c08669f577d98c75621eb9badf08bd6533427791a5d668a6cb");
+    verify(P "c1.o","47420b72b1e78ee7c84a131c0ec41a56aa8634e57147c6b1f600c2bddc42283c");
 #else
-    verify(P "c1","de2a27e5eaab82e389d30070816cd5a3be98eef13d86dfc0574049e8b29ef7b0");
+    verify(P "c1","42707461e2a1d8f4bac81c0b08e385a4ce860ef09361b03ecb8fa2133003e127");
 #endif
     stream(P "c1",P "c.apace",P "c2");
 #ifdef __APPLE__
@@ -148,9 +148,9 @@ int main(int argc, char **argv) {
     run(P "inputs",P "process.apace",P "profile");
     stream(P "c2",P "process.apace",P "process");
 #ifdef __APPLE__
-    verify(P "process.o","b20a0840fba783913e91b0f6fe6358374b7a7344beb11eeeba79fb5498f27569");
+    verify(P "process.o","b97a53555643523d2918cc530bb7898c883c33c8003e69182a0db5fed193c59b");
 #else
-    verify(P "process","1e5f3beb5f9a811000ab66c8c8aa699da55b57b1a6673567908fec3d76c166bc");
+    verify(P "process","652f9009efe48617e82e3a6b5641282a91b5f235912b6ae933f0b305b2524d85");
 #endif
     run("apps/author/author.apace",P "author.apace",P "normalize");
     run("apps/author/expand.apace",P "bytes.apace",P "normalize");

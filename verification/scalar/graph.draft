@@ -303,6 +303,23 @@
             (next ok) (stop false))))))
         (finish ok)))))
 
+(fn emit_for_trial (export)
+  (contract (in (text (view u8)) (rows (array $row 1025)) (count u32) (choice u32) (path (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 2))
+    (let root (at rows choice)
+    (let written (call cli_print fd (call cli_cat (call heading text root) (bytes 8192 "\n")))
+      (if (and (call io_close fd) written)
+        (loop (ok 0) (i (range (add count (u32 1))))
+          (let item (if (eq i (u32 0)) root (at rows i))
+          (let start (field item start)
+            (if (or (eq i choice) (not (field item function))) (next ok)
+              (if (call emit (u32 1) (view text start (add (sub (field item end) start) (u32 1))))
+                (next ok) (stop 2)))))
+          (finish ok))
+        2))))))
+
 (fn closure (export)
   (contract (in (text (view u8)) (rows (array $row 1025)) (count u32) (limits (array u32 1025)) (links (array u32 131072)))
     (out u8) (require true) (ensure true))
@@ -314,7 +331,9 @@
       (if (eq choice (u32 1025)) 4
       (if (not (field (at rows choice) function)) 5
         (let order (call walk limits links choice)
-          (if (eq (second order) (u32 0)) 6
+          (if (eq (second order) (u32 0))
+            (if (call cli_eq (call cli_arg (u32 1)) (bytes 8192 "structured"))
+              (call emit_for_trial text rows count choice path) 6)
             (let with_header (not (eq (at path 0) 0))
             (let fd (if with_header (call io_open (call io_cwd) path (u32 2)) (u32 4294967295))
             (let ok (and (or (not with_header) (not (eq fd (u32 4294967295))))
@@ -404,7 +423,7 @@
             (view draft b (sub (field item end) b))) 1)))))
 
 (fn changes (export)
-  (contract (in (base (view u8)) (old (pair (array $row 1025) u32)) (draft (view u8)) (rows (pair (array $row 1025) u32)))
+  (contract (in (base (view u8)) (old (pair (array $row 1025) u32)) (draft (view u8)) (rows (pair (array $row 1025) u32)) (ignore_label bool))
     (out (array u8 1025)) (require true) (ensure true))
   (body
     (loop (marked (fill u8 1025 0)) (i (range (second rows)))
@@ -412,7 +431,7 @@
       (let item (at (first rows) index)
       (let previous (call locate base (first old) (second old) (view draft (field item id) 33))
         (if (or (eq previous (u32 0))
-              (not (call same_definition base (at (first old) previous) draft item false)))
+              (not (call same_definition base (at (first old) previous) draft item ignore_label)))
           (next (put marked index 1)) (next marked)))))
       (finish marked))))
 
@@ -453,20 +472,25 @@
         (if (second update) (next (first update)) (stop marked)))
       (finish marked))))
 
+(fn validation (export)
+  (contract (in (item $row)) (out (array u8 8192)) (require true) (ensure true))
+  (body (if (field item structured) (bytes 8192 "prove") (bytes 8192 "check"))))
+
 (fn reason (export)
-  (contract (in (base (view u8)) (old $row) (draft (view u8)) (item $row) (rename bool) (extracted bool))
+  (contract (in (base (view u8)) (old $row) (draft (view u8)) (item $row) (rename bool) (extracted bool) (exports bool))
     (out (array u8 8192)) (require true) (ensure true))
   (body
-    (if extracted (if (field item structured) (bytes 8192 "prove") (bytes 8192 "check"))
+    (if extracted (call validation item)
     (if (eq (field old end) (u32 0)) (bytes 8192 "new_definition")
     (if (not (eq (field old function) (field item function))) (bytes 8192 "definition_kind")
     (if (and rename (call same_definition base old draft item true)) (bytes 8192 "label")
     (if (not (field item function)) (bytes 8192 "record")
     (if (not (eq (field old exposed) (field item exposed))) (bytes 8192 "export")
-    (if (or (field item structured) (field old structured)) (bytes 8192 "product") (bytes 8192 "compare"))))))))))
+    (if (and exports (not (field item exposed))) (call validation item)
+    (if (or (field item structured) (field old structured)) (bytes 8192 "product") (bytes 8192 "compare")))))))))))
 
 (fn emit_change (export)
-  (contract (in (base (view u8)) (old $row) (draft (view u8)) (item $row) (mark u8) (called u8) (fd u32))
+  (contract (in (base (view u8)) (old $row) (draft (view u8)) (item $row) (mark u8) (called u8) (fd u32) (exports bool))
     (out bool) (require true) (ensure true))
   (body
     (let preserve (not (eq fd (u32 1)))
@@ -474,14 +498,15 @@
     (let extracted (and preserve
       (and (eq (field old end) (u32 0))
         (and (field item function) (and (not (field item exposed)) (eq called 1)))))
-    (let role (if extracted (bytes 8192 " extracted ") (if dependent (bytes 8192 " dependent ") (bytes 8192 " edited ")))
-    (let action (call reason base old draft item (and preserve (not dependent)) extracted)
+    (let role (if exports (if (field item exposed) (bytes 8192 " export ") (bytes 8192 " private "))
+                (if extracted (bytes 8192 " extracted ") (if dependent (bytes 8192 " dependent ") (bytes 8192 " edited "))))
+    (let action (call reason base old draft item (and preserve (not dependent)) extracted exports)
     (let dst (if (or dependent (call cli_eq action (bytes 8192 "label"))) fd (u32 1))
       (call cli_print dst (call cli_cat (call cli_cat (call heading draft item) role)
         (call cli_cat action (bytes 8192 "\n"))))))))))))
 
 (fn merge_changes (export)
-  (contract (in (base (view u8)) (old (pair (array $row 1025) u32)) (draft (view u8)) (rows (pair (array $row 1025) u32)) (marked (array u8 1025)) (called (array u8 1025)) (fd u32))
+  (contract (in (base (view u8)) (old (pair (array $row 1025) u32)) (draft (view u8)) (rows (pair (array $row 1025) u32)) (marked (array u8 1025)) (called (array u8 1025)) (fd u32) (exports bool))
     (out bool) (require true) (ensure true))
   (body
     (loop (pos (pair (u32 1) (u32 1))) (step (range (add (second old) (second rows))))
@@ -497,13 +522,13 @@
           (let mark (at marked (second pos))
           (let previous (if (eq cmp 1) a (call empty_row))
             (if (or (eq mark 0)
-                  (call emit_change base previous draft b mark (at called (second pos)) fd))
+                  (call emit_change base previous draft b mark (at called (second pos)) fd exports))
               (next (pair (if (eq cmp 1) (add (first pos) (u32 1)) (first pos)) (add (second pos) (u32 1))))
               (stop false)))))))))
       (finish true))))
 
 (fn impact (export)
-  (contract (in (base (view u8)) (draft (view u8)) (preserve bool))
+  (contract (in (base (view u8)) (draft (view u8)) (preserve bool) (exports bool))
     (out bool) (require true) (ensure true))
   (body
     (let old (call index_rows base)
@@ -512,12 +537,12 @@
       (and (and (gt (second old) (u32 0)) (gt count (u32 0)))
         (let graph (call edges draft (first rows) count true)
           (and (eq (at (first graph) 0) (u32 0))
-            (let changed (call changes base old draft rows)
+            (let changed (call changes base old draft rows exports)
             (let marked (call propagate changed count (first graph) (second graph))
             (let called (call has_caller (second graph) (at (first graph) count))
             (let fd (if preserve (call io_open (call io_cwd) (bytes 8192 "dependents") (u32 2)) (u32 1))
             (let ok (and (not (eq fd (u32 4294967295)))
-                      (call merge_changes base old draft rows marked called fd))
+                      (call merge_changes base old draft rows marked called fd exports))
               (and (or (not preserve) (call io_close fd)) ok))))))))))))))
 
 (fn dispatch (export)
@@ -528,8 +553,8 @@
       (let base (call read_source (bytes 8192 "base.canon"))
       (let draft (call read_source (bytes 8192 "draft.canon"))
         (if (call impact (view (first base) 0 (second base)) (view (first draft) 0 (second draft))
-              (call cli_eq arg (bytes 8192 "1"))) 0 2)))
-      (let selecting (call cli_eq mode (bytes 8192 "closure"))
+              (call cli_eq arg (bytes 8192 "1")) (call cli_eq arg (bytes 8192 "exports"))) 0 2)))
+      (let selecting (or (call cli_eq mode (bytes 8192 "closure")) (call cli_eq mode (bytes 8192 "structured")))
         (if (if selecting (eq (call io_argc) (u32 4))
               (and (call cli_eq mode (bytes 8192 "plan"))
                 (and (eq (call io_argc) (u32 3))

@@ -5,8 +5,8 @@
 -(let removed (sub (u32 420) (at positions 80))
 +(let removed (u32 348)
 1 emit_macho
--(let start (call compact_adapter template positions (sub (at offsets entry_row) removed) setup)
-+(let start (let blank (put (fill u32 18 (u32 0)) 16 (u32 3592356736)) (copy blank 0 (view template 60 16)))
+-(call compact_adapter template positions (sub (at offsets entry_row) removed) setup)
++(let blank (put (fill u32 105 (u32 0)) 16 (u32 3592356736)) (copy blank 0 (view template 60 16)))
 1 emit_macho
 -(finish walk)
 +(finish (pair (call live_image (first (second (first walk))) (u32 2) end_pc storage base limit capacity (sub (at offsets entry_row) removed) pages) (second walk)))

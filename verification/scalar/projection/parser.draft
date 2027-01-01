@@ -333,5 +333,5 @@
               (if (call tree_label fd node)
                 (next (call tree_next node))
                 (stop false)))
-            (finish (gt node end)))
+            (finish (or (gt node end) (call cli_print fd (bytes 8192 "!")))))
           (and (call io_close fd) ok))))))))

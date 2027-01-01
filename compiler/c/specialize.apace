@@ -5,7 +5,14 @@
     (in (input (array u8 1048576)) (pos u32) (n u32) (word (array u8 8)))
     (out bool)
     (require true)
-    (ensure true))
+    (ensure
+      (if (eq n (u32 0))
+        (eq result (le pos (len input)))
+        (or
+          (not result)
+          (and
+            (le n (len word))
+          (and (le pos (sub (len input) n)) (eq (at input pos) (at word 0))))))))
   (body
     (and
       (and (le n (u32 8)) (le pos (sub (len input) n)))
@@ -22,7 +29,14 @@
     (in (err @615e5f7948e83268082c35064a241e38))
     (out (pair (pair u8 (pair u32 u8)) (pair (array u8 1048576) u32)))
     (require true)
-    (ensure true))
+    (ensure
+      (and
+        (eq (first (first result)) 5)
+      (and
+        (eq (first (second (first result))) (field err loc))
+      (and
+        (eq (second (second (first result))) (field err code))
+        (eq (second (second result)) (u32 0)))))))
   (body
     (pair (pair 5 (pair (field err loc) (field err code))) (pair (fill u8 1048576 0) (u32 0)))))
 
@@ -43,74 +57,98 @@
       (kind u8)
       (root u32))
     (out (pair @615e5f7948e83268082c35064a241e38 u32))
-    (require true)
-    (ensure true))
+    (require (le count (u32 1024)))
+    (ensure
+      (let code (field (first result) code)
+        (and
+          (or (le code 1) (or (and (le 4 code) (le code 7)) (eq code 11)))
+          (or
+            (not (eq code 0))
+            (and
+              (gt (len ends) root)
+            (and
+              (eq (field (first result) loc) (at loc root))
+            (and (gt (at ends root) root) (gt (len kinds) (at ends root))))))))))
   (body
     (use problem_at @48a6770c70ca19429aea129897fbdc55)
     (use checked_number @2ab827e4a15543261ae46c4d2550bc8e)
     (use directive @b3ec14cc406503259171f9e3c884b583)
     (use find_binding @64ab759d76c7ffd49db8ec1783f8b090)
-    (let end (at ends root)
-      (loop
-        (state (pair (fill u32 258 (u32 0)) (u32 0)))
-        (visit (range (sub end root)))
-        (let i (sub (sub end visit) (u32 1))
-        (let k (at kinds i)
-        (let parent (at up i)
-        (let depth (second state)
-        (let pos (at loc i)
-        (let op (at kinds (add i (u32 1)))
-        (let skip
-          (and
-            (gt i root)
-            (or (eq i (add parent (u32 1))) (eq (at kinds (add parent (u32 1))) 3)))
-          (if skip
-            (next state)
-          (if (and (eq k 0) (and (le 35 op) (le op 37)))
-            (if (or (eq kind 16) (or (not (eq (at arity i) (u32 3))) (gt (u32 2) depth)))
-              (stop (pair (call problem_at 1 pos) (u32 0)))
-              (let slot (sub depth (u32 2))
-                (match
-                  (call checked_number kind op
-                    (at (first state) (add slot (u32 1)))
-                    (at (first state) slot))
-                  (none (stop (pair (call problem_at (if (eq kind 17) 5 11) pos) (u32 0))))
-                  ((some result_word)
-                    (next (pair (put (first state) slot result_word) (sub depth (u32 1))))))))
-          (if (gt depth (u32 256))
-            (stop (pair (call problem_at 1 pos) (u32 0)))
-          (if (eq k 0)
-            (if
-              (not
-                (and
-                  (eq op 3)
-                (and
-                  (eq (at arity i) (u32 2))
-                (and
-                  (eq (at kinds (add i (u32 2))) 3)
-                  (eq
-                    (call directive input (at loc (add i (u32 1))) (at val (add i (u32 1))))
-                    1)))))
-              (stop (pair (call problem_at 1 pos) (u32 0)))
-              (let ref (call find_binding input loc val table count (add i (u32 2)))
-              (let item (at table ref)
-                (if (eq ref (u32 0))
-                  (stop (pair (call problem_at 4 pos) (u32 0)))
-                (if (not (eq kind (field item kind)))
-                  (stop (pair (call problem_at 6 pos) (u32 0)))
-                (if (not (field item ready))
-                  (stop (pair (call problem_at 7 pos) (u32 0)))
-                  (next (pair (put (first state) depth (field item value)) (add depth (u32 1))))))))))
-          (if (if (eq kind 16) (not (or (eq k 22) (eq k 23))) (not (eq k 2)))
-            (stop (pair (call problem_at 6 pos) (u32 0)))
-          (if (and (eq kind 17) (gt (at val i) (u32 255)))
-            (stop (pair (call problem_at 5 pos) (u32 0)))
-            (let word (if (eq kind 16) (if (eq k 22) (u32 1) (u32 0)) (at val i))
-              (next (pair (put (first state) depth word) (add depth (u32 1))))))))))))))))))
-        (finish
-          (pair
-            (call problem_at (if (eq (second state) (u32 1)) 0 1) (at loc root))
-            (at (first state) 0)))))))
+    (if (le (len ends) root)
+      (pair (call problem_at 1 (u32 0)) (u32 0))
+      (let end (at ends root)
+        (if (or (le end root) (le (len kinds) end))
+          (pair (call problem_at 1 (at loc root)) (u32 0))
+          (loop
+            (state (pair (fill u32 258 (u32 0)) (u32 0)))
+            (visit (range (sub end root)))
+            (let i (sub (sub end visit) (u32 1))
+            (let k (at kinds i)
+            (let parent (at up i)
+            (let depth (second state)
+            (let pos (at loc i)
+            (let op (at kinds (add i (u32 1)))
+              (if (and (gt i root) (le i parent))
+                (stop (pair (call problem_at 1 pos) (u32 0)))
+                (let skip
+                  (and
+                    (gt i root)
+                    (or (eq i (add parent (u32 1))) (eq (at kinds (add parent (u32 1))) 3)))
+                  (if skip
+                    (next state)
+                  (if (and (eq k 0) (and (le 35 op) (le op 37)))
+                    (if
+                      (or (eq kind 16) (or (not (eq (at arity i) (u32 3))) (gt (u32 2) depth)))
+                      (stop (pair (call problem_at 1 pos) (u32 0)))
+                      (let slot (sub depth (u32 2))
+                        (match
+                          (call checked_number kind op
+                            (at (first state) (add slot (u32 1)))
+                            (at (first state) slot))
+                          (none
+                            (stop (pair (call problem_at (if (eq kind 17) 5 11) pos) (u32 0))))
+                          ((some result_word)
+                            (next
+                              (pair (put (first state) slot result_word) (sub depth (u32 1))))))))
+                  (if (gt depth (u32 256))
+                    (stop (pair (call problem_at 1 pos) (u32 0)))
+                  (if (eq k 0)
+                    (if
+                      (not
+                        (and
+                          (eq op 3)
+                        (and
+                          (eq (at arity i) (u32 2))
+                        (and
+                          (and (gt end (add i (u32 2))) (eq (at kinds (add i (u32 2))) 3))
+                          (eq
+                            (call directive input
+                              (at loc (add i (u32 1)))
+                              (at val (add i (u32 1))))
+                            1)))))
+                      (stop (pair (call problem_at 1 pos) (u32 0)))
+                      (let ref (call find_binding input loc val table count (add i (u32 2)))
+                      (let item (at table ref)
+                        (if (eq ref (u32 0))
+                          (stop (pair (call problem_at 4 pos) (u32 0)))
+                        (if (not (eq kind (field item kind)))
+                          (stop (pair (call problem_at 6 pos) (u32 0)))
+                        (if (not (field item ready))
+                          (stop (pair (call problem_at 7 pos) (u32 0)))
+                          (next
+                            (pair
+                              (put (first state) depth (field item value))
+                              (add depth (u32 1))))))))))
+                  (if (if (eq kind 16) (not (or (eq k 22) (eq k 23))) (not (eq k 2)))
+                    (stop (pair (call problem_at 6 pos) (u32 0)))
+                  (if (and (eq kind 17) (gt (at val i) (u32 255)))
+                    (stop (pair (call problem_at 5 pos) (u32 0)))
+                    (let word (if (eq kind 16) (if (eq k 22) (u32 1) (u32 0)) (at val i))
+                      (next (pair (put (first state) depth word) (add depth (u32 1)))))))))))))))))))
+            (finish
+              (pair
+                (call problem_at (if (eq (second state) (u32 1)) 0 1) (at loc root))
+                (at (first state) 0)))))))))
 
 (type @2245943fcb950f6a286b41e1d21bdc4b
   (label binding)
@@ -123,7 +161,20 @@
     (in (kind u8) (op u8) (x u32) (y u32))
     (out (option u32))
     (require true)
-    (ensure true))
+    (ensure
+      (let limit (if (eq kind 17) (u32 255) (u32 4294967295))
+        (match result
+          (none true)
+          ((some value)
+            (and
+              (and (le x limit) (le y limit))
+            (and
+              (le value limit)
+              (if (eq op 35)
+                (and (le x value) (eq (sub value x) y))
+              (if (eq op 36)
+                (and (le value x) (eq (sub x value) y))
+                (and (or (eq y (u32 0)) (le x (div limit y))) (eq value (mul x y))))))))))))
   (body
     (let maximum (if (eq kind 17) (u32 255) (u32 4294967295))
       (if (or (gt x maximum) (gt y maximum))
@@ -141,7 +192,14 @@
     (in (input (array u8 1048576)) (lexical (array u8 1048576)) (used u32))
     (out (pair (pair u8 (pair u32 u8)) (pair (array u8 1048576) u32)))
     (require (le used (u32 1048576)))
-    (ensure true))
+    (ensure
+      (and
+        (le (second (second result)) (len input))
+        (or
+          (gt (first (first result)) 0)
+          (and
+            (eq (first (second (first result))) (u32 0))
+            (eq (second (second (first result))) 0))))))
   (body
     (use directive @b3ec14cc406503259171f9e3c884b583)
     (use scan_source @1e2f9d0f6dbe61c20cd7b855594187e7)
@@ -204,7 +262,12 @@
     (in (node u32) (start u32) (end u32) (param u32) (size u32))
     (out @8178e213cab9be779b27d926d7054220)
     (require true)
-    (ensure true))
+    (ensure
+      (and
+        (and (eq (field result node) node) (eq (field result start) start))
+      (and
+        (eq (field result end) end)
+      (and (eq (field result param) param) (eq (field result size) size))))))
   (body
     (make @8178e213cab9be779b27d926d7054220
       (node node)
@@ -224,7 +287,7 @@
     (in (code u8) (pos u32))
     (out @615e5f7948e83268082c35064a241e38)
     (require true)
-    (ensure true))
+    (ensure (and (eq (field result code) code) (eq (field result loc) pos))))
   (body (make @615e5f7948e83268082c35064a241e38 (code code) (loc pos))))
 
 (fn @4e5832fd3df0b3b1ad6075938854e505
@@ -240,13 +303,39 @@
       (name u32)
       (part @8178e213cab9be779b27d926d7054220))
     (out @2245943fcb950f6a286b41e1d21bdc4b)
-    (require true)
-    (ensure true))
+    (require (le count (u32 1024)))
+    (ensure
+      (let param (field part param)
+        (if
+          (and
+            (and (eq name param) (gt name (u32 0)))
+          (and
+            (gt (len loc) name)
+            (let start (at loc name)
+              (and (le start (len input)) (le (at val name) (sub (len input) start))))))
+          (and
+            (and (eq (field result name) name) (eq (field result kind) 18))
+          (and (eq (field result value) (field part size)) (field result ready)))
+          (or
+            (or (gt count (u32 0)) (gt param (u32 0)))
+            (let absent (at table 0)
+              (and
+                (and
+                  (eq (field result name) (field absent name))
+                  (eq (field result kind) (field absent kind)))
+              (and
+                (eq (field result value) (field absent value))
+                (eq (field result ready) (field absent ready))))))))))
   (body
     (use same_word @507e1c79d98de0a1506b960b7c800e84)
     (use find_binding @64ab759d76c7ffd49db8ec1783f8b090)
     (let param (field part param)
-      (if (and (gt param (u32 0)) (call same_word input loc val name param))
+      (if
+        (and
+          (gt param (u32 0))
+        (and
+          (gt (len loc) param)
+        (and (gt (len loc) name) (call same_word input loc val name param))))
         (make @2245943fcb950f6a286b41e1d21bdc4b
           (name name)
           (kind 18)
@@ -266,18 +355,40 @@
       (b u32))
     (out bool)
     (require (and (gt (len loc) a) (gt (len loc) b)))
-    (ensure true))
+    (ensure
+      (let n (at val a)
+        (if (eq n (u32 0))
+          (eq result (eq (at val b) (u32 0)))
+          (let fits
+            (and
+              (eq n (at val b))
+            (and
+              (le n (len input))
+              (let last (sub (len input) n) (and (le (at loc a) last) (le (at loc b) last)))))
+            (if result fits (or (not fits) (not (eq (at loc a) (at loc b))))))))))
   (body
     (let n (at val a)
       (and
         (eq n (at val b))
-        (loop
-          (ok true)
-          (i (range n))
-          (if (eq (at input (add (at loc a) i)) (at input (add (at loc b) i)))
-            (next ok)
-            (stop false))
-          (finish ok))))))
+        (or
+          (eq n (u32 0))
+          (let left (at loc a)
+          (let right (at loc b)
+            (and
+              (le left (len input))
+            (and
+              (le right (len input))
+            (and
+              (le n (sub (len input) left))
+            (and
+              (le n (sub (len input) right))
+              (loop
+                (ok true)
+                (i (range n))
+                (if (eq (at input (add left i)) (at input (add right i)))
+                  (next ok)
+                  (stop false))
+                (finish ok)))))))))))))
 
 (fn @5812841c1ef7137de6bad748c577b689
   (label render_instances)
@@ -297,8 +408,16 @@
       (plan (array @8178e213cab9be779b27d926d7054220 4097))
       (parts u32))
     (out (pair @615e5f7948e83268082c35064a241e38 (pair (array u8 1048576) u32)))
-    (require true)
-    (ensure true))
+    (require (and (le count (u32 1024)) (le parts (len plan))))
+    (ensure
+      (let code (field (first result) code)
+        (if (eq code 0)
+          (and
+            (eq (field (first result) loc) (u32 0))
+            (le (second (second result)) (len input)))
+          (and
+            (eq (second (second result)) (u32 0))
+            (or (or (eq code 1) (eq code 4)) (or (eq code 6) (eq code 9))))))))
   (body
     (use point @a90fe1c7a57c3623271aedb2099fcd0d)
     (use problem_at @48a6770c70ca19429aea129897fbdc55)
@@ -341,6 +460,11 @@
                       (pair
                         (call point piece pos node (if (eq follow (second text)) zero follow))
                         (pair (first pending) (second pending)))))))
+              (if
+                (or
+                  (le (len input) pos)
+                (or (le (len loc) node) (gt (at up node) (u32 524422))))
+                (stop (pair (call problem_at 1 pos) (pair (first state) zero)))
                 (let token (eq pos (at loc node))
                 (let h (add node (u32 1))
                 (let parent (at kinds (add (at up node) (u32 1)))
@@ -349,6 +473,8 @@
                     (or (eq parent 10) (eq parent 88))
                   (or (eq parent 86) (and (eq parent 41) (le (at ordinal node) (u32 2)))))
                   (if
+                    (and
+                      (gt (len kinds) h)
                     (and token
                     (and
                       (not named)
@@ -356,9 +482,13 @@
                       (eq (at kinds node) 0)
                     (and
                       (eq (at kinds h) 3)
-                      (eq (call directive input (at loc h) (at val h)) 1)))))
+                      (eq (call directive input (at loc h) (at val h)) 1))))))
                     (let name (add node (u32 2))
-                      (if (not (and (eq (at arity node) (u32 2)) (eq (at kinds name) 3)))
+                      (if
+                        (not
+                          (and
+                            (gt (len kinds) name)
+                          (and (eq (at arity node) (u32 2)) (eq (at kinds name) 3))))
                         (stop (pair (call problem_at 1 pos) (pair (first state) zero)))
                         (let ref (call reference input loc val table count name part)
                         (let kind (field ref kind)
@@ -370,22 +500,29 @@
                             (stop (pair (call problem_at 4 pos) (pair (first state) zero)))
                           (if (and dimension (not (eq kind 18)))
                             (stop (pair (call problem_at 6 pos) (pair (first state) zero)))
-                            (let literal (call spelling kind (field ref value) dimension)
-                            (let resume_at (add (add (at loc name) (at val name)) (u32 1))
-                              (next
-                                (pair
-                                  (put (first state) size (at (first literal) 0))
-                                  (pair
-                                    (call point piece resume_at
-                                      (at ends node)
-                                      (if (eq (second literal) (u32 1)) zero (u32 1)))
-                                    (pair (if dimension 0 kind) (field ref value))))))))))))))
+                            (let offset (at loc name)
+                            (let width (at val name)
+                              (if
+                                (or (le (len input) offset) (le (sub (len input) offset) width))
+                                (stop (pair (call problem_at 1 pos) (pair (first state) zero)))
+                                (let literal_kind (if dimension 0 kind)
+                                (let literal
+                                  (call spelling literal_kind (field ref value) dimension)
+                                (let resume_at (add (add offset width) (u32 1))
+                                  (next
+                                    (pair
+                                      (put (first state) size (at (first literal) 0))
+                                      (pair
+                                        (call point piece resume_at
+                                          (at ends node)
+                                          (if (eq (second literal) (u32 1)) zero (u32 1)))
+                                        (pair literal_kind (field ref value))))))))))))))))))
                     (next
                       (pair
                         (put (first state) size (at input pos))
                         (pair
                           (call point piece (add pos (u32 1)) (if token h node) zero)
-                          (pair (first pending) (second pending))))))))))))))))))))))
+                          (pair (first pending) (second pending)))))))))))))))))))))))
         (finish (pair (call problem_at 9 zero) (pair (first state) zero))))))))
 
 (type @615e5f7948e83268082c35064a241e38 (label problem) (shape (record (code u8) (loc u32))))
@@ -410,9 +547,13 @@
       (missing (u32 0))
       (i (range count))
       (let slot (add i (u32 1))
-        (if (call same_word input loc val name (field (at table slot) name))
+      (let candidate (field (at table slot) name)
+        (if
+          (and
+            (gt (len loc) name)
+          (and (gt (len loc) candidate) (call same_word input loc val name candidate)))
           (stop slot)
-          (next missing)))
+          (next missing))))
       (finish missing))))
 
 (type @8178e213cab9be779b27d926d7054220
@@ -436,7 +577,11 @@
     (out
       (pair @615e5f7948e83268082c35064a241e38 (array @2245943fcb950f6a286b41e1d21bdc4b 1025)))
     (require (le count (u32 1024)))
-    (ensure true))
+    (ensure
+      (let code (field (first result) code)
+        (if (eq code 0)
+          (eq (field (first result) loc) (u32 0))
+          (or (eq code 1) (or (and (le 4 code) (le code 7)) (eq code 11)))))))
   (body
     (use problem_at @48a6770c70ca19429aea129897fbdc55)
     (use constant_value @1958886e0ca6399bbb929264d6503d9b)
@@ -480,7 +625,10 @@
     (in (part u32) (pos u32) (node u32) (extra u32))
     (out @44135f4f66800642aa78315ad584576e)
     (require true)
-    (ensure true))
+    (ensure
+      (and
+        (and (eq (field result part) part) (eq (field result pos) pos))
+      (and (eq (field result node) node) (eq (field result extra) extra)))))
   (body
     (make @44135f4f66800642aa78315ad584576e (part part) (pos pos) (node node) (extra extra))))
 
@@ -491,7 +639,10 @@
     (in (input (array u8 1048576)) (pos u32) (n u32))
     (out u8)
     (require true)
-    (ensure true))
+    (ensure
+      (or
+        (eq result 0)
+        (eq result (if (eq n (u32 5)) 1 (if (eq n (u32 8)) 2 (if (eq n (u32 2)) 3 0)))))))
   (body
     (use word_is @0f85b8f9198cb73ea1bf8696dcd3c62d)
     (if (eq n (u32 5))
@@ -530,7 +681,8 @@
       (pair @615e5f7948e83268082c35064a241e38
         (pair (array @2245943fcb950f6a286b41e1d21bdc4b 1025) (pair u32 u32))))
     (require (le nodes (u32 524422)))
-    (ensure true))
+    (ensure
+      (and (le (first (second (second result))) (u32 1024)) (le (field (first result) code) 3))))
   (body
     (use directive @b3ec14cc406503259171f9e3c884b583)
     (use problem_at @48a6770c70ca19429aea129897fbdc55)
@@ -548,50 +700,57 @@
         (let table (first state)
         (let count (first (second state))
         (let root (second (second state))
-        (let h (add root (u32 1))
-        (let tag
-          (if (and (gt nodes root) (eq (at kinds h) 3))
-            (call directive input (at loc h) (at val h))
-            0)
-        (let here (at loc root)
-          (if (or (gt root nodes) (not (or (eq tag 1) (eq tag 2))))
+          (if (gt root nodes)
             (stop (pair (call problem_at 0 (u32 0)) state))
-          (if (eq count (u32 1024))
-            (stop (pair (call problem_at 3 here) state))
-          (if (not (eq (at arity root) (if (eq tag 1) (u32 4) (u32 5))))
-            (stop (pair (call problem_at 1 here) state))
-            (let name (add root (u32 2))
-            (let param (add root (u32 3))
-            (let kind (at kinds param)
-            (let templ (eq tag 2)
-            (let shape (add root (u32 4))
-            (let body_node (at ends shape)
+            (let h (add root (u32 1))
+            (let tag
+              (if (and (gt nodes root) (eq (at kinds h) 3))
+                (call directive input (at loc h) (at val h))
+                0)
+            (let here (at loc root)
+              (if (not (or (eq tag 1) (eq tag 2)))
+                (stop (pair (call problem_at 0 (u32 0)) state))
+              (if (eq count (u32 1024))
+                (stop (pair (call problem_at 3 here) state))
               (if
                 (or
-                  (not (eq (at kinds name) 3))
-                  (if templ
-                    (not
-                      (and
-                        (eq kind 3)
-                      (and
-                        (eq (at kinds (add shape (u32 1))) 9)
-                      (and
-                        (eq (at kinds (add body_node (u32 1))) 14)
-                        (le (u32 2) (at arity body_node))))))
-                    (not (and (le 16 kind) (le kind 18)))))
+                  (gt (add root (u32 4)) nodes)
+                  (not (eq (at arity root) (if (eq tag 1) (u32 4) (u32 5)))))
                 (stop (pair (call problem_at 1 here) state))
-              (if (gt (call find_binding input loc val table count name) (u32 0))
-                (stop (pair (call problem_at 2 (at loc name)) state))
-                (let entry
-                  (make @2245943fcb950f6a286b41e1d21bdc4b
-                    (name name)
-                    (kind (if templ 0 kind))
-                    (value (if templ root shape))
-                    (ready templ))
-                  (next
-                    (pair
-                      (put (first state) (add count (u32 1)) entry)
-                      (pair (add count (u32 1)) (at ends root))))))))))))))))))))))
+                (let name (add root (u32 2))
+                (let param (add root (u32 3))
+                (let kind (at kinds param)
+                (let templ (eq tag 2)
+                (let shape (add root (u32 4))
+                (let body_node (at ends shape)
+                  (if
+                    (or
+                      (not (eq (at kinds name) 3))
+                      (if templ
+                        (not
+                          (and
+                            (eq kind 3)
+                          (and
+                            (eq (at kinds (add shape (u32 1))) 9)
+                          (and
+                            (and
+                              (gt nodes body_node)
+                              (eq (at kinds (add body_node (u32 1))) 14))
+                            (le (u32 2) (at arity body_node))))))
+                        (not (and (le 16 kind) (le kind 18)))))
+                    (stop (pair (call problem_at 1 here) state))
+                  (if (gt (call find_binding input loc val table count name) (u32 0))
+                    (stop (pair (call problem_at 2 (at loc name)) state))
+                    (let entry
+                      (make @2245943fcb950f6a286b41e1d21bdc4b
+                        (name name)
+                        (kind (if templ 0 kind))
+                        (value (if templ root shape))
+                        (ready templ))
+                      (next
+                        (pair
+                          (put (first state) (add count (u32 1)) entry)
+                          (pair (add count (u32 1)) (at ends root)))))))))))))))))))))))
         (finish (pair (call problem_at 3 (u32 0)) state))))))
 
 (fn @d41adb026296793a63b31d71355c7b68
@@ -645,17 +804,29 @@
       (end u32))
     (out bool)
     (require true)
-    (ensure true))
+    (ensure
+      (if (and (le begin end) (gt (len kinds) end))
+        (if (eq begin end)
+          result
+          (or
+            (not result)
+            (and (eq (at arity begin) (u32 3)) (eq (at kinds (add begin (u32 1))) 15))))
+        (not result))))
   (body
-    (loop
-      (node begin)
-      (j (range (sub end begin)))
-      (if (eq node end)
-        (stop true)
-      (if (and (eq (at arity node) (u32 3)) (eq (at kinds (add node (u32 1))) 15))
-        (next (at ends node))
-        (stop false)))
-      (finish (eq node end)))))
+    (and
+      (and (le begin end) (gt (len kinds) end))
+      (loop
+        (node begin)
+        (j (range (sub end begin)))
+        (if (eq node end)
+          (stop true)
+        (if
+          (and
+            (gt end node)
+          (and (eq (at arity node) (u32 3)) (eq (at kinds (add node (u32 1))) 15)))
+          (next (at ends node))
+          (stop false)))
+        (finish (eq node end))))))
 
 (fn @fe7470ad2184f700c59c06a6d50d3cdb
   (label plan_instances)
@@ -677,8 +848,10 @@
     (out
       (pair @615e5f7948e83268082c35064a241e38
         (pair (array @8178e213cab9be779b27d926d7054220 4097) u32)))
-    (require true)
-    (ensure true))
+    (require (and (le count (u32 1024)) (le nodes (u32 524422))))
+    (ensure
+      (let parts (second (second result))
+        (and (gt parts (u32 0)) (le parts (len (first (second result))))))))
   (body
     (use region_of_source @41e8112126ffe613744d53a92066a73b)
     (use problem_at @48a6770c70ca19429aea129897fbdc55)
@@ -698,102 +871,155 @@
           (if (gt root nodes)
             (let unused
               (loop
-                (zero (u32 0))
+                (ok (call problem_at 0 (u32 0)))
                 (i (range count))
                 (let slot (add i (u32 1))
                 (let entry (at table slot)
                   (if (and (eq (field entry kind) 0) (eq (at (second (second state)) slot) 0))
-                    (stop (at loc (field entry name)))
-                    (next zero))))
-                (finish zero))
-              (stop (pair (call problem_at (if (eq unused (u32 0)) 0 10) unused) (first state))))
+                    (stop
+                      (if (gt (len loc) (field entry name))
+                        (call problem_at 10 (at loc (field entry name)))
+                        (call problem_at 1 (u32 0))))
+                    (next ok))))
+                (finish ok))
+              (stop (pair unused (first state))))
             (let start (at loc root)
             (let after (at ends root)
-            (let end (if (gt after nodes) used (at loc after))
-            (let form_node
-              (if (and (eq (at kinds (add root (u32 1))) 6) (le (u32 4) (at arity root)))
-                (at ends
-                  (at ends
-                    (if (eq (at kinds (add root (u32 2))) 1)
-                      (add root (u32 3))
-                      (add root (u32 2)))))
-                (u32 0))
-            (let h (add form_node (u32 1))
-            (let instance
-              (and
-                (and (eq (at kinds form_node) 0) (and (gt form_node root) (gt after h)))
-              (and (eq (at kinds h) 3) (eq (call directive input (at loc h) (at val h)) 3)))
-              (if (eq tick (u32 1024))
-                (stop (pair (call problem_at 3 start) (first state)))
-              (if (not instance)
-                (next
-                  (pair
-                    (pair
-                      (put
-                        (first (first state))
-                        parts
-                        (call region_of_source root start end (u32 0) (u32 0)))
-                      (add parts (u32 1)))
-                    (pair after (second (second state)))))
-                (let name (add form_node (u32 2))
-                (let arg (add form_node (u32 3))
+              (if (or (le after root) (gt after (add nodes (u32 1))))
+                (stop (pair (call problem_at 1 start) (first state)))
+                (let end (if (gt after nodes) used (at loc after))
+                (let form_node
                   (if
-                    (not
+                    (and
+                      (le (add root (u32 3)) nodes)
+                    (and (eq (at kinds (add root (u32 1))) 6) (le (u32 4) (at arity root))))
+                    (let export_node
+                      (at ends
+                        (if (eq (at kinds (add root (u32 2))) 1)
+                          (add root (u32 3))
+                          (add root (u32 2))))
+                      (if (gt after export_node) (at ends export_node) (u32 0)))
+                    (u32 0))
+                  (if (gt form_node after)
+                    (stop (pair (call problem_at 1 start) (first state)))
+                    (let h (add form_node (u32 1))
+                    (let instance
                       (and
-                        (eq (at ends form_node) after)
-                      (and (le (u32 3) (at arity form_node)) (eq (at kinds name) 3))))
-                    (stop (pair (call problem_at 1 (at loc form_node)) (first state)))
-                    (let ref (call find_binding input loc val table count name)
-                    (let entry (at table ref)
-                      (if (or (eq ref (u32 0)) (not (eq (field entry kind) 0)))
-                        (stop (pair (call problem_at 8 (at loc name)) (first state)))
-                        (let length_arg
-                          (call constant_value input loc kinds val ends up arity
-                            table count 18 arg)
-                          (if (gt (field (first length_arg) code) 0)
-                            (stop (pair (first length_arg) (first state)))
-                            (let template_root (field entry value)
-                            (let param (add template_root (u32 3))
-                            (let size (second length_arg)
-                            (let shape (add template_root (u32 4))
-                            (let body_node (at ends shape)
-                            (let cutpoint (add (at loc body_node) (u32 5))
-                            (let aliases (at ends arg)
-                              (if (not (call uses_only kinds ends arity aliases after))
-                                (stop (pair (call problem_at 1 (at loc aliases)) (first state)))
-                                (let limit (sub end (u32 3))
-                                (let from
-                                  (if (eq aliases after) limit (sub (at loc aliases) (u32 1)))
-                                (let head_part
-                                  (call region_of_source root start
-                                    (at loc form_node)
-                                    (u32 0)
-                                    (u32 0))
-                                (let signature
-                                  (call region_of_source shape
-                                    (at loc shape)
-                                    cutpoint param size)
-                                (let bindings
-                                  (call region_of_source aliases from limit (u32 0) (u32 0))
-                                (let tail
-                                  (call region_of_source
-                                    (add body_node (u32 2))
-                                    cutpoint
-                                    (at loc (at ends template_root))
-                                    param size)
-                                  (next
-                                    (pair
-                                      (pair
-                                        (put
-                                          (put
-                                            (put
-                                              (put (first (first state)) parts head_part)
-                                              (add parts (u32 1))
-                                              signature)
-                                            (add parts (u32 2))
-                                            bindings)
-                                          (add parts (u32 3))
-                                          tail)
-                                        (add parts (u32 4)))
-                                      (pair after (put (second (second state)) ref 1)))))))))))))))))))))))))))))))))))))
+                        (and (gt form_node root) (and (gt after h) (eq (at kinds form_node) 0)))
+                      (and
+                        (eq (at kinds h) 3)
+                        (eq (call directive input (at loc h) (at val h)) 3)))
+                      (if (eq tick (u32 1024))
+                        (stop (pair (call problem_at 3 start) (first state)))
+                      (if (not instance)
+                        (next
+                          (pair
+                            (pair
+                              (put
+                                (first (first state))
+                                parts
+                                (call region_of_source root start end (u32 0) (u32 0)))
+                              (add parts (u32 1)))
+                            (pair after (second (second state)))))
+                        (let name (add form_node (u32 2))
+                        (let arg (add form_node (u32 3))
+                          (if
+                            (not
+                              (and
+                                (gt after arg)
+                              (and
+                                (eq (at ends form_node) after)
+                              (and (le (u32 3) (at arity form_node)) (eq (at kinds name) 3)))))
+                            (stop (pair (call problem_at 1 (at loc form_node)) (first state)))
+                            (let ref (call find_binding input loc val table count name)
+                            (let entry (at table ref)
+                              (if (or (eq ref (u32 0)) (not (eq (field entry kind) 0)))
+                                (stop (pair (call problem_at 8 (at loc name)) (first state)))
+                                (let length_arg
+                                  (call constant_value input loc kinds val ends
+                                    up arity table count 18 arg)
+                                  (if (gt (field (first length_arg) code) 0)
+                                    (stop (pair (first length_arg) (first state)))
+                                    (let template_root (field entry value)
+                                      (if
+                                        (or
+                                          (gt template_root nodes)
+                                          (gt (add template_root (u32 4)) nodes))
+                                        (stop (pair (call problem_at 1 start) (first state)))
+                                        (let param (add template_root (u32 3))
+                                        (let size (second length_arg)
+                                        (let shape (add template_root (u32 4))
+                                        (let body_node (at ends shape)
+                                          (if
+                                            (or
+                                              (le nodes body_node)
+                                            (or
+                                              (gt (at ends template_root) nodes)
+                                              (gt (at loc body_node) (sub (len input) (u32 5)))))
+                                            (stop
+                                              (pair (call problem_at 1 start) (first state)))
+                                            (let cutpoint (add (at loc body_node) (u32 5))
+                                            (let aliases (at ends arg)
+                                              (if (or (gt aliases after) (le aliases arg))
+                                                (stop
+                                                  (pair (call problem_at 1 start) (first state)))
+                                              (if
+                                                (not
+                                                  (call uses_only kinds ends arity
+                                                    aliases after))
+                                                (stop
+                                                  (pair
+                                                    (call problem_at 1 (at loc aliases))
+                                                    (first state)))
+                                              (if
+                                                (or
+                                                  (gt (u32 3) end)
+                                                  (and
+                                                    (gt after aliases)
+                                                    (eq (at loc aliases) (u32 0))))
+                                                (stop
+                                                  (pair (call problem_at 1 start) (first state)))
+                                                (let limit (sub end (u32 3))
+                                                (let from
+                                                  (if (eq aliases after)
+                                                    limit
+                                                    (sub (at loc aliases) (u32 1)))
+                                                (let head_part
+                                                  (call region_of_source root start
+                                                    (at loc form_node)
+                                                    (u32 0)
+                                                    (u32 0))
+                                                (let signature
+                                                  (call region_of_source shape
+                                                    (at loc shape)
+                                                    cutpoint param size)
+                                                (let bindings
+                                                  (call region_of_source aliases
+                                                    from limit
+                                                    (u32 0)
+                                                    (u32 0))
+                                                (let tail
+                                                  (call region_of_source
+                                                    (add body_node (u32 2))
+                                                    cutpoint
+                                                    (at loc (at ends template_root))
+                                                    param size)
+                                                  (next
+                                                    (pair
+                                                      (pair
+                                                        (put
+                                                          (put
+                                                            (put
+                                                            (put
+                                                            (first (first state))
+                                                            parts head_part)
+                                                            (add parts (u32 1))
+                                                            signature)
+                                                            (add parts (u32 2))
+                                                            bindings)
+                                                          (add parts (u32 3))
+                                                          tail)
+                                                        (add parts (u32 4)))
+                                                      (pair after
+                                                        (put (second (second state)) ref 1)))))))))))))))))))))))))))))))))))))))))))
         (finish (pair (call problem_at 3 (u32 0)) (first state)))))))

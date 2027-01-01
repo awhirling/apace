@@ -11,6 +11,15 @@
 -(stop (pair 2 (pair (at loc use_id) 0)))
 +(stop (pair (pair 2 (pair (at loc use_id) 0)) next_edge))
 1 check_cycles
+-(if (le (len roles) root) (stop (pair 2 (pair used 0)))
++(if (le (len roles) root) (stop (pair (pair 2 (pair used 0)) next_edge))
+1 check_cycles
+-(if (le (len roles) edge) (stop (pair 2 (pair used 0)))
++(if (le (len roles) edge) (stop (pair (pair 2 (pair used 0)) next_edge))
+2 check_cycles
+-(stop (pair 2 (pair used 0)))
++(stop (pair (pair 2 (pair used 0)) next_edge))
+1 check_cycles
 -(finish (pair 2 (pair used 0)))
 +(finish (pair (pair 2 (pair used 0)) (second (second (second graph)))))
 1 check_cycles
@@ -35,8 +44,8 @@
 -(gt limit max_words)
 +(gt limit (u32 134217728))
 1 allocate_slots
--(or (gt limit (u32 134217728))
-+(or (or (gt limit (u32 134217728)) (gt (second source_path) max_words))
+-(gt after_state max_words)
++(gt after_state (u32 134217728))
 1 allocate_slots
 -(gt dest max_words)
 +(gt dest (u32 134217728))
@@ -46,6 +55,9 @@
 1 allocate_slots
 -(pair (first (second (second slots))) (pair (first (second (second (second slots)))) i))
 +(pair (u32 0) (pair (u32 0) i))
+1 emit_program
+-(le high (u32 117440512))
++(le high (u32 134217728))
 1 emit_program
 -(in (used u32)
 +(in (order (array u32 524424)) (used u32)

@@ -1,5 +1,7 @@
 # Native test suites
 
+Run `.build/test .build/c2 inspect` from the repository root to build and run one suite from the current sources. The [launcher](launch.draft) starts a private build with the supplied C2. The [runner](run.draft) builds the selected groups from [bootstrap/commands](../bootstrap/commands), including commands invoked by other tests. Use the suite name in the first column for a command that belongs to one suite. For commands shared across suites, use `dev` and include them in the runner's build steps. The [freshness test](freshness.draft) in the tools suite changes a helper after building a passing test and checks that the new failure is reported without overwriting the old executable.
+
 Start a named draft with an Apace header and a `suite` function. The runner appends [support.draft](support.draft), [cli.draft](../apps/cli.draft) and the process library. The support code provides the `run` entry, creates a private workspace, sets `APACE_TASK_DIR` inside it and cleans up afterward. The working directory stays at the repository root. Command-line arguments are available from index 1.
 
 ```lisp

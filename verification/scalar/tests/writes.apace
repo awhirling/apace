@@ -1,0 +1,36 @@
+(fn @67654ff7b40badcd78e985c0ab75b768
+  (label writes_bounds)
+  (export run)
+  (contract
+    (in (raw (array u8 1)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use write_slot @da640000000000000000000000000006)
+    (let ok
+      (let words (fill u32 24 (u32 0))
+        (if (eq used (u32 0))
+          (and
+            (eq (second (call write_slot (pair words (u32 23)) (u32 16380))) (u32 24))
+          (and
+            (eq (second (call write_slot (pair words (u32 22)) (u32 16384))) (u32 24))
+          (and
+            (eq (second (call write_slot (pair words (u32 21)) (u32 65540))) (u32 24))
+          (and
+            (eq (second (call write_slot (pair words (u32 23)) (u32 2147483648))) (u32 24))
+          (and
+            (eq (second (call write_slot (pair words (u32 24)) (u32 4294967295))) (u32 24))
+            (eq
+              (at (first (call write_slot (pair words (u32 23)) (u32 4294967292))) 23)
+              (u32 705233895)))))))
+          (let rejected
+            (if (eq (at raw 0) 48)
+              (call write_slot (pair words (u32 24)) (u32 16380))
+            (if (eq (at raw 0) 49)
+              (call write_slot (pair words (u32 23)) (u32 16384))
+            (if (eq (at raw 0) 50)
+              (call write_slot (pair words (u32 22)) (u32 65540))
+              (call write_slot (pair words (u32 24)) (u32 2147483648)))))
+            false)))
+      (pair (if ok 0 1) (pair (fill u8 0 0) (u32 0))))))

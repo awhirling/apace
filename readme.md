@@ -53,7 +53,7 @@ c="$PWD/.build/c2"
 apps/author/apace-author check docs/fixtures/reverse.apace
 ```
 
-After editing development commands or tests, rerun `.build/setup` or rebuild one command by name, for example `.build/setup test-tools`. After editing the [application sources](apps/programs), rerun `.build/build-author "$c"`.
+The test runner builds the suites it runs. To refresh a development command you invoke directly, run `.build/setup` or rebuild it by name, for example `.build/setup test-tools`. Rebuild the [test launcher](tests/launch.draft) itself with `.build/setup test`. After editing the [application sources](apps/programs), rerun `.build/build-author "$c"` to update the local tools.
 
 ## Use Apace in another project
 
@@ -74,10 +74,11 @@ Keep [issued tasks](apps/author/readme.md#issue-a-task-and-check-a-proposal) pri
 
 ## Running the tests
 
-From the repository root, pass C2 to [the test runner](tests/run.draft). It builds a private copy of the tools and removes it afterward. The default suites cover authoring, inspection, APX, verification, examples and [compiler conformance](compiler/conformance/readme.md).
+From the repository root, pass C2 to [the test launcher](tests/launch.draft). It copies the current sources into a private directory, builds [the runner](tests/run.draft), tools and selected test commands there, then removes the directory. You can rerun a suite immediately after changing a test or one of its helpers. The default suites cover authoring, inspection, APX, verification, examples and [compiler conformance](compiler/conformance/readme.md).
 
 ```sh
 .build/test "$c"
+.build/test "$c" inspect
 .build/test "$c" process tools
 ```
 

@@ -5,7 +5,17 @@
     (in (src u32) (dst u32) (words u32))
     (out (pair (pair u8 u32) (pair u32 (pair u32 u32))))
     (require true)
-    (ensure true))
+    (ensure
+      (let op (first (first result))
+        (and
+          (eq op (if (or (eq src dst) (eq words (u32 0))) 0 13))
+        (and
+          (eq (second (second (second result))) (u32 0))
+          (or
+            (eq op 0)
+            (and
+              (eq (second (first result)) src)
+            (and (eq (first (second result)) dst) (eq (first (second (second result))) words)))))))))
   (body
     (if (or (eq src dst) (eq words (u32 0)))
       (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0))))

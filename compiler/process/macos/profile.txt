@@ -31,14 +31,17 @@
 1 hot_pages
 -469762048
 +536870912
+1 emit_macho
+-469762048
++536870912
 1 lower_rows
 -(le sa max_bytes)
 +(gt (u32 536870912) sa)
 1 emit_program
--(let placement (call relocate (first (second (first (second slotspass)))) (first (second (second (second slotspass)))) nodes roles defns defined (second (first (first (second slotspass)))) link ends) (let places (first placement)
+-(let placement (call relocate (first (second (first (second slotspass)))) (first (second (second (second slotspass)))) nodes roles defns defined (second (first (first (second slotspass)))) link ends) (if (gt (second placement) defined) (call failure (pair 4 (pair used 2))) (let places (first placement)
 +(let places (first (second (first (second slotspass))))
 1 emit_program
--) (call failure (first slotspass))
+-)) (call failure (first slotspass))
 + (call failure (first slotspass))
 1 allocate_slots
 -(let shared (if write_here (u32 0) (if (eq (at roles alias_node) 82) (at progress alias_node) (if (le (u32 1024) item_words) (call borrow_result i parent callers roles kinds link) (u32 0))))

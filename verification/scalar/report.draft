@@ -38,63 +38,6 @@
     (let zero (fill u8 8192 0)
       (copy zero 0 (view text start (sub end start))))))
 
-(fn is_literal (export)
-  (contract (in (row (view u8)))
-    (out bool) (require true) (ensure true))
-  (body
-    (let clue (bytes 22 " (ensure true)) (body ")
-      (loop (found false) (i (range (len row)))
-        (if (and (eq (at row i) 32) (call matches row i (view clue 0 (len clue))))
-          (stop true) (next found))
-        (finish false)))))
-
-(fn index_rows (export)
-  (contract (in (data (view u8)))
-    (out (pair (array u32 1024) u32)) (require true) (ensure true))
-  (body
-    (let bad (pair (fill u32 1024 (u32 0)) (u32 4294967295))
-      (loop (state (pair (pair (fill u32 1024 (u32 0)) (u32 0)) (u32 0))) (i (range (u32 1026)))
-        (let start (second state)
-        (let found (first state)
-          (if (eq start (len data)) (stop found)
-            (let end (call until data start 10)
-            (let size (sub end start)
-              (if (eq end (len data)) (stop bad)
-                (let row (view data start size)
-                (let literal
-                  (and (le (u32 37) size)
-                    (and (eq (at row 4) 64) (call is_literal row)))
-                  (if (and literal (eq (second found) (u32 1024))) (stop bad)
-                    (let updated
-                      (if literal
-                        (pair (put (first found) (second found) (add start (u32 4))) (add (second found) (u32 1)))
-                        found)
-                      (next (pair updated (add end (u32 1))))))))))))))
-        (finish bad)))))
-
-(fn load_index (export)
-  (contract (in (path (array u8 8192)))
-    (out (array u8 33792)) (require true) (ensure true))
-  (body
-    (let source (call read_program path)
-    (let data (view (first source) 0 (second source))
-    (let rows (call index_rows data)
-      (if (or (eq (len data) (u32 0)) (gt (second rows) (u32 1024)))
-        (fill u8 33792 255)
-        (loop (ids (fill u8 33792 0)) (i (range (second rows)))
-          (next (copy ids (mul i (u32 33)) (view data (at (first rows) i) 33)))
-          (finish ids))))))))
-
-(fn literal (export)
-  (contract (in (ids (array u8 33792)) (target (array u8 8192)))
-    (out bool) (require true) (ensure true))
-  (body
-    (loop (found false) (i (range (u32 1024)))
-      (let pos (mul i (u32 33))
-        (if (eq (at ids pos) 0) (stop false)
-          (if (call matches (view ids pos 33) (u32 0) (view target 0 33)) (stop true) (next found))))
-      (finish found))))
-
 (fn read_word (export)
   (contract (in (data (array u8 8192)) (start u32))
     (out u32) (require true) (ensure true))
@@ -540,15 +483,14 @@
       (if (not (call io_close fd)) 2
       (if (and (call is_helper item) (call passed (call inspect_answer words both false false))) 0
         (let use_draft (call cli_eq (field item side) (bytes 8192 "draft"))
-        (let base (call load_index (if use_draft (bytes 8192 "draft.canon") (bytes 8192 "base.canon")))
-        (let draft (if both (call load_index (bytes 8192 "draft.canon")) (fill u8 33792 0))
-          (if (or (eq (at base 0) 255) (eq (at draft 0) 255)) 2
-            (let value
-              (call inspect_answer words both
-                (call literal base (field item id)) (call literal draft (field item id)))
+        (let path (if use_draft (bytes 8192 "draft.canon") (bytes 8192 "base.canon"))
+        (let base (call source_guarantee path (field item id))
+        (let draft (if both (call source_guarantee (bytes 8192 "draft.canon") (field item id)) (pair true false))
+          (if (not (and (first base) (first draft))) 2
+            (let value (call inspect_answer words both (second base) (second draft))
               (if (call render item value (call cli_arg (u32 2)) (call enabled (u32 6)))
                 (if (call passed value) 0 1)
-                2)))))))))))))))
+                2))))))))))))))))
 
 (fn proof (export)
   (contract (in (id (array u8 8192)) (value $outcome))
@@ -623,8 +565,8 @@
   (contract (in
       (row (array u8 8192))
       (fd u32)
-      (left (array u8 33792))
-      (right (array u8 33792))
+      (left bool)
+      (right bool)
       (proofs bool)
       (both bool))
     (out bool) (require true) (ensure true))
@@ -639,12 +581,11 @@
         (let name (call slice row start n)
         (let item (make $subject (id id) (name name) (caller (bytes 8192 "")) (side (bytes 8192 "")))
         (let value
-          (call inspect_answer (call read_answer fd) both
-            (call literal left id) (call literal right id))
+          (call inspect_answer (call read_answer fd) both left right)
           (call print_result item value proofs))))))))))))
 
 (fn render_blocked (export)
-  (contract (in (row (array u8 8192)) (left (array u8 33792)) (right (array u8 33792)))
+  (contract (in (row (array u8 8192)) (flag bool))
     (out bool) (require true) (ensure true))
   (body
     (let n (call cli_len row)
@@ -664,20 +605,27 @@
                 (let name (call slice row begin end)
                 (let item (make $subject (id id) (name name) (caller caller) (side side))
                 (let words (call parse_proof text (add end (u32 1)))
-                (let flag (if draft (call literal right id) (call literal left id))
                 (let value (call inspect_answer words false flag false)
                   (and (not (call passed value))
-                    (call print_result item value false)))))))))))))))))))))
+                    (call print_result item value false))))))))))))))))))))
+
+(fn render_row (export)
+  (contract (in (line (array u8 8192)) (answers u32) (blocked bool) (proofs bool) (both bool))
+    (out bool) (require true) (ensure true))
+  (body
+    (if proofs (call render_key line answers false false true false)
+      (let* ((left (at line 0))
+             (right (at line 1))
+             (n (call cli_len line)))
+        (and (and (gt n (u32 3)) (eq (at line 2) 32))
+        (and (or (eq left 48) (eq left 49))
+        (and (or (eq right 48) (and both (and (not blocked) (eq right 49))))
+          (let row (call slice line (u32 3) n)
+            (if blocked (call render_blocked row (eq left 49))
+              (call render_key row answers (eq left 49) (eq right 49) false both))))))))))
 
 (fn render_all (export)
-  (contract (in
-      (keys u32)
-      (answers u32)
-      (left (array u8 33792))
-      (right (array u8 33792))
-      (blocked bool)
-      (proofs bool)
-      (both bool))
+  (contract (in (keys u32) (answers u32) (blocked bool) (proofs bool) (both bool))
     (out bool) (require true) (ensure true))
   (body
     (loop (pos (u32 0)) (i (range (u32 1025)))
@@ -685,8 +633,7 @@
       (let end (second row)
         (if (eq end pos) (stop (or blocked (call at_end answers)))
         (if (eq end (u32 4294967295)) (stop false)
-          (if (if blocked (call render_blocked (first row) left right)
-                          (call render_key (first row) answers left right proofs both))
+          (if (call render_row (first row) answers blocked proofs both)
             (next end) (stop false))))))
       (finish false))))
 
@@ -694,15 +641,12 @@
   (contract (in (blocked bool) (proofs bool))
     (out u8) (require true) (ensure true))
   (body
-    (let both (and (not proofs) (not (eq (at (call cli_arg (u32 3)) 0) 0)))
-    (let left (if proofs (fill u8 33792 0) (call load_index (bytes 8192 "base.canon")))
-    (let right (if both (call load_index (bytes 8192 "draft.canon")) (fill u8 33792 0))
-      (if (or (eq (at left 0) 255) (eq (at right 0) 255)) 2
-        (let keys (call open_file (if blocked (bytes 8192 "blocked") (call cli_arg (u32 6))))
-        (let answers (if blocked (u32 0) (call open_file (bytes 8192 "answers")))
-        (let ok (call render_all keys answers left right blocked proofs both)
-        (let closed (or blocked (call io_close answers))
-          (if (and (call io_close keys) (and closed ok)) 0 2)))))))))))
+    (let* ((both (and (not proofs) (not (eq (at (call cli_arg (u32 3)) 0) 0))))
+           (keys (call open_file (if blocked (bytes 8192 "blocked") (call cli_arg (u32 6)))))
+           (answers (if blocked (u32 0) (call open_file (bytes 8192 "answers"))))
+           (ok (call render_all keys answers blocked proofs both))
+           (closed (or blocked (call io_close answers))))
+      (if (and (call io_close keys) (and closed ok)) 0 2))))
 
 (fn run_report (export)
   (contract (in)

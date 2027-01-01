@@ -1,0 +1,121 @@
+(fn @cddb9e03c0479c8ab07baaebcd8cef60
+  (label guard_bounds)
+  (export run)
+  (contract
+    (in (data (array u8 1)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use conditional @09abe8fc0720e38cacce538d6e4c55b3)
+    (use same_word @507e1c79d98de0a1506b960b7c800e84)
+    (let words (fill u32 24 (u32 0))
+    (let full (len words)
+    (let one (pair words (u32 23))
+    (let two (pair words (u32 22))
+    (let slots (fill u32 524424 (u32 0))
+    (let src (put (fill u8 1048576 97) 1 98)
+    (let ok
+      (if (eq used (u32 0))
+        (let ahead (call conditional one (u32 0) (u32 1048664) (u32 1) true)
+        (let behind (call conditional one (u32 1048484) (u32 0) (u32 1) true)
+        (let far_jump (call conditional two (u32 16777124) (u32 16777216) (u32 1) false)
+          (and
+            (eq (second ahead) full)
+          (and
+            (eq (at (first ahead) 23) (u32 1417674721))
+          (and
+            (eq (at (first behind) 23) (u32 1417674753))
+          (and
+            (eq (second far_jump) full)
+          (and
+            (eq (at (first far_jump) 22) (u32 1409286208))
+          (and
+            (eq (at (first far_jump) 23) (u32 335544320))
+          (and
+            (eq
+              (second (call conditional one (u32 4294967203) (u32 4294967295) (u32 1) true))
+              full)
+          (and
+            (call same_word src
+              (put (put slots 0 (u32 0)) 1 (u32 1048575))
+              (put (put slots 0 (u32 1)) 1 (u32 1))
+              (u32 0)
+              (u32 1))
+          (and
+            (not
+              (call same_word src
+                (put (put slots 0 (u32 0)) 1 (u32 1))
+                (put (put slots 0 (u32 1)) 1 (u32 1))
+                (u32 0)
+                (u32 1)))
+          (and
+            (not
+              (call same_word src
+                (put (put slots 0 (u32 0)) 1 (u32 1048575))
+                (put (put slots 0 (u32 1)) 1 (u32 2))
+                (u32 0)
+                (u32 1)))
+          (and
+            (call same_word src
+              (put (put slots 0 (u32 4294967295)) 1 (u32 1048576))
+              (put (put slots 0 (u32 0)) 1 (u32 0))
+              (u32 0)
+              (u32 1))
+          (and
+            (not
+              (call same_word src
+                (put (put slots 0 (u32 1048576)) 1 (u32 0))
+                (put (put slots 0 (u32 1)) 1 (u32 1))
+                (u32 0)
+                (u32 1)))
+          (and
+            (not
+              (call same_word src
+                (put (put slots 0 (u32 0)) 1 (u32 1048576))
+                (put (put slots 0 (u32 1)) 1 (u32 1))
+                (u32 0)
+                (u32 1)))
+          (and
+            (not
+              (call same_word src
+                (put (put slots 0 (u32 1048575)) 1 (u32 0))
+                (put (put slots 0 (u32 2)) 1 (u32 2))
+                (u32 0)
+                (u32 1)))
+          (and
+            (not
+              (call same_word src
+                (put (put slots 0 (u32 0)) 1 (u32 1048575))
+                (put (put slots 0 (u32 2)) 1 (u32 2))
+                (u32 0)
+                (u32 1)))
+            (not
+              (call same_word src
+                (put (put slots 0 (u32 0)) 1 (u32 4294967295))
+                (put (put slots 0 (u32 1)) 1 (u32 1))
+                (u32 0)
+                (u32 1)))))))))))))))))))))
+        (let op (at data 0)
+        (let rejected
+          (if (eq op 48)
+            (eq (second (call conditional (pair words full) (u32 0) (u32 0) (u32 1) true)) full)
+          (if (eq op 49)
+            (eq (second (call conditional one (u32 0) (u32 1048665) (u32 1) true)) full)
+          (if (eq op 50)
+            (eq (second (call conditional one (u32 1048485) (u32 0) (u32 1) true)) full)
+          (if (eq op 51)
+            (eq (second (call conditional one (u32 4294967204) (u32 0) (u32 1) true)) full)
+          (if (eq op 52)
+            (eq (second (call conditional one (u32 0) (u32 100) (u32 1) false)) full)
+          (if (eq op 53)
+            (eq (second (call conditional two (u32 16777128) (u32 0) (u32 1) false)) full)
+          (if (eq op 54)
+            (eq (second (call conditional two (u32 0) (u32 16777220) (u32 1) false)) full)
+          (if (eq op 55)
+            (eq (second (call conditional two (u32 0) (u32 1) (u32 1) false)) full)
+          (if (eq op 56)
+            (call same_word src slots slots (len slots) (u32 0))
+            (call same_word src slots slots (u32 0) (u32 4294967295)))))))))))
+          false)))
+      (pair (if ok 0 1) (pair (fill u8 0 0) (u32 0))))))))))))

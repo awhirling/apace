@@ -1,0 +1,236 @@
+(fn iv_init (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body
+    (and (call io_resize (u32 6) (u32 0))
+    (and (call reserve (u32 6) (u32 4194304))
+         (call save (u32 260) (u32 4096))))))
+
+(fn iv_new (export)
+  (contract (in (kind u32) (count u32) (tag u32)) (out u32) (require true) (ensure true))
+  (body
+    (let* ((base (call mem (u32 260)))
+           (ok (if (eq kind (u32 4)) (gt tag (u32 0))
+                 (and (eq tag (u32 0))
+                   (if (eq kind (u32 5)) (eq count (u32 7))
+                     (and (or (eq kind (u32 2)) (eq kind (u32 3))) (eq count (u32 2))))))))
+      (if (and ok (and (le base (u32 4194301)) (le count (sub (u32 4194301) base))))
+        (if (and (call store_word (u32 6) base kind)
+            (and (call store_word (u32 6) (add base (u32 1)) count)
+            (and (call store_word (u32 6) (add base (u32 2)) tag)
+                 (call save (u32 260) (add (add base (u32 3)) count)))))
+          (add (u32 16777216) base)
+          (call fail (bytes 8192 "Cannot allocate symbolic value.")))
+        (call fail (bytes 8192 "Symbolic value limit or invalid shape."))))))
+
+(fn iv_base (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (and (le (u32 16781312) v) (gt (call mem (u32 260)) (sub v (u32 16777216))))
+      (sub v (u32 16777216))
+      (call fail (bytes 8192 "Invalid symbolic value.")))))
+
+(fn iv_kind (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (u32 16777216) v) (if (eq v (u32 0)) (u32 0) (u32 1))
+      (call load_word (u32 6) (call iv_base v)))))
+
+(fn iv_count (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (u32 16777216) v) (u32 0)
+      (call load_word (u32 6) (add (call iv_base v) (u32 1))))))
+
+(fn iv_tag (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (u32 16777216) v) (u32 0)
+      (call load_word (u32 6) (add (call iv_base v) (u32 2))))))
+
+(fn iv_set (export)
+  (contract (in (v u32) (index u32) (value u32)) (out bool) (require true) (ensure true))
+  (body
+    (if (gt (call iv_count v) index)
+      (call store_word (u32 6) (add (add (call iv_base v) (u32 3)) index) value)
+      (let err (call fail (bytes 8192 "Invalid symbolic field.")) false))))
+
+(fn iv_get (export)
+  (contract (in (v u32) (index u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (gt (call iv_count v) index)
+      (call load_word (u32 6) (add (add (call iv_base v) (u32 3)) index))
+      (call fail (bytes 8192 "Missing symbolic field.")))))
+
+(fn iv_field (export)
+  (contract (in (v u32) (name (array u8 8192))) (out u32) (require true) (ensure true))
+  (body
+    (let i (if (eq (call iv_kind v) (u32 4))
+              (call field_index (call atom (call iv_tag v)) name) (u32 0))
+      (if (eq i (u32 0)) (call fail (bytes 8192 "Unknown record field."))
+        (call iv_get v (sub i (u32 1)))))))
+
+(fn iv_pair (export)
+  (contract (in (left u32) (right u32)) (out u32) (require true) (ensure true))
+  (body
+    (let pair_id (call iv_new (u32 2) (u32 2) (u32 0))
+      (if (and (and (gt left (u32 0)) (gt right (u32 0)))
+               (and (call iv_set pair_id (u32 0) left) (call iv_set pair_id (u32 1) right)))
+        pair_id (call fail (bytes 8192 "Incomplete symbolic pair."))))))
+
+(fn iv_option (export)
+  (contract (in (present u32) (payload u32)) (out u32) (require true) (ensure true))
+  (body
+    (let opt (call iv_new (u32 3) (u32 2) (u32 0))
+      (if (and (or (gt payload (u32 0)) (eq (call bv_lit present) (u32 0)))
+               (and (call iv_set opt (u32 0) present) (call iv_set opt (u32 1) payload)))
+        opt (call fail (bytes 8192 "Incomplete symbolic option."))))))
+
+(fn iv_array (export)
+  (contract
+    (in (length u32) (prototype u32) (ceiling u32) (mode u32) (x u32) (y u32) (z u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let a (call iv_new (u32 5) (u32 7) (u32 0))
+      (if (and (call iv_set a (u32 0) length)
+          (and (call iv_set a (u32 1) prototype)
+          (and (call iv_set a (u32 2) ceiling)
+          (and (call iv_set a (u32 3) mode)
+          (and (call iv_set a (u32 4) x)
+          (and (call iv_set a (u32 5) y)
+               (call iv_set a (u32 6) z)))))))
+        a (call fail (bytes 8192 "Incomplete symbolic array."))))))
+
+(fn iv_bound (export)
+  (contract (in (upper bool) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let* ((width (call bv_same a b))
+           (limit (if (eq width (u32 1)) (u32 1)
+                    (if (eq width (u32 8)) (u32 255) (u32 4294967295)))))
+      (if (or (eq a b) (and (le width (u32 32))
+            (and (call bv_known a) (eq (call bv_number a) limit))))
+        (if upper a b)
+      (if (and (le width (u32 32))
+            (and (call bv_known b) (eq (call bv_number b) limit)))
+        (if upper b a)
+        (let ordered (call bv_le a b)
+          (if upper (call bv_mux ordered b a) (call bv_mux ordered a b))))))))
+
+(fn iv_scalar (export)
+  (contract (in (op u32) (guard u32) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (eq op (u32 0)) (call bv_mux guard a b)
+    (if (eq op (u32 1)) (call bv_not (call bv_const (call bv_size a) (u32 0)))
+    (if (le op (u32 3)) (call bv_fresh (call bv_size a))
+      (call iv_bound (eq op (u32 4)) a b))))))
+
+(fn iv_frame (export)
+  (contract
+    (in (row u32) (op u32) (a u32) (b u32) (dest u32) (next_field u32) (end u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (and (call store_word (u32 6) row op)
+    (and (call store_word (u32 6) (add row (u32 1)) a)
+    (and (call store_word (u32 6) (add row (u32 2)) b)
+    (and (call store_word (u32 6) (add row (u32 3)) dest)
+    (and (call store_word (u32 6) (add row (u32 4)) next_field)
+         (call store_word (u32 6) (add row (u32 5)) end))))))))
+
+(fn iv_compatible (export)
+  (contract (in (kind u32) (a u32) (b u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (eq kind (call iv_kind b))
+      (and (eq (call iv_count a) (call iv_count b))
+        (if (eq kind (u32 4))
+          (or (eq (call iv_tag a) (call iv_tag b))
+              (call cli_eq (call atom (call iv_tag a)) (call atom (call iv_tag b))))
+          (or (not (eq kind (u32 5))) (eq (call iv_get a (u32 0)) (call iv_get b (u32 0)))))))))
+
+(fn iv_push (export)
+  (contract (in (row u32) (op u32) (guard u32) (a u32) (b u32))
+    (out bool) (require true) (ensure true))
+  (body
+    (let* ((kind (call iv_kind a))
+           (mux (eq op (u32 0)))
+           (binary (or mux (gt op (u32 3)))))
+      (if (or (gt row (u32 4088)) (or (eq kind (u32 0))
+              (and binary (not (call iv_compatible kind a b)))))
+        false
+      (if (and binary (or (eq a b) (and mux (le guard (u32 1)))))
+        (call iv_frame row op a b (if (and mux (eq guard (u32 0))) b a) (u32 0) (u32 0))
+      (if (eq kind (u32 1))
+        (call iv_frame row op a b (call iv_scalar op guard a b) (u32 0) (u32 0))
+      (if (eq kind (u32 5))
+        (if (and (not mux) (or (eq op (u32 1)) (gt op (u32 3)))) false
+          (let* ((length (call iv_get a (u32 0)))
+                 (prototype (call iv_get a (u32 1)))
+                 (arr (if mux
+                     (call iv_array length prototype (u32 0) (u32 3) guard a b)
+                     (call iv_array length prototype (u32 0) (u32 0) (u32 0) (u32 0) (u32 0))))
+                 (ceiling_op (if mux op (if (eq op (u32 3)) (u32 2) (u32 1)))))
+            (call iv_frame row ceiling_op a b arr (u32 2) (u32 3))))
+        (if (and (eq kind (u32 3)) (or (eq op (u32 1)) (gt op (u32 3)))) false
+          (let n (call iv_count a)
+            (call iv_frame row op a b (call iv_new kind n (call iv_tag a)) (u32 0) n))))))))))
+
+(fn iv_descend (export)
+  (contract
+    (in (row u32) (guard u32) (dest u32) (index u32))
+    (out u32) (require true) (ensure true))
+  (body
+    (let* ((op (call load_word (u32 6) row))
+           (a (call iv_get (call load_word (u32 6) (add row (u32 1))) index))
+           (other (call load_word (u32 6) (add row (u32 2))))
+           (b (if (eq other (u32 0)) (u32 0) (call iv_get other index)))
+           (missing (and (and (eq op (u32 0)) (eq (call iv_kind dest) (u32 3)))
+                         (and (eq index (u32 1)) (or (eq a (u32 0)) (eq b (u32 0))))))
+           (child_row (add row (u32 8))))
+      (if (not (call store_word (u32 6) (add row (u32 4)) (add index (u32 1)))) (u32 0)
+        (if missing
+          (if (call iv_set dest index (if (eq a (u32 0)) b a)) row (u32 0))
+          (if (call iv_push child_row op guard a b) child_row (u32 0)))))))
+
+(fn iv_transform (export)
+  (contract (in (op u32) (guard u32) (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (and (eq (call iv_kind a) (u32 1))
+             (if (or (eq op (u32 0)) (gt op (u32 3))) (eq (call iv_kind b) (u32 1)) true))
+      (call iv_scalar op guard a b)
+    (if (not (call iv_push (u32 8) op guard a b))
+      (call fail (bytes 8192 "Invalid symbolic operation."))
+      (loop (row (u32 8)) (i (range (u32 1048576)))
+        (let* ((dest (call load_word (u32 6) (add row (u32 3))))
+               (index (call load_word (u32 6) (add row (u32 4))))
+               (end (call load_word (u32 6) (add row (u32 5)))))
+          (if (or (call failed) (eq dest (u32 0)))
+            (stop (call fail (bytes 8192 "Incomplete symbolic value.")))
+          (if (gt end index)
+            (let down (call iv_descend row guard dest index)
+              (if (eq down (u32 0)) (stop (call fail (bytes 8192 "Unsupported symbolic shape.")))
+                (next down)))
+          (if (eq row (u32 8)) (stop dest)
+            (let* ((parent (sub row (u32 8)))
+                   (out_id (call load_word (u32 6) (add parent (u32 3))))
+                   (after (call load_word (u32 6) (add parent (u32 4)))))
+              (if (and (gt after (u32 0)) (call iv_set out_id (sub after (u32 1)) dest))
+                (next parent) (stop (call fail (bytes 8192 "Missing parent value.")))))))))
+        (finish (call fail (bytes 8192 "Symbolic traversal limit."))))))))
+
+(fn iv_mux (export)
+  (contract (in (guard u32) (yes u32) (no u32)) (out u32) (require true) (ensure true))
+  (body (call iv_transform (u32 0) guard yes no)))
+
+(fn iv_full (export)
+  (contract (in (v u32)) (out u32) (require true) (ensure true))
+  (body (call iv_transform (u32 1) (u32 0) v (u32 0))))
+
+(fn iv_like (export)
+  (contract (in (v u32) (bounded bool)) (out u32) (require true) (ensure true))
+  (body (call iv_transform (if bounded (u32 3) (u32 2)) (u32 0) v (u32 0))))
+
+(fn iv_max (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call iv_transform (u32 4) (u32 0) a b)))
+
+(fn iv_min (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body (call iv_transform (u32 5) (u32 0) a b)))

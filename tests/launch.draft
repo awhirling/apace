@@ -1,0 +1,89 @@
+(apace 0)
+
+(fn copy_sources (export)
+  (contract
+    (in (work (array u8 8192)) (tree (array u8 8192)))
+    (out bool) (require true) (ensure true))
+  (body
+    (let archive (call cli_join work (bytes 8192 "sources.tar"))
+    (let create (pair (bytes 8192 "/usr/bin/tar\x00--exclude=.build\x00--exclude=__pycache__\x00--exclude=.apace.*\x00-cf\x00-\x00apps\x00bootstrap\x00compiler\x00docs\x00stdlib\x00tests\x00verification\x00license.md\x00readme.md\x00AGENTS.md") (u32 16))
+    (let extract (call cli_add (pair (bytes 8192 "/usr/bin/tar\x00-xf\x00-\x00-C") (u32 4)) tree)
+      (and (call io_mkdir (call io_cwd) tree (u32 448))
+      (and (call build_run create (bytes 8192 "/dev/null") archive)
+      (and (call build_run extract archive (bytes 8192 "-"))
+           (call io_unlink (call io_cwd) archive false)))))))))
+
+(fn test_tree (export)
+  (contract
+    (in (work (array u8 8192)) (compiler (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let tree (call cli_join work (bytes 8192 "src"))
+    (let cc (pair (bytes 8192 "cc\x00-O2\x00-o\x00.build/start\x00bootstrap/start.c") (u32 5))
+    (let setup (pair (bytes 8192 ".build/setup\x00test-suites") (u32 2))
+    (let runner (call cli_add (call cli_cmd (bytes 8192 ".build/test-suites")) compiler)
+    (let argc (call io_argc)
+    (let args
+      (loop (cmd runner) (i (range (if (gt argc (u32 2)) (sub argc (u32 2)) (u32 0))))
+        (next (call cli_add cmd (call cli_arg (add i (u32 2)))))
+        (finish cmd))
+    (let ready
+      (and (call io_setenv (bytes 8192 "LC_ALL") (bytes 8192 "C"))
+      (and (call io_setenv (bytes 8192 "COPYFILE_DISABLE") (bytes 8192 "1"))
+      (and (call io_setenv (bytes 8192 "TAR_OPTIONS") (bytes 8192 ""))
+      (and (call io_setenv (bytes 8192 "TMPDIR") work)
+      (and (call io_setenv (bytes 8192 "APACE_AUTHOR_BUILD") (call cli_join work (bytes 8192 "tools")))
+      (and (call io_setenv (bytes 8192 "APACE_TASK_DIR") (call cli_join work (bytes 8192 "tasks")))
+      (and (call copy_sources work tree)
+      (and (call io_chdir tree)
+      (and (call io_mkdir (call io_cwd) (bytes 8192 ".build") (u32 448))
+      (and (call build_invoke cc)
+      (and (call build_invoke (call cli_add (call cli_cmd (bytes 8192 ".build/start")) compiler))
+           (call build_invoke setup))))))))))))
+      (if (not ready) 1
+      (if (eq (second args) (u32 0)) 2
+        (let dash (bytes 8192 "-")
+        (let status (call cli_run args (bytes 8192 "/dev/null") dash dash)
+          (if (le status (u32 2)) (convert u8 status) 1))))))))))))))
+
+(fn usage (export)
+  (contract (in (help bool)) (out u8) (require true) (ensure true))
+  (body
+    (let printed (call cli_print (if help (u32 1) (u32 2))
+      (bytes 8192 "Usage: .build/test COMPILER_C [author|inspect|apx|verification|examples|conformance|process|tools] ...\n"))
+      (if help 0 2))))
+
+(fn test_main (export)
+  (contract
+    (in (root (array u8 8192)) (path (array u8 8192)))
+    (out u8) (require true) (ensure true))
+  (body
+    (let compiler (if (eq (at path 0) 47) path (call cli_join root path))
+    (let work (call cli_temp (bytes 8192 ""))
+      (if (eq (at work 0) 0)
+        (let shown (call build_error (bytes 8192 "Could not create a private test directory.")) 1)
+        (let status (call test_tree work compiler)
+        (let back (call io_chdir root)
+        (let clean (call build_invoke (call cli_add (pair (bytes 8192 "/bin/rm\x00-rf") (u32 2)) work))
+          (if (not (and back clean)) 1
+          (if (eq status 2) (call usage false)
+          (if (eq status 1) 1
+            (let shown (call cli_print (u32 1) (bytes 8192 "All requested suites passed.\n")) 0))))))))))))
+
+(fn main (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let path (call cli_arg (u32 1))
+    (let root (call io_getcwd)
+      (if (or (call cli_eq path (bytes 8192 "--help")) (call cli_eq path (bytes 8192 "-h")))
+        (call usage true)
+        (if (and (and (gt (call cli_len path) (u32 0)) (le (second root) (u32 8170)))
+                 (le (add (second root) (call cli_len path)) (u32 8170)))
+          (call test_main (first root) path)
+          (call usage false)))))))
+
+(fn entry (export run)
+  (contract
+    (in (input (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body (pair (call main) (pair input (u32 0)))))

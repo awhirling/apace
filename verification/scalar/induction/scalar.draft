@@ -1,0 +1,119 @@
+(fn iv_scalar_init (export)
+  (contract (in) (out bool) (require true) (ensure true))
+  (body (call save (u32 800) (u32 0))))
+
+(fn iv_numeric (export)
+  (contract (in (width u32)) (out bool) (require true) (ensure true))
+  (body (or (eq width (u32 8)) (eq width (u32 32)))))
+
+(fn iv_same_bits (export)
+  (contract (in (a u32) (b u32)) (out bool) (require true) (ensure true))
+  (body
+    (or (eq a b)
+      (let width (call bv_size a)
+        (and (eq width (call bv_size b))
+          (loop (matching true) (i (range width))
+            (if (eq (call bv_bit a i) (call bv_bit b i)) (next matching) (stop false))
+            (finish matching)))))))
+
+(fn iv_quotient (export)
+  (contract (in (a u32) (b u32)) (out u32) (require true) (ensure true))
+  (body
+    (let q (call bv_div a b)
+      (if (call bv_known b) q
+        (let* ((n (call mem (u32 800)))
+               (pos (add (u32 50000) (shl (band n (u32 31)) 1))))
+          (if (and (call save pos b)
+               (and (call save (add pos (u32 1)) q) (call save (u32 800) (add n (u32 1)))))
+            q (call fail (bytes 8192 "Cannot save quotient."))))))))
+
+(fn iv_quotient_bound (export)
+  (contract (in (a u32) (b u32) (quotient u32)) (out u32) (require true) (ensure true))
+  (body
+    (let zero (call bv_const (call bv_size b) (u32 0))
+      (call aig_or (call bv_eq b zero) (call bv_le a quotient)))))
+
+(fn iv_product_safe (export)
+  (contract (in (a u32) (b u32) (guard u32)) (out u32) (require true) (ensure true))
+  (body
+    (let* ((n (call mem (u32 800)))
+           (size (if (le n (u32 32)) n (u32 32)))
+           (bound
+             (loop (covered (u32 0)) (i (range size))
+               (let* ((pos (add (u32 50000) (shl i 1)))
+                      (divisor (call mem pos))
+                      (q (call mem (add pos (u32 1))))
+                      (sufficient
+                        (if (call iv_same_bits b divisor) (call iv_quotient_bound a b q)
+                        (if (call iv_same_bits a divisor) (call iv_quotient_bound b a q)
+                          (u32 0)))))
+                 (next (call aig_or covered sufficient)))
+               (finish covered))))
+      (if (eq (call aig_and guard (call aig_not bound)) (u32 0)) bound
+        (call aig_or bound (call bv_product_safe a b))))))
+
+(fn iv_checked_value (export)
+  (contract (in (guard u32) (safe u32) (value u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call iv_check guard safe) value
+      (call fail (bytes 8192 "Cannot record scalar obligation.")))))
+
+(fn iv_convert (export)
+  (contract (in (target_node u32) (a u32) (guard u32)) (out u32) (require true) (ensure true))
+  (body
+    (let* ((name (call atom target_node))
+           (width (call bv_size a)))
+      (if (not (call iv_numeric width)) (call fail (bytes 8192 "Expected a numeric operand."))
+      (if (call cli_eq name (bytes 8192 "u32")) (call bv_resize a (u32 32))
+      (if (call cli_eq name (bytes 8192 "u8"))
+        (call iv_checked_value guard (call bv_le a (call bv_const width (u32 255))) (call bv_resize a (u32 8)))
+        (call fail (bytes 8192 "Unsupported conversion."))))))))
+
+(fn iv_unsigned_binary (export)
+  (contract (in (op (array u8 8192)) (a u32) (b u32) (guard u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (call cli_eq op (bytes 8192 "le")) (call bv_bool (call bv_le a b))
+    (if (call cli_eq op (bytes 8192 "gt")) (call bv_bool (call aig_not (call bv_le a b)))
+    (if (call cli_eq op (bytes 8192 "band")) (call bv_and a b)
+    (if (call cli_eq op (bytes 8192 "bor")) (call bv_or a b)
+    (if (call cli_eq op (bytes 8192 "bxor")) (call bv_xor a b)
+    (if (call cli_eq op (bytes 8192 "add"))
+      (call iv_checked_value guard (call bv_le a (call bv_not b)) (call bv_add a b))
+    (if (call cli_eq op (bytes 8192 "sub"))
+      (call iv_checked_value guard (call bv_le b a) (call bv_sub a b))
+    (if (call cli_eq op (bytes 8192 "mul"))
+      (call iv_checked_value guard (call iv_product_safe a b guard) (call bv_mul a b))
+    (let quotient (call cli_eq op (bytes 8192 "div"))
+      (if (or quotient (call cli_eq op (bytes 8192 "rem")))
+        (let nonzero (call aig_not (call bv_eq b (call bv_const (call bv_size b) (u32 0))))
+          (call iv_checked_value guard nonzero
+            (if quotient (call iv_quotient a b)
+              (call iv_remainder a b (call aig_and guard nonzero)))))
+        (call fail (bytes 8192 "Unsupported scalar operation."))))))))))))))
+
+(fn iv_binary (export)
+  (contract (in (op (array u8 8192)) (a u32) (b u32) (guard u32)) (out u32) (require true) (ensure true))
+  (body
+    (let* ((left (call bv_size a))
+           (right (call bv_size b)))
+      (if (and (call cli_eq op (bytes 8192 "eq")) (eq left right))
+        (call bv_bool (call bv_eq a b))
+      (if (not (and (call iv_numeric left) (call iv_numeric right)))
+        (call fail (bytes 8192 "Expected numeric operands."))
+        (let shift_left (call cli_eq op (bytes 8192 "shl"))
+          (if (or shift_left (call cli_eq op (bytes 8192 "shr")))
+            (call iv_checked_value guard
+              (call bv_le b (call bv_const right (sub left (u32 1))))
+              (if shift_left (call bv_shl a b) (call bv_shr a b)))
+          (if (eq left right) (call iv_unsigned_binary op a b guard)
+            (call fail (bytes 8192 "Operand widths disagree."))))))))))
+
+(fn iv_remainder (export)
+  (contract (in (a u32) (b u32) (guard u32)) (out u32) (require true) (ensure true))
+  (body
+    (if (or (call bv_known b) (eq (call mem (u32 305)) (u32 0)))
+      (call bv_rem a b)
+      (let value (call bv_fresh (call bv_size a))
+      (let valid (call aig_and (call bv_le value a) (call aig_not (call bv_le b value)))
+        (if (call ia_assume (call aig_or (call aig_not guard) valid))
+          value (call fail (bytes 8192 "Cannot bound remainder."))))))))

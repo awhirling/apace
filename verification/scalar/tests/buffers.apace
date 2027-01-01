@@ -1,0 +1,605 @@
+(apace 0)
+
+(fn @06d0e9895c3510fee4a3ef089a61d585
+  (label finish_outside)
+  (export)
+  (contract
+    (in (data (array u8 4096)))
+    (out (pair (array u8 4096) u32))
+    (require true)
+    (ensure (le (second result) (u32 16))))
+  (body
+    (loop
+      (s data)
+      (i (range (u32 16)))
+      (if (eq (at data i) 42) (stop (pair s i)) (next s))
+      (finish (pair s (u32 17))))))
+
+(fn @081752c4770050cf53a8df6219d54dd5
+  (label first_fault)
+  (export)
+  (contract (in (n u32)) (out (pair u32 u32)) (require true) (ensure true))
+  (body (loop (s (pair n n)) (i (range n)) (next (pair (div n i) i)) (finish s))))
+
+(fn @0b61667f6b05771623ed40961185d114
+  (label strided_copy)
+  (export)
+  (contract
+    (in (data (array u8 4096)) (count u32))
+    (out (pair (array u8 32) u8))
+    (require (le count (u32 32)))
+    (ensure true))
+  (body
+    (loop
+      (s (pair (fill u8 32 0) 0))
+      (i (range count))
+      (let v (at data (mul i (u32 2))) (next (pair (put (first s) i v) (bxor (second s) v))))
+      (finish s))))
+
+(fn @1599531788165ed3e1f8532dcf2e486d
+  (label faulty_finish)
+  (export)
+  (contract (in (data (array u8 4096))) (out bool) (require true) (ensure true))
+  (body
+    (loop
+      (ok true)
+      (i (range (len data)))
+      (if (eq (at data i) 0) (next true) (stop false))
+      (finish (eq (div 1 0) 0)))))
+
+(fn @16f02ef3f6046c393b67fd3f3b7576eb
+  (label main)
+  (export run)
+  (contract
+    (in (data (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32)))
+    (require true)
+    (ensure true))
+  (body (pair 0 (pair data (u32 0)))))
+
+(fn @225234d021bea88e0f7bc7a2bb76805d
+  (label used)
+  (export)
+  (contract (in (src (array u32 1000))) (out u32) (require true) (ensure true))
+  (body (add (at src 0) (u32 1))))
+
+(fn @2307a5fcd261ce9c795350f2476e33fe
+  (label last_argument)
+  (export)
+  (contract (in (data (array u8 4096))) (out u8) (require true) (ensure true))
+  (body
+    (use reciprocal @f6c0a62ee6981d64b7c9c8174c9c8e95)
+    (loop
+      (last 0)
+      (k (range (if (eq (at data 17) 0) 34 28)))
+      (next (call reciprocal (add 223 k)))
+      (finish last))))
+
+(fn @24478481b0673f6d603a0e9d2d68536e
+  (label wrong_width)
+  (export)
+  (contract
+    (in (data (array u8 4096)) (p u32) (n u32) (m u32))
+    (out bool)
+    (require true)
+    (ensure true))
+  (body
+    (if (and (gt (len data) p) (le n (sub (len data) p)))
+      (loop
+        (ok true)
+        (i (range m))
+        (if (eq (at data (add p i)) 0) (next true) (stop false))
+        (finish ok))
+      false)))
+
+(fn @26ef3ad323506e972bd4901013f21c61
+  (label stops)
+  (export)
+  (contract (in (n u32)) (out (array u32 1000)) (require true) (ensure true))
+  (body
+    (loop
+      (s (fill u32 1000 (u32 0)))
+      (i (range n))
+      (if (eq i (u32 1)) (stop s) (next (put s i i)))
+      (finish s))))
+
+(fn @2a030d8fa98e24a96bb4b54a5b82454f
+  (label read_number)
+  (export)
+  (contract
+    (in (data (array u8 4096)) (i u32))
+    (out u32)
+    (require (gt (len data) i))
+    (ensure true))
+  (body (convert u32 (at data i))))
+
+(fn @2b907ab5cf20218deb32df164f8a3d5f
+  (label nested)
+  (export)
+  (contract
+    (in (src (pair (array u32 1000) u32)))
+    (out u32)
+    (require (gt (u32 1000) (second src)))
+    (ensure true))
+  (body (div (u32 1) (at (first src) (second src)))))
+
+(fn @2d1cb2c309d7d9655f0ece873c6556b3
+  (label late_requirement)
+  (export)
+  (contract (in (data (array u8 4096))) (out u32) (require true) (ensure true))
+  (body
+    (use read_number @2a030d8fa98e24a96bb4b54a5b82454f)
+    (let ignored
+      (loop
+        (v (u32 0))
+        (i (range (u32 7)))
+        (next (call read_number data (add i (u32 512))))
+        (finish v))
+    (let unused (call read_number data (u32 513))
+    (let invalid (call read_number data (len data)) (u32 0))))))
+
+(fn @32e207da03224211c9f3ccaf9578f4a2
+  (label missing_bound)
+  (export)
+  (contract (in (data (array u8 4096)) (p u32) (n u32)) (out bool) (require true) (ensure true))
+  (body
+    (if (gt (len data) p)
+      (loop
+        (ok true)
+        (i (range n))
+        (if (eq (at data (add p i)) 0) (next true) (stop false))
+        (finish ok))
+      false)))
+
+(fn @373f5fe4986f94872ec64a6a66cc52b9
+  (label finish_state)
+  (export)
+  (contract (in (data (array u8 4096))) (out u8) (require true) (ensure true))
+  (body (loop (v 0) (i (range (len data))) (next (at data i)) (finish (sub 0 v)))))
+
+(fn @43489ec23570fb7e5a41b0a15a8a6dd9
+  (label discarded_fault)
+  (export)
+  (contract (in (data (array u32 1000)) (x u8)) (out u32) (require true) (ensure true))
+  (body
+    (use increment_unchecked @d355ff45051332e89f04952ef69fc8a2)
+    (let ignored (call increment_unchecked x) (len data))))
+
+(fn @46136038d9e576fce18bf17c7603f2b9
+  (label remember_index)
+  (export)
+  (contract
+    (in (data (array u8 4096)) (p u32))
+    (out u32)
+    (require (le p (len data)))
+    (ensure true))
+  (body
+    (loop
+      (seen (len data))
+      (i (range (sub (len data) p)))
+      (let pos (add p i) (next (if (eq (at data pos) 0) pos seen)))
+      (finish seen))))
+
+(fn @4b411a87c116f2fad16b87dbcbd23b45
+  (label no_input)
+  (export)
+  (contract (in (n u32)) (out (array u32 1000)) (require (gt n n)) (ensure true))
+  (body (fill u32 1000 n)))
+
+(fn @4d3a15b6ca57c61d6bc6c0c68e60833f
+  (label ordered_inputs)
+  (export)
+  (contract (in (data (array u32 4096))) (out u32) (require true) (ensure true))
+  (body (sub (at data 1) (at data 0))))
+
+(fn @5374393a2c7e2a276da4e6097b711b47
+  (label contradictory_reads)
+  (export)
+  (contract
+    (in (data (array u32 1000)))
+    (out u32)
+    (require (not (eq (at data 0) (at data 0))))
+    (ensure true))
+  (body (u32 1)))
+
+(fn @53bc38186750bd2bc8721a4b93191c72
+  (label guarded)
+  (export)
+  (contract
+    (in (src (array u32 1000)) (i u32))
+    (out (array u32 1000))
+    (require true)
+    (ensure true))
+  (body (if (gt (len src) i) (put src i (at src i)) (put src (u32 999) (u32 0)))))
+
+(fn @5483c49c216741f0066339f91d0166a8
+  (label read_past)
+  (export)
+  (contract (in (src (array u32 1000)) (i u32)) (out u32) (require true) (ensure true))
+  (body (add (at src i) (u32 1))))
+
+(fn @5559f6b2877602a1b568b966fa4f0cc4
+  (label increment_checked)
+  (export)
+  (contract (in (x u8)) (out u8) (require (gt 255 x)) (ensure true))
+  (body (add x 1)))
+
+(fn @5a3d3fd68e86d67891f660956723b100
+  (label reached_call)
+  (export)
+  (contract (in (data (array u8 4096)) (x u8)) (out u8) (require true) (ensure true))
+  (body
+    (use increment_unchecked @d355ff45051332e89f04952ef69fc8a2)
+    (if (eq (at data 0) 255) (call increment_unchecked x) 0)))
+
+(fn @5af97e197da3f9afa1a09138caa30337
+  (label observed)
+  (export)
+  (contract (in (n u32)) (out (array u32 1000)) (require true) (ensure (eq n (at result 0))))
+  (body (fill u32 1000 (u32 0))))
+
+(fn @5b771890b05cdacf5f2f48a6b60b67a7
+  (label skipped)
+  (export)
+  (contract (in (n u32)) (out (pair u32 u32)) (require (eq n (u32 0))) (ensure true))
+  (body (loop (s (pair n n)) (i (range n)) (next (pair (div n i) i)) (finish s))))
+
+(fn @5db9d8551829bf977b43d6682d8d9ff8
+  (label last_state)
+  (export)
+  (contract (in (data (array u8 4096))) (out u8) (require true) (ensure true))
+  (body
+    (loop
+      (v 0)
+      (i (range (u32 16)))
+      (if (eq i (u32 15)) (next (sub 0 v)) (next (at data i)))
+      (finish v))))
+
+(fn @5e96472f341ccc12268ae78e88510434
+  (label lost_bound)
+  (export)
+  (contract
+    (in (data (array u8 4096)) (p u32))
+    (out u8)
+    (require (le p (len data)))
+    (ensure true))
+  (body
+    (loop
+      (v 0)
+      (i (range (sub (len data) p)))
+      (let pos (add p i) (next (at data (if (eq v 0) pos (len data)))))
+      (finish v))))
+
+(fn @601ab6708aa58f417b98288262cc4e5a
+  (label late_result)
+  (export)
+  (contract (in (data (array u8 4096))) (out u32) (require true) (ensure true))
+  (body
+    (use read_number @2a030d8fa98e24a96bb4b54a5b82454f)
+    (let first_value
+      (loop
+        (v (u32 0))
+        (i (range (u32 7)))
+        (next (call read_number data (add i (u32 512))))
+        (finish v))
+    (let second_value (call read_number data (u32 513))
+      (sub (u32 0) (call read_number data (u32 514)))))))
+
+(fn @60503dcb684a17c97d403194317b822d
+  (label faulty_step)
+  (export)
+  (contract (in (data (array u32 4096))) (out bool) (require true) (ensure true))
+  (body
+    (loop
+      (ok true)
+      (i (range (len data)))
+      (if (eq (at data i) (u32 0)) (next true) (stop (eq (div 1 0) 0)))
+      (finish ok))))
+
+(fn @6703d5c4baac1b12c3ec7df0dbf87d9c
+  (label dependent)
+  (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (use used @225234d021bea88e0f7bc7a2bb76805d) (call used (fill u32 1000 (u32 1)))))
+
+(fn @68b0cff809f76b73016b1b8745d96990
+  (label discarded_call)
+  (export)
+  (contract (in (data (array u32 1000)) (x u8)) (out u32) (require true) (ensure true))
+  (body
+    (use reciprocal @f6c0a62ee6981d64b7c9c8174c9c8e95)
+    (let ignored (call reciprocal x) (len data))))
+
+(fn @6c3274f786b4925b91bbbdfc535fb766
+  (label scan_bytes)
+  (export)
+  (contract (in (data (array u8 4096)) (p u32) (n u32)) (out bool) (require true) (ensure true))
+  (body
+    (if (and (le p (len data)) (le n (sub (len data) p)))
+      (loop
+        (ok true)
+        (i (range n))
+        (if (eq (at data (add p i)) 0) (next true) (stop false))
+        (finish ok))
+      false)))
+
+(fn @6f17a70bb5f8056c5400cf7b6e2e8ad8
+  (label observed_call)
+  (export)
+  (contract (in (data (array u32 1000)) (x u8)) (out u8) (require (gt 255 x)) (ensure true))
+  (body
+    (use increment_checked @5559f6b2877602a1b568b966fa4f0cc4)
+    (add (call increment_checked x) 1)))
+
+(fn @6f97b60834f6a5b2dbce1febd1813641
+  (label zero_iterations)
+  (export)
+  (contract (in (n u32)) (out (array u32 1000)) (require (eq n (u32 0))) (ensure true))
+  (body (loop (s (fill u32 1000 (u32 0))) (i (range n)) (next (put s (len s) i)) (finish s))))
+
+(fn @74eafa2eabb73b7b70c193f7edf3d375
+  (label stop_outside)
+  (export)
+  (contract
+    (in (data (array u8 4096)))
+    (out (pair (array u8 4096) u32))
+    (require true)
+    (ensure (le (second result) (u32 16))))
+  (body
+    (loop
+      (s data)
+      (i (range (u32 16)))
+      (if (eq (at data i) 42) (stop (pair s (u32 17))) (next s))
+      (finish (pair s (u32 16))))))
+
+(fn @7a5bb8414cd6556137d8c4855a0fb225
+  (label late_fault)
+  (export)
+  (contract
+    (in (data (array u32 1000)) (x u32) (y u32))
+    (out u32)
+    (require (le x (u32 31)))
+    (ensure true))
+  (body (if (eq (shl x 16) y) (sub (u32 30) x) (len data))))
+
+(fn @86530e0a9526d2eaa4e8920d50f942f0
+  (label above_limit)
+  (export)
+  (contract
+    (in (data (array u32 1000)) (x u32) (y u32))
+    (out u32)
+    (require (le x (u32 32)))
+    (ensure true))
+  (body (if (eq (shl x 16) y) (sub (u32 31) x) (len data))))
+
+(fn @8f452ca2c043bcfe35a31e3cd850db49
+  (label admitted)
+  (export)
+  (contract
+    (in (src (array u32 1000)) (i u32))
+    (out u32)
+    (require (gt (len src) i))
+    (ensure true))
+  (body (add (at src i) (u32 1))))
+
+(fn @93798a28d29f81dab167995d4d6daa8f
+  (label used_result)
+  (export)
+  (contract (in (data (array u8 4096))) (out u32) (require true) (ensure true))
+  (body
+    (use read_number @2a030d8fa98e24a96bb4b54a5b82454f)
+    (let ignored
+      (loop
+        (v (u32 0))
+        (i (range (u32 7)))
+        (next (call read_number data (add i (u32 512))))
+        (finish v))
+    (let unused (call read_number data (u32 513))
+    (let last (call read_number data (u32 514))
+      (if (gt last (u32 0)) (sub last (u32 1)) (u32 0)))))))
+
+(fn @95d5820f863f943cc9d5f270affef1b4
+  (label returned_zero)
+  (export)
+  (contract (in (data (array u8 4096))) (out u8) (require true) (ensure true))
+  (body
+    (use reciprocal @f6c0a62ee6981d64b7c9c8174c9c8e95)
+    (loop
+      (last 0)
+      (k (range (if (eq (at data 17) 0) 34 28)))
+      (next (div 1 (call reciprocal (add 1 k))))
+      (finish last))))
+
+(fn @971fb4bda62cf3dbd860f1542504dbbf
+  (label result_range)
+  (export)
+  (contract
+    (in (data (array u8 4096)))
+    (out (pair (array u8 4096) u32))
+    (require true)
+    (ensure (le (second result) (u32 16))))
+  (body
+    (loop
+      (s data)
+      (i (range (u32 16)))
+      (if (eq (at data i) 42) (stop (pair s i)) (next (put s i 12)))
+      (finish (pair s (u32 16))))))
+
+(fn @9dc2a729bbe107ce78928223b76cd52b
+  (label loop_read)
+  (export)
+  (contract (in (n u32)) (out (array u32 1000)) (require true) (ensure true))
+  (body
+    (loop
+      (s (fill u32 1000 (u32 0)))
+      (i (range n))
+      (next (put s i (add (at s 0) (u32 1))))
+      (finish s))))
+
+(fn @a12597c3e4814105d795ce5898f9a064
+  (label partial_result)
+  (export)
+  (contract
+    (in (data (array u8 4096)))
+    (out (pair (array u8 4096) u32))
+    (require true)
+    (ensure (eq (div (u32 8) (second result)) (u32 1))))
+  (body (pair data (u32 8))))
+
+(fn @abbfc77b057a8507735570a9a82284dc
+  (label repeated_read)
+  (export)
+  (contract (in (data (array u8 4096))) (out u8) (require true) (ensure true))
+  (body (if (eq (at data 15) (at data 15)) 1 (div 1 0))))
+
+(fn @add2e335db2bd81d80d004b7e83c6a0b
+  (label either_bound)
+  (export)
+  (contract (in (data (array u8 4096)) (p u32) (n u32)) (out bool) (require true) (ensure true))
+  (body
+    (if (and (gt (len data) p) (or (le n (sub (len data) p)) (eq p (u32 0))))
+      (loop
+        (ok true)
+        (i (range n))
+        (if (eq (at data (add p i)) 0) (next true) (stop false))
+        (finish ok))
+      false)))
+
+(fn @b4069a801ac9a60a8517432af05f6ce2
+  (label safe_call)
+  (export)
+  (contract (in (data (array u8 4096)) (x u8)) (out u8) (require true) (ensure true))
+  (body
+    (use increment_unchecked @d355ff45051332e89f04952ef69fc8a2)
+    (if (gt (at data 0) x) (call increment_unchecked x) 0)))
+
+(fn @bccd9e71f71f3a59587911a1de186e77
+  (label strict_fill)
+  (export)
+  (contract (in (d u32)) (out u32) (require true) (ensure true))
+  (body (len (fill u32 1000 (sub d (u32 1))))))
+
+(fn @be9b56cacfd422a81c0a05e2a16e84b9
+  (label faulty_pair)
+  (export)
+  (contract (in (data (array u8 4096))) (out u8) (require true) (ensure true))
+  (body
+    (loop
+      (s (pair 0 0))
+      (i (range (len data)))
+      (if (eq i (u32 4095))
+        (next (pair (first s) (sub 0 (second s))))
+        (next (pair (at data i) 1)))
+      (finish (first s)))))
+
+(fn @c0b58e8090a8be2b10bbafba96444ea7
+  (label faulty_copy)
+  (export)
+  (contract
+    (in (data (array u8 4096)) (count u32))
+    (out (pair (array u8 32) u8))
+    (require (le count (u32 32)))
+    (ensure true))
+  (body
+    (loop
+      (s (pair (fill u8 32 0) 0))
+      (i (range count))
+      (let v (at data (mul i (u32 2)))
+        (next (pair (put (first s) (add i (u32 1)) v) (bxor (second s) v))))
+      (finish s))))
+
+(fn @c21059d6a9a349d8a2de04820c67410b
+  (label rejected_input)
+  (export)
+  (contract
+    (in (data (array u32 4096)))
+    (out u32)
+    (require (eq (at data 0) (u32 42)))
+    (ensure true))
+  (body (add (at data 0) (u32 1))))
+
+(fn @c456dd5e47ff70530c9138d371865ed8
+  (label bounded)
+  (export)
+  (contract (in (n u32)) (out (array u32 1000)) (require (le n (u32 1000))) (ensure true))
+  (body (loop (s (fill u32 1000 (u32 0))) (i (range n)) (next (put s i i)) (finish s))))
+
+(fn @c491e7a5123e6ee80880e07a99eeb03c
+  (label conditional_sub)
+  (export)
+  (contract (in (data (array u32 1000)) (i u32)) (out u32) (require true) (ensure true))
+  (body (if (le i (u32 1)) (sub i (u32 1)) (len data))))
+
+(fn @d25707ef208796029dd7d76458216e5c
+  (label strict_argument)
+  (export)
+  (contract (in (data (array u32 1000)) (x u8)) (out u32) (require true) (ensure true))
+  (body
+    (use reciprocal @f6c0a62ee6981d64b7c9c8174c9c8e95)
+    (let ignored (call reciprocal (add x 1)) (len data))))
+
+(fn @d281f65d7ae3f6570c764a02d05a34d9
+  (label byte_range)
+  (export)
+  (contract (in (data (array u8 4096))) (out u8) (require true) (ensure true))
+  (body
+    (use reciprocal @f6c0a62ee6981d64b7c9c8174c9c8e95)
+    (loop
+      (last 0)
+      (k (range (if (eq (at data 17) 0) 34 28)))
+      (next (call reciprocal (sub 34 k)))
+      (finish last))))
+
+(fn @d355ff45051332e89f04952ef69fc8a2
+  (label increment_unchecked)
+  (export)
+  (contract (in (x u8)) (out u8) (require true) (ensure true))
+  (body (add x 1)))
+
+(fn @dbe633e3798057d0a2ae64e57ca328d9
+  (label strict_path)
+  (export)
+  (contract (in (data (array u8 4096))) (out u8) (require true) (ensure true))
+  (body (if (eq (at data 0) 42) (add (at data 0) 255) 0)))
+
+(fn @e3d2c7f8547da7cb45ac2661d4d4e0e4
+  (label write_past)
+  (export)
+  (contract (in (src (array u32 1000))) (out u32) (require true) (ensure true))
+  (body (len (put src (u32 1000) (u32 1)))))
+
+(fn @ea04bf7c2f456e5ea327fcc8eb2ead71
+  (label last_requirement)
+  (export)
+  (contract (in (data (array u8 4096))) (out u8) (require true) (ensure true))
+  (body
+    (use reciprocal @f6c0a62ee6981d64b7c9c8174c9c8e95)
+    (loop
+      (last 0)
+      (k (range (if (eq (at data 17) 0) 34 28)))
+      (next (call reciprocal (sub 33 k)))
+      (finish last))))
+
+(fn @ecdc264dc3280716c550a32d8398dcf6
+  (label last_fault)
+  (export)
+  (contract (in (n u32)) (out (array u32 1000)) (require (eq n (u32 1001))) (ensure true))
+  (body (loop (s (fill u32 1000 (u32 0))) (i (range n)) (next (put s i i)) (finish s))))
+
+(fn @f6c0a62ee6981d64b7c9c8174c9c8e95
+  (label reciprocal)
+  (export)
+  (contract (in (x u8)) (out u8) (require (gt x 0)) (ensure true))
+  (body (div 1 x)))
+
+(fn @f7fbf9840812de192cd80058b3d25d03
+  (label strict_value)
+  (export)
+  (contract (in (d u32)) (out (array u32 1000)) (require true) (ensure true))
+  (body (put (fill u32 1000 (u32 0)) 0 (div (u32 8) d))))
+
+(fn @fab2c9379b7abf70165fad3e9d1bbcfb
+  (label skipped_sub)
+  (export)
+  (contract (in (data (array u32 1000)) (i u32)) (out u32) (require true) (ensure true))
+  (body (if (gt i (u32 0)) (sub i (u32 1)) (len data))))

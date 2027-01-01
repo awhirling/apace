@@ -79,18 +79,14 @@
       (eq (call io_run (first cmd) (second cmd) (u32 0) fd (u32 2)) (u32 0)))))
 
 (fn plan_side (export)
-  (contract (in (fd u32) (side (array u8 8192))) (out bool) (require true) (ensure true))
+  (contract (in (side (array u8 8192))) (out u32) (require true) (ensure true))
   (body
     (let graph (call cli_cmd (call batch_tool (bytes 8192 "graph")))
-      (call write_command (call cli_add (call cli_add graph (bytes 8192 "plan")) side) fd))))
-
-(fn plan (export)
-  (contract (in) (out bool) (require true) (ensure true))
-  (body
-    (let fd (call create (bytes 8192 "plans"))
-      (call finish_file fd
-        (and (call plan_side fd (bytes 8192 "base"))
-          (or (not (call comparing)) (call plan_side fd (bytes 8192 "draft"))))))))
+    (let path (call cli_cat side (bytes 8192 ".plans"))
+      (if (call fresh path)
+        (call start_job (call cli_add (call cli_add graph (bytes 8192 "plan")) side)
+                        (bytes 8192 "-") path false)
+        (u32 4294967295))))))
 
 (fn report_command (export)
   (contract (in (mode (array u8 8192))) (out (pair (array u8 8192) u32)) (require true) (ensure true))
@@ -115,9 +111,10 @@
 (fn prepare (export)
   (contract (in) (out bool) (require true) (ensure true))
   (body
-    (and (call plan)
     (and (call schedule)
-      (eq (call cli_run (call report_command (bytes 8192 "blocked")) (bytes 8192 "-") (bytes 8192 "rejected") (bytes 8192 "-")) (u32 0))))))
+      (if (eq (call file_length (bytes 8192 "blocked")) (u32 0))
+        (call io_close (call create (bytes 8192 "rejected")))
+        (eq (call cli_run (call report_command (bytes 8192 "blocked")) (bytes 8192 "-") (bytes 8192 "rejected") (bytes 8192 "-")) (u32 0))))))
 
 (fn individual_command (export)
   (contract (in (id (array u8 8192)) (structured bool) (extracted bool))
@@ -268,23 +265,21 @@
         (finish bad)))))
 
 (fn json_detail (export)
-  (contract (in (fd u32) (offset u32) (rows u32) (batch bool))
+  (contract (in (fd u32) (offset u32) (rows u32) (emit bool) (batch bool))
     (out u32) (require true) (ensure true))
   (body
     (let bad (u32 4294967295)
       (loop (pos offset) (i (range (u32 524287)))
         (if (not (call io_seek fd pos (u32 0))) (stop bad)
-          (let part (call io_read fd (u32 8192))
-          (let n (second part)
+          (let* ((part (call io_read fd (u32 8192))) (n (second part)))
             (if (or (eq n (u32 0)) (gt n (u32 8192))) (stop bad)
-              (let width (call line_length (first part) n)
-              (let end (add pos width)
-                (if (not (call io_write rows (first part) width)) (stop bad)
+              (let* ((width (call line_length (first part) n)) (end (add pos width)))
+                (if (and emit (not (call io_write rows (first part) width))) (stop bad)
                 (if (eq width n) (next end)
                   (stop (if (and (gt end offset)
                                  (and (or batch (eq (add end (u32 1)) (call file_length (bytes 8192 "one"))))
                                       (call cli_print rows (bytes 8192 "}"))))
-                    (add end (u32 1)) bad))))))))))
+                    (add end (u32 1)) bad))))))))
         (finish bad)))))
 
 (fn valid_verdict (export)
@@ -304,23 +299,32 @@
     (prev $progress) (action (array u8 8192)) (batch bool))
     (out (option $progress)) (require true) (ensure true))
   (body
-    (let mark (call line_at fd offset)
-    (let verdict (call word_at (first mark) (u32 0))
-    (let literal (call cli_eq (call word_at (first mark) (u32 1)) (bytes 8192 "literal_true"))
-    (let totals (field prev counts)
-      (if (not (call valid_verdict verdict action rc)) none
-        (let bad (u32 4294967295)
-        (let pos
-          (if (call machine)
-            (if (call start_json rows row (call started totals))
-              (call json_detail fd (second mark) rows batch) bad)
-            (if (call start_text rows row verdict literal)
-              (let emit (or (call comparing) (not (call cli_eq verdict (bytes 8192 "established"))))
-                (call text_detail fd (second mark) rows emit batch))
-              bad))
+    (let* ((mark (call line_at fd offset))
+           (original (call word_at (first mark) (u32 0)))
+           (totals (field prev counts)))
+      (if (not (call valid_verdict original action rc)) none
+        (let* ((id (call word_at row (u32 0)))
+               (digest (if (and (call cli_eq original (bytes 8192 "unknown")) (not (call comparing)))
+                         (call induction id) (bytes 8192 "")))
+               (proved (eq (call cli_len digest) (u32 64)))
+               (verdict (if proved (bytes 8192 "established") original))
+               (literal (if proved (call induction_literal id)
+                          (call cli_eq (call word_at (first mark) (u32 1)) (bytes 8192 "literal_true"))))
+               (bad (u32 4294967295))
+               (pos
+                 (if (call machine)
+                   (if (and (call start_json rows row (call started totals))
+                            (or (not proved)
+                              (call cli_print rows (call induction_json id (call word_at row (u32 1))
+                                                     (call cli_arg (u32 1)) digest literal))))
+                     (call json_detail fd (second mark) rows (not proved) batch) bad)
+                   (if (call start_text rows row verdict literal)
+                     (let emit (or (call comparing) (not (call cli_eq verdict (bytes 8192 "established"))))
+                       (call text_detail fd (second mark) rows emit batch))
+                     bad))))
           (if (eq pos bad) none
             (some (call continue_rows prev (call count_result totals verdict literal false)
-              action pos))))))))))))
+              action pos))))))))
 
 (fn worker_row (export)
   (contract (in (rows u32) (row (array u8 8192)) (prev $progress) (action (array u8 8192)))
@@ -496,17 +500,46 @@
                 (and (call say (bytes 8192 "Established with (ensure true)  "))
                 (and (call quantity unrestricted) (call say (bytes 8192 "\n"))))))))))))))))))))
 
+(fn write_results (export)
+  (contract (in (direct bool) (passed_all bool)) (out bool) (require true) (ensure true))
+  (body
+    (let standard (bytes 8192 "rows")
+    (let stdout (bytes 8192 "-")
+      (and (call cli_copy (if direct (bytes 8192 "checks") standard) stdout)
+        (if (call machine)
+          (and (or (not direct)
+                 (and (call say (bytes 8192 "],\"local_comparisons\":["))
+                      (call cli_copy standard stdout)))
+               (call say (bytes 8192 "]}\n")))
+          (or (or (not direct) passed_all)
+            (and (call say (bytes 8192 "\nLocal comparisons (for context only)\n"))
+                 (call cli_copy standard stdout)))))))))
+
 (fn publish (export)
-  (contract (in (totals $counts) (preserve bool)) (out u8) (require true) (ensure true))
+  (contract (in (totals $counts) (preserve bool) (direct bool)) (out u8) (require true) (ensure true))
   (body
     (let json (call machine)
     (let saved
       (and (if json (call json_header totals preserve) (call text_summary totals))
-      (and (call cli_copy (bytes 8192 "rows") (bytes 8192 "-"))
-        (or (not json) (call say (bytes 8192 "]}\n")))))
+        (call write_results direct (call passed totals)))
       (if (not saved) 2
         (if (and (call passed totals)
                  (or (call comparing) (gt (field totals established) (u32 0)))) 0 1))))))
+
+(fn check_exports (export)
+  (contract (in) (out u8) (require true) (ensure true))
+  (body
+    (let plan_file (bytes 8192 "exports")
+    (let graph (call cli_cmd (call batch_tool (bytes 8192 "graph")))
+    (let cmd (call cli_add (call cli_add graph (bytes 8192 "impact")) plan_file)
+      (if (not (eq (call cli_run cmd (bytes 8192 "-") plan_file (bytes 8192 "-")) (u32 0))) 2
+        (let fd (call open_read plan_file)
+        (let rows (call create (bytes 8192 "checks"))
+        (let status (call collect rows fd false false)
+          (if (not (call finish_file rows (call io_close fd))) 2
+            (match status
+              (none 2)
+              ((some totals) (if (call started totals) (call publish totals true true) 2)))))))))))))
 
 (fn batch (export)
   (contract (in) (out u8) (require true) (ensure true))
@@ -520,7 +553,10 @@
       (if (not closed) 2
         (match status
           (none (let noted (call cli_print (u32 2) (bytes 8192 "Incomplete scalar check.\n")) 2))
-          ((some totals) (call publish totals preserve))))))))))))
+          ((some totals)
+            (if (and preserve (and (eq (call io_argc) (u32 6)) (not (call passed totals))))
+              (call check_exports)
+              (call publish totals preserve false)))))))))))))
 
 (fn pinned_directory (export)
   (contract (in) (out bool) (require true) (ensure true))
@@ -565,7 +601,9 @@
     (require true) (ensure true))
   (body
     (let code
-      (if (and (eq (call io_argc) (u32 5)) (call pinned_directory))
+      (if (and (or (eq (call io_argc) (u32 5))
+                   (and (eq (call io_argc) (u32 6)) (call cli_eq (call cli_arg (u32 5)) (bytes 8192 "--exports"))))
+               (call pinned_directory))
         (let dir (call cli_temp (bytes 8192 "."))
           (if (eq (at dir 0) 0) 2 (call start_batch dir)))
         2)
