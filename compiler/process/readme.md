@@ -107,11 +107,15 @@ A **block** is `(array u8 8192)`. Functions returning bytes give a pair of the b
 | `io_spawn(args, count, input, output, error)` | Start a child and return its process ID, or 4294967295 on failure. |
 | `io_wait(pid)`, `io_kill(pid, signal)` | Wait for a direct child and return its status, or send it a signal and return true on success. Wait once for each child, even after sending a signal. |
 | `io_pipe()` | A pair of descriptors for reading and writing, both 4294967295 on failure. |
+| `io_poll(fd, milliseconds)` | Wait for input, EOF or a pending error. Returns 1 when ready to read, 0 on timeout or interruption, or 4294967295 on failure. Use 0 milliseconds for an immediate check. The maximum is 2147483647. |
 | `io_clock()` | Monotonic time as seconds and nanoseconds within the second. Both are 4294967295 on failure. Use differences to measure elapsed time. |
 | `io_exit(status)` | Exit immediately with this byte status. Finish writes and cleanup before calling. |
 | `io_read(fd, limit)` | Up to one block. Zero means EOF for a positive request. Short reads are valid. |
 | `io_seek(fd, low, high)` | Set the absolute file position to `high × 2³² + low` bytes. Returns false for a high word above 2,147,483,647 or a failed seek. Seeking beyond EOF does not extend a regular file. |
 | `io_write(fd, block, count)` | Writes all requested bytes or returns false. Both stream helpers retry interrupted transfers. |
+| `io_write_some(fd, block, count)` | Offer 1–8,192 bytes. Returns the number accepted by one write, 0 for a nonblocking stream with no space, 4294967294 for a closed stream or 4294967295 on error. Retries interruptions and handles a broken pipe without terminating the caller. |
+| `io_poll_write(fd, milliseconds)` | Same limits and results as `io_poll`, for output readiness, closure or error. Check the next write for actual progress. |
+| `io_set_blocking(fd, blocking)` | Enable or disable blocking. Returns true on success. The change also affects descriptors sharing the same open file description, including copies passed to children. |
 | `io_file_fits(low, high)` | Check whether a proposed file length of `high × 2³² + low` bytes fits the process's current file size limit. Returns false if the query fails or the length exceeds the signed 64-bit range. |
 | `io_file_limit(size)` | Set the soft file size limit in bytes and ignore the file-size signal so writes can report failures. Affects this process and future children. Returns true on success. |
 | `io_cwd()`, `io_open(dir, name, kind)` | Use the current directory or a directory descriptor. Kinds 0–3 select read, directory, exclusive creation or read/write with creation and no truncation. |

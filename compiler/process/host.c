@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
@@ -280,6 +281,51 @@ int apace_kill(int pid, int sig) {
     siginfo_t info;
     if (waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) < 0) return -1;
     return kill(pid, sig);
+}
+
+static int poll_ready(int fd, uint32_t milliseconds, short events) {
+    if (fd < 0) return fail(EBADF);
+    if (milliseconds > INT_MAX) return fail(EINVAL);
+    struct pollfd p = {.fd = fd, .events = events};
+    int ready = poll(&p, 1, (int)milliseconds);
+    if (ready < 0) return errno == EINTR ? 0 : -1;
+    if (p.revents & POLLNVAL) return fail(EBADF);
+    /* Read or write reports the actual outcome on hangup or error. */
+    return ready;
+}
+
+int apace_poll(int fd, uint32_t milliseconds) {
+    return poll_ready(fd, milliseconds, POLLIN);
+}
+
+int apace_poll_write(int fd, uint32_t milliseconds) {
+    return poll_ready(fd, milliseconds, POLLOUT);
+}
+
+int apace_set_blocking(int fd, uint32_t blocking) {
+    if (blocking > 1) return fail(EINVAL);
+    int flags = fcntl(fd, F_GETFL);
+    if (flags < 0) return -1;
+    return fcntl(fd, F_SETFL, blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK);
+}
+
+/* A single successful write settles one offer, even on short progress.
+ * The process runtime is single threaded. Keep SIGPIPE local to this call. */
+int apace_write_some(int fd, uint32_t count, const char *data) {
+    if (!count || count > BLOCK) return fail(EINVAL);
+    struct sigaction ignore = {0}, previous;
+    ignore.sa_handler = SIG_IGN;
+    sigemptyset(&ignore.sa_mask);
+    if (sigaction(SIGPIPE, &ignore, &previous) < 0) return -1;
+    ssize_t n;
+    do n = write(fd, data, count); while (n < 0 && errno == EINTR);
+    int error = errno;
+    if (sigaction(SIGPIPE, &previous, NULL) < 0) return -1;
+    if (n > 0) return (int)n;
+    if (!n) return fail(EIO);
+    if (error == EAGAIN || error == EWOULDBLOCK) return 0;
+    if (error == EPIPE || error == ECONNRESET) return -2;
+    return fail(error);
 }
 
 int apace_pipe(int *writer) {

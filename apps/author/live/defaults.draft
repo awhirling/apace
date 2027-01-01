@@ -1,0 +1,17 @@
+(fn write_turn (export)
+  (contract (in (message (view u8)) (sent u32)) (out (pair u32 u32))
+    (require (le sent (len message))) (ensure true))
+  (body (pair sent (sub (len message) sent))))
+
+(fn write_resume (export)
+  (contract (in (saved u32) (outcome (pair u8 u32))) (out (pair u32 u8))
+    (require true) (ensure true))
+  (body (pair (add saved (second outcome)) (first outcome))))
+
+(fn write_commit (export)
+  (contract (in (size u32) (before u32) (answer (pair u32 u8))) (out (pair u32 u8))
+    (require (le before size)) (ensure true))
+  (body
+    (if (le 3 (second answer)) (pair before 2)
+      (if (eq (first answer) size) (pair (u32 0) 0)
+        (pair (first answer) 1)))))

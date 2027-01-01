@@ -1,0 +1,85 @@
+(apace 0)
+
+(fn @03879a713081f725baafb3f8e2144359
+  (label init)
+  (export)
+  (contract (in) (out @0af79784e60e9e1d402b95f8eb525766) (require true) (ensure true))
+  (body
+    (use step @bde5babfaef836145850855af283a9c4)
+    (make @0af79784e60e9e1d402b95f8eb525766 (increment (call step)) (total (u32 0)))))
+
+(type @0af79784e60e9e1d402b95f8eb525766
+  (label state)
+  (shape (record (increment u32) (total u32))))
+
+(fn @728f1aae816441d0def3af1e04b8e3b8
+  (label decimal)
+  (export)
+  (contract
+    (in (n u32))
+    (out (pair (array u8 4096) u32))
+    (require true)
+    (ensure (le (second result) (u32 11))))
+  (body
+    (let digits
+      (loop
+        (acc (pair n (fill u8 10 0)))
+        (i (range (u32 10)))
+        (let x (first acc)
+        (let buf (put (second acc) i (add 48 (convert u8 (rem x (u32 10)))))
+          (if (gt (u32 10) x)
+            (stop (pair (add i (u32 1)) buf))
+            (next (pair (div x (u32 10)) buf)))))
+        (finish acc))
+    (let size (first digits)
+      (loop
+        (outbuf (fill u8 4096 0))
+        (i (range size))
+        (next (put outbuf i (at (second digits) (sub (sub size (u32 1)) i))))
+        (finish (pair (put outbuf size 10) (add size (u32 1)))))))))
+
+(type @8033df8d1e023950143e796755368c31 (label previous_state) (shape (record (count u32))))
+
+(fn @8fb94661e766056f696cdca8b57f7a93
+  (label valid)
+  (export)
+  (contract (in (s @0af79784e60e9e1d402b95f8eb525766)) (out bool) (require true) (ensure true))
+  (body
+    (and
+      (gt (field s increment) (u32 0))
+    (and (le (field s increment) (u32 10)) (le (field s total) (u32 999999999))))))
+
+(fn @bde5babfaef836145850855af283a9c4
+  (label step)
+  (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (u32 1)))
+
+(fn @f4d881ce140222c7d144b7d5c0943c4a
+  (label update)
+  (export)
+  (contract
+    (in (s @0af79784e60e9e1d402b95f8eb525766) (event (view u8)))
+    (out (pair @0af79784e60e9e1d402b95f8eb525766 (pair (array u8 4096) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use decimal @728f1aae816441d0def3af1e04b8e3b8)
+    (let n
+      (if (and (eq (len event) (u32 1)) (eq (at event 0) 48))
+        (u32 0)
+        (add (field s total) (field s increment)))
+      (pair
+        (make @0af79784e60e9e1d402b95f8eb525766 (increment (field s increment)) (total n))
+        (call decimal n)))))
+
+(fn @fe82e05f98f087c1c95bf9ebd142f7e1
+  (label migrate)
+  (export)
+  (contract
+    (in (old @8033df8d1e023950143e796755368c31))
+    (out @0af79784e60e9e1d402b95f8eb525766)
+    (require (le (field old count) (u32 999999999)))
+    (ensure
+      (and (eq (field result total) (field old count)) (eq (field result increment) (u32 2)))))
+  (body (make @0af79784e60e9e1d402b95f8eb525766 (increment (u32 2)) (total (field old count)))))

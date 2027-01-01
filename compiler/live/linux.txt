@@ -1,0 +1,6 @@
+1 linux_emit_elf
+-(use failure @
++(use live_image @e732c214faa028a63ee1e5de20530bd3) (use failure @
+1 linux_emit_elf
+-(pair 0 (pair (first walk) file_bytes))
++(call live_image (first walk) (u32 1) adapter (mul high (u32 4)) (mul (at places entry) (u32 4)) (at rhs input_type) (at rhs bytes_type) (at offsets (at targets (add entry (u32 1)))) (fill u32 7 (u32 0)))

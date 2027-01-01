@@ -44,7 +44,8 @@ main:
     .long .Lcopywords-.Lops, .Lrun-.Lops, .Lenv-.Lops, .Lsetenv-.Lops
     .long .Lexecutable-.Lops, .Lchdir-.Lops, .Lgetcwd-.Lops, .Lclock-.Lops
     .long .Lexit-.Lops, .Lrun-.Lops, .Lwait-.Lops, .Lpipe-.Lops
-    .long .Lfile_limit-.Lops, .Lkill-.Lops, .Lrun-.Lops
+    .long .Lfile_limit-.Lops, .Lkill-.Lops, .Lrun-.Lops, .Lpoll-.Lops
+    .long .LwriteSome-.Lops, .LpollWrite-.Lops, .LsetBlocking-.Lops
 .set op_count, (. - .Lops) / 4
 
 .text
@@ -60,6 +61,23 @@ host:
     addq %rax, %rdi
     jmp *%rdi
 
+.LsetBlocking:
+    movl %esi, %edi
+    movl %edx, %esi
+    jmp apace_set_blocking@PLT
+.LwriteSome:
+    movl %esi, %edi
+    movl %edx, %esi
+    movq %r9, %rdx
+    jmp apace_write_some@PLT
+.LpollWrite:
+    movl %esi, %edi
+    movl %edx, %esi
+    jmp apace_poll_write@PLT
+.Lpoll:
+    movl %esi, %edi
+    movl %edx, %esi
+    jmp apace_poll@PLT
 .Lkill:
     movl %esi, %edi
     movl %edx, %esi

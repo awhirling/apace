@@ -1,0 +1,102 @@
+(apace 0)
+
+(fn @145cf70672dfeb1b40d41c7917a3e5ea
+  (label valid)
+  (export)
+  (contract (in (s @7b2785824b2d436c13fbb1e7b45da4b3)) (out bool) (require true) (ensure true))
+  (body (and (le (field s number) (u32 999999999)) (le (field s total) (u32 999999999)))))
+
+(fn @384eddf8ae606d8434eb017371ff5292
+  (label write_turn)
+  (export)
+  (contract
+    (in (message (view u8)) (sent u32))
+    (out (pair u32 u32))
+    (require (le sent (len message)))
+    (ensure true))
+  (body
+    (let remaining (sub (len message) sent)
+      (pair sent (if (gt remaining (u32 3)) (u32 3) remaining)))))
+
+(type @7b2785824b2d436c13fbb1e7b45da4b3 (label state) (shape (record (number u32) (total u32))))
+
+(fn @81ccd0e2e68dd485eace155453c246da
+  (label write_commit)
+  (export)
+  (contract
+    (in (size u32) (before u32) (answer (pair u32 u8)))
+    (out (pair u32 u8))
+    (require (le before size))
+    (ensure true))
+  (body
+    (if (le 3 (second answer))
+      (pair before 2)
+    (if (eq (first answer) size) (pair (u32 0) 0) (pair (first answer) 1)))))
+
+(fn @83d1933dd7c39820162882baaddd8604
+  (label write_resume)
+  (export)
+  (contract
+    (in (saved u32) (outcome (pair u8 u32)))
+    (out (pair u32 u8))
+    (require true)
+    (ensure true))
+  (body (pair (add saved (second outcome)) (first outcome))))
+
+(fn @904da550664632fa1fac1228048b630f
+  (label update)
+  (export)
+  (contract
+    (in (s @7b2785824b2d436c13fbb1e7b45da4b3) (event (view u8)))
+    (out (pair @7b2785824b2d436c13fbb1e7b45da4b3 (pair (array u8 4096) u32)))
+    (require (and (eq (len event) (u32 1)) (and (le 48 (at event 0)) (le (at event 0) 57))))
+    (ensure true))
+  (body
+    (use factor @d658d6c0eb50effded7f0700f01a5a5b)
+    (use digits @b7cffb0401a508ac53cf4e8453cc1554)
+    (let amount (mul (call factor) (convert u32 (sub (at event 0) 48)))
+    (let total (add (field s total) amount)
+    (let number (field s number)
+    (let prefix (call digits (fill u8 4096 0) (u32 0) number)
+    (let line
+      (call digits (put (first prefix) (second prefix) 61) (add (second prefix) (u32 1)) total)
+      (pair
+        (make @7b2785824b2d436c13fbb1e7b45da4b3 (number (add number (u32 1))) (total total))
+        (pair (put (first line) (second line) 10) (add (second line) (u32 1)))))))))))
+
+(fn @b7cffb0401a508ac53cf4e8453cc1554
+  (label digits)
+  (export)
+  (contract
+    (in (data (array u8 4096)) (start u32) (n u32))
+    (out (pair (array u8 4096) u32))
+    (require (le start (u32 11)))
+    (ensure (le (second result) (add start (u32 10)))))
+  (body
+    (loop
+      (buf (pair (u32 1000000000) (pair data start)))
+      (i (range (u32 10)))
+      (let scale (first buf)
+      (let smaller (div scale (u32 10))
+      (let outbuf (second buf)
+        (if (and (gt scale n) (gt scale (u32 1)))
+          (next (pair smaller outbuf))
+          (let digit (convert u8 (rem (div n scale) (u32 10)))
+            (next
+              (pair smaller
+                (pair
+                  (put (first outbuf) (second outbuf) (add 48 digit))
+                  (add (second outbuf) (u32 1))))))))))
+      (finish (second buf)))))
+
+(fn @d1efebbecab4b35c16086b97415eab6f
+  (label init)
+  (export)
+  (contract (in) (out @7b2785824b2d436c13fbb1e7b45da4b3) (require true) (ensure true))
+  (body (make @7b2785824b2d436c13fbb1e7b45da4b3 (number (u32 41)) (total (u32 7)))))
+
+(fn @d658d6c0eb50effded7f0700f01a5a5b
+  (label factor)
+  (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (u32 1)))

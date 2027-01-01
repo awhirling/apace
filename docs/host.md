@@ -2,6 +2,8 @@
 
 Design draft for [APX](apx.md), the [installer](installer.md) and a first service on Abide. The [worked cases](host-examples.md) exercise a pure call and a writer that changes owners during a partial reply.
 
+For working examples, [run the counter](../apps/author/live/readme.md) or [reload the writer](../apps/author/live/readme.md#reload-a-writer). The native host can [verify a state conversion](../apps/author/live/readme.md#try-a-state-migration), finish an outstanding write under the original code and transfer the remaining output. It calls [native images](../compiler/live/readme.md) in the host process and implements one stream with ordinary Apace functions. The broader service interface below is a design draft.
+
 **The host owns the work from admission through completion.** The program computes a result or describes a request. The host decides whether the request can reach a resource, accounts for what happened and keeps the right code available to finish.
 
 Consider a writer offering `ok=12\n`. The stream confirms three bytes just as a replacement arrives. The host charges three bytes to the quota. The old writer still has cursor zero. Only after its resume and commit can the new writer take over at cursor three and offer `12\n`.

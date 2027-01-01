@@ -22,6 +22,7 @@ dev test-apx-limits compiler/apx/tests/limits.draft tests/support.draft
 dev test-inspect apps/inspect/tests/run.draft apps/inspect/tests/fixtures.draft tests/support.draft
 dev test-inspect-process apps/inspect/tests/process.draft apps/inspect/tests/fixtures.draft tests/support.draft
 dev author-run apps/author/tests/run.draft apps/author/tests/helpers.draft tests/support.draft
+dev author-live apps/author/tests/live.draft apps/author/tests/effects.draft tests/support.draft
 dev author-bytes apps/author/tests/bytes.draft apps/author/tests/helpers.draft tests/support.draft
 dev author-diagnose apps/author/tests/diagnose.draft apps/author/tests/helpers.draft tests/support.draft
 dev author-project apps/author/tests/project.draft apps/author/tests/helpers.draft tests/support.draft

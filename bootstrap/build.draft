@@ -91,7 +91,8 @@
       (and (call build_request lib dir expanded request name)
       (and (call build_pipe (call cli_join lib (bytes 8192 "author")) request program)
       (and (call build_pipe (call cli_join lib (bytes 8192 "process")) program obj)
-      (and (call build_link obj (call cli_join lib (bytes 8192 "host.o")) image)
+      (and (call build_link obj (call cli_join lib
+              (if (call cli_eq name (bytes 8192 "apace-live")) (bytes 8192 "live.o") (bytes 8192 "host.o"))) image)
            (call io_move (call io_cwd) image (call io_cwd) dest (u32 1))))))))))))))))))
 
 (fn build_word (export)

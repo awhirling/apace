@@ -157,6 +157,8 @@ Continue the [partial reply case](change-examples.md#an-accepted-change-can-stil
 3. Transfer the stream, total 12, reply bytes, cursor 3 and the resolved obligation for request 42 together. Invalidate the old writer. A stale callback cannot complete a new request on the same stream.
 4. The new owner first offers `12\n`. Finish that suffix before processing 42. Applying the saved delta produces `42=14\n`. A new request 43 adding 2 produces `43=18\n`.
 
+The [native writer test](../apps/author/tests/effects.draft) exercises this stream with a blocking pipe and a nonblocking pipe. The [live host](../apps/author/live/readme.md#reload-a-writer) resolves request 42 at admission, so it transfers a total of 14 and the exact queued reply.
+
 The observable stream is `41=12\n42=14\n43=18\n`. A migration that stores only the running total loses the reply cursor. A migration that stores only the raw input for 42 risks reinterpreting it as an addition of 4. Reject both.
 
 For each of the 32 partitions of the first reply, independently insert zero or one blocked attempt before each successful write. This gives 486 schedules. Try a single transfer before the first attempt and after each settled attempt, for 3,645 cases. A transfer after `blocked` must preserve the wait for readiness. Also try to switch while each attempt is pending and deliver each completion twice. No pending transfer may succeed and no duplicate may advance the cursor.

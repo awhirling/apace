@@ -14,6 +14,7 @@ The compiler is written in Apace and can compile itself. It supports a subset of
 
 - [Build the tools](#build-the-tools) with Compiler C on Apple silicon or Linux x86-64.
 - [Write and edit Apace](apps/author/readme.md) with short names, readable source and focused changes.
+- [Run a stateful program](apps/author/live/readme.md) and reload edits while keeping its state and [unfinished output](apps/author/live/readme.md#reload-a-writer).
 - [Build a local package](apps/package/readme.md) with pinned dependencies and generic functions from the bundled libraries.
 - [Build a native CLI](compiler/process/readme.md) that reads files and uses [dynamic collections with checked ownership and memory budgets](compiler/c/collections/readme.md).
 - [Check a function](verification/scalar/readme.md) on every input or [check all scalar functions](verification/scalar/readme.md#check-all-scalar-functions) in a program.

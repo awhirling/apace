@@ -8,6 +8,9 @@ base apace-select apps/author/select.draft apps/author/spans.draft
 author apace-tasks apps/author/tasks.draft apps/author/fields.draft
 author apace-diff apps/author/diff.draft apps/author/fields.draft
 author apace-apx compiler/apx/driver.draft
+author apace-live apps/author/live/host.draft apps/author/live/effects.draft apps/author/spans.draft
+author apace-live-write apps/author/live/write.draft apps/author/spans.draft
+author apace-live-build apps/author/live/build.draft apps/author/forms.draft apps/author/spans.draft
 author cmd-package apps/package/driver.draft apps/author/forms.draft
 author cmd-adopt verification/adoption/adopt.draft
 author cmd-snapshots verification/accord/snapshots.draft

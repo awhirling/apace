@@ -76,6 +76,7 @@ The snapshot covers file names, original bytes and context. A rename or whitespa
 |---|---|
 | `bytes LENGTH` | Read up to 252 bytes from stdin and print a zero-padded byte array expression. |
 | `init FILE` | Assign fresh IDs where omitted, resolve named references and print canonical source. Existing IDs stay intact. |
+| `run [--watch] FILE` | [Run a stateful program](live/readme.md) on lines from stdin. Use `--watch` to reload edits, [migrate state](live/readme.md#change-the-state-record) and [finish pending writes](live/readme.md#reload-a-writer). |
 | `list FILE` | Show the snapshot and every definition's kind, label and ID. |
 | `callers FILE TARGET` | List direct and transitive callers of a function and identify unused aliases. |
 | `focus FILE TARGET [TASK]` | Show one definition, its dependencies' contracts and relevant record shapes. Include the task's grants and preservation rule when supplied. |

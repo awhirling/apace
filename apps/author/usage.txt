@@ -23,6 +23,7 @@ Usage: apace-author COMMAND FILE [TARGET] [TASK]
   verify   Print a draft only if it also passes TASK's behavioral checks
   check    Compile the source without running it
   build    Create a native executable at a new path
+  run      Run a stateful program, optionally reloading edits between input lines
 
 Usage: apace-author bytes LENGTH < INPUT
        apace-author package [--lock] ROOT [DEPENDENCY ...]
@@ -51,6 +52,7 @@ Usage: apace-author bytes LENGTH < INPUT
        apace-author impact [--preserve] --accord STORE BASE_SNAPSHOT DRAFT_SNAPSHOT [--json]
        apace-author impact [--preserve] --project STORE PROJECT BASE_REVISION [--json]
        apace-author build FILE OUTPUT
+       apace-author run [--watch] FILE
 
 Use - for one input file when stdin is free.
 For list, focus, callers, canon, check, change and replace, use a file or a

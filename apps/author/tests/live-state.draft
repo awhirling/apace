@@ -1,0 +1,26 @@
+(apace 0)
+
+(type state
+  (shape (record (count u32) (flag bool) (last u8) (saved (array u8 2042)))))
+
+(fn init (export)
+  (contract (in) (out $state) (require true) (ensure true))
+  (body
+    (make $state (count (u32 4294967295)) (flag true) (last 255) (saved (fill u8 2042 0)))))
+
+(fn valid (export)
+  (contract (in (s $state)) (out bool) (require true) (ensure true))
+  (body
+    (and (eq (field s count) (u32 4294967295))
+      (if (field s flag) (eq (field s last) 255)
+        (eq (field s last) (at (field s saved) (u32 2041)))))))
+
+(fn update (export)
+  (contract (in (s $state) (event (view u8))) (out (pair $state (pair (array u8 4096) u32)))
+    (require true) (ensure true))
+  (body
+    (let n (len event)
+    (let c (if (eq n (u32 0)) 0 (at event (sub n (u32 1))))
+    (let after (make $state (count (field s count)) (flag false)
+                 (last c) (saved (put (field s saved) (u32 2041) c)))
+      (pair after (pair (fill u8 4096 (field s last)) (if (eq n (u32 0)) (u32 1) n))))))))

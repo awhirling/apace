@@ -22,7 +22,7 @@ _main:
 // Tail calls to libSystem preserve its errno for the next request.
 .globl _host
 _host:
-    cmp w0, #46
+    cmp w0, #50
     b.hi Linvalid
     adrp x9, Lstate@PAGE
     add x9, x9, Lstate@PAGEOFF
@@ -80,7 +80,24 @@ Ldispatch:
     b _apace_file_limit
     b Lkill
     b Lrun             // timed
+    b Lpoll
+    b LwriteSome
+    b LpollWrite
+    b LsetBlocking
 
+LsetBlocking:
+    mov w1, w2
+    b _apace_set_blocking
+LwriteSome:
+    mov w1, w2
+    mov x2, x5
+    b _apace_write_some
+LpollWrite:
+    mov w1, w2
+    b _apace_poll_write
+Lpoll:
+    mov w1, w2
+    b _apace_poll
 Lkill:
     mov w1, w2
     b _apace_kill

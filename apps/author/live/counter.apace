@@ -1,0 +1,64 @@
+(apace 0)
+
+(fn @03879a713081f725baafb3f8e2144359
+  (label init)
+  (export)
+  (contract (in) (out @8033df8d1e023950143e796755368c31) (require true) (ensure true))
+  (body (make @8033df8d1e023950143e796755368c31 (count (u32 0)))))
+
+(fn @728f1aae816441d0def3af1e04b8e3b8
+  (label decimal)
+  (export)
+  (contract
+    (in (n u32))
+    (out (pair (array u8 4096) u32))
+    (require true)
+    (ensure (le (second result) (u32 11))))
+  (body
+    (let digits
+      (loop
+        (acc (pair n (fill u8 10 0)))
+        (i (range (u32 10)))
+        (let x (first acc)
+        (let buf (put (second acc) i (add 48 (convert u8 (rem x (u32 10)))))
+          (if (gt (u32 10) x)
+            (stop (pair (add i (u32 1)) buf))
+            (next (pair (div x (u32 10)) buf)))))
+        (finish acc))
+    (let size (first digits)
+      (loop
+        (outbuf (fill u8 4096 0))
+        (i (range size))
+        (next (put outbuf i (at (second digits) (sub (sub size (u32 1)) i))))
+        (finish (pair (put outbuf size 10) (add size (u32 1)))))))))
+
+(type @8033df8d1e023950143e796755368c31 (label state) (shape (record (count u32))))
+
+(fn @8fb94661e766056f696cdca8b57f7a93
+  (label valid)
+  (export)
+  (contract (in (s @8033df8d1e023950143e796755368c31)) (out bool) (require true) (ensure true))
+  (body (le (field s count) (u32 999999999))))
+
+(fn @bde5babfaef836145850855af283a9c4
+  (label step)
+  (export)
+  (contract (in) (out u32) (require true) (ensure true))
+  (body (u32 1)))
+
+(fn @f4d881ce140222c7d144b7d5c0943c4a
+  (label update)
+  (export)
+  (contract
+    (in (s @8033df8d1e023950143e796755368c31) (event (view u8)))
+    (out (pair @8033df8d1e023950143e796755368c31 (pair (array u8 4096) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use step @bde5babfaef836145850855af283a9c4)
+    (use decimal @728f1aae816441d0def3af1e04b8e3b8)
+    (let n
+      (if (and (eq (len event) (u32 1)) (eq (at event 0) 48))
+        (u32 0)
+        (add (field s count) (call step)))
+      (pair (make @8033df8d1e023950143e796755368c31 (count n)) (call decimal n)))))
