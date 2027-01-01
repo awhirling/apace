@@ -235,24 +235,13 @@
     (out bool) (require true) (ensure true))
   (body
     (let frontend (call cli_eq name (bytes 8192 "frontend"))
-    (let optimized (or (call cli_eq name (bytes 8192 "registers")) (call cli_eq name (bytes 8192 "speed")))
-    (let cmd (pair (bytes 8192 "sort\x00-k2,2") (u32 2))
-    (let modules
-      (if frontend
-        (call cli_add cmd (bytes 8192 "compiler/macos/frontend.apace"))
-        (let base (call cli_add cmd (bytes 8192 "compiler/macos/arm64.apace"))
-        (let layout (call cli_add base (bytes 8192 "compiler/macos/layout.apace"))
-        (let memory (call cli_add layout (bytes 8192 "compiler/macos/memory.apace"))
-          (if optimized (call cli_add memory (bytes 8192 "compiler/macos/optimize.apace")) memory)))))
     (let exe (call cli_join work name)
     (let source (call cli_cat exe (bytes 8192 ".apace"))
-    (let status (call cli_run (call cli_add modules (call mac_test_source name))
-                  (bytes 8192 "/dev/null") source (bytes 8192 "-"))
     (let empty (call cli_join work (bytes 8192 "empty"))
-      (and (eq status (u32 0))
+      (and (call mac_program (call mac_test_source name) source)
       (and (call mac_build compiler source exe)
            (call mac_expect work name (if frontend (bytes 8192 "compiler/macos/tests/tokens.txt") empty)
-             0 empty empty)))))))))))))
+             0 empty empty)))))))))
 
 (fn mac_standalone (export)
   (contract (in (compiler (array u8 8192)) (work (array u8 8192)) (name (array u8 8192)))

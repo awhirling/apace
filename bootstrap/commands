@@ -1,14 +1,14 @@
 seed compiler compiler/build.draft compiler/host_tools.draft
 dev linux compiler/linux/build.draft compiler/host_tools.draft
-seed macos compiler/macos/build.draft compiler/host_tools.draft
+seed macos compiler/macos/build.draft compiler/host_tools.draft compiler/sources.draft
 seed bootstrap compiler/macos/bootstrap.draft compiler/host_tools.draft
-dev c compiler/c/build.draft compiler/c/bridge.draft compiler/host_tools.draft
+dev c compiler/c/build.draft compiler/c/bridge.draft compiler/host_tools.draft compiler/sources.draft
 dev measure compiler/macos/measure.draft
 dev storage compiler/c/storage.draft
 seed diagnostics compiler/tests/diagnostics.draft tests/support.draft
 seed fixtures compiler/tests/fixtures.draft tests/support.draft
 dev linux-tests compiler/linux/tests/run.draft tests/support.draft
-seed macos-tests compiler/macos/tests/run.draft compiler/host_tools.draft
+seed macos-tests compiler/macos/tests/run.draft compiler/host_tools.draft compiler/sources.draft
 dev c-tests compiler/c/tests/run.draft tests/support.draft compiler/host_tools.draft
 dev conformance compiler/conformance/run.draft tests/support.draft
 dev assemble compiler/process/assemble.draft

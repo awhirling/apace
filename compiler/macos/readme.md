@@ -103,17 +103,19 @@ The [inspector](../../apps/inspect/readme.md) runs on macOS and reads Linux x86-
 
 ## Assemble the source
 
-To inspect the compiler with [apace-author](../../apps/author/readme.md), use `"$work/mac.apace"` from either build or assemble the source on its own.
+The top-level `*.apace` files in `compiler/macos` form a [split program](../../apps/author/readme.md#edit-a-split-program). Inspect it directly or compare it with the pinned build.
 
 ```sh
 set -eu
 out=$(mktemp -d /tmp/apace-source.XXXXXXXX)
+apps/author/apace-author list compiler/macos
+apps/author/apace-author focus compiler/macos resolve_names
+apps/author/apace-author canon compiler/macos > "$out/local.apace"
 .build/macos assemble > "$out/mac.apace"
-apps/author/apace-author list "$out/mac.apace"
-apps/author/apace-author focus "$out/mac.apace" resolve_names
+cmp "$out/local.apace" "$out/mac.apace"
 ```
 
-B reads one canonical stream. The [build](build.draft) takes five shared helpers from [Linux B](../b.apace) and combines them with the [Mac driver](driver.apace), front end, optimizer and emitter. It sorts the definitions by ID with the stream header first. The [input manifest](sha256sums) and the digest of the assembled source guard against unintended changes.
+The [builder](../sources.draft) combines the [driver](driver.apace), [front end](frontend.apace) and [B helpers](b.apace) with six backend files shared with [compiler C](../c/readme.md#edit-the-compiler). It joins formatted lines and sorts complete definitions by ID. [Linux B](../b.apace) stays independent. The [pinned build](build.draft) verifies the [inputs](sha256sums) and the assembled stream.
 
 Edit these passes directly in [frontend.apace](frontend.apace). The process target uses [compiler C](../c/readme.md).
 
@@ -123,7 +125,7 @@ Edit these passes directly in [frontend.apace](frontend.apace). The process targ
 
 For the pinned build, `apace-author focus` prints 5,028 bytes for `check_grammar`, 11,166 for `resolve_names` and 1,379 for `type_schedule`. The remaining `compile` focus is 241,255 bytes. To repeat the measurement after a change, run `apps/author/apace-author focus "$out/mac.apace" resolve_names | wc -c` for each label.
 
-For local edits, `.build/macos assemble --draft` prints the current stream without checking digests. This mode only emits source. Keep the original file boundaries when applying edits.
+For local edits, `.build/macos assemble --draft` prints the current stream without checking digests. This mode only emits source. Start each definition in column one and indent continuation lines. When adding a file, update the [source list](../sources.draft) and [manifest](sha256sums).
 
 ## Target checks
 

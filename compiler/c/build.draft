@@ -26,57 +26,6 @@
               (next (add offset count)) (stop false)))))
         (finish (eq offset (len data)))))))
 
-(fn c_pack (export)
-  (contract (in (data (view u8))) (out (pair (array u8 1048576) u32))
-    (require (le (len data) (u32 1048576))) (ensure true))
-  (body
-    (loop (state (pair (fill u8 1048576 0) (u32 0))) (i (range (len data)))
-      (let ch (at data i)
-      (let j (add i (u32 1))
-      (let count (second state)
-        (if (gt ch 32)
-          (next (pair (put (first state) count ch) (add count (u32 1))))
-          (if (or (eq count (u32 0)) (or (eq j (len data)) (le (at data j) 32)))
-            (next (pair (put (first state) count 0) count))
-            (let separator (if (and (eq ch 10) (eq (at data j) 40)) 10 32)
-              (next (pair (put (first state) count separator) (add count (u32 1))))))))))
-      (finish state))))
-
-(fn c_override_ids (export)
-  (contract (in (fd u32) (data (view u8))) (out bool) (require true) (ensure true))
-  (body
-    (loop (ok true) (i (range (len data)))
-      (if (or (eq i (u32 0)) (eq (at data (sub i (u32 1))) 10))
-        (let width
-          (loop (len_prefix (u32 0)) (j (range (sub (len data) i)))
-            (if (eq (at data (add i j)) 32) (stop (add j (u32 1))) (next len_prefix))
-            (finish (u32 0)))
-        (let id (add i width)
-          (if (and (le (add id (u32 34)) (len data)) (eq (at data id) 64))
-            (if (and (call cli_print fd (bytes 8192 "^[^ ]* "))
-                (and (call c_write fd (view data id 34)) (call cli_print fd (bytes 8192 "\n"))))
-              (next ok) (stop false))
-            (next ok))))
-        (next ok))
-      (finish ok))))
-
-(fn c_append (export)
-  (contract (in (source (array u8 8192)) (records u32) (ids u32)) (out bool) (require true) (ensure true))
-  (body
-    (or
-      (let fd (call io_open (call io_cwd) source (u32 0))
-      (if (eq fd (u32 4294967295)) false
-        (let data (call c_read fd)
-          (and (call io_close fd)
-          (and (le (second data) (len (first data)))
-            (let packed (call c_pack (view (first data) 0 (second data)))
-            (let text (view (first packed) 0 (second packed))
-              (or (eq (len text) (u32 0))
-              (and (or (eq ids (u32 4294967295)) (call c_override_ids ids text))
-              (and (call c_write records text)
-                   (call cli_print records (bytes 8192 "\n"))))))))))))
-      (call host_error (call cli_cat (bytes 8192 "Cannot assemble source file ") source)))))
-
 (fn c_file (export)
   (contract (in (name (array u8 8192)) (n u32)) (out bool) (require (le n (len name))) (ensure true))
   (body
@@ -87,7 +36,7 @@
           (finish yes))))))
 
 (fn c_directory (export)
-  (contract (in (dir (array u8 8192)) (records u32) (ids u32)) (out bool) (require true) (ensure true))
+  (contract (in (dir (array u8 8192)) (records u32)) (out bool) (require true) (ensure true))
   (body
     (let fd (call io_open (call io_cwd) dir (u32 1))
       (if (eq fd (u32 4294967295)) false
@@ -98,44 +47,23 @@
               (if (eq (second item) (u32 0)) (stop ready)
               (if (gt (second item) (u32 8191)) (stop false)
               (if (and (call c_file (first item) (second item))
-                       (not (call c_append (call cli_join dir (first item)) records ids)))
+                       (not (call source_append records (call cli_join dir (first item)))))
                 (stop false) (next ready)))))
             (finish false))
           (and (call io_end) ok)))))))
 
 (fn c_records (export)
-  (contract (in (target (array u8 8192)) (path (array u8 8192)) (patterns (array u8 8192)) (mac bool))
+  (contract (in (target (array u8 8192)) (path (array u8 8192)) (mac bool))
     (out bool) (require true) (ensure true))
   (body
-    (let none_fd (u32 4294967295)
     (let dir (bytes 8192 "compiler/c")
-    (let outfd (call io_open (call io_cwd) path (u32 2))
-    (let ids (if mac (call io_open (call io_cwd) patterns (u32 2)) none_fd)
-    (let ok
-      (and (and (not (eq outfd none_fd)) (or (not mac) (not (eq ids none_fd))))
-      (and (call c_directory dir outfd ids)
-           (call c_directory (call cli_join dir target) outfd ids)))
-    (let closed (call io_close outfd)
-      (and (or (not mac) (call io_close ids)) (and closed ok))))))))))
-
-(fn c_library (export)
-  (contract (in (patterns (array u8 8192)) (library (array u8 8192))) (out bool) (require true) (ensure true))
-  (body
-    (let input (call cli_cat library (bytes 8192 ".all"))
-    (let fd (call io_open (call io_cwd) input (u32 2))
-    (let ignore_ids (u32 4294967295)
-      (if (eq fd ignore_ids) false
+    (let fd (call io_open (call io_cwd) path (u32 2))
+      (if (eq fd (u32 4294967295)) false
         (let ready
-          (and (call c_append (bytes 8192 "compiler/macos/memory.apace") fd ignore_ids)
-          (and (call c_append (bytes 8192 "compiler/macos/optimize.apace") fd ignore_ids)
-          (and (call c_append (bytes 8192 "compiler/macos/words.apace") fd ignore_ids)
-          (and (call c_append (bytes 8192 "compiler/macos/arm64.apace") fd ignore_ids)
-          (and (call c_append (bytes 8192 "compiler/macos/layout.apace") fd ignore_ids)
-               (call c_append (bytes 8192 "compiler/macos/macho.apace") fd ignore_ids))))))
-        (let filter (call cli_add (pair (bytes 8192 "grep\x00-v\x00-f") (u32 3)) patterns)
-          (and (and (call io_close fd) ready)
-          (and (le (call cli_run filter input library (bytes 8192 "-")) (u32 1))
-               (call io_unlink (call io_cwd) input false)))))))))))
+          (and (call c_directory dir fd)
+          (and (call c_directory (call cli_join dir target) fd)
+               (or (not mac) (call mac_backend fd))))
+          (and (call io_close fd) ready)))))))
 
 (fn c_assemble (export)
   (contract (in (target (array u8 8192)) (work (array u8 8192)) (output (array u8 8192)) (draft bool))
@@ -143,22 +71,14 @@
   (body
     (let mac (call cli_eq target (bytes 8192 "macos"))
     (let local (call cli_join work (bytes 8192 "records"))
-    (let patterns (call cli_join work (bytes 8192 "overrides"))
-    (let library (call cli_join work (bytes 8192 "library"))
-    (let sorter (pair (bytes 8192 "sort\x00-k2,2\x00-") (u32 3))
-    (let order (if mac (call cli_add sorter library) sorter)
       (and (or draft (and (call host_manifest (bytes 8192 "compiler/c/sha256sums") (bytes 8192 ".") (u32 4294967295))
                           (call host_inputs)))
-      (and (call c_records target local patterns mac)
-      (and (or (not mac) (call c_library patterns library))
-      (and (eq (call cli_run order local output (bytes 8192 "-")) (u32 0))
-      (and (call io_unlink (call io_cwd) local false)
-      (and (or (not mac) (and (call io_unlink (call io_cwd) library false)
-                              (call io_unlink (call io_cwd) patterns false)))
+      (and (call c_records target local mac)
+      (and (call source_sort local output)
            (or draft
              (call host_digest output
                (if mac (bytes 8192 "ff652765f2974f57eb4f76432a264f7dcb7008448f8aec8cbe56ddd0b93a14f0")
-                       (bytes 8192 "6308ec9b205e490a5cc35c8bb0b4fe473922318ebfcc1250715b8bfd22693d01"))))))))))))))))))
+                       (bytes 8192 "6308ec9b205e490a5cc35c8bb0b4fe473922318ebfcc1250715b8bfd22693d01")))))))))))
 
 (fn c_cross (export)
   (contract (in (work (array u8 8192)) (program (array u8 8192)) (object (array u8 8192)))

@@ -157,6 +157,8 @@ next=$(.build/c develop "$c")
 
 To follow specialization, start with `specialize`. Ordinary streams pass through without an extra scan. For an extended stream, `collect_bindings` indexes the declaration prefix, and `resolve_constants` evaluates pending constants until they are resolved or a pass makes no progress. `plan_instances` selects four ranges per instance — the function header, template contract and body opening, per-instance bindings, and template body. `render_instances` copies those ranges into a single bounded output, replacing constant references at token boundaries. Keep its byte loop eligible for staged writes when changing its state. Copying the 1 MiB output on every iteration makes large programs prohibitively slow.
 
+On Apple silicon, [the builder](../sources.draft) includes the shared Mac backend alongside C’s [frame and output handling](macos/frames.apace) and [read and literal handling](macos/views.apace). The [B versions](../macos/b.apace) belong only to the Mac B build. Each ID must occur once. When changing the shared file list, update the [startup adapter](../../bootstrap/start.c) too.
+
 The target supplies one implementation of `emit_program`. Both have the same ID and contract. Fixed-array arguments borrow the tables read-only. Returning large values from separate passes still costs space, especially on Linux.
 
 ## Storage and dynamic allocation

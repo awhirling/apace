@@ -124,7 +124,7 @@ int main(int argc, char **argv) {
         "compiler/c/linux/elf.apace","compiler/c/linux/lower.apace");
 #endif
     run(P "records",P "flat",P "normalize");
-    run(P "flat",P "c.apace","sort","-s","-u","-k2,2");
+    run(P "flat",P "c.apace","sort","-k2,2");
     stream(first,P "c.apace",P "c1");
 #ifdef __APPLE__
     verify(P "c1.o","ab738288adf205c08669f577d98c75621eb9badf08bd6533427791a5d668a6cb");

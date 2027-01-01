@@ -1,0 +1,596 @@
+(fn @04e54391d88f48668f6bb67af5f9802c
+  (label shift_bit)
+  (export)
+  (contract
+    (in (number u32))
+    (out (pair u32 bool))
+    (require true)
+    (ensure (eq (second result) (gt number (u32 2147483647)))))
+  (body
+    (let high (gt number (u32 2147483647))
+      (pair (mul (if high (sub number (u32 2147483648)) number) (u32 2)) high))))
+
+(fn @438c90a94dfa4adb90b3a7c6b0ede628
+  (label take_octet)
+  (export)
+  (contract (in (number u32)) (out (pair u32 u8)) (require true) (ensure true))
+  (body
+    (use shift_bit @04e54391d88f48668f6bb67af5f9802c)
+    (loop
+      (acc (pair number 0))
+      (i (range 8))
+      (let bit (call shift_bit (first acc))
+        (next (pair (first bit) (add (mul (second acc) 2) (if (second bit) 1 0)))))
+      (finish acc))))
+
+(fn @4af41554bee24748b0b3677a6cd4dfa1
+  (label diagnostic)
+  (export)
+  (contract
+    (in (reason (pair u8 (pair u32 u8))))
+    (out (array u8 9))
+    (require true)
+    (ensure true))
+  (body
+    (use take_octet @438c90a94dfa4adb90b3a7c6b0ede628)
+    (let b3 (call take_octet (first (second reason)))
+    (let b2 (call take_octet (first b3))
+    (let b1 (call take_octet (first b2))
+    (let b0 (call take_octet (first b1))
+      (put
+        (put
+          (put
+            (put (put (put (fill u8 9 0) 0 (first reason)) 1 (second b0)) 2 (second b1))
+            3
+            (second b2))
+          4
+          (second b3))
+        5
+        (second (second reason)))))))))
+
+(fn @812cb4ff091f4596842f2d14dd290fcf
+  (label array_words)
+  (export)
+  (contract (in (n u32) (wide bool)) (out u32) (require true) (ensure true))
+  (body
+    (use shift_bit @04e54391d88f48668f6bb67af5f9802c)
+    (if (gt n (u32 268435456))
+      (u32 67108865)
+    (if wide
+      (if (le n (u32 67108864)) n (u32 67108865))
+      (loop
+        (bits (pair (add n (u32 3)) (u32 0)))
+        (bit (range 30))
+        (let shifted (call shift_bit (first bits))
+          (next
+            (pair
+              (first shifted)
+              (add (mul (second bits) (u32 2)) (if (second shifted) (u32 1) (u32 0))))))
+        (finish (second bits)))))))
+
+(fn @83b52b38921349efac76696c3e2c08ac
+  (label transfer)
+  (export)
+  (contract
+    (in (src u32) (dst u32) (words u32))
+    (out (pair (pair u8 u32) (pair u32 (pair u32 u32))))
+    (require true)
+    (ensure true))
+  (body
+    (if (or (eq src dst) (eq words (u32 0)))
+      (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0))))
+      (pair (pair 13 src) (pair dst (pair words (u32 0)))))))
+
+(fn @20f3136b89082ab135941f5e56582634
+  (label output_row)
+  (export)
+  (contract
+    (in (block (pair (array u32 24) u32)) (source u32) (dest u32) (capacity u32))
+    (out (pair (array u32 24) u32))
+    (require (and (le (second block) (u32 2)) (le capacity (u32 268435456))))
+    (ensure true))
+  (body
+    (use base_address @da640000000000000000000000000007)
+    (use immediate @da640000000000000000000000000004)
+    (use instruction @da640000000000000000000000000001)
+    (let count_offset (add (u32 4) (band (add capacity (u32 3)) (u32 4294967292)))
+    (let src (call base_address block (u32 13) source false)
+    (let dst (call base_address src (u32 14) dest false)
+    (let limit (call immediate dst (u32 10) capacity)
+    (let ready (call immediate limit (u32 12) count_offset)
+      (call instruction
+        (call instruction
+          (call instruction
+            (call instruction
+              (call instruction
+                (call instruction
+                  (call instruction
+                    (call instruction
+                      (call instruction
+                        (call instruction
+                          (call instruction ready (u32 3094112683))
+                          (u32 3089918411))
+                        (u32 3091219881))
+                      (u32 3087025609))
+                    (u32 1795817855))
+                  (u32 1409286344))
+                (u32 872415403))
+              (u32 943723945))
+            (u32 939529673))
+          (u32 1895826795))
+        (u32 1426063265)))))))))
+
+(fn @47bceb1916b838cae03ea7cef3d168f8
+  (label packed_read)
+  (export)
+  (contract
+    (in
+      (root u32)
+      (wide bool)
+      (kinds (array u8 524424))
+      (roles (array u8 524424))
+      (up (array u32 524424))
+      (ends (array u32 524424))
+      (link (array u32 524424))
+      (limits (array u32 524424))
+      (val (array u32 524424))
+      (types (array u32 524424))
+      (lhs (array u32 524424))
+      (rhs (array u32 524424))
+      (places (array u32 524424))
+      (borrowed (array u8 524424)))
+    (out (pair (pair (pair (pair u8 u32) (pair u32 (pair u32 u32))) u8) (pair u32 u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use matches_form @f4e935afb3708840248f021e8e134998)
+    (use reference_bound @e601afee68126f9ea1e6b3194452936b)
+    (let miss
+      (pair
+        (pair (pair (pair 0 (u32 0)) (pair (u32 0) (pair (u32 0) (u32 0)))) 0)
+        (pair (u32 0) (u32 0)))
+    (let size (sub (at ends root) root)
+      (if (and (eq (at roles root) 82) (if wide (eq size (u32 40)) (eq size (u32 24))))
+        (let array_node (add root (if wide (u32 26) (u32 7)))
+        (let offset (add root (if wide (u32 29) (u32 8)))
+        (let source (at link array_node)
+        (let index_ref (at link offset)
+        (let capacity (at rhs (at types source))
+        (let size_bytes (if wide (u32 4) (u32 2))
+          (if
+            (and
+              (gt source (u32 0))
+            (and
+              (gt root source)
+            (and
+              (gt index_ref (u32 0))
+            (and
+              (gt root index_ref)
+            (and
+              (eq (at lhs (at types source)) (u32 3))
+            (and
+              (le size_bytes capacity)
+            (and
+              (if wide
+                (and
+                  (eq size (u32 40))
+                (and
+                  (call matches_form root
+                    (put
+                      (put
+                        (put
+                          (put
+                            (put
+                              (put
+                                (put
+                                  (put
+                                    (put
+                                      (put
+                                        (put
+                                          (put
+                                            (put
+                                              (put
+                                                (put
+                                                  (put
+                                                    (put
+                                                      (put
+                                                        (put
+                                                          (put
+                                                            (put
+                                                            (put
+                                                            (put
+                                                            (put (put (fill u8 59 0) 1 41) 3 1)
+                                                            5 18)
+                                                            6 2)
+                                                            8 1)
+                                                            10 42)
+                                                          12 18)
+                                                        13 2)
+                                                      15 44)
+                                                    17 80)
+                                                  18 1)
+                                                20 83)
+                                              22 76)
+                                            23 18)
+                                          25 31)
+                                        26 1)
+                                      28 35)
+                                    29 1)
+                                  30 1)
+                                32 37)
+                              33 1)
+                            35 18)
+                          36 2)
+                        38 43)
+                      39 1)
+                    (u32 40)
+                    kinds)
+                (and
+                  (eq (at val (add root (u32 6))) (u32 0))
+                (and
+                  (eq (at val (add root (u32 13))) (u32 4))
+                (and
+                  (eq (at val (add root (u32 36))) (u32 8))
+                (and
+                  (eq (at link (add root (u32 18))) (add root (u32 4)))
+                (and
+                  (eq (at link (add root (u32 39))) (add root (u32 4)))
+                (and
+                  (eq (at link (add root (u32 30))) (add root (u32 9)))
+                  (eq (at link (add root (u32 33))) (add root (u32 9)))))))))))
+                (and
+                  (eq size (u32 24))
+                (and
+                  (call matches_form root
+                    (put
+                      (put
+                        (put
+                          (put
+                            (put
+                              (put
+                                (put
+                                  (put
+                                    (put
+                                      (put
+                                        (put
+                                          (put
+                                            (put
+                                              (put (put (put (fill u8 59 0) 1 80) 3 76) 4 18)
+                                              6 31)
+                                            7 1)
+                                          8 1)
+                                        10 83)
+                                      12 76)
+                                    13 18)
+                                  15 31)
+                                16 1)
+                              18 35)
+                            19 1)
+                          21 18)
+                        22 2)
+                      23 2)
+                    (u32 24)
+                    kinds)
+                (and
+                  (eq (at val (add root (u32 22))) (u32 1))
+                (and
+                  (eq (at val (add root (u32 23))) (u32 8))
+                (and
+                  (eq (at link (add root (u32 16))) source)
+                  (eq (at link (add root (u32 19))) index_ref)))))))
+              (le
+                (call reference_bound offset index_ref
+                  (u32 4294967295)
+                  kinds roles up ends link limits)
+                (sub capacity size_bytes)))))))))
+            (pair
+              (pair
+                (pair
+                  (pair
+                    (if (eq (at borrowed source) 1) (if wide 62 63) (if wide 60 61))
+                    (mul (at places source) (u32 4)))
+                  (pair
+                    (mul (at places index_ref) (u32 4))
+                    (pair (u32 0) (mul (at places root) (u32 4)))))
+                9)
+              (pair root (u32 0)))
+            miss)))))))
+        miss)))))
+
+(fn @cb0c5c91ce8241dc2c0d583a5a371b19
+  (label literal_value)
+  (export)
+  (contract
+    (in
+      (node u32)
+      (kinds (array u8 524424))
+      (val (array u32 524424))
+      (types (array u32 524424))
+      (rhs (array u32 524424)))
+    (out (pair bool u32))
+    (require true)
+    (ensure true))
+  (body
+    (let k (at kinds node)
+      (if (eq k 2)
+        (pair true (at val node))
+      (if (or (eq k 22) (eq k 23))
+        (pair true (if (eq k 22) (u32 1) (u32 0)))
+      (if (eq k 0)
+        (let op (at kinds (add node (u32 1)))
+        (let arg (add node (u32 2))
+          (if (or (eq op 17) (eq op 18))
+            (pair true (at val arg))
+          (if (eq op 60) (pair true (at rhs (at types arg))) (pair false (u32 0))))))
+        (pair false (u32 0))))))))
+
+(fn @57fc6f88d8f8884b5953b9f7133ef8db
+  (label hot_pages)
+  (export)
+  (contract
+    (in
+      (count u32)
+      (storage u32)
+      (codes (array u8 1048576))
+      (aa (array u32 1048576))
+      (bb (array u32 1048576))
+      (cc (array u32 1048576))
+      (dd (array u32 1048576)))
+    (out (array u32 7))
+    (require true)
+    (ensure true))
+  (body
+    (use slot_mask @656810b2951808df0f8e50c10730479e)
+    (if (le storage (u32 16384))
+      (fill u32 7 (u32 0))
+      (let hits
+        (loop
+          (freq (fill u32 16385 (u32 0)))
+          (row (range count))
+          (let mask (call slot_mask (at codes row) (at cc row))
+          (let p0 (if (gt (band mask 1) 0) (shr (band (at aa row) (u32 2147483647)) 14) (u32 0))
+          (let p1 (if (gt (band mask 2) 0) (shr (band (at bb row) (u32 2147483647)) 14) (u32 0))
+          (let p2 (if (gt (band mask 4) 0) (shr (band (at cc row) (u32 2147483647)) 14) (u32 0))
+          (let p3 (if (gt (band mask 8) 0) (shr (band (at dd row) (u32 2147483647)) 14) (u32 0))
+            (next
+              (put
+                (put
+                  (put (put freq p0 (add (at freq p0) (u32 1))) p1 (add (at freq p1) (u32 1)))
+                  p2
+                  (add (at freq p2) (u32 1)))
+                p3
+                (add (at freq p3) (u32 1)))))))))
+          (finish (put freq 0 (u32 3))))
+        (loop
+          (top (fill u32 7 (u32 0)))
+          (i (range (shr storage 14)))
+          (let page (add i (u32 1))
+            (if (le (at hits page) (at hits (at top 6)))
+              (next top)
+              (let ranked
+                (loop
+                  (state (pair top page))
+                  (j (range (u32 7)))
+                  (let old (at (first state) j)
+                  (let new_page (second state)
+                    (if (gt (at hits new_page) (at hits old))
+                      (next (pair (put (first state) j new_page) old))
+                      (next state))))
+                  (finish (first state)))
+                (next ranked))))
+          (finish top))))))
+
+(fn @8f8715c67620486074083a127852989f
+  (label page_map)
+  (export)
+  (contract (in (pages (array u32 7))) (out (array u8 16385)) (require true) (ensure true))
+  (body
+    (loop
+      (ids (fill u8 16385 0))
+      (i (range 7))
+      (if (eq (at pages i) (u32 0)) (stop ids) (next (put ids (at pages i) (add i 1))))
+      (finish ids))))
+
+(fn @62ff046ed67d5b7d4e20585c1a0c1ce4
+  (label page_flags)
+  (export)
+  (contract
+    (in (op u8) (a u32) (b u32) (c u32) (d u32) (pages (array u8 16385)))
+    (out u32)
+    (require true)
+    (ensure true))
+  (body
+    (use slot_mask @656810b2951808df0f8e50c10730479e)
+    (if (le (bor (bor a b) (bor c d)) (u32 16383))
+      (u32 0)
+      (let mask (call slot_mask op c)
+        (bor
+          (bor
+            (bor
+              (if (gt (band mask 1) 0)
+                (shl (convert u32 (at pages (shr (band a (u32 2147483647)) 14))) 10)
+                (u32 0))
+              (if (gt (band mask 2) 0)
+                (shl (convert u32 (at pages (shr (band b (u32 2147483647)) 14))) 13)
+                (u32 0)))
+            (if (gt (band mask 4) 0)
+              (shl (convert u32 (at pages (shr (band c (u32 2147483647)) 14))) 16)
+              (u32 0)))
+          (if (gt (band mask 8) 0)
+            (shl (convert u32 (at pages (shr (band d (u32 2147483647)) 14))) 19)
+            (u32 0)))))))
+
+(fn @da640000000000000000000000000029
+  (label allocate)
+  (export)
+  (contract
+    (in
+      (count u32)
+      (offsets (array u32 1048576))
+      (targets (array u32 524424))
+      (codes (array u8 1048576))
+      (aa (array u32 1048576))
+      (bb (array u32 1048576))
+      (cc (array u32 1048576))
+      (dd (array u32 1048576))
+      (pages (array u8 16385)))
+    (out
+      (pair
+        (array u32 1048576)
+        (pair (array u32 1048576) (pair (array u32 8) (pair u32 (pair u32 (pair u32 u32)))))))
+    (require true)
+    (ensure true))
+  (body
+    (use branch_targets @da640000000000000000000000000024)
+    (use leaf_end @6466c87f29b2c6946ebbf04337f4f7da)
+    (use reads_left @da640000000000000000000000000028)
+    (use result_slot @da640000000000000000000000000027)
+    (use scalar @da64000000000000000000000000002a)
+    (use last_use @c62153a1c80d5b28130943340462873e)
+    (use argument_use @a1a898aca896e5210ccabedfd36408ce)
+    (use reads_right @a208ab6ee0aa586c739c8f8a149d8dc5)
+    (use frameless @e7a3ebfbff1675be2d60d7f8882f3040)
+    (use reserve @da64000000000000000000000000002b)
+    (use assign @da64000000000000000000000000002c)
+    (use cursor_flags @7eaf42548649ee5e15a59049c03cbed4)
+    (use page_flags @62ff046ed67d5b7d4e20585c1a0c1ce4)
+    (use short_form @59301f9bfd2e789022fc1527d9504e84)
+    (use compact_width @22253b86f041750677a434b3f191e981)
+    (use arm_width @da64000000000000000000000000001a)
+    (let joins (call branch_targets count codes aa bb cc targets)
+      (loop
+        (state
+          (pair
+            (fill u32 1048576 (u32 0))
+            (pair
+              (fill u32 1048576 (u32 0))
+              (pair
+                (fill u32 8 (u32 4294967295))
+                (pair (u32 0) (pair (u32 4294967295) (pair (u32 0) (u32 0))))))))
+        (row (range count))
+        (let op (at codes row)
+        (let a (at aa row)
+        (let b (at bb row)
+        (let c (at cc row)
+        (let d (at dd row)
+        (let saved (first (second (second (second state))))
+        (let last (second (second (second (second state))))
+        (let previous (first last)
+        (let end
+          (if (and (eq op 5) (eq b (u32 0)))
+            (call leaf_end row a count codes aa bb cc targets)
+            (u32 0))
+        (let active (if (gt end (u32 0)) (pair a end) (second last))
+        (let reuse (and (eq (at joins row) 0) (and (eq a previous) (call reads_left op b c)))
+        (let slot (call result_slot op a b c d)
+        (let fuse_test
+          (and
+            (le 17 op)
+          (and
+            (le op 19)
+          (and
+            (eq (band d (u32 1)) (u32 1))
+          (and
+            (gt count (add row (u32 1)))
+          (and
+            (eq (at joins (add row (u32 1))) 0)
+          (and
+            (eq (at aa (add row (u32 1))) c)
+            (or
+              (eq (at codes (add row (u32 1))) 6)
+            (or (eq (at codes (add row (u32 1))) 7) (eq (at codes (add row (u32 1))) 8)))))))))
+        (let following (add row (u32 1))
+        (let discard
+          (and
+            (or
+              (and (gt count following) (eq (at codes following) 1))
+              (eq (band d (u32 1073741824)) (u32 1073741824)))
+          (and
+            (or (le 56 op) (or (and (eq op 4) (eq c (u32 1))) (call scalar op c)))
+          (and
+            (not (and (eq op 13) reuse))
+          (and
+            (not fuse_test)
+          (and
+            (gt count following)
+          (and
+            (eq (at joins following) 0)
+            (or
+              (call last_use slot
+                (at codes following)
+                (at aa following)
+                (at bb following)
+                (at cc following)
+                (at dd following))
+              (and
+                (eq (at codes following) 54)
+                (call argument_use slot following count codes joins aa cc)))))))))
+        (let reuse_right
+          (and
+            (eq previous b)
+          (and
+            (not (eq previous (u32 4294967295)))
+          (and (eq (at joins row) 0) (call reads_right op d))))
+        (let start (or (eq row (u32 0)) (eq (at codes (sub row (u32 1))) 1))
+        (let leaf
+          (if start
+            (call frameless row count codes bb)
+            (gt (band (at (first (second state)) (sub row (u32 1))) (u32 16777216)) (u32 0)))
+        (let promote
+          (and
+            (and (not leaf) (not discard))
+          (and
+            (and (not fuse_test) (call scalar op c))
+            (call reserve row slot count joins codes aa bb cc)))
+        (let regular (call assign op a b c reuse promote (first (second (second state))))
+        (let local
+          (if (gt end (u32 0))
+            16
+          (if (gt (second active) row)
+            (bor regular (call cursor_flags op a b c d (first active)))
+            regular))
+        (let pc (at offsets row)
+        (let fusion
+          (if fuse_test
+            (shl (sub (convert u32 op) (u32 16)) 8)
+          (if (and (and (le 6 op) (le op 8)) (and reuse (gt row (u32 0))))
+            (band (at (first (second state)) (sub row (u32 1))) (u32 768))
+            (u32 0)))
+        (let flags
+          (bor
+            (if leaf (u32 16777216) (u32 0))
+            (bor
+              (bor
+                (bor
+                  (bor
+                    (if reuse_right (u32 8388608) (u32 0))
+                    (if discard (u32 4194304) (u32 0)))
+                  (bor fusion (convert u32 local)))
+                (call page_flags op a b c d pages))
+              (if (call short_form op b c pc targets offsets) (u32 128) (u32 0))))
+        (let delta
+          (if (eq flags (u32 0))
+            (u32 0)
+            (let prologue start
+            (let compact (call compact_width flags op a b c d prologue)
+              (sub
+                (if (eq following count)
+                  (call arm_width op a b c d prologue)
+                  (sub (at offsets following) pc))
+                compact))))
+          (next
+            (pair
+              (put (first state) row (sub pc saved))
+              (pair
+                (put (first (second state)) row flags)
+                (pair
+                  (put
+                    (first (second (second state)))
+                    (band (shr slot 2) (u32 7))
+                    (if promote slot (u32 4294967295)))
+                  (pair
+                    (add saved delta)
+                    (pair
+                      (if (and (eq op 54) (eq (at joins row) 0)) previous slot)
+                      (pair (first active) (second active)))))))))))))))))))))))))))))))))
+        (finish state)))))

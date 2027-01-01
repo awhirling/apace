@@ -1,33 +1,12 @@
 (apace 0)
 
-(fn mac_sources (export)
-  (contract (in) (out (pair (array u8 8192) u32)) (require true) (ensure true))
-  (body
-    (let base (call cli_add (call cli_cmd (bytes 8192 "sort")) (bytes 8192 "-"))
-    (let driver (call cli_add base (bytes 8192 "compiler/macos/driver.apace"))
-    (let frontend (call cli_add driver (bytes 8192 "compiler/macos/frontend.apace"))
-    (let arm (call cli_add frontend (bytes 8192 "compiler/macos/arm64.apace"))
-    (let macho (call cli_add arm (bytes 8192 "compiler/macos/macho.apace"))
-    (let optimize (call cli_add macho (bytes 8192 "compiler/macos/optimize.apace"))
-    (let layout (call cli_add optimize (bytes 8192 "compiler/macos/layout.apace"))
-    (let memory (call cli_add layout (bytes 8192 "compiler/macos/memory.apace"))
-      (call cli_add memory (bytes 8192 "compiler/macos/words.apace"))))))))))))
-
 (fn mac_assemble (export)
-  (contract (in (work (array u8 8192)) (program (array u8 8192)) (draft bool))
-    (out bool) (require true) (ensure true))
+  (contract (in (program (array u8 8192)) (draft bool)) (out bool) (require true) (ensure true))
   (body
-    (let base (call cli_join work (bytes 8192 "base"))
-    (let shared
-      (bytes 8192 "^\\(apace 0\\)$|^\\(fn @[0-9a-f]{32} \\(label (shift_bit|take_octet|diagnostic|array_words|transfer)\\) ")
-    (let select (call cli_add (call cli_add (call cli_cmd (bytes 8192 "grep")) (bytes 8192 "-E")) shared)
-    (let err (bytes 8192 "-")
-      (and (or draft (call host_inputs))
-      (and (eq (call cli_run select (bytes 8192 "compiler/b.apace") base err) (u32 0))
-      (and (eq (call cli_run (call mac_sources) base program err) (u32 0))
-      (and (call io_unlink (call io_cwd) base false)
-           (or draft (call host_digest program
-             (bytes 8192 "9101a37a5f52a9a3dedc93a8e5d8de8949e5bd227efe48a4a19808a8d6dca99f")))))))))))))
+    (and (or draft (call host_inputs))
+    (and (call mac_program (bytes 8192 "compiler/macos/driver.apace") program)
+         (or draft (call host_digest program
+           (bytes 8192 "9101a37a5f52a9a3dedc93a8e5d8de8949e5bd227efe48a4a19808a8d6dca99f")))))))
 
 (fn mac_cross (export)
   (contract
@@ -146,7 +125,7 @@
         (let program (call cli_join work (bytes 8192 "mac.apace"))
         (let assemble (call cli_eq mode (bytes 8192 "assemble"))
         (let draft (and assemble (call cli_eq source (bytes 8192 "--draft")))
-        (let ready (call mac_assemble work program draft)
+        (let ready (call mac_assemble program draft)
           (if assemble
             (let printed (and ready (call cli_copy program (bytes 8192 "-")))
               (if (and (call cli_remove work) printed) 0 1))

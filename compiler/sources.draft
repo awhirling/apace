@@ -1,0 +1,44 @@
+(fn source_append (export)
+  (contract (in (dest u32) (path (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let fd (call io_open (call io_cwd) path (u32 0))
+      (or
+        (and (not (eq fd (u32 4294967295)))
+          (let copied (call cli_stream fd dest)
+            (and (call io_close fd) (and copied (call cli_print dest (bytes 8192 "\n"))))))
+        (call host_error (call cli_cat (bytes 8192 "Cannot assemble source file ") path))))))
+
+(fn mac_backend (export)
+  (contract (in (fd u32)) (out bool) (require true) (ensure true))
+  (body
+    (and (call source_append fd (bytes 8192 "compiler/macos/memory.apace"))
+    (and (call source_append fd (bytes 8192 "compiler/macos/optimize.apace"))
+    (and (call source_append fd (bytes 8192 "compiler/macos/words.apace"))
+    (and (call source_append fd (bytes 8192 "compiler/macos/arm64.apace"))
+    (and (call source_append fd (bytes 8192 "compiler/macos/layout.apace"))
+         (call source_append fd (bytes 8192 "compiler/macos/macho.apace")))))))))
+
+(fn source_sort (export)
+  (contract (in (input (array u8 8192)) (output (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let flat (call cli_cat output (bytes 8192 ".flat"))
+    (let normalize (call cli_cmd (bytes 8192 ".build/normalize"))
+    (let sort (pair (bytes 8192 "sort\x00-k2,2") (u32 2))
+    (let err (bytes 8192 "-")
+      (and (eq (call cli_run normalize input flat err) (u32 0))
+      (and (eq (call cli_run sort flat output err) (u32 0))
+      (and (call io_unlink (call io_cwd) flat false)
+           (call io_unlink (call io_cwd) input false))))))))))
+
+(fn mac_program (export)
+  (contract (in (entry (array u8 8192)) (output (array u8 8192))) (out bool) (require true) (ensure true))
+  (body
+    (let input (call cli_cat output (bytes 8192 ".parts"))
+    (let fd (call io_open (call io_cwd) input (u32 2))
+      (if (eq fd (u32 4294967295)) false
+        (let ready
+          (and (call source_append fd entry)
+          (and (call source_append fd (bytes 8192 "compiler/macos/frontend.apace"))
+          (and (call source_append fd (bytes 8192 "compiler/macos/b.apace"))
+               (call mac_backend fd))))
+          (and (call io_close fd) (and ready (call source_sort input output)))))))))

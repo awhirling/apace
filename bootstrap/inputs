@@ -11,6 +11,7 @@ apps/cli.draft
 tests/support.draft
 compiler/build.draft
 compiler/host_tools.draft
+compiler/sources.draft
 compiler/tests/diagnostics.draft
 compiler/tests/fixtures.draft
 compiler/macos/bootstrap.draft
