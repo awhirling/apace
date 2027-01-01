@@ -22,10 +22,8 @@
         (let read
           (if (call is mode (bytes 128 "lend"))
             (call invoke (call txt (bytes 128 "cv_lend")) (call cat3 source params kind))
-            (let stride
-              (if (eq (call get (const t_row_id) k) (u32 0)) (u32 0) (call get (const t_stride) k))
-              (call invoke (call txt (bytes 128 "cv_unpack"))
-                (call cat3 source params (call row_integer stride)))))
+            (call invoke (call txt (bytes 128 "cv_unpack"))
+              (call cat5 source params kind (call space) (call row_integer (call get (const t_stride) k)))))
           (call row_let (call cat2 (call txt (bytes 128 "cv_child")) index) read))))))
 
 (fn packed_collection (export)

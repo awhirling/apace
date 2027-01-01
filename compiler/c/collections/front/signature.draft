@@ -530,7 +530,7 @@
       (if (call is ret (bytes 128 "slice"))
         (let k (call get (const t_frozen) id)
           (call seq2 (call mark p ret k p)
-                     (call event (u32 2) p (call receive_owner id (u32 0) p k) p)))
+                     (call claim_storage k p (call receive_owner id (u32 0) p k) p)))
         (u32 0))))))
 
 (fn finish_call (export)

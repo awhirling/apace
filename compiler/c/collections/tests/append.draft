@@ -1,0 +1,42 @@
+(apace 0)
+
+(type point (shape (record (index u32) (values (array u32 7)))))
+(type packet (shape (record (index u32) (data (vector u8)))))
+
+(fn build (export)
+  (contract (in (start u32) (items (vector $packet)) (count u32)) (out (same items))
+    (require (le count (u32 1920))) (ensure true))
+  (body
+    (loop (rows items) (i (range count))
+      (let index (add start i)
+      (let tag (convert u8 (band index (u32 255)))
+      (let row (make $packet (index index) (data (edit (fill u8 16 tag) 64)))
+        (unpack (next_rows ok) (push rows row) (next next_rows)))))
+      (finish rows))))
+
+(fn main (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let points
+      (loop (rows (vector $point 2048)) (i (range (u32 2048)))
+        (let row (make $point (index i) (values (fill u32 7 i)))
+          (unpack (next_rows ok) (push rows row) (next next_rows)))
+        (finish rows))
+    (let prefix (call build (u32 0) (vector $packet 2048) (u32 1920))
+    (let end_rows (call build (u32 1920) (vector $packet 128) (u32 128))
+    (let tail (freeze end_rows)
+      (unpack (packets extended) (extend prefix tail)
+        (let extra (make $packet (index (u32 0)) (data (vector u8 64)))
+          (unpack (full added) (push packets extra)
+            (let valid
+              (loop (ok (and extended (not added))) (i (range (u32 2048)))
+                (let point (load points i)
+                  (borrow (packet full i)
+                    (next (and ok
+                      (and (eq (field point index) i)
+                      (and (eq (at (field point values) 6) i)
+                      (and (eq (field packet index) i)
+                           (eq (load (field packet data) 15) (convert u8 (band i (u32 255)))))))))))
+                (finish ok))
+              (discard full (discard points (pair (if valid 0 1) (pair src used))))))))))))))

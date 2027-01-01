@@ -217,7 +217,7 @@
             (call blocks kind (call set (const t_capacity) x limit)))
           (if (eq factory (u32 0)) (u32 0)
             (call receive_owner factory j x kind)))
-        (next (call event (u32 2) x n p)))))))
+        (next (call claim_storage kind x n p)))))))
       (finish last))))
 
 (fn record_order_error (export)

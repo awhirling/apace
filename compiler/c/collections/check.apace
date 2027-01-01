@@ -105,7 +105,9 @@
             (eq (field a origin) (field b origin))
           (and
             (eq (field a binding) (field b binding))
-          (and (eq (field a blocks) (field b blocks)) (eq (field a loans) (field b loans)))))
+          (and
+            (eq (field a blocks) (field b blocks))
+          (and (eq (field a loans) (field b loans)) (eq (field a grows) (field b grows))))))
           (next ok)
           (stop false))))
       (finish ok))))
@@ -146,7 +148,7 @@
       (i (range (u32 16)))
       (let c (at states i)
       (let n (field c blocks)
-      (let overlap (if (eq n (u32 0)) (u32 0) (sub n (u32 1)))
+      (let overlap (if (and (field c grows) (gt n (u32 0))) (sub n (u32 1)) (u32 0))
         (next
           (make @44b53109eb848c5aebf86c20202683ea
             (index (if (eq (field c origin) origin) i (field running index)))
@@ -176,6 +178,7 @@
         (origin (u32 0))
         (binding (u32 0))
         (blocks (u32 0))
+        (grows false)
         (loans (u32 0)))
     (let zero
       (make @65cc6016cf4f3577198e119a48d7c75e (blocks (u32 0)) (slots (u32 0)) (complete false))
@@ -213,18 +216,20 @@
             (let y (field e y)
             (let begin (eq op (u32 1))
             (let closing (eq op (u32 11))
-            (let create (eq op (u32 2))
+            (let create (or (eq op (u32 2)) (eq op (u32 17)))
             (let enter (or (eq op (u32 7)) (eq op (u32 13)))
             (let switch (eq op (u32 8))
             (let join_arm (or (eq op (u32 9)) (eq op (u32 14)))
             (let invoke (eq op (u32 12))
             (let touches
-              (or (and (le (u32 3) op) (le op (u32 6))) (or (eq op (u32 10)) (le (u32 15) op)))
+              (or
+                (and (le (u32 3) op) (le op (u32 6)))
+              (or (eq op (u32 10)) (or (eq op (u32 15)) (eq op (u32 16)))))
               (if
                 (or
                   (eq (second decoded) (u32 0))
                 (or
-                  (gt op (u32 16))
+                  (gt op (u32 17))
                 (or
                   (not (eq (eq op (u32 0)) (eq line (u32 0))))
                 (or
@@ -254,7 +259,7 @@
                 (let called (if invoke (at costs x) zero)
                 (let charge (if create y (u32 0))
                 (let overlap
-                  (if (gt charge (field summary extra))
+                  (if (and (eq op (u32 2)) (gt charge (field summary extra)))
                     (sub charge (u32 1))
                     (field summary extra))
                 (let required
@@ -295,6 +300,7 @@
                               y
                             (if (eq op (u32 4)) (u32 0) (field c binding))))
                           (blocks (if create y (field c blocks)))
+                          (grows (if create (eq op (u32 2)) (field c grows)))
                           (loans
                             (if (eq op (u32 15))
                               (add (field c loans) (u32 1))
@@ -341,4 +347,4 @@
 
 (type @f6fdff848ad7b92e365f1f359e01b3d3
   (label claim)
-  (shape (record (origin u32) (binding u32) (blocks u32) (loans u32))))
+  (shape (record (origin u32) (binding u32) (blocks u32) (grows bool) (loans u32))))

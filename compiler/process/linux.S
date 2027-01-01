@@ -397,46 +397,13 @@ host:
     rep movsq
     ret
 
-/* Preserve the old vector until calloc succeeds. Copy only the common
-   prefix so re-growing a shortened vector also yields zeroed records. */
 .Lresize:
-    cmpl 8(%r11), %edx
-    je .Lresized
-    subq $24, %rsp
-    movq %r11, (%rsp)
-    movq %rdx, 8(%rsp)
-    xorl %eax, %eax
-    testl %edx, %edx
-    jz .Lreplace
-    movl %edx, %edi
-    movl $512, %esi
-    call calloc@PLT
-    testq %rax, %rax
-    jz .Lno_memory
-    movq (%rsp), %r11
-    movl 8(%r11), %edx
-    testl %edx, %edx
-    jz .Lreplace
-    cmpl 8(%rsp), %edx
-    cmoval 8(%rsp), %edx
-    shlq $9, %rdx
-    movq (%r11), %rsi
-    movq %rax, %rdi
-    call memcpy@PLT
-.Lreplace:
-    movq (%rsp), %r11
-    movq 8(%rsp), %rdx
-    movq (%r11), %rdi
-    movq %rax, (%r11)
-    movq %rdx, 8(%r11)
-    call free@PLT
-    addq $24, %rsp
+    movq %r11, %rdi
+    movl %edx, %esi
+    jmp apace_resize@PLT
 .Lresized:
     xorl %eax, %eax
     ret
-.Lno_memory:
-    addq $24, %rsp
-    jmp .Lfailed
 
 .Linvalid:
     subq $8, %rsp

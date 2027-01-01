@@ -377,40 +377,10 @@ Lrecord:
     b.ne 1b
     ret
 
-// Prepare the replacement before changing the vector. calloc supplies
-// zeroes even when re-growing a previously shortened vector.
 Lresize:
-    cmp w2, w8
-    b.eq Lresized
-    enter
-    sub sp, sp, #16
-    stp x9, x2, [sp]
-    mov x0, xzr
-    cbz w2, Lreplace
-    mov w0, w2
-    mov x1, #512
-    bl _calloc
-    cbz x0, LnoMemory
-    ldp x9, x2, [sp]
-    ldr w8, [x9, #8]
-    cbz w8, Lreplace
-    cmp w2, w8
-    csel w2, w2, w8, lo
-    lsl x2, x2, #9
-    ldr x1, [x9]
-    bl _memcpy
-Lreplace:
-    ldp x9, x2, [sp], #16
-    ldr x8, [x9]
-    str x0, [x9]
-    str w2, [x9, #8]
-    mov x0, x8
-    bl _free
-    mov w0, wzr
-    b Lreturn
-LnoMemory:
-    add sp, sp, #16
-    b Lfailed
+    mov x0, x9
+    mov w1, w2
+    b _apace_resize
 Lresized:
     mov w0, wzr
     ret

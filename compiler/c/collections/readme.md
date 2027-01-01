@@ -108,6 +108,8 @@ A vector stores each ordinary row by value. For example, `(load (field (field bo
 
 Limits, lengths, indices and borrow ranges count **rows**. A frozen `(slice $entry)` or a loan from the vector supports `at`, `edit`, `extend` and `copy`. A matching fixed array works as the source of `edit` or `extend` and as the destination of `copy`. See the [process build instructions](../../process/readme.md#dynamic-collections).
 
+For both ordinary and owned rows, `push` does work proportional to the incoming row. `extend` does work proportional to the rows it adds. Neither operation copies existing rows or moves their index, even at a block boundary. The first nonempty write reserves address space for the checked table bound. Large tables use physical memory as their pages are touched. The process still needs enough address space for the reservation.
+
 ## Store rows that own collections
 
 A vector can own records that contain vectors, frozen slices or nested owned records. The [alphabet example](alphabet.draft) builds 26 rows of this type and reads them through a private helper.
@@ -123,7 +125,7 @@ Rows share one allocation. Each child keeps its length and limit. When the compi
 
 Replacing a row with `store` takes time proportional to the incoming row, including any nested contents. It never needs to move neighboring rows or grow the table allocation. This holds even when [every row grows to its limit](tests/scatter.draft) or the program [repeatedly resizes one row](tests/resize.draft). Looking up a row takes constant time, plus the cost of any data you copy.
 
-The compiler sets aside room for replacements within the checked heap bound. This can use more memory up front, especially when small rows have large limits. Appending with `push` or `extend` can still grow the allocation and copy the table. [Copying or nesting a table](tests/spill.draft) skips unused space and superseded rows.
+The compiler sets aside room for replacements within the checked heap bound. [Copying or nesting a table](tests/spill.draft) skips unused space and superseded rows.
 
 Choose how to read a row based on how long you need it.
 
@@ -172,11 +174,11 @@ The bound covers **live vector and slice payload allocations**, including unused
 - In record vectors each scalar field occupies one four-byte word. Add field widths for records and pairs, multiply by the length for arrays and include a presence word for options. Each record occupies at least one word. All rows share one allocation. The maximum row count times its width in words must fit in `u32`. Use a guard or `min` to bound a dynamic limit.
 - A row with owned fields needs one word for an index entry or a length. Each collection in the row uses two words for its limit and length, followed by its initialized payload rounded up to whole words. Bytes and booleans pack four per word. A nested table with owned rows needs one more word for its packed size and includes its own index.
 - The compiler takes the smaller of two bounds for a local table. One allows every row to hold the largest proven payload for each field. The other sums possible writes, including calls and loop iterations. Each replacement counts as another write. Branches, refusals, unknown loop counts and repeated replacements can make this estimate conservative. A frozen result keeps its bound across calls. A mutable table returned inside a new record must allow for future writes by the caller.
-- In the messages example the 99 short rows need five words each, including the index, sequence number, length and limit. The last row needs 260 words. The table fits in six blocks. The checker allows five more blocks for growth and three for the helper's vector and its growth. The total is 7,168 bytes.
-- In the alphabet example each field needs three words. All 26 rows and their index fit in two blocks. Growth can retain one old block and the incoming row owns two more blocks. The bound is five blocks, or 2,560 bytes. A table uses one of the 16 allocation slots. Constructing or loading an independent row also needs slots for its live children.
-- A catalog entry uses three words. A limit of 42 entries needs 504 bytes rounded up to one block. A limit of 43 needs two blocks plus one old block during growth, for a total of 1,536 bytes.
-- Growth normally doubles capacity or fits a larger append, up to the rounded limit. The old allocation remains live until copying finishes. With a maximum of `B` blocks, the old allocation can occupy at most `B − 1` blocks during growth. A zero limit costs zero.
-- For each live set, sum the rounded maxima and add the largest possible old allocation. A 513-byte vector therefore costs up to three blocks. The reverse example has a limit of at most 16 blocks, so the compiler allows for 16 + 15 blocks. Storage released before the next allocation can be reused. Branches contribute their maximum. At a call, the checker adds the callee's peak for its own allocations while retaining the caller's live set.
+- In the messages example the 99 short rows need five words each, including the index, sequence number, length and limit. The last row needs 260 words. The table fits in six blocks. The helper's byte vector can use two blocks and retain one old block during growth. The total is nine blocks, or 4,608 bytes.
+- In the alphabet example each field needs three words. All 26 rows and their index fit in two blocks. The incoming row owns two more blocks. The bound is four blocks, or 2,048 bytes. A table uses one of the 16 allocation slots. Constructing or loading an independent row also needs slots for its live children.
+- A catalog entry uses three words. A limit of 42 entries needs 504 bytes rounded up to one block. A limit of 43 needs two blocks, or 1,024 bytes.
+- Record vectors reserve their backing storage once. Scalar vectors normally double capacity or fit a larger append, up to the rounded limit. The old allocation remains live until copying finishes. With a maximum of `B` blocks, the old allocation can occupy at most `B − 1` blocks during growth. A zero limit costs zero.
+- For each live set, sum the rounded maxima and add the largest possible old allocation among scalar vectors. A 513-byte vector therefore costs up to three blocks. The reverse example has a limit of at most 16 blocks, so the compiler allows for 16 + 15 blocks. Storage released before the next allocation can be reused. Branches contribute their maximum. At a call, the checker adds the callee's peak for its own allocations while retaining the caller's live set.
 - The checker uses literals, fixed array lengths, known sequence bounds, simple bindings and either side of `min`. A checked precondition or branch guard can tighten a scalar limit, a native view length or a read-only slice length. A view is also bounded by its source capacity and its requested count. In the reverse example, `(require (le (len data) (const block_size)))` proves that the input view, and therefore the new vector, has at most 8,192 elements. The checker leaves the requested length unchanged.
 - Comparisons using `le`, `gt` and `eq` contribute only where the comparison is guaranteed. This includes both sides of a true conjunction and the right operand of a short-circuit expression under its guard. Bounds expire on leaving the branch. An unproved limit still uses the full `u32` range.
 - The current check tracks up to 16 simultaneous owners per function, including empty ones, and 16 backed slots across calls. It reserves the `cv_` namespace and the runtime IDs. Raw scratch operations and manual buffer handles are unavailable in this mode.
@@ -196,14 +198,15 @@ Ordinary rows use a fixed stride. For rows with owned fields, the [front end](fr
 
 In a packed table, the first replacement starts one word into the prefix. Each replacement saves the original row's end in the word before its new payload and its length in the last word of the original row. The index now points directly to the new payload. An original end is always greater than the prefix size, so the two kinds of entries are distinguishable across the full word range. Looking up the following row still uses the original boundary. Replacing the same row again saves that same boundary and updates the index directly.
 
-[Appends and truncations](tests/interleaved.draft) preserve these offsets. Only an append that grows a packed allocation moves the index. A range loan shifts the starting row. When copying or nesting a table, the runtime can [copy](../../process/readme.md#grow-a-working-set) contiguous payloads in bulk and reuse matching index offsets. For fixed positions or redirected rows, it gathers only the live payloads and writes a compact index in the destination when needed.
+[Appends and truncations](tests/interleaved.draft) preserve these offsets. The reverse index starts at the checked word bound and grows toward the payload. Each push writes one new entry. Truncation changes the live row count without moving the remaining entries. A range loan shifts the starting row. When copying or nesting a table, the runtime can [copy](../../process/readme.md#grow-a-working-set) contiguous payloads in bulk and reuse matching index offsets. For fixed positions or redirected rows, it gathers only the live payloads and writes a compact index in the destination when needed.
 
 Each internal event is a line of three decimal integers. The first integer selects the operation. The remaining two give identities, binding tokens or counts. Binding zero represents an owner in transit.
 
 | Code | Check |
 |---|---|
 | 0, 1, 11, 12 | Budget in blocks, function entry, exit and call |
-| 2, 3, 4, 5, 6 | Create, bind, move, read and release or transfer |
+| 2, 17 | Create a scalar vector or a record vector |
+| 3, 4, 5, 6 | Bind, move, read and release or transfer |
 | 7, 8, 9 | Save the incoming state, switch arms and compare exits |
 | 10 | Check that a binding can leave scope |
 | 13, 14 | Save and compare loop state |
@@ -213,4 +216,4 @@ The checker accepts up to 1 MiB of events. It returns three little-endian words 
 
 Run `.build/collections "$p"` for the [focused tests](tests/run.draft) or `.build/test "$c" process tools` for the [process and relocated-tool suites](../../../tests/run.draft).
 
-The [packed table tests](tests/packed.draft) check the exact heap budget and reject one byte less. The distributed, scattered and repeated resize workloads forbid any copy within the same allocation. The full, repeated growth and interleaved workloads allow moves toward higher addresses with both ranges ending at block boundaries. The limit is 256 words per move, or 512 for the full table. In these workloads copies between allocations must start at word zero of the incoming payload. The other workloads limit moves within an allocation to 256 words.
+The [packed table tests](tests/packed.draft) check the exact heap budget and reject one byte less. They run a second time with guards that reject resizing an occupied slot or copying within a slot. The [append test](tests/append.draft) fills two 2,048-row tables, extends one with a batch of 128 rows, verifies every row and checks refusal at the limit.

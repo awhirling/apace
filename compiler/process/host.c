@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -23,6 +24,49 @@ extern char **environ;
 static int fail(int error) {
     errno = error;
     return -1;
+}
+
+/* Each assembly adapter owns 16 of these slots and checks the index. */
+struct vector {
+    void *data;
+    uint32_t records;
+};
+_Static_assert(sizeof(struct vector) == 16, "scratch slot layout");
+
+/* Small buffers stay on the heap. Anonymous mappings let a table use
+ * the two ends of a large address range without clearing the gap. */
+enum { RECORD = 512, MAP_AT = 64 * 1024 };
+
+static int release_records(void *data, size_t bytes) {
+    if (bytes >= MAP_AT) return munmap(data, bytes);
+    free(data);
+    return 0;
+}
+
+int apace_resize(struct vector *slot, uint32_t records) {
+    if (records == slot->records) return 0;
+    size_t old = (size_t)slot->records * RECORD;
+    size_t bytes = (size_t)records * RECORD;
+    void *data = NULL;
+    if (bytes >= MAP_AT) {
+        data = mmap(NULL, bytes, PROT_READ | PROT_WRITE,
+                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (data == MAP_FAILED) return -1;
+    } else if (bytes) {
+        data = calloc(records, RECORD);
+        if (!data) return -1;
+    }
+    /* Raw scratch resizes and scalar growth retain their common prefix.
+     * A record table only goes from empty to backed and back to empty. */
+    if (old && bytes) memcpy(data, slot->data, old < bytes ? old : bytes);
+    if (old && release_records(slot->data, old) < 0) {
+        int error = errno;
+        release_records(data, bytes);
+        return fail(error);
+    }
+    slot->data = data;
+    slot->records = records;
+    return 0;
 }
 
 int apace_env(const char *name, char *result) {

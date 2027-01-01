@@ -42,7 +42,7 @@ Use [vectors and immutable slices](../c/collections/readme.md) for a growing seq
 "$work/reverse" hello
 ```
 
-The result is `olleh`. Use the same budget for checking and building. It covers vector backing storage, including the old allocation during growth. Fixed frames and other process memory are separate. Budgeted builds always run the collection reader, even with `--canonical`. Use ordinary process mode for programs that manage their own scratch slots.
+The result is `olleh`. Use the same budget for checking and building. It covers vector backing storage, including the old allocation when a scalar vector grows. Record vectors reserve their checked address range on the first nonempty write. Appending rows leaves earlier rows in place. Fixed frames and other process memory are separate. Budgeted builds always run the collection reader, even with `--canonical`. Use ordinary process mode for programs that manage their own scratch slots.
 
 Private helpers can update [several independent vectors](../c/collections/readme.md#functions-and-control-flow) in one call. Return each owner in parameter order and use `unpack` for the successors. Use `edit` or `extend` to bring a fixed-array view into a vector. Use `copy` to write a loan or frozen slice back into a fixed I/O block.
 
@@ -74,7 +74,7 @@ The [alphabet example](../c/collections/alphabet.draft) stores 26 [rows with own
 
 ```sh
 "$p" --init compiler/c/collections/alphabet.draft > "$work/alphabet.apace"
-"$p" --heap-bytes 2560 "$work/alphabet.apace" "$work/alphabet"
+"$p" --heap-bytes 2048 "$work/alphabet.apace" "$work/alphabet"
 "$work/alphabet"
 ```
 
@@ -82,7 +82,7 @@ The [messages example](../c/collections/messages.draft) stores 99 short messages
 
 ```sh
 "$p" --init compiler/c/collections/messages.draft > "$work/messages.apace"
-"$p" --heap-bytes 7168 "$work/messages.apace" "$work/messages"
+"$p" --heap-bytes 4608 "$work/messages.apace" "$work/messages"
 "$work/messages"
 ```
 
@@ -208,7 +208,7 @@ The [assembler](assemble.apace) is an ordinary Compiler C stream program, so it 
 
 Each rule names a match count and function label, followed by the original text on a `-` line and the replacement on a `+` line. Rules apply in order. A missing match or extra occurrence stops assembly. The assembler expands `@prefix` into the 216 bytes of the canonical program header and import, then orders the combined definitions by ID.
 
-The [Mac](macos/readme.md) and [Linux](linux/readme.md) compilers both check the exact first definition and entry shape. They generate relocatable objects and bind that one declaration to a platform call. The small [Darwin](darwin.S) and [Linux](linux.S) assembly files handle native pointers, bounded transfers and the system library calling conventions. The [shared host functions](host.c) handle process launches, paths and the environment. Only one thread and one shared result buffer are supported.
+The [Mac](macos/readme.md) and [Linux](linux/readme.md) compilers both check the exact first definition and entry shape. They generate relocatable objects and bind that one declaration to a platform call. The small [Darwin](darwin.S) and [Linux](linux.S) assembly files handle native pointers, bounded transfers and the system library calling conventions. The [shared host functions](host.c) handle process launches, paths, the environment and scratch allocation. Scratch vectors of 64 KiB or more use private anonymous mappings. This lets a large table write at either end without initializing the space between them. Only one thread and one shared result buffer are supported.
 
 The [shared assembly rules](frames.txt) save the order in which the cycle check finishes functions and count slots from zero within each frame. The [layout pass](frames.apace) visits callees first. It places each function immediately above the highest end of any function it uses, then translates local slots to that base. The import is a leaf at offset zero. A caller keeps its argument temporaries and results in its own frame, which stays disjoint from all its callees until return. The [frame fixture](tests/frames.draft) exercises overlapping siblings, nested array borrows, zero initialization and a result kept across later calls.
 

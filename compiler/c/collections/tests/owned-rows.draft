@@ -24,9 +24,9 @@
   (contract (in) (out bool) (require true) (ensure true))
   (body
     (and (call cv_init (bytes 8192 "compiler/c/collections/alphabet.draft"))
-    (and (call cv_check (u32 2560))
-    (and (call cv_reject (u32 2559) (bytes 8192 "2560 bytes"))
-         (call cv_run (u32 2560) (bytes 8192 "alphabet") (bytes 8192 "abcdefghijklmnopqrstuvwxyz\n")))))))
+    (and (call cv_check (u32 2048))
+    (and (call cv_reject (u32 2047) (bytes 8192 "2048 bytes"))
+         (call cv_run (u32 2048) (bytes 8192 "alphabet") (bytes 8192 "abcdefghijklmnopqrstuvwxyz\n")))))))
 
 (fn cv_detach (export)
   (contract (in) (out bool) (require true) (ensure true))

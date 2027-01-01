@@ -115,11 +115,12 @@
               (call get (const t_table_bound) p)
               (call set (const t_table_bound) p maximum))
             (call seq2
-              (call event (u32 2) p (call blocks (call txt (bytes 128 "u32")) bound) p)
+              (call claim_storage k p (call blocks (call txt (bytes 128 "u32")) bound) p)
               (call init_table p k s bound))))
           (call seq2
-            (call event (u32 2) p (call blocks k cap) p)
-            (call invoke (call txt (bytes 128 "cv_empty")) (call scaled k s))))))))
+            (call claim_storage k p (call blocks k cap) p)
+            (call invoke (call txt (bytes 128 "cv_empty"))
+              (call op_args (call scaled k s) (call row_integer (call get (const t_stride) k))))))))))
 
 (fn start_construct (export)
   (contract (in (p u32) (a u32) (n u32)) (out u32) (require true) (ensure true))

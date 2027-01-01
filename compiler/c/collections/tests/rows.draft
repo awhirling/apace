@@ -148,8 +148,8 @@
            (call cli_cat (bytes 8192 ") (let row (load a 0) (discard a (and ok (and (field row marked) (eq (field row offset) (u32 ")
                          (bytes 8192 "12345))))))))"))))
            (call cv_point))
-    (and (call cv_check (u32 1536))
-         (call cv_run (u32 1536) (bytes 8192 "points") (fill u8 8192 0))))))
+    (and (call cv_check (u32 1024))
+         (call cv_run (u32 1024) (bytes 8192 "points") (fill u8 8192 0))))))
 
 (fn cv_edit_rows (export)
   (contract (in) (out bool) (require true) (ensure true))
@@ -169,8 +169,8 @@
            (call cli_cat (bytes 8192 "copy_rows 1)) (and (not (field (at frozen 0) marked)) (eq (len frozen) (u32 1)))))) (discard d (and ")
                          (bytes 8192 "ok recovered))))))))")))))))))))))
            (call cv_point))
-    (and (call cv_check (u32 2048))
-         (call cv_run (u32 2048) (bytes 8192 "crossing") (fill u8 8192 0))))))
+    (and (call cv_check (u32 1536))
+         (call cv_run (u32 1536) (bytes 8192 "crossing") (fill u8 8192 0))))))
 
 (fn cv_fixed_copies (export)
   (contract (in) (out bool) (require true) (ensure true))
@@ -199,8 +199,8 @@
            (call cli_cat (bytes 8192 "(type entry (shape (record (coord $point) (span (pair u8 u32)) (raw (array u8 130)) (maybe (option ")
            (call cli_cat (bytes 8192 "$point))))) ")
                          (call cv_point))))
-    (and (call cv_check (u32 1536))
-         (call cv_run (u32 1536) (bytes 8192 "composite_rows") (fill u8 8192 0))))))
+    (and (call cv_check (u32 1024))
+         (call cv_run (u32 1024) (bytes 8192 "composite_rows") (fill u8 8192 0))))))
 
 (fn cv_slice_result (export)
   (contract (in) (out bool) (require true) (ensure true))
