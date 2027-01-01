@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Apace" color="#1c1b19">
-  <style>@media (prefers-color-scheme: dark) { svg { color: #f0f6fc } }</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Apace" color="#000">
+  <style>@media (prefers-color-scheme: dark) { svg { color: #fff } }</style>
   <path fill="currentColor" d="
     M130 263 C41 235 9 94 106 79 C154 71 161 123 120 123 C63 123 78 207 156 224 Z"/>
   <path fill="currentColor" d="
@@ -16,7 +16,7 @@
     M268 193 C272 167 319 176 318 202 C304 188 284 184 268 193 Z
     M360 210 C367 185 413 199 409 224 C397 209 378 203 360 210 Z
     M329 224 Q339 223 347 229 Q345 235 336 236 Q329 231 329 224 Z"/>
-  <path fill="#F94D23" d="
+  <path fill="currentColor" d="
     M400 346 C410 386 424 401 466 411 C424 421 410 436 400 476 C390 436 376 421 334 411
     C376 401 390 386 400 346 Z"/>
 </svg>
