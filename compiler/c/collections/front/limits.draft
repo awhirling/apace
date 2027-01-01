@@ -261,8 +261,8 @@
             (next (sub index (u32 1)))))))
         (finish (call assign (const t_depth_bound) index))))))
 
-(fn charge (export)
-  (contract (in (o u32) (n u32)) (out u32) (require true) (ensure true))
+(fn charge_writes (export)
+  (contract (in (table u32) (o u32) (n u32)) (out u32) (require true) (ensure true))
   (body
     (let birth (call get (const t_birth) o)
     (let writes
@@ -274,19 +274,31 @@
             (next (pair (call get (const t_parent_loop) parent)
               (call sat_mul count (call get (const t_repeats) parent)))))))
         (finish (second s)))
-      (call set (const t_written) o
-        (call sat_add (call get (const t_written) o) writes))))))
+      (call set table o (call sat_add (call get table o) writes))))))
+
+(fn charge (export)
+  (contract (in (o u32) (n u32)) (out u32) (require true) (ensure true))
+  (body (call charge_writes (const t_written) o n)))
+
+(fn transfer_writes (export)
+  (contract (in (dest u32) (src u32)) (out u32) (require true) (ensure true))
+  (body
+    (let replacements (call get (const t_replacements) src)
+      (call seq2
+        (if (eq replacements (u32 0)) (u32 0)
+          (call charge_writes (const t_replacements) dest replacements))
+        (call charge dest (call get (const t_written) src))))))
 
 (fn call_writes (export)
   (contract (in (k u32) (o u32) (arg u32)) (out u32) (require true) (ensure true))
   (body
     (if (eq (call get (const t_record_layout) k) (u32 0))
-      (call charge o (call get (const t_written) arg))
+      (call transfer_writes o arg)
       (loop (count (u32 0)) (i (range (call get (const t_owned_count) k)))
         (let slot (add i (u32 1))
         (let dest (call get2 (const t_component) o slot)
         (let src (call get2 (const t_component) arg slot)
-          (next (call charge dest (call get (const t_written) src))))))
+          (next (call transfer_writes dest src)))))
         (finish count)))))
 
 (fn payload (export)

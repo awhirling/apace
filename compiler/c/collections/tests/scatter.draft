@@ -18,14 +18,14 @@
             (next (store rows index
               (make $packet (data (edit (fill u8 16 1) 256)) (number index))))
             (next (store rows index
-              (make $packet (data (edit (fill u8 128 9) 256)) (number index))))))
+              (make $packet (data (edit (fill u8 256 9) 256)) (number index))))))
         (finish rows))
     (let valid
       (loop (ok true) (i (range (u32 256)))
         (borrow (item updated i)
           (next (and ok
             (and (eq (field item number) i)
-            (and (eq (len (field item data)) (u32 128))
-                 (eq (load (field item data) 127) 9))))))
+            (and (eq (len (field item data)) (u32 256))
+                 (eq (load (field item data) 255) 9))))))
         (finish ok))
       (discard updated (pair (if valid 0 1) (pair src used))))))))

@@ -142,3 +142,6 @@
 (const t_user_end u32 140)
 (const t_user_start u32 141)
 (const t_written u32 142)
+(const t_replacements u32 143)
+(const t_table_plan u32 144)
+(const fixed_rows u32 4294967295)

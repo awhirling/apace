@@ -17,7 +17,8 @@
       (and (eq (call parse_file (call cli_join work (bytes 8192 "bounds"))) (u32 1))
         (loop (ok true) (i (range (sub (call g (const t_forms)) first_root)))
           (let p (call get (const t_roots) (add (add i first_root) (u32 1)))
-          (let which (if (call op_is p (bytes 128 "field")) (const t_field_limit) (const t_table_bound))
+          (let which (if (call op_is p (bytes 128 "field")) (const t_field_limit)
+                     (if (call op_is p (bytes 128 "plan")) (const t_table_plan) (const t_table_bound)))
           (let value (call set which (call number (call child p (u32 2))) (call number (call child p (u32 3))))
             (next ok))))
           (finish ok))))))
@@ -33,9 +34,17 @@
   (body
     (let maximum (call get (const t_table_max) p)
     (let writes (call get (const t_written) p)
-    (let needed (if (and (not (call has (const t_escapes) p)) (gt maximum writes)) writes maximum)
-      (if (eq needed (call get (const t_table_bound) p)) (u32 0)
-        (call emit_limit (call txt (bytes 128 "(table ")) p needed)))))))
+    (let replacements (call get (const t_replacements) p)
+    (let escapes (call has (const t_escapes) p)
+    (let by_writes (and (not escapes) (gt maximum writes))
+    (let needed (if by_writes writes maximum)
+    (let plan (if by_writes replacements
+                (if (or escapes (gt replacements (u32 0))) (const fixed_rows) (u32 0)))
+      (call seq2
+        (if (eq needed (call get (const t_table_bound) p)) (u32 0)
+          (call emit_limit (call txt (bytes 128 "(table ")) p needed))
+        (if (eq plan (call get (const t_table_plan) p)) (u32 0)
+          (call emit_limit (call txt (bytes 128 "(plan ")) p plan))))))))))))
 
 (fn update_limits (export)
   (contract (in) (out u32) (require true) (ensure true))

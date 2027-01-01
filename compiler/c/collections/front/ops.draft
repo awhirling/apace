@@ -90,6 +90,16 @@
             (call txt (bytes 128 " (range (len ")) src (call txt (bytes 128 "))) (next ")))
           (call cat4 write (call txt (bytes 128 ") (finish ")) ok (call txt (bytes 128 ")))))))"))))))))))))))))))
 
+(fn init_table (export)
+  (contract (in (p u32) (k u32) (limit u32) (bound u32)) (out u32) (require true) (ensure true))
+  (body
+    (let plan (call get (const t_table_plan) p)
+    (let fixed (eq plan (const fixed_rows))
+    (let stride (if fixed (call get (const t_stride) k) (u32 0))
+    (let reserve (if fixed (u32 0) plan)
+      (call invoke (call txt (bytes 128 "cv_table"))
+        (call cat7 limit (call space) (call row_integer bound) (call space) (call row_integer stride) (call space) (call row_integer reserve)))))))))
+
 (fn init_vector (export)
   (contract (in (p u32) (k u32) (n u32) (s u32)) (out u32) (require true) (ensure true))
   (body
@@ -106,8 +116,7 @@
               (call set (const t_table_bound) p maximum))
             (call seq2
               (call event (u32 2) p (call blocks (call txt (bytes 128 "u32")) bound) p)
-              (call invoke (call txt (bytes 128 "cv_table"))
-                (call cat4 s (call txt (bytes 128 " (u32 ")) (call num bound) (call close))))))
+              (call init_table p k s bound))))
           (call seq2
             (call event (u32 2) p (call blocks k cap) p)
             (call invoke (call txt (bytes 128 "cv_empty")) (call scaled k s))))))))
@@ -283,13 +292,15 @@
       (finish (call sat_add (first cost) (second cost))))))
 
 (fn consume_row (export)
-  (contract (in (p u32) (k u32) (id u32) (b u32)) (out u32) (require true) (ensure true))
+  (contract (in (p u32) (k u32) (id u32) (b u32) (adding bool)) (out u32) (require true) (ensure true))
   (body
     (if (and (call is (call form b) (bytes 128 "record")) (eq (call kind b) id))
-      (call seq3
-        (call charge (call own p) (call packed_width k id b))
-        (call transfer (u32 6) id (call own b) (u32 0) p)
-        (call code b))
+      (let words (call packed_width k id b)
+        (call seq4
+          (call charge (call own p) words)
+          (if adding (u32 0) (call charge_writes (const t_replacements) (call own p) words))
+          (call transfer (u32 6) id (call own b) (u32 0) p)
+          (call code b)))
       (call error_at b
         (call cat3 (call txt (bytes 128 "Expected an owned ")) (call get (const t_label) id)
           (call txt (bytes 128 " record.")))))))
@@ -342,7 +353,7 @@
     (let adding (eq i (u32 0))
     (let packed (call op_is_table k)
     (let id (if packed (call get (const t_row_id) k) k)
-    (let value (if packed (call consume_row p k id b) (call scalar b))
+    (let value (if packed (call consume_row p k id b adding) (call scalar b))
     (let action
       (if packed
         (call write_packed p id old item_name pos adding)

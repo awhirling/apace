@@ -1,0 +1,47 @@
+(apace 0)
+
+(type packet (shape (record (data (vector u8)) (number u32))))
+(type batch (shape (record (items (vector $packet)))))
+
+(fn replace (export)
+  (contract (in (batch $batch) (i u32) (tag u8)) (out (same batch))
+    (require (gt (len (field batch items)) i)) (ensure true))
+  (body
+    (unpack (rows) batch
+      (let row (make $packet (data (edit (fill u8 128 tag) 128)) (number i))
+        (make $batch (items (store rows i row)))))))
+
+(fn main (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let initial
+      (loop (rows (vector $packet 128)) (i (range (u32 64)))
+        (let row (make $packet (data (vector u8 128)) (number i))
+          (unpack (after ok) (push rows row) (next after)))
+        (finish rows))
+    (let a (call replace (make $batch (items initial)) (u32 0) 1)
+    (let b (call replace a (u32 31) 2)
+    (let c (call replace b (u32 63) 3)
+      (unpack (changed) c
+        (let appended
+          (loop (rows (truncate changed 32)) (i (range (u32 96)))
+            (let row (make $packet (data (vector u8 128)) (number (add i (u32 32))))
+              (unpack (after ok) (push rows row) (next after)))
+            (finish rows))
+        (let updated
+          (loop (batch (make $batch (items appended))) (j (range (u32 4)))
+            (next (call replace batch (u32 0) (convert u8 j)))
+            (finish batch))
+        (let final (call replace updated (u32 127) 4)
+        (let valid
+          (loop (ok true) (i (range (u32 128)))
+            (let tag (if (eq i (u32 0)) 3 (if (eq i (u32 31)) 2 (if (eq i (u32 127)) 4 0)))
+              (borrow (item (field final items) i)
+                (next (and ok (and (eq (field item number) i)
+                  (if (eq tag 0)
+                    (eq (len (field item data)) (u32 0))
+                    (and (eq (len (field item data)) (u32 128))
+                         (eq (load (field item data) 127) tag))))))))
+            (finish ok))
+          (discard final (pair (if valid 0 1) (pair src used))))))))))))))
