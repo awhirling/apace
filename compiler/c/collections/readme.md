@@ -125,7 +125,7 @@ An index gives direct access to any row. Each row can reuse the space it frees w
 
 When a row outgrows its space, the runtime can reuse space from a [nearby row](tests/nearby.draft) or combine space from [several rows farther away](tests/distant.draft). It moves only the data between the edit and those gaps. Copies and nested tables include only live data and the index.
 
-If the table starts packed, growth can still shift all later rows. During that shift the runtime can leave room beside the growing row for [repeated edits](tests/growth.draft) and at intervals for [growth elsewhere](tests/distributed.draft). Both use space already available within the heap budget.
+Growing a row in a packed table can still move all later rows. When a [full table](tests/full.draft) needs a larger allocation, the runtime can copy the retained rows directly to their final positions. It can also leave room beside the growing row for [repeated edits](tests/growth.draft) and at intervals for [growth elsewhere](tests/distributed.draft). Both use space already available within the heap budget.
 
 Choose how to read a row based on how long you need it.
 
@@ -199,7 +199,11 @@ The runtime checks the total padding outside the edited row before searching. If
 
 The runtime moves runs of rows from the outermost gaps toward the edit, using each gap to increase the space available for the next run. Each affected run moves once. The outermost row keeps any padding left over. The search and moves need a constant amount of temporary storage.
 
-When a shift of the entire suffix is necessary, the runtime first fits the live data and index. If the other rows are packed and more than 16 follow the edit, it can divide the remaining free space among groups of 16 rows. It shifts the groups from back to front, leaving space before each group. The first gap allows for repeated growth of the edited row. Later gaps use the size of the increase and the number of rows in the group. Padding never requires a larger allocation.
+When replacing a row requires a larger allocation, the runtime looks for a free slot to hold the new table. It checks whether the first block exists in each slot and skips decoding its contents. If [all 16 slots are occupied](tests/slots.draft), the runtime grows the table in its current slot and moves the index and later rows within it.
+
+With a free slot, the runtime copies the preceding rows and their index entries, skips the old row, then copies the later rows while writing their new offsets. It releases the old slot before writing the replacement. The heap bound already covers both allocations.
+
+When a shift of the entire suffix is necessary, the runtime first fits the live data and index. If the other rows are packed and more than 16 follow the edit, it can divide the remaining free space among groups of 16 rows. It shifts the groups from back to front, leaving space before each group. Each group's original start gives the end of the preceding group, so the runtime reads each boundary once and writes its final offset with the padding included. The first gap allows for repeated growth of the edited row. Later gaps use the size of the increase and the number of rows in the group. Padding never requires a larger allocation.
 
 The runtime compacts in place before padding would force growth or exceed the checked bound. The [native copy operation](../../process/readme.md#grow-a-working-set) moves each contiguous run of live words together, including overlapping ranges. The runtime rebuilds offsets as it goes. When copying a packed range whose offsets already match the destination, it can copy the index in bulk too.
 
@@ -217,3 +221,5 @@ Each internal event is a line of three decimal integers. The first integer selec
 The checker accepts up to 1 MiB of events. It returns three little-endian words giving status, event index and peak blocks. The driver reports the enclosing function and source operation for ownership errors.
 
 Run `.build/collections "$p"` for the [focused tests](tests/run.draft) or `.build/test "$c" process tools` for the [process and relocated-tool suites](../../../tests/run.draft).
+
+The [packed table tests](tests/packed.draft) also run several workloads with a limit of 256 words per move within one slot. Building the [512-row table](tests/full.draft) moves at most 256 index entries at a time. Growing row 19 requires a larger allocation. Moving the whole 512-word index within one slot at that point would fail the test.

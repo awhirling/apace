@@ -1,0 +1,40 @@
+(apace 0)
+
+(type packet (shape (record (data (vector u8)) (number u32))))
+
+(type group (shape (record
+  (a (vector u8)) (b (vector u8)) (c (vector u8)) (d (vector u8))
+  (e (vector u8)) (f (vector u8)) (g (vector u8)))))
+
+(fn buffers (export)
+  (contract (in (tag u8)) (out $group) (require true) (ensure true))
+  (body
+    (make $group
+      (a (edit (fill u8 1 tag) 1)) (b (edit (fill u8 1 tag) 1))
+      (c (edit (fill u8 1 tag) 1)) (d (edit (fill u8 1 tag) 1))
+      (e (edit (fill u8 1 tag) 1)) (f (edit (fill u8 1 tag) 1))
+      (g (edit (fill u8 1 tag) 1)))))
+
+(fn main (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let initial
+      (loop (rows (vector $packet 8)) (i (range (u32 8)))
+        (let row (make $packet (data (edit (fill u8 48 (convert u8 i)) 96)) (number i))
+          (unpack (after ok) (push rows row) (next after)))
+        (finish rows))
+    (let left (call buffers 22)
+    (let right (call buffers 33)
+    (let changed (store initial 2
+      (make $packet (data (edit (fill u8 96 77) 96)) (number (u32 2))))
+    (let intact (and (eq (load (field left a) 0) 22) (eq (load (field right g) 0) 33))
+    (let valid
+      (loop (ok intact) (i (range (u32 8)))
+        (borrow (item changed i)
+          (next (and ok (and (eq (field item number) i)
+            (if (eq i (u32 2))
+              (eq (load (field item data) 95) 77)
+              (eq (load (field item data) 47) (convert u8 i)))))))
+        (finish ok))
+      (discard left (discard right (discard changed (pair (if valid 0 1) (pair src used)))))))))))))

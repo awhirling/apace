@@ -305,7 +305,9 @@
       (and (call cv_workload lib (bytes 8192 "nearby") (u32 49152))
       (and (call cv_workload lib (bytes 8192 "growth") (u32 49152))
       (and (call cv_workload lib (bytes 8192 "distant") (u32 18432))
-           (call cv_workload lib (bytes 8192 "distributed") (u32 40960)))))))))))
+      (and (call cv_workload lib (bytes 8192 "distributed") (u32 40960))
+      (and (call cv_workload lib (bytes 8192 "full") (u32 66560))
+           (call cv_workload lib (bytes 8192 "slots") (u32 9216)))))))))))))
 
 (fn suite (export)
   (contract (in) (out bool) (require true) (ensure true))
