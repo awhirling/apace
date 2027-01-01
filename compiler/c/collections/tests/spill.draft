@@ -1,0 +1,54 @@
+(apace 0)
+
+(type packet (shape (record (data (vector u8)) (number u32))))
+(type batch (shape (record (items (slice $packet)))))
+
+(fn resized (export)
+  (contract (in (rows (vector $packet)) (i u32) (size u32)) (out (same rows))
+    (require (and (gt (len rows) i) (le size (u32 96)))) (ensure true))
+  (body
+    (let data (truncate (edit (fill u8 96 (convert u8 i)) 96) size)
+      (store rows i (make $packet (data data) (number i))))))
+
+(fn valid (export)
+  (contract (in (items (slice $packet)) (start u32)) (out bool) (require true) (ensure true))
+  (body
+    (loop (ok true) (i (range (len items)))
+      (let index (add i start)
+      (let size
+        (if (eq index (u32 3)) (u32 72)
+        (if (eq index (u32 23)) (u32 4)
+        (if (eq index (u32 67)) (u32 96) (u32 16))))
+        (borrow (item items i)
+          (next (and ok (and (eq (field item number) index)
+            (and (eq (len (field item data)) size)
+                 (eq (load (field item data) (sub size (u32 1))) (convert u8 index)))))))))
+      (finish ok))))
+
+(fn main (export run)
+  (contract (in (src (array u8 0)) (used u32))
+    (out (pair u8 (pair (array u8 0) u32))) (require true) (ensure true))
+  (body
+    (let initial
+      (loop (rows (vector $packet 128)) (i (range (u32 128)))
+        (let row (make $packet (data (edit (fill u8 16 (convert u8 i)) 96)) (number i))
+          (unpack (after ok) (push rows row) (next after)))
+        (finish rows))
+    (let a (call resized initial (u32 3) (u32 96))
+    (let b (call resized a (u32 23) (u32 64))
+    (let c (call resized b (u32 67) (u32 48))
+    (let d (call resized c (u32 3) (u32 72))
+    (let e (call resized d (u32 23) (u32 4))
+    (let changed (call resized e (u32 67) (u32 96))
+    (let part (borrow (window changed 2 68) (edit window 68))
+    (let copy (borrow (window changed 0 128) (edit window 128))
+    (let grew (call resized copy (u32 23) (u32 96))
+    (let kept (truncate grew 80)
+    (let restored (call resized kept (u32 23) (u32 4))
+    (let kept_ok (borrow (window restored 0 80) (call valid window (u32 0)))
+      (unpack (groups added) (push (vector $batch 1) (make $batch (items (freeze changed))))
+        (let nested_ok (borrow (group groups 0) (call valid (field group items) (u32 0)))
+        (let copy_ok (borrow (window part 0 68) (call valid window (u32 2)))
+        (let good (and added (and kept_ok (and nested_ok copy_ok)))
+          (discard groups (discard restored (discard part
+            (pair (if good 0 1) (pair src used))))))))))))))))))))))))
