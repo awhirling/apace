@@ -1,3 +1,167 @@
 (apace 0)
-(fn @689384660e60fb317bf01b698ce6173d (label request) (export) (contract (in (src (array u8 4194304)) (n u32)) (out (pair (array u8 4194304) u32)) (require true) (ensure true)) (body (let header (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (fill u8 99 0) 0 40) 1 105) 2 32) 3 115) 4 48) 5 48) 6 48) 7 48) 8 48) 9 48) 10 48) 11 48) 12 48) 13 48) 14 48) 15 48) 16 48) 17 48) 18 48) 19 48) 20 48) 21 48) 22 48) 23 48) 24 48) 25 48) 26 48) 27 48) 28 48) 29 48) 30 48) 31 48) 32 48) 33 48) 34 48) 35 48) 36 48) 37 48) 38 48) 39 48) 40 48) 41 48) 42 48) 43 48) 44 48) 45 48) 46 48) 47 48) 48 48) 49 48) 50 48) 51 48) 52 48) 53 48) 54 48) 55 48) 56 48) 57 48) 58 48) 59 48) 60 48) 61 48) 62 48) 63 48) 64 48) 65 48) 66 48) 67 48) 68 32) 69 95) 70 32) 71 108) 72 97) 73 98) 74 101) 75 108) 76 32) 77 117) 78 115) 79 101) 80 32) 81 98) 82 111) 83 100) 84 121) 85 32) 86 102) 87 111) 88 99) 89 117) 90 115) 91 32) 92 105) 93 110) 94 100) 95 101) 96 120) 97 32) 98 40) (let hex (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (put (fill u8 16 0) 0 48) 1 49) 2 50) 3 51) 4 52) 5 53) 6 54) 7 55) 8 56) 9 57) 10 97) 11 98) 12 99) 13 100) 14 101) 15 102) (let head (loop (a (fill u8 4194304 0)) (i (range (u32 99))) (next (put a i (at header i))) (finish a)) (let pool (loop (a head) (i (range (u32 34816))) (let line (div i (u32 34)) (let pos (rem i (u32 34)) (let c (if (eq pos (u32 0)) 64 (if (eq pos (u32 1)) 56 (if (eq pos (u32 33)) 10 (if (gt (u32 30) pos) 48 (at hex (rem (div line (if (eq pos (u32 30)) (u32 256) (if (eq pos (u32 31)) (u32 16) (u32 1)))) (u32 16))))))) (next (put a (add i (u32 99)) c))))) (finish a)) (let start (u32 34918) (let prefix (put (put (put pool (sub start (u32 3)) 41) (sub start (u32 2)) 41) (sub start (u32 1)) 10) (pair (loop (a prefix) (i (range n)) (next (put a (add i start) (at src i))) (finish a)) (add (add start n) (u32 1)))))))))))
-(fn @b3aed4e266cc2a0034864095d6ec7fc4 (label prepare) (export run) (contract (in (src (array u8 4194304)) (n u32)) (out (pair u8 (pair (array u8 4194304) u32))) (require true) (ensure true)) (body (use request @689384660e60fb317bf01b698ce6173d) (pair 0 (call request src n))))
+
+(fn @1dedf0c9d6deb3639773daeeb5b1a430
+  (label fold_name)
+  (export)
+  (contract
+    (in (src (array u8 4194304)) (p u32) (end u32) (base u32) (seed u32))
+    (out u32)
+    (require
+      (and
+        (and (le p end) (le end (len src)))
+      (and (le base (u32 255)) (le seed (u32 16777212)))))
+    (ensure (le result (u32 16777212))))
+  (body
+    (loop
+      (h seed)
+      (i (range (sub end p)))
+      (let c (convert u32 (at src (add p i))) (next (rem (add (mul h base) c) (u32 16777213))))
+      (finish h))))
+
+(fn @3e01176167e3c8151a8e74b450bb0672
+  (label draft_id)
+  (export)
+  (contract
+    (in (src (array u8 4194304)) (n u32) (command u32) (p u32))
+    (out (array u8 34))
+    (require (and (and (le command n) (le p n)) (le n (len src))))
+    (ensure (and (eq (at result 0) 64) (eq (at result 33) 10))))
+  (body
+    (use atom @d59a17c03318f6758e0b111f3d02a653)
+    (use fold_name @1dedf0c9d6deb3639773daeeb5b1a430)
+    (let blank (put (put (put (fill u8 34 48) 0 64) 1 56) 33 10)
+    (let tag (call atom src n p)
+    (let name (call atom src n (second tag))
+      (if (or (eq (first name) (second name)) (eq (at src (first name)) 64))
+        blank
+        (let hex
+          (bytes 16 "0123456789abcdef")
+        (let kind (if (eq (at src (first tag)) 102) 102 97)
+          (loop
+            (row (put blank 2 kind))
+            (i (range (u32 5)))
+            (let base (add (u32 131) (mul i (u32 6)))
+            (let seed (call fold_name src (u32 0) command base (u32 1))
+            (let h
+              (call fold_name src
+                (first name)
+                (second name)
+                base
+                (rem (mul seed base) (u32 16777213)))
+            (let start (add (u32 3) (mul i (u32 6)))
+              (next
+                (loop
+                  (encoded row)
+                  (k (range (u32 6)))
+                  (let digit (band (shr h (mul (u32 4) (sub (u32 5) k))) (u32 15))
+                    (next (put encoded (add start k) (at hex digit))))
+                  (finish encoded)))))))
+            (finish row))))))))))
+
+(fn @3f28ad0a02442716dbde03767ae6255e
+  (label atom_end)
+  (export)
+  (contract
+    (in (src (array u8 4194304)) (n u32) (p u32))
+    (out u32)
+    (require (and (le p n) (le n (len src))))
+    (ensure (and (le p result) (le result n))))
+  (body
+    (loop
+      (end n)
+      (k (range (sub n p)))
+      (let i (add p k)
+      (let c (at src i) (if (or (le c 32) (or (eq c 40) (eq c 41))) (stop i) (next end))))
+      (finish end))))
+
+(fn @4721816f79e13a4eb03e9dce6a5f056f
+  (label after_form)
+  (export)
+  (contract
+    (in (src (array u8 4194304)) (n u32) (p u32))
+    (out u32)
+    (require (and (le p n) (le n (len src))))
+    (ensure (and (le p result) (le result n))))
+  (body
+    (loop
+      (depth (u32 0))
+      (k (range (sub n p)))
+      (let i (add p k)
+      (let c (at src i)
+        (if (eq c 40)
+          (next (add depth (u32 1)))
+        (if (eq c 41)
+          (if (le depth (u32 1)) (stop (add i (u32 1))) (next (sub depth (u32 1))))
+          (next depth)))))
+      (finish n))))
+
+(fn @689384660e60fb317bf01b698ce6173d
+  (label request)
+  (export)
+  (contract
+    (in (src (array u8 4194304)) (n u32))
+    (out (pair (array u8 4194304) u32))
+    (require (le n (u32 4159385)))
+    (ensure (le (second result) (len (first result)))))
+  (body
+    (use atom_end @3f28ad0a02442716dbde03767ae6255e)
+    (use after_form @4721816f79e13a4eb03e9dce6a5f056f)
+    (use draft_id @3e01176167e3c8151a8e74b450bb0672)
+    (let header
+      (bytes 99 "(i s0000000000000000000000000000000000000000000000000000000000000000 _ label use body focus index (")
+    (let command (call atom_end src n (u32 0))
+    (let offset (call after_form src n command)
+    (let positions
+      (loop
+        (slots (put (fill u32 1024 n) 0 offset))
+        (i (range (u32 1023)))
+        (let p (at slots i)
+          (if (eq p n)
+            (stop slots)
+            (next (put slots (add i (u32 1)) (call after_form src n p)))))
+        (finish slots))
+    (let pool
+      (loop
+        (ids (fill u8 34816 0))
+        (i (range (u32 1024)))
+        (let line (call draft_id src n command (at positions i))
+          (next (copy ids (mul i (u32 34)) (view line 0 34))))
+        (finish ids))
+    (let empty (fill u8 4194304 0)
+    (let head (copy empty 0 (view header 0 99))
+    (let full (copy head 99 (view pool 0 (u32 34816)))
+    (let prefix (put (put (put full (u32 34915) 41) (u32 34916) 41) (u32 34917) 10)
+    (let count (sub n command)
+      (pair (copy prefix (u32 34918) (view src command count)) (add (u32 34919) count))))))))))))))
+
+(fn @b3aed4e266cc2a0034864095d6ec7fc4
+  (label prepare)
+  (export run)
+  (contract
+    (in (src (array u8 4194304)) (n u32))
+    (out (pair u8 (pair (array u8 4194304) u32)))
+    (require true)
+    (ensure true))
+  (body
+    (use request @689384660e60fb317bf01b698ce6173d)
+    (if (le n (u32 4159385))
+      (pair 0 (call request src n))
+      (pair 1 (pair (fill u8 4194304 0) (u32 0))))))
+
+(fn @d59a17c03318f6758e0b111f3d02a653
+  (label atom)
+  (export)
+  (contract
+    (in (src (array u8 4194304)) (n u32) (p u32))
+    (out (pair u32 u32))
+    (require (and (le p n) (le n (len src))))
+    (ensure (and (le (first result) (second result)) (le (second result) n))))
+  (body
+    (use atom_end @3f28ad0a02442716dbde03767ae6255e)
+    (let begin
+      (loop
+        (start n)
+        (k (range (sub n p)))
+        (let i (add p k) (let c (at src i) (if (or (le c 32) (eq c 40)) (next start) (stop i))))
+        (finish start))
+      (pair begin (call atom_end src n begin)))))

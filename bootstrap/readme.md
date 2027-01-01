@@ -153,7 +153,15 @@ On Linux, the adapter checks the frozen seed, reproduces the planner and the fir
 
 1. [Join formatted lines](normalize.apace) into compiler records, sort them by ID and rebuild C. Each definition must have a unique ID. The first native image must match its pin. The next build must reproduce it byte for byte.
 2. Compile the [process assembler](../compiler/process/assemble.apace) and use it to produce the process compiler. Check its output against the expected native image before running it.
-3. Compile the reader and byte expander directly from their formatted sources. The [request encoder](request.apace) reserves a deterministic pool of private IDs for each new driver. The [setup program](setup.draft) is the first process program. Its host object uses the same adapter as ordinary process programs.
+3. Compile the reader and byte expander directly from their formatted sources. Expand the [request encoder](request.apace) and compile it to assign IDs to the [setup program](setup.draft), the first process program. Its host object uses the same adapter as ordinary process programs.
 4. Setup reads [the command list](commands). Each line names a group, an executable and the source files to combine in order. The [builder](build.draft) appends the command helpers and process library, expands byte literals, resolves bindings and compiles and links the result in a private directory. The seed group is enough to run the independent [Linux rebuild](../compiler/readme.md#rebuild-from-source). The full setup also builds test commands and installers.
 
 Use [the full compiler checks](../compiler/c/readme.md) for a compiler change. The startup checks alone do not exercise diagnostics, conformance or the executable examples. Keep issued tasks outside any installation you plan to replace.
+
+### Definition IDs in command builds
+
+For named definitions in [development commands](commands) and [applications](../apps/programs), the builder assigns IDs from the command name, definition kind and label. Moving a helper, inserting a definition or changing a body leaves existing IDs intact. The same helper included in two commands has a separate generated ID in each. Explicit IDs always carry through. The reader rejects duplicate IDs.
+
+To preserve a helper across a rename, copy its full ID from the resolved source into its defining draft. Write `(fn @ID (label new_name) ...)` and update calls by name. Use the same form for types with `type` in place of `fn`. An unpinned rename changes the ID. Reusing the old name reuses its generated ID, so give an unrelated replacement a fresh explicit ID.
+
+The builder prefixes the expanded source with the command name on its own line. Setup itself uses an empty command name. The encoder skips the program header and assigns one slot per top-level definition, including definitions with explicit IDs. The reader uses a slot only when the definition lacks an ID. This policy applies only to native tool builds. [Initializing an ordinary draft](../apps/author/readme.md) still assigns fresh IDs.

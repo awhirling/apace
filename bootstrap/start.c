@@ -156,7 +156,9 @@ int main(int argc, char **argv) {
     run("apps/author/expand.apace",P "bytes.apace",P "normalize");
     stream(P "c2",P "author.apace",P "author");
     stream(P "c2",P "bytes.apace",P "byte-expand");
-    stream(P "c2","bootstrap/request.apace",P "request");
+    run("bootstrap/request.apace",P "request.expanded",P "byte-expand");
+    run(P "request.expanded",P "request.apace",P "normalize");
+    stream(P "c2",P "request.apace",P "request");
     join(P "library.apace",S "import.apace",S "io.apace",S "stat.apace",S "buffers.apace");
     join(P "source","bootstrap/setup.draft","bootstrap/build.draft","apps/cli.draft",P "library.apace");
     run(P "source",P "expanded",P "byte-expand");
